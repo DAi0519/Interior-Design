@@ -6,6 +6,8 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { SECURITY_HEADERS, staticSecurityHeaders } from "../src/http-security.mjs";
 
 test("渲染台只开放同源宿主嵌入，其他安全指令不变", () => {
@@ -32,4 +34,17 @@ test("平面机位仅对明确静态入口开放同源嵌入", () => {
   for (const path of ["/other/floor-plan-camera.html", "/api/floor-plan-camera/jobs"]) {
     assert.strictEqual(staticSecurityHeaders(path), SECURITY_HEADERS);
   }
+});
+
+test("家具宣传图仅开放同源嵌入和固定 Three.js import map", async () => {
+  const markup = await readFile(new URL("../public/furniture-showcase.html", import.meta.url), "utf8");
+  const importMap = markup.match(/<script type="importmap">([^<]+)<\/script>/)?.[1];
+  assert.ok(importMap);
+  const hash = createHash("sha256").update(importMap).digest("base64");
+  const headers = staticSecurityHeaders("/furniture-showcase.html");
+  assert.equal(headers["X-Frame-Options"], "SAMEORIGIN");
+  assert.equal(headers["Content-Security-Policy"], SECURITY_HEADERS["Content-Security-Policy"]
+    .replace("frame-ancestors 'none'", "frame-ancestors 'self'")
+    .replace("script-src 'self'", `script-src 'self' 'sha256-${hash}'`));
+  assert.strictEqual(staticSecurityHeaders("/other/furniture-showcase.html"), SECURITY_HEADERS);
 });

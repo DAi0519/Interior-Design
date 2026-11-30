@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 node:test/assert、node:fs 与三页 HTML、共享侧栏 CSS/JS、server.mjs、package.json 的字体与动效契约
+ * [INPUT]: 依赖 node:test/assert、node:fs 与三页 HTML、共享侧栏 CSS/JS、静态资源模块、package.json 的字体与动效契约
  * [OUTPUT]: 验证三页导航首帧、首页路由首帧识别、同源 Inter 字形、横排双入口、当前态与键盘焦点以及移动抽屉
  * [POS]: test 的跨工作台品牌字体护栏，不启动服务或访问外部网络
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -12,13 +12,13 @@ import test from "node:test";
 const fontHref = "/vendor/inter-variable-latin.woff2";
 
 test("三页使用项目内嵌的 Raycast Inter Variable 品牌字体", async () => {
-  const [indexHtml, betaHtml, benchmarkHtml, navigationCss, serverSource, packageSource, fontStat] =
+  const [indexHtml, betaHtml, benchmarkHtml, navigationCss, staticSource, packageSource, fontStat] =
     await Promise.all([
       readFile(new URL("../public/index.html", import.meta.url), "utf8"),
       readFile(new URL("../public/beta.html", import.meta.url), "utf8"),
       readFile(new URL("../public/benchmark.html", import.meta.url), "utf8"),
       readFile(new URL("../public/product-navigation.css", import.meta.url), "utf8"),
-      readFile(new URL("../server.mjs", import.meta.url), "utf8"),
+      readFile(new URL("../src/serve-static.mjs", import.meta.url), "utf8"),
       readFile(new URL("../package.json", import.meta.url), "utf8"),
       stat(new URL("../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2", import.meta.url)),
     ]);
@@ -32,7 +32,7 @@ test("三页使用项目内嵌的 Raycast Inter Variable 品牌字体", async ()
   assert.match(navigationCss, /font-weight: 600/);
   assert.match(navigationCss, /\.product-sidebar-head\s*{[^}]*align-items: center;[^}]*flex: 0 0 var\(--workbench-header-height\);/s);
   assert.match(navigationCss, /\.product-sidebar-head \.brand-title\s*{[^}]*font-size: 16px/s);
-  assert.match(serverSource, /"\/vendor\/inter-variable-latin\.woff2"/);
+  assert.match(staticSource, /"\/vendor\/inter-variable-latin\.woff2"/);
   assert.equal(JSON.parse(packageSource).dependencies["@fontsource-variable/inter"], "5.3.0");
   assert.ok(fontStat.size > 40_000);
 });

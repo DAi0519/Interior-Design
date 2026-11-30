@@ -1,15 +1,14 @@
 /**
  * [INPUT]: 依赖http-response的统一响应写入；依赖floor-plan-camera-service的机位墙线分析、裁剪送模预览、渲染与任务张数计算；依赖beta-house-plan的主服务适配；依赖floor-plan-api的独立识图/任务、floor-plan-retired-route的旧入口拦截、ai-render-studio-api的生成/同步、scene-cast-api的模特任务与http-security的同源嵌入策略，以及独立精模光影基础目录、光影库同源预览/精模Flux双图与R5_4全景专用客户端、GPT打光Prompt/强制刷新与Flux/Qwen/Sunburst遮罩服务、ComfyUI/OneAPI目录、HTTP/静态文件、更新/安装、本机设置、飞书Schema及日常/Beta/Benchmark工作流
- * [OUTPUT]: 提供户型平面布局与平面图机位出图、送模预览与逐图飞书归档；拦截已下架的设计实验室旧页面与API；组合主工作台、AI渲染台、AI模特、Beta跑图、模型评测、更新、连接、额度与下载接口。
+ * [OUTPUT]: 提供家具宣传图任务、飞书摄影导演 Prompt 与同源 Three.js 模块、户型平面布局与平面图机位出图、送模预览与逐图飞书归档；拦截已下架的设计实验室旧页面与API；组合主工作台、AI渲染台、AI模特、Beta跑图、模型评测、更新、连接、额度与下载接口。
  * [POS]: 项目根 HTTP 组合入口，隔离浏览器、本机凭据、OneAPI、ComfyUI 超分与生图、新旧飞书 Base 及三套工作台边界；仅向主工作台机位任务注入 Qwen 生图
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import { createReadStream, existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { sendJson, sendDownload, sendImage } from "./src/http-response.mjs";
-import { staticSecurityHeaders } from "./src/http-security.mjs";
+import { serveStatic } from "./src/serve-static.mjs";
 import { randomUUID } from "node:crypto";
-import { extname, join, normalize } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import packageInfo from "./package.json" with { type: "json" };
 import { createAppUpdateService } from "./src/app-update.mjs";
@@ -31,6 +30,8 @@ import { createGenerationJobApiHandler, supportedGenerationFeatureCapabilities, 
 import { createGenerationJobRegistry } from "./src/generation-jobs.mjs";
 import { createAiRenderStudioApiHandler } from "./src/ai-render-studio-api.mjs";
 import { createSceneCastApiHandler } from "./src/scene-cast-api.mjs";
+import { createFurnitureShowcaseApiHandler } from "./src/furniture-showcase-api.mjs";
+import { getFurnitureShowcaseDirectorPrompt } from "./src/furniture-showcase-prompt.mjs";
 import { createFloorPlanApiHandler } from "./src/floor-plan-api.mjs";
 import { handleRetiredFloorPlanRoute } from "./src/floor-plan-retired-route.mjs";
 import { readHousePlanConfig, prepareHousePlanInput, executeHousePlan } from "./src/house-plan-service.mjs";
@@ -88,13 +89,8 @@ const handleAppUpdateApi = createAppUpdateApiHandler({
   hasActiveJobs: () => activeApiMutations > 0 || generationJobs.hasActiveJobs()
     || syncJobs.hasActiveJobs() || benchmarkJobs.hasActiveJobs() || betaRunner.hasActiveJobs()
     || handleAiRenderStudioApi.hasActiveJobs() || handleHousePlanApi.hasActiveJobs()
-    || handleFloorPlanCameraApi.hasActiveJobs() || handleSceneCastApi.hasActiveJobs(),
-});
-const PUBLIC_DIR = join(ROOT_DIR, "public");
-const INTER_VARIABLE_LATIN_FONT = join(ROOT_DIR, "node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2");
-const PANNELLUM_ASSETS = Object.freeze({
-  "/vendor/pannellum.css": join(ROOT_DIR, "node_modules/pannellum/build/pannellum.css"),
-  "/vendor/pannellum.js": join(ROOT_DIR, "node_modules/pannellum/build/pannellum.js"),
+    || handleFloorPlanCameraApi.hasActiveJobs() || handleSceneCastApi.hasActiveJobs()
+    || handleFurnitureShowcaseApi.hasActiveJobs(),
 });
 const BENCHMARK_STATE_FILE = join(ROOT_DIR, ".benchmark-workbench", "state.json");
 const MAX_JSON_BYTES = 30 * 1024 * 1024;
@@ -143,15 +139,6 @@ const whiteModelPromptResultCache = createAsyncTtlCache({
   ttlMs: WHITE_MODEL_PROMPT_CACHE_TTL_MS,
 });
 let benchmarkWorkbench = null;
-const MIME_TYPES = {
-  ".css": "text/css; charset=utf-8",
-  ".html": "text/html; charset=utf-8",
-  ".ico": "image/x-icon",
-  ".js": "text/javascript; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".woff2": "font/woff2",
-};
 function normalizeApiKey(value) {
   const key = String(value || "").trim();
   return key.replace(/^Bearer\s+/i, "");
@@ -326,6 +313,11 @@ const handleSceneCastApi = createSceneCastApiHandler({
   getImageClient: () => createOneApiClient(requireApiKey()),
   getOneApiModels: () => getSessionModelCatalog(createOneApiClient(requireApiKey())), readJson, sendJson,
 });
+const handleFurnitureShowcaseApi = createFurnitureShowcaseApiHandler({
+  getImageClient: () => createOneApiClient(requireApiKey()),
+  getDirectorPrompt: getFurnitureShowcaseDirectorPrompt,
+  getOneApiModels: () => getSessionModelCatalog(createOneApiClient(requireApiKey())), readJson, sendJson,
+});
 const floorPlanRuntime = { getClient: () => createOneApiClient(requireApiKey()), requireKey: requireApiKey, readJson, sendJson,
   getModels: ({ forceRefresh } = {}) => getSessionModelCatalog(createOneApiClient(requireApiKey()), { force: forceRefresh }) };
 const floorPlanArchiveRuntime = { ...floorPlanRuntime, verifyArchive: verifyFloorPlanArchiveSchema, scheduleArchive: createFloorPlanArchiveScheduler(syncJobs) };
@@ -370,33 +362,12 @@ const handleGenerationJobApi = createGenerationJobApiHandler({
   verifySyncContract: verifyLarkSyncSchema,
 });
 const handleImageToolsApi = createImageToolsApiHandler({ imageMultiAngleClient, getImageMultiAngleConfig, getImageMaskFillConfig, getImageRelightConfig, imageUpscaleClient, getImageOutpaintConfig, sendJson });
-function safeStaticPath(pathname) {
-  if (pathname === "/vendor/inter-variable-latin.woff2") return INTER_VARIABLE_LATIN_FONT;
-  if (PANNELLUM_ASSETS[pathname]) return PANNELLUM_ASSETS[pathname];
-  const requestedPath = pathname === "/" ? "index.html" : pathname.slice(1);
-  const resolvedPath = normalize(join(PUBLIC_DIR, requestedPath));
-  return resolvedPath.startsWith(PUBLIC_DIR) ? resolvedPath : null;
-}
-function serveStatic(response, pathname) {
-  const filePath = safeStaticPath(pathname);
-  if (!filePath || !existsSync(filePath)) return false;
-
-  response.writeHead(200, {
-    ...staticSecurityHeaders(pathname),
-    "Cache-Control": "no-cache",
-    "Content-Type": MIME_TYPES[extname(filePath)] || "application/octet-stream",
-  });
-  const stream = createReadStream(filePath);
-  stream.once("error", () => response.destroy());
-  stream.pipe(response);
-  return true;
-}
-
 async function handleApi(request, response, pathname) {
   if (await handleAppUpdateApi(request, response, pathname)) return;
 
   if (await handleAiRenderStudioApi(request, response, pathname)) return;
   if (await handleSceneCastApi(request, response, pathname)) return;
+  if (await handleFurnitureShowcaseApi(request, response, pathname)) return;
   if (await handleHousePlanApi(request, response, pathname)) return;
   if (await handleFloorPlanCameraApi(request, response, pathname)) return;
 

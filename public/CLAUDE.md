@@ -40,6 +40,13 @@ scene-cast-presets.js: 中文人物宠物及位置动作预设目录，按物种
 scene-cast.css: 侧栏与对话共用的紧凑选择器、通栏分隔线、全宽自定义输入和默认值省略
 scene-cast-handoff.js: 白名单组装公开原渲染参数，同源发送给保活合成工具或独立页弹层
 scene-cast-handoff.css: 兼容既有同源合成弹层的样式，当前渲染结果页不再加载
+furniture-showcase.html: 家具宣传图同源工作区，图片与 GLB 上传、室内外实拍模板、机位、补充要求、推理模型与提示词版本、WebGL 网格视口和并排验款
+furniture-showcase.js: 加载素材、维护全区网格和推理模型选择、提交同机位 PNG 与透视导向、恢复实际设置和验款下载
+furniture-showcase.css: 工作台与对话参数挂载、场景图卡、三维全区视口和交互提示、送图与成片对照及响应布局
+furniture-showcase-config.js: 浏览器和服务端共用的场景、预设视角、自定义机位和俯仰边界、构图、画幅和光影目录
+furniture-model-preview.js: Three.js 本地 GLB 检查、跨窗口拖入和内嵌资源解码、定距相机、全区网格投影、无网格 PNG 和独立透视导向
+furniture-model-orbit.js: 预览拖动、方向键微调与点击放大的手势分流，跟随指针与视口，短收尾提交视角，兼容减少动态效果
+furniture-showcase-scenes/: 12 张室内外场景实拍预览，来源与许可目录
 ai-render-studio-example.png: 既有带材质模型原件的逐字节交互示例，仅用于控光试用，不冒充渲染成品
 jzxz-style-atlas/: 本机建筑学长单图34风格总览静态别名，指向outputs/jzxz-style-atlas/http-preview，与既有精模报告隔离，复用4192无需重启
 white-model-lighting.js: 主工作台白模默认自动/单卡纯词光影适配，独立session草稿/运行能力与版本准入，仅输出null或presetId/version/SHA，跨功能和损坏草稿隔离，不读Prompt或卡片原件

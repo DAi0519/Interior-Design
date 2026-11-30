@@ -1,0 +1,163 @@
+/**
+ * [INPUT]: 依赖主工作台的工作区宿主、共享渲染台表单、结果预览及主题令牌
+ * [OUTPUT]: 提供室内外场景图卡、稳定的相机表单、全工作区 WebGL 网格视口和同尺寸验款图框
+ * [POS]: public 的家具宣传图工作区及挂载到主工作台的参数和 START 样式
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+
+.furniture-settings .furniture-fields { display: grid; gap: 12px; }
+.furniture-settings .furniture-fields[hidden] { display: none; }
+.furniture-settings .panel-section { border-bottom: 1px solid var(--line); }
+#furnitureShowcaseSettingsMount .furniture-settings { overflow: visible; }
+#furnitureShowcaseActionsMount .furniture-actions { border: 0; padding: 0; }
+.furniture-settings .furniture-prompt-section textarea { min-height: 88px; resize: vertical; width: 100%; }
+.furniture-settings .furniture-output-field { align-items: end; display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) auto; }
+.furniture-settings .furniture-output-field .config-refresh-button { margin-block-end: 5px; }
+.furniture-settings input[type="text"] { width: 100%; }
+.furniture-scene-summary, .furniture-scene-option, .furniture-text-button {
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font-size: 12px;
+  min-height: 36px;
+}
+.furniture-settings .furniture-text-button {
+  border: 0;
+  border-radius: 6px;
+  justify-self: start;
+  padding-inline: 8px;
+}
+.furniture-text-button:hover:not(:disabled), .furniture-text-button:focus-visible { background: var(--surface-hover); }
+.furniture-scene-picker { min-inline-size: 0; }
+.furniture-scene-summary {
+  align-items: center;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  list-style: none;
+  padding: 0 10px;
+}
+.furniture-scene-summary::-webkit-details-marker { display: none; }
+.furniture-scene-summary:hover, .furniture-scene-summary:focus-visible { background: var(--surface-hover); }
+.furniture-scene-summary > img { aspect-ratio: 4 / 3; border-radius: 3px; margin-block: 4px; object-fit: cover; width: 33px; }
+.furniture-scene-summary > span { flex: 1; overflow-wrap: anywhere; }
+.furniture-scene-summary svg { fill: none; height: 16px; stroke: currentColor; stroke-width: 1.5; width: 16px; }
+.furniture-scene-picker[open] .furniture-scene-summary svg { transform: rotate(180deg); }
+.furniture-scene-picker[inert] { opacity: 0.55; }
+.furniture-scene-options { display: grid; gap: 8px; margin-block-start: 8px; }
+.furniture-scene-group { display: grid; gap: 4px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.furniture-scene-group h3 { color: var(--muted); font-size: 11px; font-weight: 500; grid-column: 1 / -1; margin: 4px 0 0; }
+.furniture-scene-option {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 8px;
+  text-align: start;
+}
+.furniture-scene-option:has(img) { display: grid; gap: 4px; padding: 4px; }
+.furniture-scene-option > img { aspect-ratio: 3 / 2; border-radius: 3px; object-fit: cover; width: 100%; }
+.furniture-scene-option > span { overflow-wrap: anywhere; padding: 1px 4px; }
+.furniture-scene-option:hover, .furniture-scene-option:focus-visible { background: var(--surface-hover); }
+.furniture-scene-option[aria-pressed="true"] { background: #000; border-color: #000; color: #fff; }
+.furniture-settings :is(button, summary, input):focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+.furniture-docked .furniture-workspace { grid-template-columns: minmax(0, 1fr); }
+.furniture-stage {
+  box-sizing: border-box;
+  display: grid;
+  gap: 16px;
+  overflow: auto;
+  padding: clamp(16px, 3vw, 40px);
+}
+.furniture-empty { align-self: center; color: var(--muted); justify-self: center; padding: 24px; text-align: center; }
+.furniture-empty p { font-size: 13px; margin: 0; }
+.furniture-preview { display: grid; gap: 10px; grid-template-rows: minmax(0, 1fr) auto; margin: 0; min-width: 0; }
+.furniture-stage > .furniture-preview { align-self: center; inline-size: min(100%, 1080px); justify-self: center; }
+.furniture-image-frame {
+  aspect-ratio: var(--furniture-aspect, 1);
+  background: var(--panel-soft);
+  display: grid;
+  justify-items: center;
+  min-width: 0;
+  overflow: hidden;
+}
+.furniture-stage > .furniture-preview .furniture-image-frame { max-height: min(68vh, 960px); }
+.furniture-image-frame > img { block-size: 100%; display: block; inline-size: 100%; min-height: 0; object-fit: contain; }
+.furniture-image-frame > img[role="button"] { cursor: zoom-in; }
+.furniture-orbit-frame { position: relative; }
+.furniture-orbit-layer {
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+}
+.furniture-orbit-layer > canvas {
+  block-size: 100%;
+  display: block;
+  inline-size: 100%;
+  object-fit: contain;
+}
+.furniture-orbit-frame.is-orbitable { cursor: grab; touch-action: none; user-select: none; }
+.furniture-orbit-frame.is-orbitable > img[role="button"] { cursor: inherit; }
+.furniture-orbit-frame.is-orbiting { cursor: grabbing; }
+.furniture-preview > figcaption { color: var(--muted); font-size: 12px; line-height: 1.5; text-align: start; }
+.furniture-orbit-hint { margin-inline-start: 8px; }
+
+/* --- 三维视口铺满画布，送图 PNG 作为点击和键盘入口 --- */
+.furniture-stage.has-model-viewport {
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+  padding: 0;
+  position: relative;
+}
+.furniture-stage.has-model-viewport > .furniture-preview {
+  align-self: stretch;
+  gap: 0;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  inline-size: auto;
+  inset: 0;
+  justify-self: stretch;
+  position: absolute;
+}
+.furniture-stage.has-model-viewport > .furniture-preview .furniture-orbit-frame {
+  aspect-ratio: auto;
+  max-height: none;
+  min-height: 0;
+}
+.furniture-stage.has-model-viewport .furniture-orbit-layer > canvas { object-fit: fill; }
+.furniture-stage.has-model-viewport .furniture-orbit-frame:has(> .furniture-orbit-layer:not([hidden])) > img { opacity: 0; }
+.furniture-stage.has-model-viewport > .furniture-preview > figcaption {
+  background: var(--panel);
+  border-radius: 6px;
+  color: var(--small-ink);
+  inset-block-end: 16px;
+  inset-inline-start: 16px;
+  max-inline-size: calc(100% - 32px);
+  padding: 5px 8px;
+  pointer-events: none;
+  position: absolute;
+}
+.furniture-stage.has-model-viewport > .furniture-preview:has(.furniture-orbit-frame > img:focus-visible) > figcaption {
+  color: var(--text);
+  font-weight: 600;
+}
+.furniture-job-state { align-self: center; }
+.furniture-job-state[hidden], .furniture-result[hidden], .furniture-preview[hidden] { display: none; }
+.furniture-result { align-self: center; display: grid; gap: 16px; min-width: 0; }
+.furniture-comparison { display: grid; gap: clamp(12px, 2vw, 24px); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.furniture-result-actions { align-items: start; display: grid; gap: 10px; }
+.furniture-result-meta { margin: 0; }
+.furniture-review { align-items: center; color: var(--text); display: flex; font-size: 12px; gap: 8px; line-height: 1.5; }
+.furniture-review > input { accent-color: var(--text); }
+.furniture-review[hidden] { display: none; }
+.furniture-result .furniture-result-buttons { gap: 8px; }
+
+@media (max-width: 520px) {
+  .furniture-comparison { grid-template-columns: minmax(0, 1fr); }
+}
+@media (pointer: coarse) {
+  .furniture-scene-summary, .furniture-scene-option, .furniture-text-button,
+  .furniture-result .furniture-result-buttons button { min-height: 44px; }
+}

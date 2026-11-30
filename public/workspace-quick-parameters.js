@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖对话嵌入的原工作区表单、共享下拉组件与光影区定位控制器
- * [OUTPUT]: 对话底栏提供可同步原表单的常用设置，光影面板可暂回原表单，设计实验室仅在对话嵌入时提供模型快捷项
+ * [OUTPUT]: 对话底栏提供可同步原表单的常用设置，涵盖家具宣传图视角、构图和画幅，光影面板可暂回原表单
  * [POS]: public 的对话参数快捷条，独立工作区参数由自身表单管理
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -22,6 +22,9 @@ const parametersByMode = {
   sceneCast: ["#sceneCastSettingsMount", [
     ["#castPeopleCount", "人物数量", { unit: "人" }], ["#castPetCount", "宠物数量", { unit: "只" }],
     ["#castModel", "合成模型"], ["#castRatio", "画幅"], ["#castResolution", "分辨率"],
+  ]],
+  furnitureShowcase: ["#furnitureShowcaseSettingsMount", [
+    ["#furnitureView", "视角"], ["#furnitureComposition", "构图"], ["#furnitureRatio", "画幅"],
   ]],
   imageOutpaint: ["#imageOutpaintSection", [
     [".image-outpaint-engines", "扩图引擎"], ["#imageOutpaintModelSelect", "扩图模型"],

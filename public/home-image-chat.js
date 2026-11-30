@@ -9,14 +9,14 @@ import { bindHomeChatParameters } from "./home-image-chat-parameters.js?v=11";
 import { bindHomeNativeTools } from "./home-image-chat-native-tools.js?v=10";
 import { bindHomeImageCamera } from "./home-image-chat-camera.js?v=8";
 import { bindHomeCanvasPanel } from "./home-image-chat-canvas-panel.js";
-import { bindHomeWorkspaceInputs } from "./home-image-chat-workspace-inputs.js?v=8";
-import { bindEmbeddedWorkspaceQuickParameters } from "./workspace-quick-parameters.js?v=6";
+import { bindHomeWorkspaceInputs } from "./home-image-chat-workspace-inputs.js?v=10";
+import { bindEmbeddedWorkspaceQuickParameters } from "./workspace-quick-parameters.js?v=8";
 import { bindResultImageViewer } from "./result-image-viewer.js?v=2";
 import { bindHomeChatToolbar } from "./home-image-chat-toolbar.js?v=3";
 
 const DEFAULT_TEXT_MODEL = "banana2";
 const canvasLabels = {
-  housePlanLayout: "户型画布", aiRenderStudio: "渲染画布",
+  housePlanLayout: "户型画布", aiRenderStudio: "渲染画布", furnitureShowcase: "家具图画布",
   floorPlanCamera: "机位画布", imageOutpaint: "扩图画布",
   imageMultiAngle: "多角度画布", imageMaskFill: "编辑画布", imageRelight: "打光画布",
 };

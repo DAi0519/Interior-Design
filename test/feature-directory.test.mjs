@@ -11,7 +11,7 @@ import test from "node:test";
 import { bindFeatureDrafts } from "../public/app-config-controls.js";
 import { bindHomeComposerFeatures } from "../public/home-image-chat.js";
 
-test("二十一个功能只在四组内嵌目录中出现一次，户型平面布局归AI设计、添加人物/宠物归AI渲染", async () => {
+test("二十二个功能只在四组内嵌目录中出现一次，家具宣传图归AI渲染", async () => {
   const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
   const directory = html.match(/<nav id="featureModeList"[\s\S]*?<\/nav>/)?.[0] || "";
 
@@ -20,7 +20,7 @@ test("二十一个功能只在四组内嵌目录中出现一次，户型平面�
     assert.ok(directory.includes(`aria-controls="ai${key}Features">${label}</button>`));
     assert.ok(directory.includes(`id="ai${key}Features" class="feature-directory-items"`));
   }
-  assert.equal((html.match(/data-feature-mode=/g) || []).length, 21);
+  assert.equal((html.match(/data-feature-mode=/g) || []).length, 22);
   const designGroup = directory.match(/<section[^>]*aria-labelledby="aiDesignTitle"[\s\S]*?<\/section>/)?.[0] || "";
   assert.deepEqual([...designGroup.matchAll(/data-feature-mode="([^"]+)"/g)].map((match) => match[1]), [
     "housePlanLayout", "emptyRoom", "roomRenovation", "styleTransfer",
@@ -34,7 +34,7 @@ test("二十一个功能只在四组内嵌目录中出现一次，户型平面�
   const editGroup = directory.match(/<section[^>]*aria-labelledby="aiEditTitle"[\s\S]*?<\/section>/)?.[0] || "";
   const creationGroup = directory.match(/<section[^>]*aria-labelledby="aiCreationTitle"[\s\S]*?<\/section>/)?.[0] || "";
   assert.deepEqual([...renderGroup.matchAll(/data-feature-mode="([^"]+)"/g)].map((match) => match[1]), [
-    "aiRenderStudio", "floorPlanCamera", "whiteModel", "refinedModel", "effectBeautification", "effectEnhancement", "panoramaEnhancement", "textureEnhancement", "lightingTransfer", "sceneCast",
+    "aiRenderStudio", "furnitureShowcase", "floorPlanCamera", "whiteModel", "refinedModel", "effectBeautification", "effectEnhancement", "panoramaEnhancement", "textureEnhancement", "lightingTransfer", "sceneCast",
   ]);
   assert.match(renderGroup, /data-feature-mode="sceneCast"[^>]*>添加人物\/宠物<\/button>/);
   assert.deepEqual([...editGroup.matchAll(/data-feature-mode="([^"]+)"/g)].map((match) => match[1]), [

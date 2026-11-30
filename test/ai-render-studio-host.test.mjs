@@ -63,7 +63,7 @@ function fixture() {
   const scroll = doc.createElement("div"), actions = doc.createElement("section"), result = doc.createElement("section");
   scroll.inputValue = "旧功能用户输入"; actions.runningJob = { jobId: "old-job-keep", status: "running" };
   const dialog = { open: false, closeCount: 0, close() { this.open = false; this.closeCount += 1; } };
-  const buttons = ["whiteModel", "aiRenderStudio", "refinedModel", "sceneCast", "housePlanLayout"].map((featureMode) => {
+  const buttons = ["whiteModel", "aiRenderStudio", "refinedModel", "sceneCast", "housePlanLayout", "furnitureShowcase"].map((featureMode) => {
     const button = doc.createElement("button"); button.dataset.featureMode = featureMode;
     button.setAttribute("aria-checked", String(featureMode === "whiteModel")); return button;
   });
@@ -90,11 +90,26 @@ test("正式目录项使用同源独立宿主，不保留预览链接或接入�
     readFile(new URL("../public/ai-render-studio-host.js", import.meta.url), "utf8"),
   ]);
   assert.match(html, /<button[^>]*data-feature-mode="aiRenderStudio"[^>]*>AI渲染台<\/button>/);
+  assert.match(html, /<button[^>]*data-feature-mode="furnitureShowcase"[^>]*>家具宣传图<\/button>/);
   assert.doesNotMatch(html, /feature-preview-link/);
   assert.match(app, /from "\.\/ai-render-studio-host\.js\?v=\d+"/);
-  assert.match(app, /if \(featureMode === "aiRenderStudio"\) \{ aiRenderStudioHost\.show\(\); return; \}/);
+  assert.match(app, /if \(\["aiRenderStudio", SCENE_CAST_MODE, FURNITURE_SHOWCASE_MODE\]\.includes\(featureMode\)\) \{ aiRenderStudioHost\.show\(featureMode\); return; \}/);
   assert.doesNotMatch(app.match(/const supported = \[[\s\S]*?\];/)?.[0] || "", /aiRenderStudio/);
   assert.doesNotMatch(hostSource, /fetch\(|\/api\/generation-jobs|method:\s*["']POST/);
+});
+
+test("家具宣传图复用桌面和对话参数槽且保活独立工作区", () => {
+  const f = fixture();
+  const slots = conversation(f);
+  assert.equal(f.host.show("furnitureShowcase", slots), true);
+  const frame = f.frame();
+  assert.equal(frame.src, "/furniture-showcase.html?embedded=1");
+  assert.equal(slots.parameters.children[0].id, "furnitureShowcaseSettingsMount");
+  assert.equal(slots.actions.children[0].id, "furnitureShowcaseActionsMount");
+  assert.equal(f.host.show("furnitureShowcase"), true);
+  assert.equal(f.frame(), frame);
+  assert.equal(frame.sourceWrites, 1);
+  assert.equal(f.buttons[5].getAttribute("aria-checked"), "true");
 });
 
 test("进入后隐藏并inert旧参数/START/结果，iframe只在首次选中时加载", () => {

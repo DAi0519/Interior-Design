@@ -5,8 +5,9 @@
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { isEmptyRoomDesign } from "./room-renovation.js";
-import { bindAiRenderStudioHost } from "./ai-render-studio-host.js?v=15";
+import { bindAiRenderStudioHost } from "./ai-render-studio-host.js?v=17";
 import { SCENE_CAST_MODE } from "./scene-cast-handoff.js";
+import { FURNITURE_SHOWCASE_MODE } from "./furniture-showcase-config.js";
 import { bindConfigRefresh, effectEnhancementPromptStatus } from "./config-refresh.js";
 import { bindConnectionCenter } from "./connection-center.js?v=10";
 import { createAppElements } from "./app-elements.js?v=2";
@@ -22,7 +23,7 @@ import { buildGenerationInput } from "./generation-input.js";
 import { bindGenerationActions } from "./generation-actions.js?v=2";
 import { bindGenerationResults } from "./generation-results.js?v=5";
 import { bindGenerationTaskController } from "./generation-task-controller.js?v=5";
-import { bindHomeComposerFeatures, bindHomeImageChat } from "./home-image-chat.js?v=45";
+import { bindHomeComposerFeatures, bindHomeImageChat } from "./home-image-chat.js?v=49";
 import { bindImageTools } from "./image-tools.js?v=7";
 import { beautificationItemsForSelection, buildGenerationJobRequest, generationItemsForSelection, generationLoadingCopy, panoramaItemsForSelection } from "./generation-task-request.js";
 import { createGenerationTask } from "./generation-task-state.js";
@@ -167,8 +168,7 @@ function updateReferenceRequirements() {
 }
 function selectFeatureMode(featureMode, { navigation = false, home = homeChat.active() && !navigation } = {}) {
   if (navigation && !home) homeChat.leave();
-  if (featureMode === "aiRenderStudio") { aiRenderStudioHost.show(); return; }
-  if (featureMode === SCENE_CAST_MODE) { aiRenderStudioHost.show(SCENE_CAST_MODE); return; }
+  if (["aiRenderStudio", SCENE_CAST_MODE, FURNITURE_SHOWCASE_MODE].includes(featureMode)) { aiRenderStudioHost.show(featureMode); return; }
   if (aiRenderStudioHost.isActive() && !navigation) return;
   const supported = [
     "effectEnhancement", "effectBeautification", "textureEnhancement", "lightingTransfer", "emptyRoom", "roomRenovation", "free",
@@ -657,7 +657,7 @@ const connectionCenter = bindConnectionCenter({
 async function initialize() {
   const initialFeature = new URLSearchParams(window.location.search).get("feature");
   if (!initialFeature) selectFeatureMode("free", { home: true });
-  else if (initialFeature === "aiRenderStudio" || imageTools.forMode(initialFeature) || initialFeature === SCENE_CAST_MODE) selectFeatureMode(initialFeature);
+  else if (initialFeature === "aiRenderStudio" || imageTools.forMode(initialFeature) || initialFeature === SCENE_CAST_MODE || initialFeature === FURNITURE_SHOWCASE_MODE) selectFeatureMode(initialFeature);
   generationTasks.resume();
   const [catalogBody, sessionBody, imageUpscaleConfig, imageOutpaintConfig, multiAngleConfig, maskFillConfig, relightConfig] =
     await loadWorkbenchStartup({ api, loadConnection: () => connectionCenter.load({ autoOpen: Boolean(initialFeature) }), configureRelight: imageTools.relight.configure });

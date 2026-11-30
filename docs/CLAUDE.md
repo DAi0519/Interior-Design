@@ -13,6 +13,7 @@ workbench-prompt-order.md: 全景Flux触发词最前/默认Prompt v4与OneAPI隔
 effect-beautification.md: 六档强度/色调直白名称、Main/Beta十五卡混选/每模板张数与模型展开/旧进程门禁/逐组合限额、原六工作流与新增项低自然、单图/身份冻结及运行验收边界
 
 ai-render-studio.md: 共享参数栏与精细控光画布、用户原文/typed控光前置、独立Prompt和生成记录、真实背光验收边界
+furniture-showcase.md: 家具宣传图的单图与 GLB 准入、实拍场景、定距取景、飞书摄影导演 Prompt、DeepSeek 视觉推理、同机位送图和 2K 验款
 scene-cast.md: AI渲染添加人物/宠物的场景上传、并排角色/互动/出图参数、宿主正文滚动、START、互动短词、双参考图序、历史参数与实图验收
 white-model-lighting.md: Agent用户首段/最终JSON首字段与缓存版本、白模默认自动/九卡可选纯词、风格照明优先级、单图出图、卡片冻结/缓存/恢复和验证边界
 lighting-transfer.md: 用户原文先于独立规则及同文归档、AI渲染效果图卡片双图迁移、独立Prompt表/冻结/材质设计保护、Flux尺寸、归档与运行验收边界

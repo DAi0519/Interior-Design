@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖本机HTTP响应类别与已知静态页面路径
- * [OUTPUT]: 提供统一安全响应头、编辑器同源嵌入/断网、AI渲染台/AI模特/三个平面工作区同源嵌入策略
+ * [OUTPUT]: 提供统一安全响应头、编辑器同源嵌入/断网，以及保活工作区的同源嵌入和家具取景固定 import map 策略
  * [POS]: src 的HTTP安全策略真源，由server消费；API与其他页面继续禁止嵌入
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -17,8 +17,13 @@ export function staticSecurityHeaders(pathname) {
     "X-Frame-Options": "SAMEORIGIN",
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'",
   };
-  if (!["/ai-render-studio.html", "/scene-cast.html", "/floor-plan-camera.html", "/floor-plan.html", "/house-plan.html"].includes(pathname)) return SECURITY_HEADERS;
+  const furniture = pathname === "/furniture-showcase.html";
+  if (!furniture && !["/ai-render-studio.html", "/scene-cast.html", "/floor-plan-camera.html", "/floor-plan.html", "/house-plan.html"].includes(pathname)) return SECURITY_HEADERS;
+  const policy = SECURITY_HEADERS["Content-Security-Policy"].replace("frame-ancestors 'none'", "frame-ancestors 'self'");
   return { ...SECURITY_HEADERS,
-    "Content-Security-Policy": SECURITY_HEADERS["Content-Security-Policy"].replace("frame-ancestors 'none'", "frame-ancestors 'self'"),
+    // --- 仅家具页的固定 import map 可作为内联脚本执行 ---
+    "Content-Security-Policy": furniture
+      ? policy.replace("script-src 'self'", "script-src 'self' 'sha256-4baXyVKBWNrAfBOL458fqX6NxYT4oapgdytghrdQz4A='")
+      : policy,
     "X-Frame-Options": "SAMEORIGIN" };
 }

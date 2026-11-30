@@ -1,11 +1,12 @@
 /**
- * [INPUT]: 依赖主工作台功能目录、配置/结果原节点，以及渲染台、户型布局、机位渲染和人物宠物的同源工作区
+ * [INPUT]: 依赖主工作台功能目录、配置/结果原节点，以及渲染台、户型布局、机位渲染、人物宠物和家具宣传图的同源工作区
  * [OUTPUT]: 提供共用保活画布、同源结果交接、原参数与 START 挂载，仅在切换展示时清理浮层
  * [POS]: public 的共享独立工作区边界，不向普通生成接口注册占位功能或提交请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { SCENE_CAST_MODE, SCENE_CAST_PAGE, SCENE_CAST_LABEL, SCENE_CAST_OPEN, SCENE_CAST_IMPORT } from "./scene-cast-handoff.js";
+import { FURNITURE_SHOWCASE_MODE, FURNITURE_SHOWCASE_LABEL } from "./furniture-showcase-config.js";
 import { bindFeatureCatalogFrame } from "./feature-catalog.js?v=10";
 
 const FEATURE_MODE = "aiRenderStudio";
@@ -15,6 +16,7 @@ const WORKSPACES = Object.freeze({
   floorPlanCamera: { title: "平面图机位渲染", url: "/floor-plan-camera.html?embedded=1", dock: "floorPlanCamera" },
   housePlanLayout: { title: "户型平面布局", url: "/house-plan.html?embedded=1", dock: "housePlan" },
   [SCENE_CAST_MODE]: { title: SCENE_CAST_LABEL, url: SCENE_CAST_PAGE, dock: SCENE_CAST_MODE },
+  [FURNITURE_SHOWCASE_MODE]: { title: FURNITURE_SHOWCASE_LABEL, url: "/furniture-showcase.html?embedded=1", dock: FURNITURE_SHOWCASE_MODE },
 });
 
 // --- 仅同源且主页面提供完整槽位时移动原控件，独立打开可保留本页布局 ---

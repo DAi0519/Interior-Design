@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖全景预览纯功能判定、页面/结果层接线源码与共享HTTP安全策略
+ * [INPUT]: 依赖全景预览纯功能判定、页面/结果层接线源码与静态资源模块及共享HTTP安全策略
  * [OUTPUT]: 对外提供仅全景图美化可用、360° dialog 和本地 Pannellum 资产接入的回归保障
  * [POS]: test 的全景预览专项测试，不加载真实图片或启动 WebGL
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -29,9 +29,9 @@ test("360°预览仅对全景图美化开放", () => {
 });
 
 test("页面从本地依赖加载 Pannellum 并提供可关闭预览 dialog", async () => {
-  const [html, server, css] = await Promise.all([
+  const [html, staticSource, css] = await Promise.all([
     read("../public/index.html"),
-    read("../server.mjs"),
+    read("../src/serve-static.mjs"),
     read("../public/panorama-viewer.css"),
   ]);
   assert.match(html, /href="\/vendor\/pannellum\.css"/);
@@ -40,8 +40,8 @@ test("页面从本地依赖加载 Pannellum 并提供可关闭预览 dialog", as
   assert.match(html, /id="panoramaViewerReset"/);
   assert.match(html, /id="panoramaViewerClose"/);
   assert.match(html, /panorama-viewer\.css\?v=2/);
-  assert.match(server, /"\/vendor\/pannellum\.js"/);
-  assert.match(server, /"\/vendor\/pannellum\.css"/);
+  assert.match(staticSource, /"\/vendor\/pannellum\.js"/);
+  assert.match(staticSource, /"\/vendor\/pannellum\.css"/);
   assert.match(SECURITY_HEADERS["Content-Security-Policy"], /img-src 'self' data: blob: https:/);
   assert.match(SECURITY_HEADERS["Content-Security-Policy"], /connect-src 'self' blob:/);
   assert.match(css, /var\(--panel, #fcfcfd\)/);

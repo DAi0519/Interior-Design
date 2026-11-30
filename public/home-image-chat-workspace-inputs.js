@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖首页对话的底栏上传与提示词槽、同源工作区原上传和原表单
- * [OUTPUT]: 桥接户型、渲染台和人宠场景的上传、原图预览及删除、发送状态、按需画布和同源结果
+ * [OUTPUT]: 桥接户型、渲染台、人宠场景和家具宣传图的上传、原图预览及删除、发送状态、按需画布和同源结果
  * [POS]: public 的首页同源工作区输入适配层，原工作区继续负责校验和任务执行
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -27,10 +27,18 @@ const workspaces = {
     error: "#castSourceError", views: "#castProgress, #castResultMeta",
     inlineResult: "#castStageActions, #castStage, #castResultMeta", sourcePreview: true, imageLabel: "场景图",
   },
+  furnitureShowcase: {
+    dock: "#furnitureShowcaseSettingsMount", input: "#furnitureSourceInput", upload: "#furnitureUpload",
+    replace: "#furnitureReplace", remove: "#furnitureRemove", image: "#furnitureThumb", name: "#furnitureSourceName",
+    error: "#furnitureSourceError", views: "#furnitureLivePreview, #furnitureResultPanel, #furnitureJobState",
+    prompt: "#furniturePrompt", promptOrigin: ".furniture-prompt-section", promptLabel: "家具宣传图补充要求",
+    sourcePreview: true, imageLabel: "家具素材",
+  },
 };
 const conversations = {
   housePlanLayout: { frame: 'iframe[src^="/house-plan.html"]', bodyClass: "house-plan-conversation" },
   aiRenderStudio: { frame: 'iframe[src^="/ai-render-studio.html"]', bodyClass: "studio-conversation" },
+  furnitureShowcase: { frame: 'iframe[src^="/furniture-showcase.html"]', bodyClass: "furniture-conversation" },
 };
 
 export function bindHomeWorkspaceInputs(root, slots, { onChange, onCanvasChange, onInlineResult, onSourceChange }) {

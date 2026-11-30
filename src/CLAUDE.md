@@ -19,6 +19,11 @@ house-plan-prompt.mjs: 复用自由设计正文，纯文本/旧JSON兼容、可�
 house-plan-service.mjs: 最终正文直接送模、Agent工作指令分离及同文归档； .2共享SVG烧入空间标注、Agent/生图同字节输入及SHA； 16384-token完整输出预算与截断零生图； 服务端编译Prompt回调供Beta归档； 主卧标注准入、视觉Agent到单次图片生成、默认GPT2.5与两阶段费用回执
 floor-plan-geometry.mjs: 当前Key视觉模型目录、几何Prompt与权限双校验、单次识图建模
 floor-plan-spec.mjs: 严格HouseSpec与洞口/家具范围校验
+serve-static.mjs: 工作台静态文件与安全头，按白名单提供同源 Inter、Pannellum 和家具取景 Three.js 模块
+furniture-showcase-service.mjs: 家具宣传图 2K 模型准入、真实机位冻结、透视导向、摄影导演写词后编译生图参数、实际画幅和回执
+furniture-showcase-api.mjs: 家具宣传图 config/generate/jobs 路由及飞书 Prompt 和模型准入，同 ID 幂等、分阶段进度、回读成片与忙碌守卫
+furniture-showcase-director.mjs: 视觉推理目录默认 DeepSeek，按任务冻结飞书 Prompt、严格解析单条导演提示词并记录来源和摘要
+furniture-showcase-prompt.mjs: 飞书「产品图prompt」读取摄影导演上架版本，核验唯一版本和正文摘要，返回运行时提示词及公开身份
 floor-plan-api.mjs: 户型布局及机位独立 config/jobs，机位专用无模型调用的annotation/preview、归档能力准入、成功槽位异步归档与失败恢复、连接隔离及更新忙碌守卫
 floor-plan-retired-route.mjs: 设计实验室旧页面、资源与 API 返回 410，旧功能书签回到工作台并保留其他查询参数
 floor-plan-archive-input.mjs: 户型布局标注图优先并保留原件； 逐图稳定归档ID、原图/实际送模图及Prompt SHA校验、结果/机位/直出模式/历史裁切元数据/逐图回执投影和串行同步
