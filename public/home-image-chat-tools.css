@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖首页对话、原画布、参数下拉及既有 Style DNA 界面
- * [OUTPUT]: 提供按需画布、对话结果、共用原图附件行、工作区单行底栏与窄屏工具输入
+ * [OUTPUT]: 提供按需画布、由内容撑开的人宠等待与对话结果、共用原图附件行、工作区单行底栏与窄屏工具输入
  * [POS]: public 的首页内嵌工具适配层，仅在对话选择工具时生效
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -49,23 +49,36 @@
   min-inline-size: 0;
 }
 
-.home-image-chat-workspace-result :is(.scene-cast-stage, #studioResultPanel) {
+.home-image-chat-workspace-result :is(.scene-cast-stage, #castResultPanel, #studioResultPanel) {
   padding: 0;
 }
 
-.home-image-chat-workspace-result :is(#castPreview, #studioResultImage) {
+.home-image-chat-workspace-result #castResultPanel {
+  backdrop-filter: none;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+
+/* ---- 对话按内容决定高度，等待区保留文字和占位的高度 ---- */
+.home-image-chat-workspace-result #castProgress {
+  flex: none;
+}
+
+.home-image-chat-workspace-result #castGallery {
+  height: auto;
+  overflow: visible;
+  padding: 0;
+}
+
+.home-image-chat-workspace-result #studioResultImage {
   block-size: auto;
   max-block-size: min(72dvh, 640px);
 }
 
-.home-image-chat-workspace-result :is(#studioEmptyState, #studioSourcePreview, #castEmpty),
-.home-image-chat-workspace-result:has(#castResultMeta[hidden]) #castPreview {
+.home-image-chat-workspace-result :is(#studioEmptyState, #studioSourcePreview, #castStage) {
   display: none;
-}
-
-.home-image-chat-workspace-result #castResultMeta {
-  max-height: none;
-  overflow: visible;
 }
 
 .home-image-chat-source-preview {

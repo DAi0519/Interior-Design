@@ -82,7 +82,7 @@ export function resultMetadata(result, sync = result.sync) {
     ? `输入噪声 ${noise.upscaleInputNoiseScale} · 潜空间噪声 ${noise.upscaleLatentNoiseScale}` : null;
   const syncLabel =
     result.request?.syncMode === "local-only"
-      ? result.upstream?.metadata?.provider === "oneapi" ? "仅本机结果" : "仅 ComfyUI 本机结果"
+      ? (result.request?.provider === "oneapi" || result.upstream?.metadata?.provider === "oneapi" ? "仅本机结果" : "仅 ComfyUI 本机结果")
       : sync?.status === "success"
       ? "已同步飞书"
       : sync?.status === "failed"

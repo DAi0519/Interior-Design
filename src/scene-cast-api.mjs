@@ -1,12 +1,13 @@
 /**
  * [INPUT]: 依赖共享生成任务注册表、JSON读写、独立AI模特生成服务及本机OneAPI会话
- * [OUTPUT]: 提供模型目录和幂等单图任务接口、只读恢复及可下载结果回执数据
+ * [OUTPUT]: 提供模型目录、幂等单模型和多模型任务、只读恢复、原图对照及逐模型结果回执
  * [POS]: src 的AI模特HTTP边界，模型准入和生成复用同一会话，纳入应用更新忙碌守卫
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { createHash } from "node:crypto";
 import { createGenerationJobRegistry } from "./generation-jobs.mjs";
-import { SCENE_CAST_FEATURE, readSceneCastConfig, prepareSceneCastInput, assertSceneCastModelAccess, executeSceneCast } from "./scene-cast-service.mjs";
+import { SCENE_CAST_FEATURE, readSceneCastConfig, prepareSceneCastInput, prepareSceneCastBatchInput,
+  assertSceneCastModelAccess, executeSceneCast, executeSceneCastBatch } from "./scene-cast-service.mjs";
 
 const PREFIX = "/api/scene-cast";
 const JOB_ID = /^[a-zA-Z0-9][a-zA-Z0-9_-]{7,159}$/;
@@ -19,14 +20,21 @@ export function createSceneCastApiHandler({ getImageClient, getOneApiModels, rea
   const admitted = new Map();
 
   async function admit(jobId, input, fingerprint) {
-    const prepared = await prepareSceneCastInput(input);
+    const batch = Object.hasOwn(input, "modelKeys");
+    const prepared = batch ? await prepareSceneCastBatchInput(input) : [await prepareSceneCastInput(input)];
     const client = getImageClient();
-    await assertSceneCastModelAccess(client, prepared);
+    await assertSceneCastModelAccess(client, ...prepared);
     admitted.set(jobId, fingerprint);
-    return generationJobs.enqueue(jobId, { featureMode: SCENE_CAST_FEATURE, total: 1 }, (update) => executeSceneCast(prepared, {
-      client,
-      onProgress(progress) { update({ message: progress.message, stages: progress }); },
-    }));
+    return generationJobs.enqueue(jobId, { featureMode: SCENE_CAST_FEATURE, total: prepared.length }, async (update) => {
+      const result = batch ? await executeSceneCastBatch(prepared, {
+        client,
+        onProgress({ completed, total }) { update({ completed, message: `已完成 ${completed} / ${total} 个模型` }); },
+      }) : await executeSceneCast(prepared[0], {
+        client,
+        onProgress(progress) { update({ message: progress.message, stages: progress }); },
+      });
+      return { ...result, comparisonImage: { dataUrl: prepared[0].source.originalUrl } };
+    });
   }
 
   async function handler(request, response, pathname) {
@@ -37,8 +45,9 @@ export function createSceneCastApiHandler({ getImageClient, getOneApiModels, rea
     if (request.method === "GET" && pathname.startsWith(`${PREFIX}/jobs/`)) {
       const jobId = pathname.slice(`${PREFIX}/jobs/`.length);
       if (!JOB_ID.test(jobId)) throw fail("AI模特任务ID无效");
-      const job = generationJobs.get(jobId) || (pending.has(jobId) ? { jobId, featureMode: SCENE_CAST_FEATURE,
-        status: "running", total: 1, completed: 0, message: "正在核验AI模特设置", result: null, error: null } : null);
+      const admission = pending.get(jobId);
+      const job = generationJobs.get(jobId) || (admission ? { jobId, featureMode: SCENE_CAST_FEATURE,
+        status: "running", total: admission.total, completed: 0, message: "正在核验AI模特设置", result: null, error: null } : null);
       sendJson(response, job ? 200 : 404, job ? { job } : { error: "AI模特任务不存在或已过期" });
       return true;
     }
@@ -60,7 +69,8 @@ export function createSceneCastApiHandler({ getImageClient, getOneApiModels, rea
     let operation = pending.get(jobId)?.operation;
     if (!operation) {
       operation = admit(jobId, input, fingerprint);
-      pending.set(jobId, { fingerprint, operation });
+      const total = Array.isArray(input.modelKeys) ? input.modelKeys.length : 1;
+      pending.set(jobId, { fingerprint, operation, total });
     }
     let job;
     try { job = await operation; }

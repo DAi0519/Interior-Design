@@ -1,12 +1,12 @@
 /**
- * [INPUT]: 依赖统一 API、含精模预设执行方式的结果摘要/安全图片 URL、当前任务标识及原图、真实图片揭示反馈、浏览器 Blob 与同源图片下载接口、二维大图/全景预览器
- * [OUTPUT]: 对外提供空态、真实等待态和错误态、新图揭示、当前与历史结果画廊、按需原图对比、大图与全景预览、耗时摘要、下载、独立飞书同步轮询、首页混合失败摘要和历史成功卡复用
+ * [INPUT]: 依赖统一 API、含精模预设执行方式的结果摘要/安全图片 URL、当前任务标识及原图、真实图片揭示反馈、浏览器 Blob 与同源图片下载接口、二维大图及全景预览器
+ * [OUTPUT]: 对外提供可挂载的当前与历史结果画廊、结果卡和大图的原图对比、下载、信息卡内的可选回执、真实等待态及飞书同步轮询
  * [POS]: public 的生成结果呈现层，承接单模型最多四张或任意数量模型的成功与部分失败结果，隔离下载传输并按功能限定滑动对比与沉浸式预览
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { resultMetadata, secureImageUrl } from "./workbench-utils.js";
-import { bindResultImageViewer } from "./result-image-viewer.js";
+import { bindResultImageViewer } from "./result-image-viewer.js?v=5";
 import { cancelGenerationReveal, revealGenerationImage } from "./generation-feedback.js?v=3";
 import {
   bindPanoramaViewer,
@@ -142,82 +142,84 @@ function failureDisclosure(failed) {
   return details;
 }
 
-export function bindGenerationResults({ api, showToast, omitFailedCards = () => false }) {
-  const imageViewer = bindResultImageViewer();
-  const elements = {
+export function comparisonMedia(resultImage, comparisonImage, modelLabel, startComparing = false) {
+  const doc = resultImage.ownerDocument || document;
+  const media = doc.createElement("div");
+  media.className = "result-media";
+  resultImage.className = "result-output-image";
+  media.append(resultImage);
+  if (!comparisonImage?.dataUrl) return { media, toggle: null };
+
+  media.style.setProperty("--comparison-split", "50%");
+  const before = doc.createElement("img");
+  before.className = "result-before-image";
+  before.src = secureImageUrl(comparisonImage.dataUrl);
+  before.alt = `${modelLabel} 原图`;
+  const divider = doc.createElement("div");
+  divider.className = "result-comparison-divider";
+  divider.ariaHidden = "true";
+  const handle = doc.createElement("span");
+  divider.append(handle);
+  const beforeLabel = doc.createElement("span");
+  beforeLabel.className = "result-comparison-label result-before-label";
+  beforeLabel.textContent = "原图";
+  const afterLabel = doc.createElement("span");
+  afterLabel.className = "result-comparison-label result-after-label";
+  afterLabel.textContent = "结果";
+  const range = doc.createElement("input");
+  range.className = "result-comparison-range";
+  range.type = "range";
+  range.min = "0";
+  range.max = "100";
+  range.value = "50";
+  range.ariaLabel = `${modelLabel} 原图与生成结果对比分界`;
+  range.setAttribute("aria-valuetext", comparisonValueText(50));
+  range.addEventListener("input", () => {
+    const split = normalizeComparisonSplit(range.value);
+    media.style.setProperty("--comparison-split", `${split}%`);
+    range.setAttribute("aria-valuetext", comparisonValueText(split));
+  });
+  range.addEventListener("pointerdown", (event) => {
+    media.classList.add("comparison-dragging");
+    range.setPointerCapture?.(event.pointerId);
+  });
+  const stopDragging = () => media.classList.remove("comparison-dragging");
+  range.addEventListener("pointercancel", stopDragging);
+  range.addEventListener("pointerup", stopDragging);
+  media.append(before, divider, beforeLabel, afterLabel, range);
+
+  const toggle = doc.createElement("button");
+  toggle.type = "button";
+  toggle.className = "result-download-button result-compare-button";
+  toggle.textContent = "滑动对比";
+  toggle.ariaPressed = "false";
+  if (startComparing) {
+    media.classList.toggle("comparison-active", true);
+    toggle.ariaPressed = "true";
+    toggle.textContent = "只看结果";
+  }
+  toggle.addEventListener("click", () => {
+    const active = media.classList.toggle("comparison-active");
+    toggle.ariaPressed = String(active);
+    toggle.textContent = active ? "只看结果" : "滑动对比";
+    if (active) range.focus();
+  });
+  return { media, toggle };
+}
+
+export function bindGenerationResults({ api, showToast, omitFailedCards = () => false, renderDetails, compareInViewer = false, elements = {
     empty: document.querySelector("#emptyState"),
     error: document.querySelector("#errorState"),
     errorMessage: document.querySelector("#errorMessage"),
     gallery: document.querySelector("#resultGallery"),
     loading: document.querySelector("#loadingState"),
     loadingLabel: document.querySelector("#loadingLabel"),
-  };
-  const panorama = bindPanoramaViewer({
-    prepareImage: (input) => prepareBrowserImageDownload(input),
-    showToast,
-  });
+  } }) {
+  const imageViewer = bindResultImageViewer({ comparisonView: compareInViewer });
+  let panorama;
   let renderId = 0;
   let renderedResults;
   const archivedCards = new WeakSet();
-
-  function comparisonMedia(resultImage, comparisonImage, modelLabel) {
-    const media = document.createElement("div");
-    media.className = "result-media";
-    resultImage.className = "result-output-image";
-    media.append(resultImage);
-    if (!comparisonImage?.dataUrl) return { media, toggle: null };
-
-    media.style.setProperty("--comparison-split", "50%");
-    const before = document.createElement("img");
-    before.className = "result-before-image";
-    before.src = secureImageUrl(comparisonImage.dataUrl);
-    before.alt = `${modelLabel} 原图`;
-    const divider = document.createElement("div");
-    divider.className = "result-comparison-divider";
-    divider.ariaHidden = "true";
-    const handle = document.createElement("span");
-    divider.append(handle);
-    const beforeLabel = document.createElement("span");
-    beforeLabel.className = "result-comparison-label result-before-label";
-    beforeLabel.textContent = "原图";
-    const afterLabel = document.createElement("span");
-    afterLabel.className = "result-comparison-label result-after-label";
-    afterLabel.textContent = "结果";
-    const range = document.createElement("input");
-    range.className = "result-comparison-range";
-    range.type = "range";
-    range.min = "0";
-    range.max = "100";
-    range.value = "50";
-    range.ariaLabel = `${modelLabel} 原图与生成结果对比分界`;
-    range.setAttribute("aria-valuetext", comparisonValueText(50));
-    range.addEventListener("input", () => {
-      const split = normalizeComparisonSplit(range.value);
-      media.style.setProperty("--comparison-split", `${split}%`);
-      range.setAttribute("aria-valuetext", comparisonValueText(split));
-    });
-    range.addEventListener("pointerdown", (event) => {
-      media.classList.add("comparison-dragging");
-      range.setPointerCapture?.(event.pointerId);
-    });
-    const stopDragging = () => media.classList.remove("comparison-dragging");
-    range.addEventListener("pointercancel", stopDragging);
-    range.addEventListener("pointerup", stopDragging);
-    media.append(before, divider, beforeLabel, afterLabel, range);
-
-    const toggle = document.createElement("button");
-    toggle.type = "button";
-    toggle.className = "result-download-button result-compare-button";
-    toggle.textContent = "滑动对比";
-    toggle.ariaPressed = "false";
-    toggle.addEventListener("click", () => {
-      const active = media.classList.toggle("comparison-active");
-      toggle.ariaPressed = String(active);
-      toggle.textContent = active ? "只看结果" : "滑动对比";
-      if (active) range.focus();
-    });
-    return { media, toggle };
-  }
 
   function setStage(stage) {
     if (stage !== "gallery") renderedResults = undefined;
@@ -277,7 +279,7 @@ export function bindGenerationResults({ api, showToast, omitFailedCards = () => 
         modelLabel,
         outputFormat: result.request.outputFormat,
       });
-      const link = document.createElement("a");
+      const link = (button.ownerDocument || document).createElement("a");
       link.download = download.fileName;
       link.href = download.objectUrl;
       link.click();
@@ -292,16 +294,17 @@ export function bindGenerationResults({ api, showToast, omitFailedCards = () => 
   }
 
   function resultCard(outcome, { comparisonImage, featureMode }) {
-    const card = document.createElement("article");
+    const doc = elements.gallery.ownerDocument || document;
+    const card = doc.createElement("article");
     card.className = "result-card";
     if (outcome.status === "rejected") {
       card.classList.add("failed");
-      const icon = document.createElement("div");
+      const icon = doc.createElement("div");
       icon.className = "result-card-error";
       icon.textContent = "!";
-      const copy = document.createElement("div");
-      const model = document.createElement("strong");
-      const message = document.createElement("p");
+      const copy = doc.createElement("div");
+      const model = doc.createElement("strong");
+      const message = doc.createElement("p");
       model.textContent = outcome.item.label;
       message.textContent = failureReason(outcome);
       copy.append(model, message);
@@ -310,19 +313,23 @@ export function bindGenerationResults({ api, showToast, omitFailedCards = () => 
     }
 
     const result = outcome.value;
-    const image = document.createElement("img");
+    const image = doc.createElement("img");
     image.alt = `${outcome.item.label} 生成结果`;
     image.src = secureImageUrl(result.images[0].url);
     const comparison = comparisonMedia(image, comparisonImage, outcome.item.label);
-    imageViewer.bind(comparison.media, image);
-    const caption = document.createElement("footer");
-    const copy = document.createElement("div");
-    const model = document.createElement("strong");
-    const meta = document.createElement("span");
-    const actions = document.createElement("div");
-    const duration = document.createElement("span");
-    const download = document.createElement("button");
-    const record = document.createElement("a");
+    imageViewer.bind(comparison.media, image, {
+      renderComparison: compareInViewer && comparison.toggle && (preview => comparisonMedia(
+        preview, comparisonImage, outcome.item.label, comparison.media.classList.contains("comparison-active"),
+      )),
+    });
+    const caption = doc.createElement("footer");
+    const copy = doc.createElement("div");
+    const model = doc.createElement("strong");
+    const meta = doc.createElement("span");
+    const actions = doc.createElement("div");
+    const duration = doc.createElement("span");
+    const download = doc.createElement("button");
+    const record = doc.createElement("a");
     model.textContent = outcome.item.label;
     meta.dataset.resultMeta = "";
     duration.textContent = `总 ${(result.durationMs / 1000).toFixed(1)} 秒`;
@@ -343,12 +350,13 @@ export function bindGenerationResults({ api, showToast, omitFailedCards = () => 
     actions.append(duration);
     if (comparison.toggle) actions.append(comparison.toggle);
     if (isPanoramaPreviewFeature(featureMode)) {
-      const preview = document.createElement("button");
+      const preview = doc.createElement("button");
       preview.type = "button";
       preview.className = "result-download-button panorama-preview-button";
       preview.textContent = "360°预览";
       preview.ariaLabel = `360°预览 ${outcome.item.label} 生成结果`;
       preview.addEventListener("click", () => {
+        panorama ??= bindPanoramaViewer({ prepareImage: prepareBrowserImageDownload, showToast });
         void panorama.open({
           imageUrl: result.images[0].url,
           modelLabel: outcome.item.label,
@@ -358,7 +366,15 @@ export function bindGenerationResults({ api, showToast, omitFailedCards = () => 
       actions.append(preview);
     }
     actions.append(download, record);
-    caption.append(copy, actions);
+    const details = renderDetails?.(doc, result, outcome.item.label);
+    if (details) {
+      caption.className = "result-card-info";
+      const summary = doc.createElement("div");
+      summary.className = "result-card-summary";
+      summary.append(copy, actions);
+      details.classList.add("result-card-details");
+      caption.append(summary, details);
+    } else caption.append(copy, actions);
     card.append(comparison.media, caption);
     updateCardSummary(card, result);
     return card;

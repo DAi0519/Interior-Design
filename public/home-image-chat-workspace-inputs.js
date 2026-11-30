@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖首页对话的底栏上传与提示词槽、同源工作区原上传和原表单
- * [OUTPUT]: 桥接户型、渲染台、人宠场景和家具宣传图的上传、原图预览及删除、发送状态、按需画布和同源结果
+ * [OUTPUT]: 桥接户型、渲染台、人宠场景和家具宣传图的上传、发送状态、原图操作与同源对话结果
  * [POS]: public 的首页同源工作区输入适配层，原工作区继续负责校验和任务执行
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -24,8 +24,8 @@ const workspaces = {
   sceneCast: {
     dock: "#sceneCastSettingsMount", input: "#castSourceFile", upload: "#castSourceUpload",
     remove: "#castSourceRemove", image: "#castSourceThumb", name: "#castSourceUpload .reference-upload-label",
-    error: "#castSourceError", views: "#castProgress, #castResultMeta",
-    inlineResult: "#castStageActions, #castStage, #castResultMeta", sourcePreview: true, imageLabel: "场景图",
+    error: "#castSourceError", views: "#castProgress, #castGallery, #castResultError",
+    inlineResult: "#castResultPanel", sourcePreview: true, imageLabel: "场景图",
   },
   furnitureShowcase: {
     dock: "#furnitureShowcaseSettingsMount", input: "#furnitureSourceInput", upload: "#furnitureUpload",
@@ -149,7 +149,7 @@ export function bindHomeWorkspaceInputs(root, slots, { onChange, onCanvasChange,
     root.dataset.workspaceSource = image ? "ready" : "empty";
     const replaced = Boolean(image) && mutations.some(record =>
       record.target === controls?.image && record.attributeName === "src");
-    const hasResult = visibleViews.some(node => !node.hidden);
+    const hasResult = visibleViews.some(node => !node.hidden && !node.classList.contains("hidden"));
     if (config.inlineResult) {
       slots.result.hidden = !hasResult;
       onInlineResult(hasResult);
@@ -166,7 +166,7 @@ export function bindHomeWorkspaceInputs(root, slots, { onChange, onCanvasChange,
     observedFrame = sourceDoc;
     viewsObserver.disconnect();
     visibleViews = [...(sourceDoc?.querySelectorAll(config.views) || [])];
-    for (const node of visibleViews) viewsObserver.observe(node, { attributes: true, attributeFilter: ["hidden"] });
+    for (const node of visibleViews) viewsObserver.observe(node, { attributes: true, attributeFilter: ["hidden", "class"] });
     moveInlineResult(sourceDoc);
   }
 

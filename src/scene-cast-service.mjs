@@ -1,20 +1,22 @@
 /**
- * [INPUT]: 依赖共享参考图校验、GPT尺寸与模型目录、sharp及OneAPI异步图像编辑客户端
- * [OUTPUT]: 对外提供人物与宠物参数、图片和权限准入，冻结通用互动短词、角色图序、原渲染参数及逐角色图片摘要
+ * [INPUT]: 依赖共享参考图校验、模型尺寸和请求构造、图片请求体积收敛、批任务及OneAPI同步生图和异步编辑
+ * [OUTPUT]: 对外提供工作台的编号参考预处理、按GPT/Banana/Seedream适配的场景送模和多模型回执
  * [POS]: src 的AI渲染成图后编辑服务，独立于控光及二次编辑的替换语义
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { createHash } from "node:crypto";
 import sharp from "sharp";
-import { loadImageBytes } from "./image-artifact.mjs";
-import { MODEL_CONFIGS } from "./model-config.mjs";
+import { runGenerationJobBatch } from "./generation-jobs.mjs";
+import { decodeImageDataUrl, fitImageDataUrlForRequest, loadImageBytes } from "./image-artifact.mjs";
+import { createGenerationRequest, MODEL_CONFIGS } from "./model-config.mjs";
 import { normalizeReferenceImage, REFERENCE_IMAGE_POLICY } from "./reference-image.mjs";
 import { MASK_FILL_GPT_OUTPUT_LIMITS, maskFillGptOutputSize } from "../public/image-mask-fill-geometry.js";
 import { RELIGHT_MODEL_KEY, RELIGHT_MODEL_KEYS } from "../public/image-relight-geometry.js";
 import { AI_RENDER_STUDIO_IMAGE_POLICY } from "./ai-render-studio-definitions.mjs";
 
 export const SCENE_CAST_FEATURE = "sceneCast";
-const WORKFLOW = Object.freeze({ key: "scene-cast", label: "添加人物/宠物", version: "2026-11-17.scene-cast.4" });
+const WORKFLOW = Object.freeze({ key: "scene-cast", label: "添加人物/宠物", version: "2026-11-27.scene-cast.8" });
+const MODEL_KEYS = Object.freeze([...RELIGHT_MODEL_KEYS, "banana2", "banana21", "bananaPro", "seedream5", "seedream5Pro", "seedream55"]);
 const MAX_SUBJECTS = 4;
 const MAX_DESCRIPTION_LENGTH = 1_000;
 const MAX_TRAIT_LENGTH = 120;
@@ -24,11 +26,12 @@ const IMAGE_POLICY = Object.freeze({ accept: AI_RENDER_STUDIO_IMAGE_POLICY.accep
   maxTotalBytes: REFERENCE_IMAGE_POLICY.maxTotalBytes,
   maxDimension: AI_RENDER_STUDIO_IMAGE_POLICY.maxInputEdge, maxPixels: AI_RENDER_STUDIO_IMAGE_POLICY.maxPixels });
 const DEFAULT_RESOLUTION = "1K";
+const DEFAULT_MIXED_RESOLUTION = "2K";
 const SUBJECTS = ["person", "pet"];
 const PEOPLE_FIELDS = ["age", "gender", "region", "build", "hairColor", "description"];
 const PET_FIELDS = ["species", "breed", "description"];
 const INPUT_FIELDS = ["sourceImage", "referenceImage", "referenceSubject", "referenceImages", "subject", "cast", "position", "action",
-  "modelKey", "resolution", "quality", "ratio", "sourceRender"];
+  "requirements", "modelKey", "resolution", "quality", "ratio", "sourceRender"];
 const SOURCE_FIELDS = ["featureMode", "featureLabel", "jobId", "modelKey", "model", "resolution", "quality", "size", "width", "height",
   "renderStyle", "materialMode", "lightingPreset", "sourcePrompt", "actualPrompt", "promptVersion", "promptSha256", "outputSha256",
   "requestId", "parameters", "workflow", "origin"];
@@ -40,21 +43,25 @@ const fail = (message, statusCode = 400) => Object.assign(new Error(message), { 
 const isObject = value => value && typeof value === "object" && !Array.isArray(value);
 const dataUrl = (bytes, mimeType) => `data:${mimeType};base64,${bytes.toString("base64")}`;
 const hasModel = (catalog, model) => Array.isArray(catalog) && catalog.some(entry => (entry?.id || entry?.name) === model.id);
+const modelMethod = key => RELIGHT_MODEL_KEYS.includes(key) ? "editImageAsync" : "generateImage";
+const modelResolution = (key, model) => modelMethod(key) === "editImageAsync" ? DEFAULT_RESOLUTION : model.defaultResolution;
 
 export async function readSceneCastConfig({ getOneApiModels } = {}) {
   let catalog = [], catalogError = false;
   try { if (getOneApiModels) catalog = await getOneApiModels(); }
   catch { catalogError = true; }
-  const models = RELIGHT_MODEL_KEYS.map(key => {
-    const { id, label, sizes, qualityOptions, defaultQuality } = MODEL_CONFIGS[key];
-    return { key, id, label, sizes, qualityOptions, defaultQuality, available: hasModel(catalog, { id }),
-      outputResolutions: Object.keys(Object.values(sizes)[0]), defaultOutputResolution: DEFAULT_RESOLUTION };
+  const models = MODEL_KEYS.map(key => {
+    const model = MODEL_CONFIGS[key];
+    const { id, label, sizes, qualityOptions, defaultQuality = null } = model;
+    return { key, id, label, sizes, qualityOptions, defaultQuality, available: hasModel(catalog, model),
+      outputResolutions: [...new Set(Object.values(sizes).flatMap(Object.keys))], defaultOutputResolution: modelResolution(key, model) };
   });
   const firstAllowed = models.find(model => model.available);
   return { available: Boolean(firstAllowed),
-    reason: firstAllowed ? null : catalogError ? "无法读取OneAPI模型权限，请检查连接" : "请连接有GPT图像编辑权限的OneAPI Key",
+    reason: firstAllowed ? null : catalogError ? "无法读取OneAPI模型权限，请检查连接" : "请连接有图像模型权限的OneAPI Key",
     models, defaultModelKey: firstAllowed?.key || RELIGHT_MODEL_KEY, imagePolicy: IMAGE_POLICY,
-    maxSubjects: MAX_SUBJECTS, referenceRoles: SUBJECTS, maxDescriptionLength: MAX_DESCRIPTION_LENGTH,
+    maxSubjects: MAX_SUBJECTS, referenceRoles: SUBJECTS, supportsIndexedReferences: true, supportsMultipleModels: true,
+    maxDescriptionLength: MAX_DESCRIPTION_LENGTH,
     archiveMode: "local-only", workflow: WORKFLOW };
 }
 
@@ -93,15 +100,22 @@ function normalizeCast(input) {
   return { subject, cast: { people, pets, interaction } };
 }
 
-function referenceUploads(input, subject) {
+function referenceUploads(input, subject, peopleCount) {
   const appliesTo = role => SUBJECTS.includes(role) && (subject === "mixed" || subject === role);
   if (input.referenceImages !== undefined) {
     if (input.referenceImage !== undefined || input.referenceSubject !== undefined) throw fail("不能混用旧版单参考字段和人物/宠物参考图字段");
-    const uploads = checkedObject(input.referenceImages, SUBJECTS, "人物/宠物参考图");
-    return SUBJECTS.filter(role => Object.hasOwn(uploads, role)).map(role => {
-      if (!appliesTo(role)) throw fail(`${REFERENCE_LABELS[role]}需要先启用对应模特`);
-      return { role, image: uploads[role] };
-    });
+    const uploads = checkedObject(input.referenceImages, [...SUBJECTS, "people"], "人物/宠物参考图");
+    const indexed = Object.hasOwn(uploads, "people");
+    if (indexed && Object.hasOwn(uploads, "person")) throw fail("不能混用单张人物参考图和按人物编号的参考图");
+    const people = indexed ? uploads.people : [];
+    if (!Array.isArray(people) || people.length > peopleCount) throw fail("人物参考图列表格式无效或超出已启用人物数");
+    return [
+      ...people.flatMap((image, index) => image === null ? [] : [{ role: "person", subjectIndex: index + 1, image }]),
+      ...SUBJECTS.filter(role => Object.hasOwn(uploads, role)).map(role => {
+        if (!appliesTo(role)) throw fail(`${REFERENCE_LABELS[role]}需要先启用对应模特`);
+        return { role, image: uploads[role] };
+      }),
+    ];
   }
   const referenceSubject = input.referenceImage == null ? undefined
     : input.referenceSubject ?? (subject === "mixed" ? undefined : subject);
@@ -128,7 +142,7 @@ function sourceSnapshot(value, sourceSha256) {
   return JSON.parse(encoded);
 }
 
-async function decodeInput(input, label) {
+async function decodeInput(input, label, { keepOriginal = false } = {}) {
   const image = normalizeReferenceImage(input, IMAGE_POLICY);
   if (!image) throw fail(`请上传${label}`);
   const bytes = Buffer.from(image.imageUrl.split(",")[1], "base64");
@@ -142,6 +156,7 @@ async function decodeInput(input, label) {
     const submitted = oriented ? decoded.data : bytes;
     return { fileName: image.fileName, mimeType: image.mimeType, width: decoded.info.width, height: decoded.info.height,
       originalWidth: metadata.width, originalHeight: metadata.height, originalSizeBytes: bytes.length, submittedSizeBytes: submitted.length,
+      ...(keepOriginal ? { originalUrl: image.imageUrl } : {}),
       originalSha256: sha256(bytes), submittedSha256: sha256(submitted), url: oriented ? dataUrl(submitted, image.mimeType) : image.imageUrl };
   } catch {
     throw fail(`${label}无法解码，或超出单帧4096px、16MP限制`);
@@ -156,7 +171,7 @@ function describeSubjects(entries, label) {
   });
 }
 
-function buildPrompt({ cast, references, position, action }) {
+function buildPrompt({ cast, references, position, action, requirements }) {
   const { people, pets, interaction } = cast;
   const counts = [
     people.length ? `${people.length} ${people.length === 1 ? "person" : "people"}` : "",
@@ -166,7 +181,9 @@ function buildPrompt({ cast, references, position, action }) {
   if (interaction === "no") {
     behavior = "Keep the added subjects independent, without deliberate interaction.";
   } else if (people.length && pets.length && (interaction === "yes" || !action)) {
-    behavior = "Have the people and pets interact naturally in the scene.";
+    behavior = interaction === "auto" && requirements
+      ? "Have the people and pets interact naturally in the scene where their behavior is unspecified."
+      : "Have the people and pets interact naturally in the scene.";
   } else if (interaction === "yes") {
     behavior = "Show natural interaction with the scene.";
   }
@@ -174,91 +191,182 @@ function buildPrompt({ cast, references, position, action }) {
     `Add ${counts.filter(Boolean).join(" and ")} to image 1.`,
     position ? `Position: ${position}` : null,
     action ? `Action: ${action}` : null,
+    requirements ? `Added-subject requirements for appearance, placement and actions: ${JSON.stringify(requirements)}.` : null,
     ...describeSubjects(people, "Person"),
     ...describeSubjects(pets, "Pet"),
     behavior,
-    ...references.map(({ role }, index) => `Use image ${index + 2} only as the identity reference for ${role} 1.`),
+    ...references.map(({ role, subjectIndex = 1 }, index) => `Use image ${index + 2} only as the identity reference for ${role} ${subjectIndex}.`),
+    requirements && references.length ? "When text and an identity reference conflict about that subject's appearance, follow the reference." : null,
     "Preserve the original room design, camera angle and lighting.",
   ].filter(Boolean).join("\n");
 }
 
-export async function prepareSceneCastInput(input) {
-  checkedObject(input, INPUT_FIELDS, "AI模特输入");
-  const { subject, cast } = normalizeCast(input);
-  const uploads = referenceUploads(input, subject);
-  const modelKey = input.modelKey ?? RELIGHT_MODEL_KEY;
-  if (!RELIGHT_MODEL_KEYS.includes(modelKey)) throw fail("请选择支持的GPT图像编辑模型");
+function sceneCastModelOptions(input, modelKey) {
+  if (!MODEL_KEYS.includes(modelKey)) throw fail("请选择支持的图像模型");
   const model = MODEL_CONFIGS[modelKey];
-  const resolution = input.resolution ?? DEFAULT_RESOLUTION;
-  const quality = input.quality ?? model.defaultQuality;
+  const method = modelMethod(modelKey);
+  const resolution = input.resolution ?? modelResolution(modelKey, model);
+  const quality = model.qualityOptions.length ? input.quality ?? model.defaultQuality : null;
   const ratio = input.ratio ?? "auto";
-  if (!model.qualityOptions.includes(quality)) throw fail("所选GPT模型不支持该质量档");
-  if (typeof resolution !== "string" || !Object.hasOwn(Object.values(model.sizes)[0], resolution)) throw fail("请选择1K、2K或4K");
-  if (typeof ratio !== "string" || (ratio !== "auto" && !Object.hasOwn(model.sizes, ratio))) throw fail("所选GPT模型不支持该画幅");
-  const position = optionalText(input.position, "模特位置");
-  const action = optionalText(input.action, "动作与补充要求");
-  const [source, ...references] = await Promise.all([decodeInput(input.sourceImage, "场景原图"),
-    ...uploads.map(async ({ role, image }) => ({ role, ...await decodeInput(image, REFERENCE_LABELS[role]) }))]);
-  if ([source, ...references].reduce((total, image) => total + image.originalSizeBytes, 0) > IMAGE_POLICY.maxTotalBytes) {
-    throw fail("场景图和参考图合计不能超过20MiB");
-  }
-  let size;
-  if (ratio === "auto") {
-    let target;
-    try { target = maskFillGptOutputSize(source, resolution, model.sizes); }
-    catch (error) { throw fail(error.message.replace("Sunburst局部重绘", "AI模特")); }
-    size = `${target.width}x${target.height}`;
-  } else {
-    size = model.sizes[ratio][resolution];
-  }
-  const sourceRender = sourceSnapshot(input.sourceRender, source.originalSha256);
-  const prepared = { cast, subject, position, action, modelKey, model, resolution, quality, ratio, size,
-    source, references, sourceRender };
-  return { ...prepared, prompt: buildPrompt(prepared) };
+  if (model.qualityOptions.length && !model.qualityOptions.includes(quality)) throw fail(`${model.label} 不支持该质量档`);
+  if (typeof ratio !== "string" || (ratio !== "auto" && !Object.hasOwn(model.sizes, ratio))) throw fail(`${model.label} 不支持该画幅`);
+  const sizes = ratio === "auto" ? Object.values(model.sizes) : [model.sizes[ratio]];
+  if (typeof resolution !== "string" || !sizes.some(row => Object.hasOwn(row, resolution))) throw fail(`${model.label} 不支持该分辨率档`);
+  return { modelKey, model, method, resolution, quality, ratio };
 }
 
-export async function assertSceneCastModelAccess(client, prepared) {
+function sceneCastOutputOptions(source, prompt, { modelKey, model, method, resolution, ratio }) {
+  if (method === "generateImage") {
+    const { preview } = createGenerationRequest({ modelKey, prompt, resolution, ratio, outputFormat: "png" },
+      { compiledPrompt: true, preferSourceAspect: ratio === "auto", sourceDimensions: source });
+    return { size: preview.size, resolvedRatio: preview.ratio };
+  }
+  if (ratio !== "auto") return { size: model.sizes[ratio][resolution] };
+  try {
+    const target = maskFillGptOutputSize(source, resolution, model.sizes);
+    return { size: `${target.width}x${target.height}` };
+  } catch (error) {
+    throw fail(error.message.replace("Sunburst局部重绘", "AI模特"));
+  }
+}
+
+async function fitGenerationInput(image) {
+  const url = await fitImageDataUrlForRequest(image.url);
+  if (url === image.url) {
+    return { ...image, submittedMimeType: image.mimeType, submittedWidth: image.width, submittedHeight: image.height };
+  }
+  const bytes = decodeImageDataUrl(url);
+  const { format, width, height } = await sharp(bytes).metadata();
+  return { ...image, url, submittedSha256: sha256(bytes), submittedSizeBytes: bytes.length,
+    submittedMimeType: IMAGE_MIME[format], submittedWidth: width, submittedHeight: height };
+}
+
+async function prepareSceneCastSharedInput(input) {
+  const { subject, cast } = normalizeCast(input);
+  const uploads = referenceUploads(input, subject, cast.people.length);
+  const position = optionalText(input.position, "模特位置");
+  const action = optionalText(input.action, "动作与补充要求");
+  const requirements = optionalText(input.requirements, "补充要求");
+  const references = await Promise.all(uploads.map(async ({ image, ...identity }) => {
+    const { role, subjectIndex } = identity;
+    const label = subjectIndex === undefined ? REFERENCE_LABELS[role] : `人物 ${subjectIndex} 参考图`;
+    return { ...identity, ...await decodeInput(image, label) };
+  }));
+  const referenceBytes = references.reduce((total, image) => total + image.originalSizeBytes, 0);
+  if (referenceBytes >= IMAGE_POLICY.maxTotalBytes) throw fail("场景图和参考图合计不能超过20MiB");
+  const shared = { cast, subject, position, action, requirements, references };
+  let fittedReferences;
+  return { ...shared, prompt: buildPrompt(shared), referenceBytes,
+    fitReferences: () => fittedReferences ??= Promise.all(references.map(fitGenerationInput)) };
+}
+
+async function prepareSceneCastSourceInput(input, shared, models) {
+  const source = await decodeInput(input.sourceImage, "场景原图", { keepOriginal: true });
+  if (source.originalSizeBytes + shared.referenceBytes > IMAGE_POLICY.maxTotalBytes) {
+    throw fail("场景图和参考图合计不能超过20MiB");
+  }
+  const sourceRender = sourceSnapshot(input.sourceRender, source.originalSha256);
+  const { fitReferences, referenceBytes, prompt, ...settings } = shared;
+  const plans = models.map(options => ({ ...settings, source, sourceRender, ...options, ...sceneCastOutputOptions(source, prompt, options), prompt }));
+  if (!plans.some(({ method }) => method === "generateImage")) return plans;
+  const [fittedSource, fittedReferences] = await Promise.all([fitGenerationInput(source), fitReferences()]);
+  return plans.map(plan => plan.method === "generateImage" ? { ...plan, source: fittedSource, references: fittedReferences } : plan);
+}
+
+async function prepareSceneCastModels(input, modelKeys) {
+  const mixed = modelKeys.length > 1 && modelKeys.some(key => modelMethod(key) === "generateImage");
+  const output = mixed ? { ...input, resolution: input.resolution ?? DEFAULT_MIXED_RESOLUTION } : input;
+  const models = modelKeys.map(modelKey => sceneCastModelOptions(output, modelKey));
+  return prepareSceneCastSourceInput(input, await prepareSceneCastSharedInput(input), models);
+}
+
+export async function prepareSceneCastInput(input) {
+  checkedObject(input, INPUT_FIELDS, "AI模特输入");
+  const [prepared] = await prepareSceneCastModels(input, [input.modelKey ?? RELIGHT_MODEL_KEY]);
+  return prepared;
+}
+
+export async function prepareSceneCastBatchInput(input) {
+  checkedObject(input, [...INPUT_FIELDS, "modelKeys"], "AI模特输入");
+  if (Object.hasOwn(input, "modelKey")) throw fail("不能同时提交单个模型和多个模型");
+  if (!Array.isArray(input.modelKeys) || !input.modelKeys.length || input.modelKeys.length > MODEL_KEYS.length) {
+    throw fail(`请选择1至${MODEL_KEYS.length}个图像模型`);
+  }
+  const modelKeys = [...input.modelKeys];
+  if (new Set(modelKeys).size !== modelKeys.length) throw fail("请选择不同的图像编辑模型");
+  return prepareSceneCastModels(input, modelKeys);
+}
+
+export async function assertSceneCastModelAccess(client, ...prepared) {
   let catalog;
   try { catalog = await client.listModels(); }
   catch { throw fail("无法读取OneAPI模型权限，请检查连接", 409); }
-  if (!hasModel(catalog, prepared.model) || typeof client.editImageAsync !== "function") {
-    throw fail("当前OneAPI Key没有所选GPT图像编辑权限", 409);
+  const denied = prepared.filter(({ model, method }) => !hasModel(catalog, model) || typeof client[method] !== "function");
+  if (denied.length) {
+    const message = "当前OneAPI Key没有所选图像模型权限";
+    throw fail(prepared.length > 1 && denied.length ? `${message}：${denied.map(({ model }) => model.label).join("、")}` : message, 409);
   }
 }
 
 export async function executeSceneCast(prepared, { client, onProgress = () => {} }) {
-  const { model, modelKey, source, references, cast, subject, position, action, quality, ratio, resolution,
-    size, sourceRender, prompt } = prepared;
+  const { model, modelKey, method, source, references, cast, subject, position, action, requirements, quality, ratio, resolution,
+    size, resolvedRatio, sourceRender, prompt } = prepared;
   const images = [source, ...references].map(image => ({ image_url: image.url }));
+  const gpt = method === "editImageAsync";
   const startedAt = Date.now();
   onProgress({ phase: "executing", message: `${model.label} 正在将模特融入场景` });
-  const generated = await client.editImageAsync({ model: model.id, images, prompt, size, quality, n: 1,
+  const generated = await client[method]({ model: model.id, images, prompt, size, ...(quality ? { quality } : {}), n: 1,
     output_format: "png", response_format: "b64_json" }, {
     onSubmitted({ id, status }) { onProgress({ phase: "executing", message: "AI模特已提交，正在后台生成", upstreamResponseId: id, upstreamStatus: status }); },
   });
-  if (generated.images?.length !== 1) throw fail("GPT编辑未返回唯一结果图片", 502);
+  if (generated.images?.length !== 1) throw fail("模型未返回唯一结果图片", 502);
   const outputBytes = await loadImageBytes(generated.images[0].url);
-  let native;
+  const [requestedWidth, requestedHeight] = size.split("x").map(Number);
+  const pixelLimit = gpt ? MASK_FILL_GPT_OUTPUT_LIMITS.maxOutputPixels : Math.max(IMAGE_POLICY.maxPixels, requestedWidth * requestedHeight);
+  let native, delivery;
   try {
-    const image = sharp(outputBytes, { failOn: "error", limitInputPixels: MASK_FILL_GPT_OUTPUT_LIMITS.maxOutputPixels });
+    const image = sharp(outputBytes, { failOn: "error", limitInputPixels: pixelLimit });
     native = await image.metadata();
-    if (native.format !== "png" || (native.pages || 1) !== 1) throw new Error("format");
-    await image.stats();
-  } catch { throw fail("GPT编辑未返回有效的单帧PNG图片", 502); }
-  if (`${native.width}x${native.height}` !== size) throw fail(`GPT编辑返回${native.width}×${native.height}，与请求尺寸${size}不一致`, 502);
-  const outputSha256 = sha256(outputBytes);
-  const referenceImages = references.map(({ url: unusedUrl, ...receipt }, index) => ({ ...receipt, imageIndex: index + 2 }));
+    const validFormat = gpt ? native.format === "png" : Object.hasOwn(IMAGE_MIME, native.format);
+    if (!validFormat || (native.pages || 1) !== 1) throw new Error("format");
+    if (native.format === "png") {
+      await image.stats();
+      delivery = outputBytes;
+    } else delivery = await image.png().toBuffer();
+  } catch { throw fail(gpt ? "GPT编辑未返回有效的单帧PNG图片" : "模型未返回有效的单帧图片", 502); }
+  const sizeMatched = `${native.width}x${native.height}` === size;
+  if (gpt && !sizeMatched) throw fail(`GPT编辑返回${native.width}×${native.height}，与请求尺寸${size}不一致`, 502);
+  const nativeSha256 = sha256(outputBytes);
+  const outputSha256 = delivery === outputBytes ? nativeSha256 : sha256(delivery);
+  const referenceImages = references.map(({ url: unusedUrl, originalUrl: unusedOriginal, ...receipt }, index) => ({ ...receipt, imageIndex: index + 2 }));
   const reference = referenceImages.length === 1 ? referenceImages[0] : null;
-  return { durationMs: Date.now() - startedAt, images: [{ url: dataUrl(outputBytes, "image/png") }],
+  return { durationMs: Date.now() - startedAt, images: [{ url: dataUrl(delivery, "image/png") }],
     request: { model: model.id, modelKey, provider: "oneapi", resolution, quality, ratio, size, subject, position, action,
+      ...(resolvedRatio ? { resolvedRatio } : {}),
+      ...(requirements ? { requirements } : {}),
       cast, referenceSubjects: referenceImages.map(entry => entry.role), referenceSubject: reference?.role ?? null,
       sourceRender, outputFormat: "png", syncMode: "local-only" },
     upstream: { requestId: generated.requestId ?? null, usageCost: generated.usageCost ?? null, transport: generated.transport,
       metadata: { prompt, submittedPromptSha256: sha256(prompt), referenceImageCount: images.length, referenceImages,
         sourceFileName: source.fileName, sourceWidth: source.width, sourceHeight: source.height, sourceSha256: source.originalSha256,
+        submittedSourceWidth: source.submittedWidth ?? source.width, submittedSourceHeight: source.submittedHeight ?? source.height,
+        submittedSourceMimeType: source.submittedMimeType ?? source.mimeType, submittedSourceSizeBytes: source.submittedSizeBytes,
         submittedSourceSha256: source.submittedSha256, referenceFileName: reference?.fileName ?? null,
         referenceWidth: reference?.width ?? null, referenceHeight: reference?.height ?? null, referenceSha256: reference?.originalSha256 ?? null,
         submittedReferenceSha256: reference?.submittedSha256 ?? null, actualOutputWidth: native.width, actualOutputHeight: native.height,
-        outputWidth: native.width, outputHeight: native.height, outputSha256 } },
+        outputWidth: native.width, outputHeight: native.height, requestedSize: size, sizeMatched,
+        nativeFormat: native.format, nativeSha256, outputConverted: delivery !== outputBytes, outputSha256 } },
     workflow: WORKFLOW };
+}
+
+export async function executeSceneCastBatch(prepared, { client, onProgress }) {
+  const items = prepared.map(item => ({ ...item, key: item.modelKey, label: item.model.label }));
+  const outcomes = await runGenerationJobBatch({ items, onProgress, execute: item => executeSceneCast(item, { client }) });
+  return { outputs: outcomes.map(({ index, status, value, reason }) => {
+    const { modelKey, model } = prepared[index];
+    const identity = { modelKey, model: model.id, modelLabel: model.label };
+    return status === "fulfilled"
+      ? { ...identity, status: "success", result: value }
+      : { ...identity, status: "failed", error: reason.message.slice(0, 1000) };
+  }) };
 }

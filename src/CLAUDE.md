@@ -42,8 +42,8 @@ ai-render-studio-definitions.mjs: 独立8MiB/4096px输入、单次工作流版�
 ai-render-studio-prompt.mjs: 独立飞书AI渲染台Prompt表tbl9Djf4iVWzRxf5的完整JSON严格解析/唯一上架版本SHA与脱敏配置，禁止跨表回退
 ai-render-studio-service.mjs: GPT2.6双模型身份/权限与历史兼容； 同库九卡原词/原光影与typed控光/四种风格同次Sunburst渲染，用户原文及typed控光前置/快照冻结/权限门禁/原生PNG与私有实际Prompt回执
 ai-render-studio-api.mjs: GPT2.6双模型身份/权限与历史兼容； 独立config/jobs与当前进程幂等、只读恢复/同步状态和仅归档重试，忙碌检查包括生成与同步
-scene-cast-service.mjs: 人物宠物通用互动短词、选填动作覆盖自动行为、旧单参考兼容与分角色可选参考，场景→人物→宠物图序及20MiB合计准入，原件/送模尺寸、SHA、实际提示词和费用回执
-scene-cast-api.mjs: 独立AI模特config/jobs，本机会话模型权限、同ID幂等、只读任务恢复、可下载回执与更新忙碌守卫
+scene-cast-service.mjs: 人物宠物通用互动短词、独立补充要求、旧单参考兼容及逐人参考图绑定，GPT/Banana/Seedream 适配、原件/送模尺寸与摘要、实际提示词和费用回执
+scene-cast-api.mjs: 独立 AI 模特配置与任务，当前会话模型权限、幂等单模型和多模型执行、只读恢复、原图与分模型回执及更新忙碌守卫
 white-model-lighting.mjs: 白模可选纯词光影规范化、卡片版本SHA入队/执行复核、Agent输入优先级与脱敏归档身份，自动不读库，不加载精模规则或卡片原图
 lighting-transfer-prompt.mjs: 独立飞书光影转换Prompt表tblOQOF7m7eKMIAA的上架版本/正文SHA与脱敏目录，缺失下架阻断，不改精模迁移规则
 lighting-transfer-workflow.mjs: 已有效果图与库卡片原图双图迁移，用户原文先于独立保护Prompt/版本冻结，实际送模正文与原件SHA和图序同文归档

@@ -1,13 +1,13 @@
 {
   "name": "canvas-lab",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "type": "module",
   "description": "公司图像模型的本地运营与测试工作台",
   "releaseNotes": [
-    "AI 渲染新增家具宣传图，支持商品照片和内嵌贴图的 GLB，可选择 12 个室内外摄影场景。",
-    "GLB 支持拖入、定距旋转和自定义机位，右侧采用全区透视网格，送图按选定画幅输出无网格 PNG。",
-    "摄影导演按场景和取景生成拍摄方案。成片以 2K 输出，并与实际送图并排验款。"
+    "添加人物/宠物支持逐人设置、可选角色参考图，以及 GPT Image、Banana 和 Seedream 多模型对照。",
+    "修复首页人宠合成等待区折叠。进度、结果和失败提示在对话中显示，同行参数文字共用基线。",
+    "平面图机位参数与视图切换共用一条工具栏，宽画布下与左侧参数表头齐平。桌面角度读数更紧凑，仍可直接编辑。"
   ],
   "scripts": {
     "benchmark": "node --env-file-if-exists=.env.local benchmark-runner.mjs",

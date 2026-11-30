@@ -9,9 +9,9 @@ import { bindHomeChatParameters } from "./home-image-chat-parameters.js?v=11";
 import { bindHomeNativeTools } from "./home-image-chat-native-tools.js?v=10";
 import { bindHomeImageCamera } from "./home-image-chat-camera.js?v=8";
 import { bindHomeCanvasPanel } from "./home-image-chat-canvas-panel.js";
-import { bindHomeWorkspaceInputs } from "./home-image-chat-workspace-inputs.js?v=10";
+import { bindHomeWorkspaceInputs } from "./home-image-chat-workspace-inputs.js?v=11";
 import { bindEmbeddedWorkspaceQuickParameters } from "./workspace-quick-parameters.js?v=8";
-import { bindResultImageViewer } from "./result-image-viewer.js?v=2";
+import { bindResultImageViewer } from "./result-image-viewer.js?v=5";
 import { bindHomeChatToolbar } from "./home-image-chat-toolbar.js?v=3";
 
 const DEFAULT_TEXT_MODEL = "banana2";

@@ -1,38 +1,42 @@
 /**
- * [INPUT]: 依赖添加人物/宠物的常见特征、场景位置和动作语义
- * [OUTPUT]: 提供可直接送模的中文预设、按物种筛选的品种以及按模特组合选择的动作
- * [POS]: public 的人物宠物表单选项目录，空值交模型自动选择
+ * [INPUT]: 依赖添加人物/宠物的随机生成选项与公开模型尺寸和质量目录
+ * [OUTPUT]: 提供人数上限、人物年龄段、性别、猫狗种类与多模型共同出图规格
+ * [POS]: public 的人宠预设，供独立工作台与批量跑图共用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
+export const MAX_SCENE_CAST_PEOPLE = 3;
 export const CAST_PRESETS = {
   age: ["儿童", "青少年", "青年", "中年", "老年"],
   gender: ["女性", "男性"],
-  region: ["东亚", "东南亚", "南亚", "中东", "欧洲", "非洲", "北美", "拉丁美洲"],
-  build: ["纤瘦", "匀称", "健壮", "丰腴"],
-  hairColor: ["黑色", "深棕色", "浅棕色", "金色", "红棕色", "银灰色"],
-  outfit: ["居家休闲穿搭", "日常简约穿搭", "商务休闲穿搭", "正式着装", "运动穿搭", "米色针织衫搭配深色长裤"],
-  species: ["猫", "狗", "兔子", "仓鼠", "豚鼠", "鹦鹉"],
-  petAppearance: ["棕白双色", "黑白双色", "灰白双色", "黑白棕三色", "黑色", "奶油色", "虎斑", "长毛", "短毛"],
-  position: ["画面左侧", "画面中间", "画面右侧", "近景", "中景", "远景", "沙发旁", "床沿", "地毯上", "地毯边", "窗边", "入口附近"],
+  species: ["猫", "狗"],
 };
 
-const BREEDS = {
-  猫: ["中华田园猫", "英国短毛猫", "美国短毛猫", "布偶猫", "缅因猫", "暹罗猫"],
-  狗: ["中华田园犬", "柯基", "柴犬", "金毛", "拉布拉多", "贵宾犬", "比熊犬", "杰克罗素梗"],
-  兔子: ["荷兰侏儒兔", "荷兰垂耳兔", "狮子兔"],
-  仓鼠: ["叙利亚仓鼠", "三线仓鼠", "罗伯罗夫斯基仓鼠"],
-  豚鼠: ["短毛豚鼠", "阿比西尼亚豚鼠", "秘鲁长毛豚鼠"],
-  鹦鹉: ["虎皮鹦鹉", "玄凤鹦鹉", "牡丹鹦鹉"],
-};
+export const QUALITY_LABELS = { low: "低", medium: "中", high: "高", xhigh: "极高", max: "最高" };
+const choices = (values, labels = {}) => values.map(value => ({ value, label: labels[value] || value }));
 
-export function breedChoices(species) {
-  if (species) return Object.hasOwn(BREEDS, species) ? BREEDS[species] : [];
-  return [...BREEDS.猫, ...BREEDS.狗];
+function commonOptions(models, values) {
+  const [first, ...others] = models;
+  return first ? values(first).filter(value => others.every(model => values(model).includes(value))) : [];
 }
 
-export function actionChoices({ people, pets }) {
-  if (people && pets) return ["人物与宠物自然互动", "人物坐下，宠物趴在身旁", "人物轻抚宠物", "人物伸手让宠物闻", "人物陪宠物玩耍", "人物和宠物一起看向镜头"];
-  if (pets) return ["自然趴卧", "安静端坐", "缓步走动", "看向镜头", "低头嗅闻", "自然玩耍"];
-  return people ? ["自然站立", "坐下休息", "走动经过", "看向窗外", "坐着阅读", "与家具自然互动"] : [];
+export function sceneCastOutputOptions(models, { currentRatio, currentResolution, currentQuality } = {}) {
+  const resolutions = commonOptions(models, model => model.outputResolutions
+    ?? [...new Set(Object.values(model.sizes || {}).flatMap(Object.keys))]);
+  const preferredResolution = models[0]?.defaultOutputResolution || models[0]?.defaultResolution;
+  const resolution = resolutions.includes(currentResolution) ? currentResolution
+    : resolutions.includes("2K") ? "2K" : resolutions.includes(preferredResolution) ? preferredResolution : resolutions[0];
+  const ratios = commonOptions(models, model => Object.keys(model.sizes || {})
+    .filter(ratio => model.sizes[ratio]?.[resolution]));
+  const qualityModels = models.filter(model => model.qualityOptions?.length);
+  const qualities = commonOptions(qualityModels, model => model.qualityOptions);
+  const quality = qualities.includes(currentQuality) ? currentQuality
+    : qualities.includes(qualityModels[0]?.defaultQuality) ? qualityModels[0].defaultQuality : qualities[0];
+  return {
+    resolution, resolutionOptions: choices(resolutions),
+    ratio: ratios.includes(currentRatio) ? currentRatio : "auto",
+    ratioOptions: [{ value: "auto", label: "原图" }, ...choices(ratios)],
+    quality, qualityOptions: choices(qualities, QUALITY_LABELS),
+    qualityModelCount: qualityModels.length,
+  };
 }

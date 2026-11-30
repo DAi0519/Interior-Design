@@ -56,7 +56,8 @@ ai-render-studio-api.test.mjs: 独立任务HTTP/入队前准入/同ID幂等、�
 furniture-showcase-api.test.mjs: 2K 画幅准入、GLB 取景同字节、自定义机位边界与回读、透视导向、摄影和光影、重复任务及异常输出校验
 furniture-showcase-director.test.mjs: 视觉推理默认 DeepSeek、飞书版本冻结、两阶段调用顺序、透视约束及错误输出阻断生图
 furniture-model-preview.test.mjs: 跨窗口拖入 GLB、内嵌网格和贴图离线解析、图片解码回退与释放、外链阻断、资源序号错误及 WebGL 初始化分流
-scene-cast-api.test.mjs: 跨底图通用互动短词和显式行为、双身份三图送模顺序、EXIF转向前后摘要、角色单参考兼容、原渲染参数、权限、幂等和同源嵌入
+scene-cast-api.test.mjs: GPT/Banana/Seedream 离线请求构造、编号参考绑定、逐模型结果与失败、旧单参考及动作、摘要、权限、幂等和同源嵌入
+scene-cast-ui.test.mjs: 主工作台人数与宠物选择、角色独立参考草稿、模型与共同规格、单次提交、旧任务和共享画廊回执。
 codex-workspace-action.test.mjs: Codex短命令长度/Bash语法、带空格路径定位、已有服务零重启、冷启动端口显式传递与HTTP超时退出；临时命令替身不触真实服务
 white-model-lighting-ui.test.mjs: 主工作台真实共享图卡默认自动/单选、精模规则独立与能力门禁、轻量三字段及跨功能/损坏草稿隔离、版本刷新阻断/重选、Prompt复用身份与任务恢复；内存DOM/存储，无网络或生图
 white-model-lighting.test.mjs: 用户原文首字段/Agent设计保留及同文归档、白模自动兼容、智能默认/平台风格纯词整合、最终单图、缓存隔离、卡片漂移零调用与脱敏归档合同

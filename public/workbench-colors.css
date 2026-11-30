@@ -1,11 +1,12 @@
 /**
- * [INPUT]: 依赖 DESIGN.md 的银灰配色、文字对比度和状态色规则
- * [OUTPUT]: 三个工作台及嵌入工具共用的画布、表面、分隔线和文字颜色
- * [POS]: public 的共享 CSS 颜色变量，由生图、批量跑图和模型评测的基础样式加载
+ * [INPUT]: 依赖 DESIGN.md 的工作台表头、银灰配色、文字对比度和状态色规则
+ * [OUTPUT]: 三个工作台及嵌入工具共用的表头高度、画布、表面、分隔线和文字颜色
+ * [POS]: public 的共享工作台 CSS 令牌，由生图、批量跑图和模型评测的基础样式加载
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 :root {
+  --workbench-header-height: 52px;
   --bg: oklch(0.97 0.001 286);
   --panel: oklch(0.991 0.001 286);
   --surface-sidebar: oklch(0.973 0.001 286);

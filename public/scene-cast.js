@@ -1,17 +1,17 @@
 /**
- * [INPUT]: 依赖共享下拉、人物宠物特征/位置动作目录、角色参考图上传、生图反馈、同源结果与异步任务 API
- * [OUTPUT]: 提供共享参数挂载、场景图上传与删除、选择性重置场景结果、逐角色设置与参考图及任务恢复
+ * [INPUT]: 依赖共享模型多选、结果画廊、人宠预设与共同出图规格、图像上传与合成任务 API
+ * [OUTPUT]: 管理最多三位人物和一只宠物的参考图及属性、跨模型共同规格与质量档、任务恢复、逐图滑动对比和合成回执
  * [POS]: public 的人物宠物合成控制器；原渲染参数、配角参考及草稿保留在独立工作区
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { api, fillSelect, formatBytes, readFileAsInput } from "./workbench-utils.js";
 import { readImageDimensions } from "./image-ratio.js";
-import { prepareBrowserImageDownload } from "./generation-results.js";
+import { bindGenerationResults, prepareBrowserImageDownload } from "./generation-results.js?v=10";
 import { SCENE_CAST_IMPORT } from "./scene-cast-handoff.js";
 import { mountWorkspaceControls } from "./ai-render-studio-host.js?v=4";
-import { CAST_PRESETS, actionChoices, breedChoices } from "./scene-cast-presets.js";
-import { cancelGenerationReveal, revealGenerationImage } from "./generation-feedback.js?v=3";
+import { CAST_PRESETS, MAX_SCENE_CAST_PEOPLE, QUALITY_LABELS, sceneCastOutputOptions } from "./scene-cast-presets.js?v=3";
+import { bindModelMultiSelect } from "./model-multi-select.js";
 
 const nodes = new Map([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
 const by = id => nodes.get(id);
@@ -29,13 +29,9 @@ if (mountWorkspaceControls("sceneCast", settingsPanel, actionPanel)) {
 
 const API = "/api/scene-cast";
 const SESSION = "canvas-lab:scene-cast:job:v1";
-const MAX_CAST = 4;
-const CUSTOM = "__custom__";
-const UPLOAD_PREFIXES = { source: "castSource", person: "castPersonRef", pet: "castPetRef" };
 const REFERENCE_LABELS = { person: "人物", pet: "宠物" };
 const DEFAULT_POLICY = { accept: ["image/png", "image/jpeg", "image/webp"], maxBytesPerImage: 8 * 1024 * 1024,
   maxTotalBytes: 20 * 1024 * 1024, maxDimension: 4096, maxPixels: 16 * 1024 * 1024 };
-const QUALITY_LABELS = { low: "低", medium: "中", high: "高", xhigh: "极高", max: "最高" };
 const SOURCE_LABELS = {
   featureLabel: "原功能", model: "原渲染模型", modelKey: "渲染模型标识", size: "原渲染尺寸", width: "宽度（px）",
   height: "高度（px）", resolution: "分辨率", quality: "质量", renderStyle: "渲染风格", materialMode: "材质策略",
@@ -44,22 +40,90 @@ const SOURCE_LABELS = {
   requestId: "原请求 ID", outputSha256: "原图指纹", origin: "结果来源",
 };
 const RESULT_LABELS = {
-  model: "合成模型", size: "输出尺寸", ratio: "画幅", resolution: "分辨率", quality: "质量",
+  model: "合成模型", size: "输出尺寸", requestedSize: "请求尺寸", ratio: "画幅", resolution: "分辨率", quality: "质量",
   cast: "模特参数", referenceRoles: "参考图用途", referenceFiles: "参考图文件", position: "位置", action: "动作与补充要求",
+  requirements: "补充要求",
   actualPrompt: "实际送模提示词", jobId: "合成任务 ID", outputSha256: "合成图指纹",
 };
 const state = {
-  config: null, source: null, person: null, pet: null, sourceRender: null, result: null,
-  comparing: false, jobId: null, revealJobId: null, running: false, checking: false, waitingForCheck: false, configLoading: false,
-  pending: new Set(), sequence: { source: 0, person: 0, pet: 0 }, pollTimer: null, pendingImport: null,
+  config: null, modelKeys: [], sourceRender: null,
+  jobId: null, revealJobId: null, running: false, checking: false, waitingForCheck: false, configLoading: false,
+  pending: new Set(), pollTimer: null, pendingImport: null,
 };
 const policy = () => ({ ...DEFAULT_POLICY, ...state.config?.imagePolicy });
-const selectedModel = () => state.config?.models?.find(model => model.key === by("castModel").value);
+const selectedModels = () => state.modelKeys.map(key => state.config?.models?.find(model => model.key === key)).filter(Boolean);
+const modelPicker = bindModelMultiSelect({
+  container: by("castModel"),
+  presentOption: model => ({ label: model.label, reason: model.available ? "" : "无 OneAPI 权限",
+    selectable: model.available || state.modelKeys.includes(model.key) }),
+  onChange(keys) {
+    state.modelKeys = keys;
+    applyModels();
+  },
+  onMessage: message => alertAt("castModelError", message),
+});
+const gallery = bindGenerationResults({
+  api,
+  compareInViewer: true,
+  showToast: message => alertAt("castResultStatus", message),
+  elements: { empty: by("castStage"), loading: by("castProgress"), loadingLabel: by("castProgressText"),
+    gallery: by("castGallery"), error: by("castResultError"), errorMessage: by("castResultErrorMessage") },
+  renderDetails: renderResultDetails,
+});
 
-function alertAt(id, message = "") {
-  by(id).textContent = message;
-  by(id).hidden = !message;
+function setAlert(target, message = "") {
+  target.textContent = message;
+  target.hidden = !message;
 }
+
+function alertAt(id, message) {
+  setAlert(by(id), message);
+}
+
+function createUpload(prefix, label, section) {
+  const fields = [["file", "File"], ["button", "Upload"], ["thumb", "Thumb"], ["hint", "Hint"], ["remove", "Remove"], ["error", "Error"]];
+  const parts = Object.fromEntries(fields.map(([name, part]) => {
+    const id = `${prefix}${part}`;
+    const node = section ? section.querySelector(`[data-upload-part="${part}"]`) : by(id);
+    if (section) node.setAttribute("id", id);
+    return [name, node];
+  }));
+  if (section) {
+    parts.button.setAttribute("aria-controls", `${prefix}File`);
+    parts.button.setAttribute("aria-describedby", `${prefix}Hint`);
+    parts.remove.setAttribute("aria-label", `移除${label}`);
+  }
+  return { ...parts, label, image: null, sequence: 0 };
+}
+
+function createRole(type, index = 0) {
+  const person = type === "person";
+  const prefix = person ? `castPerson${index + 1}` : "castPet";
+  const label = person ? `人物 ${index + 1}` : "宠物";
+  const section = by("castRoleTemplate").content.firstElementChild.cloneNode(true);
+  section.setAttribute("id", prefix);
+  const title = section.querySelector("h3");
+  title.setAttribute("id", `${prefix}Title`);
+  title.textContent = label;
+  section.setAttribute("aria-labelledby", `${prefix}Title`);
+  const settings = by(person ? "castPersonTemplate" : "castPetTemplate").content.firstElementChild.cloneNode(true);
+  settings.setAttribute("id", `${prefix}Settings`);
+  const controls = [...settings.querySelectorAll("select[data-trait]")];
+  for (const select of controls) {
+    const options = CAST_PRESETS[select.dataset.trait].map(value => ({ value, label: value }));
+    fillSelect(select, [{ value: "", label: "自动" }, ...options], "");
+  }
+  section.append(settings);
+  const upload = createUpload(`${prefix}Ref`, person ? `${label} 的参考图` : "宠物参考图", section);
+  by(person ? "castPeople" : "castPets").append(section);
+  return { type, index, section, settings, controls, upload };
+}
+
+const sourceUpload = createUpload("castSource", "场景图");
+const personRoles = Array.from({ length: MAX_SCENE_CAST_PEOPLE }, (_, index) => createRole("person", index));
+const petRole = createRole("pet");
+const allRoles = [...personRoles, petRole];
+const allUploads = [sourceUpload, ...allRoles.map(role => role.upload)];
 
 function textParam(value) {
   if (typeof value === "object") return JSON.stringify(value, null, 2);
@@ -95,31 +159,30 @@ function remember(jobId) {
 function resetSourceResult(sourceRender = null) {
   clearTimeout(state.pollTimer);
   state.sourceRender = sourceRender;
-  state.result = null;
-  state.comparing = false;
   state.waitingForCheck = false;
   remember(null);
   alertAt("castJobError");
+  alertAt("castResultStatus");
 }
 
-function updateUpload(kind) {
-  const prefix = UPLOAD_PREFIXES[kind];
-  const image = state[kind], thumb = by(`${prefix}Thumb`), button = by(`${prefix}Upload`);
+function updateUpload(upload) {
+  const { image, thumb, button, remove } = upload;
+  const isSource = upload === sourceUpload;
   thumb.hidden = !image;
   if (image) thumb.src = image.dataUrl;
   else thumb.removeAttribute("src");
   button.querySelector("svg").toggleAttribute("hidden", Boolean(image));
-  const label = kind === "source" ? "添加场景图" : `添加或拖入${REFERENCE_LABELS[kind]}参考图`;
+  const label = isSource ? "添加场景图" : "添加参考图";
   button.querySelector(".reference-upload-label").textContent = image?.name || label;
   button.title = image ? `${image.name} · 点击或拖入新图替换` : "";
-  by(`${prefix}Remove`).hidden = !image;
-  if (kind === "source") {
+  remove.hidden = !image;
+  if (isSource) {
     button.setAttribute("aria-label", image ? `更换场景图，当前 ${image.name}` : "添加场景图，必填");
     by("castSourceDetails").hidden = !state.sourceRender;
     by("castSourceDetails").open = false;
     parameterRows(by("castSourceParams"), SOURCE_LABELS, state.sourceRender);
   } else {
-    by(`${prefix}Count`).textContent = image ? "1 / 1" : "0 / 1";
+    button.setAttribute("aria-label", image ? `更换${upload.label}，当前 ${image.name}` : `添加${upload.label}`);
   }
 }
 
@@ -133,13 +196,13 @@ function imageInputIssue(file) {
   return null;
 }
 
-async function acceptImage(kind, readFile, sourceRender = null) {
+async function acceptImage(upload, readFile, sourceRender = null) {
   if (state.running) {
     alertAt("castJobError", "合成任务进行中，请在当前任务结束后更换场景图。");
     return;
   }
-  const seq = ++state.sequence[kind], errorId = `${UPLOAD_PREFIXES[kind]}Error`;
-  state.pending.add(kind); alertAt(errorId); render();
+  const seq = ++upload.sequence;
+  state.pending.add(upload); setAlert(upload.error); render();
   try {
     const file = await readFile();
     const issue = imageInputIssue(file);
@@ -150,28 +213,26 @@ async function acceptImage(kind, readFile, sourceRender = null) {
     if (!size.width || !size.height || Math.max(size.width, size.height) > rules.maxDimension || size.width * size.height > rules.maxPixels) {
       throw new Error(`图片超出单边 ${rules.maxDimension}px 或 ${(rules.maxPixels / 1_000_000).toFixed(1)} 百万像素限制。`);
     }
-    if (seq !== state.sequence[kind]) return;
-    state[kind] = { ...input, ...size };
-    if (kind === "source") {
-      resetSourceResult(sourceRender ? { ...sourceRender, width: size.width, height: size.height } : null);
-    }
-    updateUpload(kind);
-    renderPreview();
+    if (seq !== upload.sequence) return;
+    upload.image = { ...input, ...size };
+    const isSource = upload === sourceUpload;
+    if (isSource) resetSourceResult(sourceRender ? { ...sourceRender, width: size.width, height: size.height } : null);
+    updateUpload(upload);
+    if (isSource) renderPreview();
   } catch (error) {
-    if (seq === state.sequence[kind]) alertAt(errorId, error.message || "无法读取图片。");
+    if (seq === upload.sequence) setAlert(upload.error, error.message || "无法读取图片。");
   } finally {
-    if (seq === state.sequence[kind]) { state.pending.delete(kind); render(); }
+    if (seq === upload.sequence) { state.pending.delete(upload); render(); }
   }
 }
 
-function bindUpload(kind) {
-  const prefix = UPLOAD_PREFIXES[kind];
-  const input = by(`${prefix}File`), button = by(`${prefix}Upload`);
+function bindUpload(upload) {
+  const { file: input, button, remove } = upload;
   button.addEventListener("click", () => input.click());
   input.addEventListener("change", () => {
     const file = input.files?.[0];
     input.value = "";
-    if (file) void acceptImage(kind, () => file);
+    if (file) void acceptImage(upload, () => file);
   });
   for (const eventName of ["dragenter", "dragover"]) button.addEventListener(eventName, event => {
     event.preventDefault();
@@ -182,20 +243,20 @@ function bindUpload(kind) {
     event.preventDefault();
     button.classList.remove("dragging");
     const file = event.dataTransfer?.files?.[0];
-    if (file) void acceptImage(kind, () => file);
+    if (file) void acceptImage(upload, () => file);
   });
-  by(`${prefix}Remove`).addEventListener("click", () => {
-    if (state.running || !state[kind]) return;
-    state.sequence[kind] += 1; state.pending.delete(kind);
-    state[kind] = null;
-    if (kind === "source") {
+  remove.addEventListener("click", () => {
+    if (state.running || !upload.image) return;
+    upload.sequence += 1; state.pending.delete(upload);
+    upload.image = null;
+    if (upload === sourceUpload) {
       state.pendingImport = null;
       button.classList.remove("dragging");
       resetSourceResult();
       renderPreview();
     }
-    alertAt(`${prefix}Error`);
-    updateUpload(kind);
+    setAlert(upload.error);
+    updateUpload(upload);
     render();
     button.focus({ preventScroll: true });
   });
@@ -216,155 +277,64 @@ function importScene() {
   if (state.running || !state.pendingImport) return;
   const payload = state.pendingImport;
   state.pendingImport = null;
-  void acceptImage("source", () => renderedFile(payload), payload.sourceRender);
+  void acceptImage(sourceUpload, () => renderedFile(payload), payload.sourceRender);
 }
 
 function castCounts() {
-  return [Number(by("castPeopleCount").value), Number(by("castPetCount").value)];
+  return [Number(by("castPeopleCount").value), by("castAddPet").checked ? 1 : 0];
 }
 
-function activeReferences() {
-  const [people, pets] = castCounts();
-  return Object.fromEntries([["person", people], ["pet", pets]].filter(([role, count]) => count && state[role])
-    .map(([role]) => [role, state[role]]));
+function activeRoles([people, pet]) {
+  return [...personRoles.slice(0, people), ...(pet ? [petRole] : [])];
 }
 
-function uploadCapacityIssue() {
-  const references = activeReferences(), roles = Object.keys(references);
-  if (state.config && roles.some(role => !state.config.referenceRoles?.includes(role))) {
+function uploadCapacityIssue(roles) {
+  const references = roles.filter(role => role.upload.image);
+  if (state.config && references.some(role => !state.config.referenceRoles?.includes(role.type))) {
     return "当前服务未更新到人物、宠物独立参考图，请重启工作台后刷新配置。";
   }
-  const total = [state.source, ...Object.values(references)].reduce((bytes, image) => bytes + (image?.size || 0), 0);
+  if (state.config && !state.config.supportsIndexedReferences && references.some(role => role.type === "person" && role.index > 0)) {
+    return "第 2 位及后续人物的参考图需要新版工作台服务，请重启后刷新配置。";
+  }
+  const total = references.reduce((bytes, role) => bytes + role.upload.image.size, sourceUpload.image?.size || 0);
   const maxTotal = policy().maxTotalBytes;
   return total > maxTotal ? `场景图与在用参考图共 ${formatBytes(total)}，请将总大小缩至 ${formatBytes(maxTotal)} 以内。` : "";
 }
 
-const customInput = select => select.closest(".scene-cast-choice")?.querySelector("[data-custom]");
-const presetValue = select => select.value === CUSTOM ? customInput(select)?.value.trim() || "" : select.value;
-
-function showCustom(select) {
-  select.closest(".scene-cast-choice")?.toggleAttribute("data-choice-auto", !select.value);
-  const input = customInput(select);
-  if (input) input.hidden = select.value !== CUSTOM;
-}
-
-function populatePreset(select, values) {
-  const custom = customInput(select);
-  const options = [{ value: "", label: "自动" }, ...values.map(value => ({ value, label: value }))];
-  if (custom) options.push({ value: CUSTOM, label: "自定义" });
-  const selected = options.some(option => option.value === select.value) ? select.value : "";
-  fillSelect(select, options, selected);
-  if (custom?.tagName === "TEXTAREA" && Number.isInteger(state.config?.maxDescriptionLength)) {
-    custom.maxLength = state.config.maxDescriptionLength;
+function updateCastControls([people, pet]) {
+  by("castEmptyRoles").hidden = people + pet > 0;
+  by("castAddPet").disabled = state.running;
+  by("castPeople").hidden = people === 0;
+  by("castPets").hidden = pet === 0;
+  for (const role of allRoles) {
+    role.section.hidden = role.type === "person" ? role.index >= people : pet === 0;
+    role.settings.hidden = Boolean(role.upload.image);
+    for (const control of role.controls) control.disabled = state.running || role.section.hidden || role.settings.hidden;
   }
-  showCustom(select);
 }
 
-function updateBreeds(entry) {
-  const species = entry.querySelector('select[data-preset="species"]');
-  if (species) populatePreset(entry.querySelector('select[data-preset="breed"]'),
-    species.value === CUSTOM ? [] : breedChoices(species.value));
-}
-
-function updateVisibility() {
-  const [people, pets] = castCounts();
-  by("castEmptyRoles").hidden = people + pets > 0;
-  for (const [role, count, assignment] of [["source", 1, ""], ["person", people, "第 1 位人物"], ["pet", pets, "第 1 只宠物"]]) {
-    const prefix = UPLOAD_PREFIXES[role], image = state[role];
-    const caption = by(`${prefix}Upload`).querySelector("small");
-    const slot = by(`${prefix}Slot`);
-    if (slot) slot.hidden = !count;
-    const details = !image ? uploadLimitCaption() : role === "source" ? "点击或拖入更换" : imageCaption(image);
-    caption.textContent = count > 1 ? `${details} · 用于${assignment}` : details;
+function currentCast(roles) {
+  const cast = { people: [], pets: [], interaction: "auto" };
+  for (const role of roles) {
+    const traits = role.upload.image ? {} : Object.fromEntries(
+      role.controls.filter(control => control.value).map(control => [control.dataset.trait, control.value]),
+    );
+    cast[role.type === "person" ? "people" : "pets"].push(traits);
   }
-  by("castInteractionField").hidden = people + pets < 1;
-  by("castInteraction").disabled = by("castInteractionField").hidden || state.running;
+  return cast;
 }
 
-function updateCharacters() {
-  const [people, pets] = castCounts();
-  const groups = [
-    { container: "castPeople", template: "castPersonTemplate", reference: "castPersonRefSlot", count: people, label: "人物" },
-    { container: "castPets", template: "castPetTemplate", reference: "castPetRefSlot", count: pets, label: "宠物" },
-  ];
-  for (const { container, template, reference, count, label } of groups) {
-    const root = by(container);
-    const slot = by(reference);
-    // 数量归零前取回参考图控件，重新启用时复用原图与校验。
-    if (!count && slot.parentElement !== root.parentElement) root.after(slot);
-    while (root.children.length > count) root.lastElementChild.remove();
-    while (root.children.length < count) {
-      const index = root.children.length + 1;
-      const addition = by(template).content.firstElementChild.cloneNode(true);
-      const title = addition.querySelector(".scene-cast-entry-title");
-      title.id = `${container}-${index}`;
-      title.textContent = `${label} ${index}`;
-      addition.querySelector("fieldset").setAttribute("aria-labelledby", title.id);
-      for (const select of addition.querySelectorAll("select[data-preset]")) {
-        if (select.dataset.preset !== "breed") populatePreset(select, CAST_PRESETS[select.dataset.preset]);
-      }
-      updateBreeds(addition);
-      root.append(addition);
-    }
-    const firstRole = root.firstElementChild?.querySelector("fieldset");
-    if (firstRole && slot.parentElement !== firstRole) firstRole.append(slot);
+function applyModels() {
+  const models = selectedModels();
+  const options = sceneCastOutputOptions(models, { currentResolution: by("castResolution").value,
+    currentRatio: by("castRatio").value, currentQuality: by("castQuality").value });
+  fillSelect(by("castResolution"), options.resolutionOptions, options.resolution);
+  fillSelect(by("castRatio"), options.ratioOptions, options.ratio);
+  by("castQualityField").hidden = !options.qualityModelCount;
+  by("castQualityLabel").textContent = options.qualityModelCount && options.qualityModelCount < models.length ? "质量（仅 GPT）" : "生成质量";
+  if (options.qualityModelCount) {
+    fillSelect(by("castQuality"), options.qualityOptions, options.quality);
   }
-  for (const option of by("castPeopleCount").options) option.disabled = Number(option.value) + pets > MAX_CAST;
-  for (const option of by("castPetCount").options) option.disabled = Number(option.value) + people > MAX_CAST;
-  populatePreset(by("castAction"), actionChoices({ people, pets }));
-  render();
-}
-
-function setSummary(target, values, fallback) {
-  const summary = values.filter(Boolean).join(" · ") || fallback;
-  if (target.textContent !== summary) target.textContent = summary;
-}
-
-function updateSummaries() {
-  for (const [container, reference] of [["castPeople", "person"], ["castPets", "pet"]]) {
-    [...by(container).children].forEach((entry, index) => {
-      const traits = [...entry.querySelectorAll("select[data-trait]")].map(presetValue).filter(Boolean).slice(0, 2);
-      if (index === 0 && state[reference]) traits.push("已添加参考图");
-      setSummary(entry.querySelector(".scene-cast-entry-value"), traits, "");
-    });
-  }
-  const interaction = by("castInteraction");
-  by("castInteractionField").toggleAttribute("data-choice-auto", interaction.value === "auto");
-  setSummary(by("castPlacementSummary"), [
-    presetValue(by("castPosition")), presetValue(by("castAction")),
-    interaction.value !== "auto" && interaction.selectedOptions[0]?.textContent,
-  ], "");
-  const ratio = by("castRatio").value, resolution = by("castResolution").value;
-  setSummary(by("castOutputSummary"), resolution ? [ratio === "auto" ? "原图" : ratio, resolution] : [],
-    state.configLoading ? "读取中…" : "待配置");
-}
-
-function currentCast() {
-  const traits = id => Array.from(by(id).children, entry => Object.fromEntries(
-    Array.from(entry.querySelectorAll("select[data-trait]"), control => [control.dataset.trait, presetValue(control)]).filter(([, value]) => value),
-  ));
-  return { people: traits("castPeople"), pets: traits("castPets"), interaction: by("castInteraction").value };
-}
-
-function replaceOptions(id, choices, defaultValue) {
-  const element = by(id);
-  const current = element.value;
-  fillSelect(element, choices, choices.some(option => option.value === current) ? current : defaultValue);
-}
-
-function applyModel() {
-  const model = selectedModel();
-  const values = (options, labels = {}) => (options || []).map(value => ({ value, label: labels[value] || value }));
-  const resolutions = model?.outputResolutions?.length ? model.outputResolutions : [];
-  replaceOptions("castResolution", values(resolutions), resolutions.includes("2K") ? "2K" : model?.defaultOutputResolution);
-  replaceOptions("castQuality", values(model?.qualityOptions, QUALITY_LABELS), model?.defaultQuality);
-  applyRatios();
-}
-
-function applyRatios() {
-  const model = selectedModel(), resolution = by("castResolution").value;
-  const ratios = Object.keys(model?.sizes || {}).filter(ratio => model.sizes[ratio]?.[resolution]);
-  replaceOptions("castRatio", [{ value: "auto", label: "原图" }, ...ratios.map(value => ({ label: value, value }))], "auto");
   render();
 }
 
@@ -374,14 +344,15 @@ async function loadConfig() {
   try {
     const config = await api(`${API}/config`);
     state.config = config;
-    const previous = by("castModel").value, defaultModel = config.models?.find(model => model.key === config.defaultModelKey && model.available);
-    const options = (config.models || []).map(model => ({ value: model.key, label: model.available ? model.label : `${model.label} · 无权限` }));
-    fillSelect(by("castModel"), options, config.models?.some(model => model.key === previous && model.available) ? previous : defaultModel?.key || config.models?.find(model => model.available)?.key);
-    for (const option of by("castModel").options) option.disabled = config.models.find(model => model.key === option.value)?.available !== true;
-    applyModel();
+    const models = config.models || [];
+    const defaultModel = models.find(model => model.key === config.defaultModelKey && model.available) || models.find(model => model.available);
+    state.modelKeys = state.modelKeys.filter(key => models.some(model => model.key === key));
+    if (!state.modelKeys.length && defaultModel) state.modelKeys = [defaultModel.key];
+    modelPicker.render(models, state.modelKeys);
+    applyModels();
     if (!config.available) alertAt("castConfigError", config.reason || "当前没有可用的合成模型，请检查模型连接。");
     if (Number.isInteger(config.maxDescriptionLength)) {
-      for (const field of settingsPanel.querySelectorAll("textarea[data-custom]")) field.maxLength = config.maxDescriptionLength;
+      by("castRequirements").maxLength = config.maxDescriptionLength;
     }
   } catch {
     state.config = null;
@@ -396,75 +367,108 @@ function imageUrl(value) {
   if (/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(value)) return value;
   try {
     const url = new URL(value, window.location.href);
-    return url.origin === window.location.origin && ["http:", "https:"].includes(url.protocol) ? url.href : null;
+    return url.origin === window.location.origin && ["http:", "https:"].includes(url.protocol) && !url.pathname.startsWith("//")
+      ? `${url.pathname}${url.search}` : null;
   } catch { return null; }
 }
 
-function renderPreview(shouldReveal = false) {
-  const result = state.result, output = imageUrl(result?.images?.[0]?.url), preview = by("castPreview");
-  const showOutput = output && !state.comparing;
-  const url = showOutput ? output : state.source?.dataUrl || null;
-  preview.hidden = !url || state.running;
-  if (preview.getAttribute("src") !== url) {
-    cancelGenerationReveal(preview);
-    if (url) preview.src = url;
-    else preview.removeAttribute("src");
-  }
-  if (showOutput && shouldReveal) revealGenerationImage(preview);
-  preview.alt = showOutput ? "添加人物或宠物后的合成图" : "上传或选中的场景图";
-  by("castStageActions").hidden = !output;
-  by("castEmpty").hidden = Boolean(url) || state.running;
-  by("castCompare").hidden = !(output && state.source);
-  by("castCompare").setAttribute("aria-pressed", String(state.comparing));
-  by("castCompare").textContent = state.comparing ? "查看合成图" : "查看原图";
-  by("castDownload").hidden = !output;
-  by("castResultMeta").hidden = !output;
-  if (output) {
-    const request = result.request || {}, metadata = result.upstream?.metadata || {};
-    const model = state.config?.models?.find(entry => entry.key === request.modelKey);
-    const modelLabel = model?.label || request.model;
-    by("castResultSummary").textContent = [modelLabel, request.size?.replace("x", " × "), Number.isFinite(result.durationMs) ? `${(result.durationMs / 1000).toFixed(1)} 秒` : null].filter(Boolean).join(" · ");
-    const roles = request.referenceSubjects || (request.referenceSubject ? [request.referenceSubject] : []);
-    const referenceRoles = roles.map(role => REFERENCE_LABELS[role]).filter(Boolean).join("、");
-    const referenceFiles = metadata.referenceImages?.map(ref => [
-      REFERENCE_LABELS[ref.role], ref.fileName, ref.width && ref.height ? `${ref.width} × ${ref.height}` : null,
-    ].filter(Boolean).join(" · ")).join("\n");
-    parameterRows(by("castResultParams"), RESULT_LABELS, { ...request, model: modelLabel, referenceRoles, referenceFiles,
-      actualPrompt: metadata.prompt, jobId: state.jobId, outputSha256: metadata.outputSha256 });
-  }
+function referenceLabel({ role, subjectIndex }) {
+  return role === "person" && subjectIndex ? `人物 ${subjectIndex}` : REFERENCE_LABELS[role];
+}
+
+// --- 场景预览与共享结果卡 ---
+function renderPreview() {
+  const preview = by("castPreview");
+  const image = sourceUpload.image;
+  preview.hidden = !image;
+  by("castEmpty").hidden = Boolean(image);
+  if (image) preview.src = image.dataUrl;
+  else preview.removeAttribute("src");
+  gallery.showEmpty();
+}
+
+function renderResultDetails(doc, result, modelLabel) {
+  const request = result.request || {}, metadata = result.upstream?.metadata || {};
+  const roles = request.referenceSubjects || (request.referenceSubject ? [request.referenceSubject] : []);
+  const referenceRoles = (metadata.referenceImages?.map(referenceLabel) || roles.map(role => REFERENCE_LABELS[role])).filter(Boolean).join("、");
+  const referenceFiles = metadata.referenceImages?.map(ref => [
+    referenceLabel(ref), ref.fileName, ref.width && ref.height ? `${ref.width} × ${ref.height}` : null,
+  ].filter(Boolean).join(" · ")).join("\n");
+  const details = doc.createElement("details"), summary = doc.createElement("summary"), params = doc.createElement("dl");
+  details.className = "scene-cast-details";
+  summary.textContent = "本次合成参数";
+  parameterRows(params, RESULT_LABELS, { ...request, model: modelLabel, referenceRoles, referenceFiles,
+    requestedSize: metadata.requestedSize !== request.size ? metadata.requestedSize : null,
+    actualPrompt: metadata.prompt, jobId: state.jobId, outputSha256: metadata.outputSha256 });
+  details.append(summary, params);
+  return details;
+}
+
+function resultOutcomes(result) {
+  const outputs = Array.isArray(result?.outputs) ? result.outputs : [
+    { status: "success", modelKey: result?.request?.modelKey, model: result?.request?.model, result },
+  ];
+  return outputs.map(output => {
+    const configured = state.config?.models?.find(model => model.key === output.modelKey);
+    const item = { label: output.modelLabel || configured?.label || output.model || "合成结果" };
+    if (output.status === "failed") return { status: "rejected", item, reason: { message: output.error } };
+    const result = output.result;
+    const url = imageUrl(result?.images?.[0]?.url);
+    if (!url) return { status: "rejected", item, reason: { message: "未取得可展示的合成图。" } };
+    const request = { outputFormat: "png", syncMode: "local-only", provider: "oneapi", size: "", ...result.request };
+    const { actualOutputWidth, actualOutputHeight } = result.upstream?.metadata || {};
+    if (actualOutputWidth > 0 && actualOutputHeight > 0) request.size = `${actualOutputWidth}x${actualOutputHeight}`;
+    return { status: "fulfilled", item, value: { ...result, request, images: [{ ...result.images[0], url }] } };
+  });
+}
+
+function modelSelectionIssue(models) {
+  if (!state.config || !models.length) return "";
+  if (models.some(model => !model.available)) return "所选模型包含当前 OneAPI Key 无权限的型号，请调整选择。";
+  if (models.length > 1 && !state.config.supportsMultipleModels) return "对比多个模型需要新版工作台服务，请重启后刷新配置。";
+  if (!by("castResolution").value) return "所选模型没有共同的分辨率，请调整选择。";
+  if (!by("castQualityField").hidden && !by("castQuality").value) return "所选 GPT 模型没有共同的质量档，请调整选择。";
+  return "";
 }
 
 function render() {
-  const busy = state.running, loading = state.configLoading, model = selectedModel();
-  for (const prefix of Object.values(UPLOAD_PREFIXES)) {
-    by(`${prefix}Upload`).disabled = busy;
-    by(`${prefix}Remove`).disabled = busy;
+  const busy = state.running, loading = state.configLoading, models = selectedModels(), counts = castCounts();
+  const roles = activeRoles(counts);
+  const limitCaption = uploadLimitCaption();
+  for (const upload of allUploads) {
+    upload.button.disabled = busy;
+    upload.remove.disabled = busy;
+    const caption = !upload.image ? limitCaption : upload === sourceUpload ? "点击或拖入更换" : imageCaption(upload.image);
+    if (upload.hint.textContent !== caption) upload.hint.textContent = caption;
   }
-  for (const id of ["castPeopleCount", "castPetCount"]) by(id).disabled = busy;
-  for (const field of settingsPanel.querySelectorAll("select[data-preset], [data-custom]")) field.disabled = busy;
-  by("castModel").disabled = busy || loading || !state.config?.models?.some(entry => entry.available);
-  for (const id of ["castRatio", "castResolution", "castQuality"]) by(id).disabled = busy || loading || !model?.available;
+  by("castPeopleCount").disabled = busy;
+  by("castRequirements").disabled = busy;
+  modelPicker.setDisabled(busy || loading || !state.config?.models?.length);
+  for (const id of ["castRatio", "castResolution", "castQuality"]) {
+    const control = by(id);
+    control.disabled = busy || loading || !models.length || !control.options.length
+      || (id === "castQuality" && by("castQualityField").hidden);
+  }
   by("castRefresh").disabled = busy || loading;
-  const enabled = Boolean(state.config?.available && model?.available && state.source && castCounts().some(Boolean) && by("castResolution").value && by("castQuality").value);
-  const capacityIssue = uploadCapacityIssue();
+  const modelIssue = modelSelectionIssue(models);
+  alertAt("castModelError", modelIssue);
+  const enabled = Boolean(state.config?.available && models.length && !modelIssue && sourceUpload.image && roles.length);
+  const capacityIssue = uploadCapacityIssue(roles);
   alertAt("castCapacityError", capacityIssue);
   const generateButton = by("castGenerate");
-  generateButton.disabled = !enabled || Boolean(capacityIssue) || state.pending.size > 0 || busy || loading;
+  const readingImage = state.pending.has(sourceUpload) || roles.some(role => state.pending.has(role.upload));
+  generateButton.disabled = !enabled || Boolean(capacityIssue) || readingImage || busy || loading;
   generationActions.classList.toggle("is-busy", busy);
   generateButton.setAttribute("aria-busy", String(busy));
   generateButton.setAttribute("aria-label", busy ? "生成中" : "开始生成合成图");
   by("castGenerateLabel").textContent = busy ? "RUNNING…" : "START";
   by("castResume").hidden = !state.waitingForCheck;
   by("castResume").disabled = state.checking;
-  by("castProgress").hidden = !busy;
+  if (busy) gallery.showLoading(by("castProgressText").textContent || "正在合成…");
   const showProgress = busy && !state.waitingForCheck;
   by("castProgressText").classList.toggle("generation-feedback-text", showProgress);
   by("castProgressPlaceholder").hidden = !showProgress;
-  const preview = by("castPreview");
-  preview.hidden = busy || !preview.getAttribute("src");
-  by("castEmpty").hidden = Boolean(state.source || state.result || busy);
-  updateVisibility();
-  updateSummaries();
+  updateCastControls(counts);
 }
 
 function acceptJob(job) {
@@ -479,19 +483,16 @@ function acceptJob(job) {
   alertAt("castJobError");
   if (state.running) state.pollTimer = setTimeout(checkJob, 1200);
   else if (job.status === "success") {
-    if (!imageUrl(job.result?.images?.[0]?.url)) {
-      alertAt("castJobError", "任务已完成，但未取得可展示的合成图。");
-    } else {
-      state.result = job.result;
-      state.comparing = false;
-      if (!state.source) {
-        state.sourceRender = job.result.request?.sourceRender || null;
-        updateUpload("source");
-      }
-      renderPreview(shouldReveal);
+    const outcomes = resultOutcomes(job.result);
+    if (!sourceUpload.image) {
+      state.sourceRender = outcomes.find(outcome => outcome.status === "fulfilled")?.value?.request?.sourceRender || null;
+      updateUpload(sourceUpload);
     }
+    const original = job.result?.comparisonImage;
+    const comparisonImage = imageUrl(original?.dataUrl) ? original : sourceUpload.image;
+    gallery.showResults(outcomes, { comparisonImage, featureMode: "sceneCast", jobId: job.jobId, reveal: shouldReveal });
   } else {
-    alertAt("castJobError", job.error || "合成未完成。");
+    gallery.showError(job.error || "合成未完成。");
   }
   render();
 }
@@ -508,6 +509,7 @@ async function checkJob() {
     clearTimeout(state.pollTimer);
     if (error.statusCode === 404) {
       state.running = false; state.waitingForCheck = false; remember(null);
+      renderPreview();
       alertAt("castJobError", "任务不存在或已过期，请检查设置后重新发起。");
     } else {
       state.waitingForCheck = true;
@@ -520,26 +522,42 @@ async function checkJob() {
 
 const descriptor = image => ({ name: image.name, dataUrl: image.dataUrl });
 
+function referencePayload([personCount, pet]) {
+  const people = personRoles.slice(0, personCount).map(({ upload }) => upload.image ? descriptor(upload.image) : null);
+  const last = people.findLastIndex(Boolean);
+  const result = {};
+  if (last >= 0) {
+    if (state.config.supportsIndexedReferences) result.people = people.slice(0, last + 1);
+    else result.person = people[0];
+  }
+  if (pet && petRole.upload.image) result.pet = descriptor(petRole.upload.image);
+  return result;
+}
+
 async function generate() {
   if (by("castGenerate").disabled) return;
-  const cast = currentCast(), jobId = `scene-cast-${crypto.randomUUID()}`;
-  const referenceImages = Object.fromEntries(Object.entries(activeReferences()).map(([role, image]) => [role, descriptor(image)]));
+  const counts = castCounts(), cast = currentCast(activeRoles(counts)), jobId = `scene-cast-${crypto.randomUUID()}`;
+  const referenceImages = referencePayload(counts);
+  const requirements = by("castRequirements").value.trim();
   const body = {
-    jobId, sourceImage: descriptor(state.source), cast,
-    position: presetValue(by("castPosition")), action: presetValue(by("castAction")),
-    modelKey: by("castModel").value, resolution: by("castResolution").value, quality: by("castQuality").value, ratio: by("castRatio").value,
+    jobId, sourceImage: descriptor(sourceUpload.image), cast,
+    ...(requirements ? { requirements } : {}),
+    ...(state.modelKeys.length > 1 ? { modelKeys: state.modelKeys } : { modelKey: state.modelKeys[0] }),
+    resolution: by("castResolution").value, ratio: by("castRatio").value,
+    ...(!by("castQualityField").hidden ? { quality: by("castQuality").value } : {}),
     ...(Object.keys(referenceImages).length ? { referenceImages } : {}),
     ...(state.sourceRender ? { sourceRender: state.sourceRender } : {}),
   };
-  remember(jobId); state.revealJobId = jobId; state.running = true; state.result = null; state.comparing = false;
-  alertAt("castJobError"); renderPreview(); by("castProgressText").textContent = "正在提交合成任务…"; render();
+  remember(jobId); state.revealJobId = jobId; state.running = true;
+  alertAt("castJobError"); alertAt("castResultStatus");
+  by("castProgressText").textContent = "正在提交合成任务…"; render();
   try {
     const { job } = await api(`${API}/jobs`, { method: "POST", body: JSON.stringify(body) });
     acceptJob(job);
   } catch (error) {
     if (error.statusCode >= 400 && error.statusCode < 500) {
       state.running = false; state.waitingForCheck = false; remember(null);
-      alertAt("castJobError", error.message); render();
+      renderPreview(); alertAt("castJobError", error.message); render();
     } else {
       by("castProgressText").textContent = "正在检查已提交的任务…";
       await checkJob();
@@ -547,35 +565,20 @@ async function generate() {
   } finally { importScene(); }
 }
 
-for (const kind of Object.keys(UPLOAD_PREFIXES)) {
-  bindUpload(kind);
-  updateUpload(kind);
+for (const upload of allUploads) {
+  bindUpload(upload);
+  updateUpload(upload);
 }
-settingsPanel.addEventListener("change", event => {
-  const select = event.target;
-  if (select.matches?.("select[data-preset]")) {
-    showCustom(select);
-    if (select.dataset.preset === "species") updateBreeds(select.closest("fieldset"));
-  }
-  if (select.matches?.("select[data-preset], #castInteraction, #castRatio")) updateSummaries();
+by("castRequirements").addEventListener("keydown", event => {
+  if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.isComposing) return;
+  event.preventDefault();
+  void generate();
 });
-settingsPanel.addEventListener("input", event => {
-  if (event.target.matches?.("[data-custom]")) updateSummaries();
-});
-for (const id of ["castPeopleCount", "castPetCount"]) by(id).addEventListener("change", updateCharacters);
+for (const id of ["castPeopleCount", "castAddPet"]) by(id).addEventListener("change", render);
 by("castRefresh").addEventListener("click", () => void loadConfig());
-by("castModel").addEventListener("change", applyModel);
-by("castResolution").addEventListener("change", applyRatios);
+by("castResolution").addEventListener("change", applyModels);
 by("castGenerate").addEventListener("click", () => void generate());
 by("castResume").addEventListener("click", () => void checkJob());
-by("castCompare").addEventListener("click", () => { state.comparing = !state.comparing; renderPreview(); });
-by("castDownload").addEventListener("click", () => {
-  const url = imageUrl(state.result?.images?.[0]?.url);
-  if (!url) return;
-  const link = document.createElement("a");
-  link.href = url; link.download = `人物宠物合成-${new Date().toISOString().replace(/[:.]/g, "-")}.png`;
-  document.body.append(link); link.click(); link.remove();
-});
 window.addEventListener("message", event => {
   if (event.origin !== window.location.origin || event.source !== window.parent || event.data?.type !== SCENE_CAST_IMPORT) return;
   const payload = event.data.payload;
@@ -585,8 +588,7 @@ window.addEventListener("message", event => {
   importScene();
 });
 
-populatePreset(by("castPosition"), CAST_PRESETS.position);
-updateCharacters();
+render();
 renderPreview();
 void loadConfig();
 try {

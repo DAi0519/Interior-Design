@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 product-navigation.css 的满视口共享外壳和工作台表头高度，workbench-colors.css 的共享颜色，beta.html 的样本集、批量工作流、双阶段监控、共享动作及下拉控件
+ * [INPUT]: 依赖 product-navigation.css 的满视口共享外壳，workbench-colors.css 的表头高度与共享颜色，beta.html 的样本集、批量工作流、双阶段监控、共享动作及下拉控件
  * [OUTPUT]: 提供同一任务表头下的设置、样本与右侧进度三栏、各栏独立滚动、窄屏面板切换和跨列固定底栏
  * [POS]: public 的批量跑图配置与任务监控视觉层，承接共享外壳分配的工作区并保持全部配置和监控动作可达
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md

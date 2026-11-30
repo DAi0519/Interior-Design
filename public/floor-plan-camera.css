@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖工作台银灰令牌、共享上传外观、下拉与生成按钮
- * [OUTPUT]: 提供可挂载的机位参数、无外框画布与底栏键盘焦点、对话内分阶段操作与等弧对齐工具栏、触屏微调、取景图例、生成等待、批次结果及同步状态样式
+ * [INPUT]: 依赖工作台银灰与表头高度令牌、共享上传外观、下拉与生成按钮
+ * [OUTPUT]: 提供与主工作台表头对齐的机位工具条、鼠标紧凑读数与触屏输入、对话内分阶段操作、取景图例、生成等待、批次结果及同步状态样式
  * [POS]: public 的平面图相机局部样式，保持现有工作台操作视觉
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -38,8 +38,10 @@
 .plan-camera-status-row > .config-refresh-button { margin-inline-start: auto; flex: none; }
 .plan-camera-error { margin: 0 0 10px; font-size: 12px; line-height: 1.7; color: var(--danger, #b02c25); overflow-wrap: anywhere; }
 .plan-camera-workspace { display: flex; flex-direction: column; }
-.plan-camera-toolbar { align-self: flex-end; display: flex; align-items: center; flex: none; gap: 8px; margin: 8px 20px 0; }
-.plan-camera-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 6px 20px; }
+.plan-camera-workspace-bar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 6px 20px; }
+.plan-camera-workspace-bar:not(:has(> :not([hidden]))) { display: none; }
+.plan-camera-toolbar { display: flex; align-items: center; flex: none; gap: 8px; margin-inline-start: auto; }
+.plan-camera-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-inline-size: 0; }
 .plan-camera-lens-tools, .plan-camera-fov-tools, .plan-camera-composition-tools, .plan-camera-display-tools { display: contents; }
 .plan-camera-placement-cue, .plan-camera-place-label, .plan-camera-compact-hint { display: none; }
 .plan-camera-tools label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; white-space: nowrap; }
@@ -124,8 +126,7 @@ button.plan-camera-result-slot { cursor: pointer; }
   .plan-camera-workspace { order: 0; flex: none; height: 65dvh; min-height: 390px; }
   .plan-camera-actions { order: 2; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
   .plan-camera-viewer { padding: 16px; }
-  .plan-camera-toolbar { margin-inline: 16px; }
-  .plan-camera-tools, .plan-camera-canvas-footer { padding-inline: 16px; }
+  .plan-camera-workspace-bar, .plan-camera-canvas-footer { padding-inline: 16px; }
   .plan-camera-empty h1 { font-size: 18px; }
 }
 
@@ -133,6 +134,22 @@ button.plan-camera-result-slot { cursor: pointer; }
 .plan-camera-integrated { height: 100dvh; min-height: 0; overflow: hidden; }
 .plan-camera-integrated .plan-camera-shell { display: block; height: 100%; }
 .plan-camera-integrated .plan-camera-workspace { border: 0; border-radius: 0; height: 100%; min-height: 0; }
+.plan-camera-integrated:not(.plan-camera-conversation) .plan-camera-workspace-bar {
+  min-block-size: var(--workbench-header-height);
+  padding-block: 3px;
+  border-block-end: 1px solid var(--line);
+}
+@media (hover: hover) and (pointer: fine) {
+  .plan-camera-integrated:not(.plan-camera-conversation) .plan-camera-angle input {
+    inline-size: 48px;
+    block-size: 28px;
+    font-size: inherit;
+  }
+  .plan-camera-integrated:not(.plan-camera-conversation) .canvas-view-button {
+    inline-size: 32px;
+    block-size: 32px;
+  }
+}
 .plan-camera-conversation .plan-camera-workspace, .plan-camera-conversation .plan-camera-viewer { background: transparent; }
 .plan-camera-conversation .plan-camera-workspace {
   --camera-tool-hit: 44px;
@@ -152,7 +169,7 @@ button.plan-camera-result-slot { cursor: pointer; }
 .plan-camera-conversation .plan-camera-workspace:has(.plan-camera-tools:not([hidden])) {
   grid-template-rows: var(--camera-tool-hit) minmax(0, 1fr) 28px;
 }
-.plan-camera-conversation .plan-camera-tools { display: contents; }
+.plan-camera-conversation :is(.plan-camera-workspace-bar, .plan-camera-tools) { display: contents; }
 .plan-camera-conversation .plan-camera-tools :is(label, input) { -webkit-tap-highlight-color: transparent; }
 .plan-camera-conversation .plan-camera-lens-tools,
 .plan-camera-conversation .plan-camera-fov-tools,

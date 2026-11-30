@@ -580,8 +580,12 @@ test("Beta冻结完整Prompt与卡片，快照限定精模且历史规则摘要�
 test("非法上传与旧双图预设在新Beta任务前拒绝，零建档零出图", async () => {
   const fail = () => assert.fail("旧双图来源不应入队、建档或生成");
   const service = createBetaRunnerService({ baseStore: { beginRun: fail },
-    generationService: { executeForMode: fail }, prepareRefinedLighting: value => prepareRefinedLightingInput(value, deps) });
-  const values = [{ ...input("reference"), lightingReferenceImages: [] }, { ...input("reference"), modelKey: "aiTextureEnhancement" },
+    generationService: { executeForMode: fail },
+    prepareRefinedLighting: value => prepareRefinedLightingInput(value, deps),
+    prepareRefinedInput: value => prepareRefinedRenderInput(value, { ...coreDeps, loadLightingAssets: deps.loadAssets }),
+  });
+  const values = [{ ...input("reference"), lightingReferenceImages: [] },
+    { ...input("reference"), modelKey: "aiTextureEnhancement", resolution: "4K" },
     { ...input("preset"), lightingReferenceImages: [image("old.png")] },
     { ...input("preset"), refinedLighting: { mode: "preset", presetId: preset.id, referenceSha256: "0".repeat(64) } }];
   for (const [index, value] of values.entries()) {
