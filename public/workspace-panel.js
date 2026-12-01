@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖生图工作台独立侧栏的功能按钮、配置栏、原生 dialog、共享 select 适配、指针/RAF/观察器和可选本机存储
- * [OUTPUT]: 提供参数栏收展、宽度记忆、移动参数抽屉与当前功能标题，保留首页宿主接管的参数表单交互
+ * [OUTPUT]: 提供桌面默认宽度、参数栏收展、宽度记忆、移动参数抽屉与当前功能标题
  * [POS]: public 的生图工作台布局控制器，仅维护面板呈现，不改变上传、生成配置或后台任务
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -12,6 +12,7 @@ const MIN_WIDTH = LEGACY_NAVIGATION_WIDTH;
 const DEFAULT_MIN_WIDTH = 448;
 const MAX_WIDTH = 620;
 const MIN_PARAMETER_WIDTH = 304;
+const MAX_DEFAULT_PARAMETER_WIDTH = 332;
 const MAX_PARAMETER_WIDTH = 476;
 const MIN_READABLE_PARAMETER_WIDTH = 224;
 const MIN_READABLE_PANEL_WIDTH = LEGACY_NAVIGATION_WIDTH + MIN_READABLE_PARAMETER_WIDTH;
@@ -53,7 +54,8 @@ export function workspacePanelBounds(workspaceWidth, viewportWidth = workspaceWi
   const available = positiveNumber(workspaceWidth) ? workspaceWidth : 824;
   const viewport = positiveNumber(viewportWidth) ? viewportWidth : available;
   const max = Math.max(DEFAULT_MIN_WIDTH, Math.min(MAX_WIDTH, Math.floor(available - 16 - 360)));
-  return { min: MIN_WIDTH, max, defaultWidth: Math.round(clamp(viewport * .33, DEFAULT_MIN_WIDTH, Math.min(490, max))) };
+  const defaultMax = Math.min(LEGACY_NAVIGATION_WIDTH + MAX_DEFAULT_PARAMETER_WIDTH, max);
+  return { min: MIN_WIDTH, max, defaultWidth: Math.round(clamp(viewport * .33, DEFAULT_MIN_WIDTH, defaultMax)) };
 }
 
 export function workspacePanelGeometry(width, parameterWidth = MIN_PARAMETER_WIDTH) {

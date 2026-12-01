@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖localStorage、精模光影选择/旧氛围归一化、美化混合多选与卡片身份规范化、功能目录、独立扩图/超分/多角度状态、美化配置及模型和轻量表单配置
- * [OUTPUT]: 按任务保存模型、表单、专用工具配置与全局样本集引用，将旧单份快照迁入原任务及原独立字段所属任务
+ * [OUTPUT]: 按任务保存模型、表单、专用工具配置、人物/宠物属性与全局样本集引用，将旧单份快照迁入原任务及原独立字段所属任务
  * [POS]: public 的 Beta跑图持久配置边界，只保存可重建配置与样本集引用，不保存图片、生成结果或密钥
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -9,9 +9,10 @@ import { normalizeEffectBeautification, normalizeEffectBeautificationSelections 
 import { normalizeEffectBeautificationLighting } from "./effect-beautification-lighting.js";
 import { normalizeRefinedRender } from "./refined-render-presets.js";
 import { normalizeRefinedLighting } from "./refined-lighting-controls.js";
-import { BETA_FEATURE_COPY } from "./beta-model-rules.js?v=9";
+import { BETA_FEATURE_COPY } from "./beta-model-rules.js?v=10";
 import { normalizeBetaMultiAngleState } from "./beta-multi-angle.js";
 import { normalizeBetaOutpaintState } from "./beta-outpaint.js?v=1";
+import { normalizeBetaSceneCastState } from "./beta-scene-cast.js";
 import { normalizeBetaUpscaleState } from "./beta-upscale.js?v=3";
 import { DEFAULT_REFINED_MODEL_KEY, normalizeRefinedModelSelection } from "./refined-model-controls.js";
 
@@ -23,6 +24,7 @@ const FEATURE_MODES = new Set(Object.keys(BETA_FEATURE_COPY));
 const DEFAULT_MODELS_BY_TASK = {
   floorPlanCamera: "banana21",
   housePlanLayout: "gptImage25Sunburst",
+  sceneCast: "gptImage25Sunburst",
   refinedModel: DEFAULT_REFINED_MODEL_KEY,
 };
 
@@ -104,6 +106,7 @@ function normalizeBetaTaskState(input = {}) {
     hasSavedModelSelection: input.hasSavedModelSelection !== false && modelKeys.length > 0,
     multiAngle: normalizeBetaMultiAngleState(input.multiAngle),
     outpaint: normalizeBetaOutpaintState(input.outpaint),
+    ...(featureMode === "sceneCast" ? { sceneCast: normalizeBetaSceneCastState(input.sceneCast) } : {}),
     upscale: normalizeBetaUpscaleState(input.upscale),
     refinedModelSelection,
     selectedModelKeys: modelKeys.length ? modelKeys

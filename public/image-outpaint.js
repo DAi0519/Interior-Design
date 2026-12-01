@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享固定 2K 输出合同及提交画布/缩放边界规划、构图预览、三引擎与 Flux 目录、原图及当前工具状态
- * [OUTPUT]: 对外提供三引擎/模型、固定2K连续构图与尺寸校验、仅异常可见的配置原因、可取消手势及冲刷后scale/位置请求；保留旧几何导出
+ * [OUTPUT]: 对外提供三引擎/模型、固定2K连续构图与尺寸校验、仅异常可见的配置原因、可取消手势及冲刷后scale/位置请求；保留旧几何导出。从成片恢复扩图引擎、定位和比例。
  * [POS]: public 的 AI扩图交互边界，与 image-upscale.js 并列并由主编排器配置和激活
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -534,6 +534,17 @@ export function bindImageOutpaint({ root, getSourceImage, emptyModel, emptySize,
       renderConfiguration();
     },
     activate: renderSummary,
+    restoreDraft({ outpaintCanvas, outpaintModel, outpaintEngine = "comfyui" }) {
+      const engine = engines.find(entry => entry.key === outpaintEngine);
+      if (!engine) throw new Error("历史扩图引擎当前不可用");
+      cancelInteractions(); transform?.reset();
+      config = engine; engineKey = engine.key;
+      selectedModelKey = outpaintModel || "";
+      selectedRatio = outpaintCanvas.ratio;
+      position = { ...outpaintCanvas.position };
+      scale = outpaintCanvas.scale;
+      renderConfiguration(); onChange();
+    },
     closeSettings() { cancelInteractions(); transform.closeSettings(); },
     currentItem,
     isAvailable: () => Boolean(config.available) && !modelValidation(),

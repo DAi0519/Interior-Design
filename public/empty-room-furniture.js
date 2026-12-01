@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖服务端家具目录、房型选择、家具容器与输入变更回调
- * [OUTPUT]: 对外提供线上同名同序选项、按功能与房型记忆家具、“其他”条件输入、目录更新清理、搭配说明及请求字段
+ * [OUTPUT]: 对外提供线上同名同序选项、按功能与房型记忆家具、“其他”条件输入、目录更新清理、搭配说明及请求字段。恢复已提交的家具和其他要求。
  * [POS]: public 的空房家具选择控制器，复用房型按钮视觉，不自行维护推荐目录
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -67,6 +67,14 @@ export function bindEmptyRoomFurniture({ root, onChange }) {
     onChange();
   });
   return {
+    restore({ items = [], other: detail = "" } = {}) {
+      const value = current(), options = catalog[roomType];
+      value.items = items.filter(item => options?.options.includes(item) && item !== options.customOption);
+      value.other = detail;
+      value.custom = Boolean(detail && options?.customOption);
+      render();
+      onChange();
+    },
     configure(nextCatalog, maxLength) {
       catalog = nextCatalog || {};
       for (const selections of drafts.values()) {

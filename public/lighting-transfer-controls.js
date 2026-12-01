@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享光影库图卡控制器、独立光影转换Prompt脱敏身份、公开模型能力及sessionStorage
- * [OUTPUT]: 对外提供bindLightingTransferControls，固定卡片双图迁移、独立补充要求/草稿、版本准入和请求投影
+ * [OUTPUT]: 对外提供bindLightingTransferControls，固定卡片双图迁移、独立补充要求/草稿、版本准入和请求投影。恢复成片的光影和补充要求。
  * [POS]: public 的效果图光影转换组合层，复用图卡交互并与精模选择和Prompt隔离
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -41,6 +41,11 @@ export function bindLightingTransferControls({ root, onChange = () => {}, getPol
     onChange();
   });
   return {
+    restore({ refinedLighting }, requirements) {
+      controls.setValue(refinedLighting);
+      textarea.value = requirements;
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    },
     setLightingConfig(config) { library = config || {}; configure(); },
     setPromptConfig(config) { prompt = config || {}; configure(); },
     setModels: controls.setModels,

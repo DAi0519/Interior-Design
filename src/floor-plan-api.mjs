@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖平面布局图片/几何识图服务、共享任务注册表及注入的机位墙线分析/送模预览、任务张数、OneAPI 连接/目录与JSON收发函数
- * [OUTPUT]: 提供布局 config/jobs、无模型调用的机位分析和预览、幂等提交与恢复、含所选风格字段的逐图归档准入和异步同步状态。私有原图和系统词不进入公开任务。
+ * [OUTPUT]: 提供布局 config/jobs、无模型调用的机位分析和预览、幂等提交与恢复、机位风格字段准入、逐图归档和异步同步状态。布局批次只在首张成功图记录共享推理费用。
  * [POS]: src 的三个平面图出图入口与几何识别边界，不接管普通生图或重试收费任务。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -26,19 +26,26 @@ export function createFloorPlanApiHandler({ getClient, getModels, requireKey = n
 
   function attachArchives(result, { jobId, input, prepared, compiledPrompt, submittedImageUrl }) {
     if (!scheduleArchive || prepared.action === "geometry") return result;
-    const archive = (imageResult, slot, imageIndex, count) => {
+    const agentReceipt = result.receipts?.agent;
+    const archive = (imageResult, slot, imageIndex, count, receipt = agentReceipt) => {
       try {
         const payload = floorPlanArchiveInput({ featureMode, jobId, result: imageResult,
           sourceImage: input.referenceImage, submittedImageUrl, compiledPrompt: compiledPrompt || imageResult.compiledPrompt,
-          slot, imageIndex, total: count, agentReceipt: result.receipts?.agent });
+          slot, imageIndex, total: count, agentReceipt: receipt });
         return { ...imageResult, sync: scheduleArchive(payload) };
       } catch (error) {
         return { ...imageResult, sync: { status: "failed", error: error.message } };
       }
     };
     if (!Array.isArray(result.items)) return archive(result, 1, 1, 1);
-    return { ...result, items: result.items.map((item, index) => item.status === "success"
-      ? { ...item, result: archive(item.result, item.index, index + 1, result.items.length) } : item) };
+    let agentReceiptArchived = false;
+    return { ...result, items: result.items.map((item, index) => {
+      if (item.status !== "success") return item;
+      const receipt = featureMode === "housePlanLayout" && agentReceipt && agentReceiptArchived
+        ? { requestId: agentReceipt.requestId } : agentReceipt;
+      agentReceiptArchived = true;
+      return { ...item, result: archive(item.result, item.index, index + 1, result.items.length, receipt) };
+    }) };
   }
 
   async function createJob(jobId, input, fingerprint, total) {

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖文件读取、图片像素解码、共享格式识别、浏览器上传 DOM 和调用方图片策略
- * [OUTPUT]: 提供按功能保留的上传、预览与替换、对话附件角标挂接点，以及上传格式处理
+ * [OUTPUT]: 提供按功能保留的上传、预览与替换、对话附件角标挂接点，以及上传格式处理。按当前功能恢复已验证的任务原图和原有编号。
  * [POS]: public 的参考图上传交互层，供独立上传位与首页同一主参考图数据复用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -256,5 +256,14 @@ export function bindReferenceUpload({
   }
 
   const imagesForScope = scope => drafts.get(scope)?.images.slice() || [];
-  return { images: () => imagesForScope(getScope()), imagesForScope, addFiles, remove, render, clear };
+  function restore(images, { notify = true } = {}) {
+    const draft = draftFor(getScope());
+    const previousImages = draft.images;
+    draft.epoch += 1;
+    draft.images = [...images];
+    input.value = "";
+    render();
+    if (notify) onChange({ images: [...images], previousImages });
+  }
+  return { images: () => imagesForScope(getScope()), imagesForScope, addFiles, remove, render, clear, restore };
 }

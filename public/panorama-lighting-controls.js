@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 icons/refresh.svg 的共享刷新符号；依赖飞书光影库脱敏预设/版本化预览、共享光影卡片样式、DOM与可选轻量草稿存储
- * [OUTPUT]: 提供贴光影标题的刷新和忙碌状态；对外提供默认原光影首卡/模板互斥复位、共享小勾图卡/单行数量摘要与标题行清空、连续多选/取消、稳定预览和键盘焦点、独立草稿/要求、逐卡准入及单项请求投影
+ * [OUTPUT]: 提供贴光影标题的刷新和忙碌状态；对外提供默认原光影首卡/模板互斥复位、共享小勾图卡/单行数量摘要与标题行清空、连续多选/取消、稳定预览和键盘焦点、独立草稿/要求、逐卡准入及单项请求投影。按成片恢复光影身份和补充要求。
  * [POS]: public 的Main/Beta共用全景光影输入层，与精模光影状态和双图执行方式隔离
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -152,6 +152,11 @@ export function bindPanoramaLightingControls({ root, onChange = () => {}, storag
   render();
   return {
     configure(value = {}) { config = { ...value, loading: false, presets: value.presets || [] }; render(); },
+    restore(values, requirements) {
+      selections = values.map(({ presetId, version, sha256 }) => normalizePanoramaLighting({ presetId, version, sha256 }));
+      prompt.value = requirements;
+      changed();
+    },
     setCapabilities(value = {}) { capabilities = value || {}; render(); },
     getSelections() { return selections.map(selection => ({ ...selection,
       presetName: config.presets.find(preset => preset.id === selection.presetId)?.name })); },

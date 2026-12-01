@@ -6,8 +6,8 @@
  */
 import { api, readFileAsInput, fillSelect } from './workbench-utils.js';
 import { bindGenerationSync } from './generation-sync.js?v=1';
-import { cancelGenerationReveal, revealGenerationImage } from './generation-feedback.js?v=3';
-import './custom-select.js?v=9';
+import { cancelGenerationReveal, revealGenerationImage } from './generation-feedback.js?v=4';
+import './custom-select.js?v=11';
 
 if (new URLSearchParams(location.search).get('embedded') === '1') document.body.classList.add('floor-plan-embedded');
 

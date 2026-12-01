@@ -258,7 +258,7 @@ test('四张同规格成片的公共信息只显示一次，逐张保留耗时�
   assert.equal(cards.length, 4);
   for (const [index, card] of cards.entries()) {
     assert.equal(f.findCardContent(card, node => node.tagName === 'strong').textContent, `${model.label} · 第 ${index + 1} 张`);
-    assert.equal(f.findCardContent(card, node => node.className === 'plan-camera-result-duration').textContent, `${46 + index}.0 秒`);
+    assert.equal(f.findCardContent(card, node => node.className === 'result-card-duration').textContent, `${46 + index}.0 秒`);
     assert.equal(f.findCardContent(card, node => node.className === 'result-record-link').href, `${recordUrl}?record=${index + 1}`);
     assert.equal(f.findCardContent(card, node => node.tagName === 'dt' && ['图像规格', '空间推理', '风格'].includes(node.textContent)), undefined);
     assert.equal(f.findCardContent(card, node => node.tagName === 'details'), undefined);
@@ -333,7 +333,7 @@ test('混合结果顺序展示，支持逐图下载和复用，刷新只读取�
   assert.equal(f.resultField('风格', summary), '北欧风 · v3');
   assert.equal(f.resultField('空间推理', summary), undefined);
   assert.equal(f.resultField('图像规格', summary), undefined);
-  assert.equal(f.findCardContent(bananaSecondCard, node => node.className === 'plan-camera-result-duration').textContent, '46.2 秒');
+  assert.equal(f.findCardContent(bananaSecondCard, node => node.className === 'result-card-duration').textContent, '46.2 秒');
   assert.equal(f.resultField('图像规格', bananaSecondCard), undefined);
   assert.equal(f.node('resultBatchDetails').open, false);
   const details = f.node('resultBatchDetailsContent');
@@ -419,7 +419,7 @@ test('恢复批次独立查每张图片的飞书记录，失败仅重试该张�
     assert.fail(`意外请求 ${method} ${path}`);
   } });
   const [firstCard, secondCard] = f.resultCards();
-  const archive = card => f.findCardContent(card, node => node.className === 'plan-camera-result-sync');
+  const archive = card => f.findCardContent(card, node => node.className === 'result-card-sync');
   const [firstStatus, firstLink, firstRetry] = archive(firstCard).children;
   const [secondStatus, secondLink, secondRetry] = archive(secondCard).children;
   assert.match(firstStatus.textContent, /正在同步/);

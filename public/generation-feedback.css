@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖生成页面提供的真实任务状态与工作台银灰文字、表面令牌
- * [OUTPUT]: 提供缓慢起伏的等待占位、解码过渡和新图上的模糊揭示层
+ * [OUTPUT]: 提供大幅起伏的灰色渐变等待占位、减少动态效果的静态样式和结果解码占位
  * [POS]: public 的共享生图反馈样式，由主工作台和独立生图画布使用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -57,8 +57,8 @@
 }
 
 @keyframes generation-feedback-breathe {
-  from { opacity: 0.48; transform: translateY(7%) scale(0.96); }
-  to { opacity: 1; transform: translateY(-9%) scale(1.08); }
+  from { opacity: 0.48; transform: translate(-12%, 12%) scale(1.06); }
+  to { opacity: 1; transform: translate(12%, -18%) scale(1.14); }
 }
 
 .generation-feedback-decoding {
@@ -78,28 +78,4 @@
     margin: auto;
     position: absolute;
   }
-}
-
-.generation-feedback-veil-host {
-  position: relative;
-}
-
-.generation-feedback-veil {
-  background: var(--surface-hover);
-  mask-image: linear-gradient(to bottom, transparent 47%, black 53%);
-  mask-position: 50% 90%;
-  mask-repeat: no-repeat;
-  mask-size: 100% 250%;
-  overflow: hidden;
-  pointer-events: none;
-  position: absolute;
-  z-index: 1;
-}
-
-.generation-feedback-veil > canvas {
-  display: block;
-  filter: blur(14px);
-  height: 100%;
-  transform: scale(1.08);
-  width: 100%;
 }

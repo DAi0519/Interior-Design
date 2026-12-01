@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享 bindSearchableChoice 单选下拉、白模/空房/风格转换设计方式容器、飞书 Style DNA 脱敏目录、独立 Agent 可用性、平台风格临时锁定状态与模式变更回调
- * [OUTPUT]: 提供白模/空房/旧房/风格转换搜索单选、按功能保留风格、互斥和无目标阻断
+ * [OUTPUT]: 提供白模/空房/旧房/风格转换搜索单选、按功能保留风格、互斥和无目标阻断。按成片恢复设计模式与平台风格。
  * [POS]: public 的设计风格选择层，复用模型选择器的同宽搜索浮层，风格转换保持无自动风格
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -187,6 +187,11 @@ export function bindWhiteModelRenderMode({
   render();
   return {
     current,
+    restore({ mode, styleCode }) {
+      selection = { mode, styleCode };
+      render();
+      onChange(current());
+    },
     setDesignContext({ featureMode, platformStyles: nextPlatform, reference = {}, referenceCount = 0 }) {
       const enabled = featureMode === "styleTransfer";
       if (featureMode !== activeFeature) {

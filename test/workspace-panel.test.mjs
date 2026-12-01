@@ -233,8 +233,10 @@ test("面板偏好校验范围，并将旧紧凑/折叠及不可读中间宽度�
   });
 });
 
-test("旧宽度以144px为参数收空状态，展开上限为结果区留足空间", () => {
-  assert.deepEqual(workspacePanelBounds(1600), { min: 144, max: 620, defaultWidth: 490 });
+test("大屏参数栏默认不超过332px，手动展开上限为结果区留足空间", () => {
+  for (const viewport of [1600, 1920, 2560]) {
+    assert.deepEqual(workspacePanelBounds(viewport), { min: 144, max: 620, defaultWidth: 476 });
+  }
   assert.deepEqual(workspacePanelBounds(1100), { min: 144, max: 620, defaultWidth: 448 });
   assert.deepEqual(workspacePanelBounds(960, 1440), { min: 144, max: 584, defaultWidth: 475 });
   assert.deepEqual(workspacePanelBounds(600, 600), { min: 144, max: 448, defaultWidth: 448 });

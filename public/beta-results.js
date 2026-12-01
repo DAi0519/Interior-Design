@@ -1,9 +1,25 @@
 /**
  * [INPUT]: 依赖 Beta 任务快照的逐项异常、阶段、样本/模型标签、飞书记录链接与页面请求错误
- * [OUTPUT]: 提供生成和同步两阶段计数与监控状态、保留链接焦点的逐项预警，以及共享下拉和进度DOM工具
+ * [OUTPUT]: 提供生成和同步两阶段计数与监控状态、保留链接焦点的逐项预警，以及共享下拉和进度DOM工具，并把失败快照转换为底栏重试说明
  * [POS]: public 的 Beta跑图监控预警组件，以安全文本呈现生成/归档/连接问题，结果继续在飞书查看
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+
+export function betaRetryAction(job) {
+  const work = job?.result?.retryWork;
+  const saved = "已成功结果保留";
+  if (!work) return { summary: "仅重试失败项", hint: saved, disabled: false };
+  const actions = [
+    work.generate > 0 && `重新生成 ${work.generate} 张`,
+    work.sync > 0 && `仅同步 ${work.sync} 张`,
+    work.checkArchive > 0 && `先核对 ${work.checkArchive} 张归档`,
+  ].filter(Boolean);
+  return {
+    summary: actions.join(" · ") || "无可重试项",
+    hint: work.blocked > 0 ? `${work.blocked} 张无法自动恢复 · ${saved}` : saved,
+    disabled: actions.length === 0,
+  };
+}
 
 export function betaJobWarnings(job, error = "") {
   const warnings = Array.isArray(job?.result?.warnings) ? job.result.warnings : [];

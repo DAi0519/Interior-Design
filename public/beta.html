@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 依赖共享工作台侧栏和功能目录、beta-layout.js 的窄屏面板与底部进度状态，以及原样本和批量配置
-  [OUTPUT]: 提供任务目录、同一表头下独立滚动的设置、样本与右侧任务进度及机位整批风格选择、窄屏三面板切换、原页连接中心及跨列固定批次操作栏
+  [OUTPUT]: 提供整批机位风格模板与人宠逐角色参考表单、独立滚动的设置和样本与任务进度、窄屏切换、连接中心与固定批次操作栏
   [POS]: public 的独立批量跑图配置与任务监控页，负责样本、生成设置、进度和异常预警可见性；飞书仍是结果真源，不承载 Style DNA 反推或 AI 评分
   [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -12,19 +12,19 @@
     <meta name="color-scheme" content="light" />
     <link rel="preload" href="/vendor/inter-variable-latin.woff2" as="font" type="font/woff2" crossorigin />
     <title>Canvas Lab · 批量跑图</title>
-    <link rel="stylesheet" href="/beta.css?v=56" />
+    <link rel="stylesheet" href="/beta.css?v=59" />
     <link rel="stylesheet" href="/beta-house-plan.css?v=4" />
-    <link rel="stylesheet" href="/config-refresh-button.css?v=3" />
+    <link rel="stylesheet" href="/config-refresh-button.css?v=4" />
     <link rel="stylesheet" href="/effect-beautification.css?v=3" />
     <link rel="stylesheet" href="/refined-render.css?v=1" />
     <link rel="stylesheet" href="/refined-lighting-controls.css?v=6" />
-    <link rel="stylesheet" href="/generation-actions.css?v=17" />
-    <link rel="stylesheet" href="/custom-select.css?v=14" />
+    <link rel="stylesheet" href="/generation-actions.css?v=18" />
+    <link rel="stylesheet" href="/custom-select.css?v=19" />
     <link rel="stylesheet" href="/product-navigation.css?v=32" />
     <link rel="stylesheet" href="/feature-directory.css?v=14" />
     <link rel="stylesheet" href="/app-update.css?v=4" />
     <link rel="stylesheet" href="/connection-center.css?v=19" />
-    <link rel="stylesheet" href="/panel-copy.css?v=2" />
+    <link rel="stylesheet" href="/panel-copy.css?v=3" />
     <link rel="stylesheet" href="/raycast-accent.css?v=45" />
     <script src="/product-navigation.js?v=14"></script>
   </head>
@@ -52,7 +52,7 @@
           </section>
           <section class="feature-directory-group" aria-labelledby="batchRenderTitle">
             <h2><button id="batchRenderTitle" type="button" data-feature-group-toggle aria-expanded="false" aria-controls="batchRenderTasks">AI渲染</button></h2>
-            <div id="batchRenderTasks" class="feature-directory-items" role="radiogroup" aria-labelledby="batchRenderTitle" data-beta-task-modes="floorPlanCamera whiteModel refinedModel effectBeautification effectEnhancement panoramaEnhancement textureEnhancement" hidden></div>
+            <div id="batchRenderTasks" class="feature-directory-items" role="radiogroup" aria-labelledby="batchRenderTitle" data-beta-task-modes="floorPlanCamera whiteModel refinedModel effectBeautification effectEnhancement panoramaEnhancement textureEnhancement sceneCast" hidden></div>
           </section>
           <section class="feature-directory-group" aria-labelledby="batchEditTitle">
             <h2><button id="batchEditTitle" type="button" data-feature-group-toggle aria-expanded="false" aria-controls="batchEditTasks">AI编辑</button></h2>
@@ -168,6 +168,14 @@
                       </label>
                       <label class="field"><span>景别</span><select id="multiAngleDistance"><option value="0">特写</option><option value="50" selected>标准</option><option value="100">远景</option></select></label>
                     </div>
+                    <div id="betaSceneCastFields" class="beta-task-field-group" hidden>
+                      <div class="section-heading"><h3>整批共用角色</h3></div>
+                      <div class="beta-scene-cast-choices">
+                        <label class="field"><span>人数</span><select id="betaSceneCastPeople"><option>0</option><option selected>1</option><option>2</option><option>3</option></select></label>
+                        <label class="beta-scene-cast-pet"><input id="betaSceneCastPet" type="checkbox" role="switch" /> 添加宠物</label>
+                      </div>
+                      <div id="betaSceneCastRoles" class="beta-task-field-group"></div>
+                    </div>
                     <div id="designFields" class="beta-task-field-group">
                       <label class="field"><span>设计方式</span><select id="renderModeSelect"><option value="smart-default">智能默认</option><option value="style-dna">平台风格</option></select></label>
                       <label id="styleField" class="field hidden"><span>平台风格</span><select id="styleSelect" data-searchable="true" aria-label="平台风格" data-placeholder="请选择平台风格" data-search-placeholder="搜索风格名称"></select></label>
@@ -251,7 +259,7 @@
                         <div class="output-grid">
                           <label class="field"><span>输出比例</span><select id="ratioSelect" data-dropdown-placement="top"></select></label>
                           <label class="field"><span>分辨率</span><select id="resolutionSelect" data-dropdown-placement="top"></select></label>
-                          <label id="qualityField" class="field"><span>质量档</span><select id="qualitySelect" data-dropdown-placement="top"></select></label>
+                          <label id="qualityField" class="field"><span id="qualityLabel">质量档</span><select id="qualitySelect" data-dropdown-placement="top"></select></label>
                           <div id="betaCameraOutputFields" class="beta-camera-output-fields hidden">
                             <label class="field"><span>每模型张数</span><select id="betaCameraCount" aria-label="每模型张数" data-dropdown-placement="top"></select></label>
                             <label id="betaCameraComplexityField" class="field hidden"><span>GPT 生图思考</span><select id="betaCameraComplexity" aria-label="GPT 生图思考" data-dropdown-placement="top"></select></label>
@@ -319,7 +327,12 @@
                       <input id="betaSampleSearch" type="search" placeholder="搜索样本名称" autocomplete="off" spellcheck="false" />
                     </label>
                   </div>
-                  <p id="betaSampleSearchEmpty" class="beta-sample-search-empty hidden" role="status">没有匹配的样本</p>
+                  <p id="betaSampleSearchSummary" class="beta-sample-search-summary hidden" role="status"></p>
+                  <div id="sampleSetReadState" class="sample-set-read-state" hidden>
+                    <p id="sampleSetReadMessage" tabindex="-1"></p>
+                    <p id="sampleSetReadDetail" class="sample-set-read-detail" hidden></p>
+                    <button id="sampleSetRetryRead" class="quiet-button" type="button" aria-describedby="sampleSetReadMessage sampleSetReadDetail" hidden>重新读取样本集</button>
+                  </div>
                   <div id="sampleList" class="sample-list reference-list hidden" aria-live="polite"></div>
                 </div>
               </section>
@@ -385,7 +398,27 @@
     </div>
 
     <script type="module" src="/app-update.js?v=5"></script>
-    <script type="module" src="/beta-app.js?v=76"></script>
+    <template id="betaSceneCastRoleTemplate">
+      <section class="beta-scene-cast-role">
+        <h3></h3>
+        <div class="upload-field compact-upload">
+          <div class="image-list reference-list upload-reference-list" aria-live="polite"></div>
+          <div class="reference-drop-zone">
+            <input class="reference-input" type="file" accept="image/png,image/jpeg,image/webp" />
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="/reference-upload-icons.svg#upload"></use></svg>
+            <span>添加或拖入参考图</span>
+            <small>PNG / JPEG / WebP · 单张 8MB</small>
+          </div>
+          <small class="beta-scene-cast-error" role="alert"></small>
+        </div>
+        <div class="beta-scene-cast-choices beta-scene-cast-traits">
+          <label class="field" data-trait="age"><span>年龄</span><select></select></label>
+          <label class="field" data-trait="gender"><span>性别</span><select></select></label>
+          <label class="field" data-trait="species"><span>种类</span><select></select></label>
+        </div>
+      </section>
+    </template>
+    <script type="module" src="/beta-app.js?v=81"></script>
     <script type="module" src="/feature-catalog.js?v=10"></script>
     <dialog id="featureCatalogDialog" class="feature-catalog-dialog" aria-labelledby="featureCatalogTitle">
       <header class="feature-catalog-header">

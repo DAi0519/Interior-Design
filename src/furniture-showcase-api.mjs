@@ -1,13 +1,13 @@
 /**
- * [INPUT]: 依赖家具宣传图服务、飞书摄影导演上架版本、现有 OneAPI 会话、共享生成任务注册表和 HTTP JSON 边界
- * [OUTPUT]: 提供本机模型能力查询、幂等生成提交、按任务 ID 还原和忙碌状态
- * [POS]: src 的家具宣传图 HTTP 路由，按提交的参考图和机位冻结一次生成
+ * [INPUT]: 依赖家具宣传图服务、飞书摄影导演上架版本、OneAPI 会话、共享任务注册表、飞书逐图归档调度和 HTTP JSON 边界
+ * [OUTPUT]: 提供本机模型及张数能力、幂等提交、逐图进度、按 ID 查询和家具成片逐图归档回执
+ * [POS]: src 的家具宣传图 HTTP 路由，按提交的参考图和机位冻结同一批生成
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { createHash } from "node:crypto";
 import { createGenerationJobRegistry } from "./generation-jobs.mjs";
 import { FURNITURE_SHOWCASE_FEATURE, executeFurnitureShowcase, prepareFurnitureShowcaseInput,
-  readFurnitureShowcaseConfig } from "./furniture-showcase-service.mjs";
+  readFurnitureShowcaseConfig, readFurnitureShowcaseImageCount } from "./furniture-showcase-service.mjs";
 
 const PREFIX = "/api/furniture-showcase";
 const JOB_ID = /^[a-zA-Z0-9][a-zA-Z0-9_-]{7,159}$/;
@@ -15,9 +15,60 @@ const fail = (message, statusCode = 400) => Object.assign(new Error(message), { 
 const isObject = value => value && typeof value === "object" && !Array.isArray(value);
 
 export function createFurnitureShowcaseApiHandler({ getImageClient, getOneApiModels, getDirectorPrompt, readJson, sendJson,
-  generationJobs = createGenerationJobRegistry() }) {
+  scheduleGenerationSync, generationJobs = createGenerationJobRegistry() }) {
   const pending = new Map();
   const admitted = new Map();
+
+  function attachArchives(jobId, prepared, result) {
+    const { source, perspective, model } = prepared;
+    const { metadata } = result.upstream;
+    const request = { ...result.request, syncMode: "lark" };
+    const sameSource = source.originalSha256 === source.submittedSha256;
+    const referenceImages = [{ imageUrl: source.originalUrl, fileName: source.fileName,
+      mimeType: source.originalMimeType, sha256: source.originalSha256 }];
+    const referenceRoles = [sameSource ? "original-and-submitted" : "original"];
+    if (!sameSource) {
+      referenceImages.push({ imageUrl: source.submittedUrl, fileName: "实际送模商品图",
+        mimeType: source.submittedMimeType, sha256: source.submittedSha256 });
+      referenceRoles.push("submitted");
+    }
+    if (perspective) {
+      const { guide } = perspective;
+      referenceImages.push({ imageUrl: guide.submittedUrl, fileName: guide.fileName,
+        mimeType: guide.submittedMimeType, sha256: guide.submittedSha256 });
+      referenceRoles.push("perspective-guide");
+    }
+
+    return { ...result, request, images: result.images.map(image => {
+      const index = image.index ?? 1;
+      const generationId = `furniture-showcase-${createHash("sha256").update(JSON.stringify([jobId, index])).digest("hex")}`;
+      const upstream = image.upstream ?? result.upstream;
+      const { director, prompt, submittedPromptSha256 } = metadata;
+      const { outputSha256 } = upstream.metadata;
+      const archive = {
+        generationId, modelLabel: model.label, durationMs: image.durationMs ?? result.durationMs,
+        sourcePrompt: request.requirements, finalPrompt: prompt,
+        preview: { outputFormat: request.outputFormat, quality: request.quality, ratio: request.ratio,
+          referenceImageCount: perspective ? 2 : 1, resolution: request.resolution, transport: upstream.transport },
+        referenceImages, resultImage: { url: image.url, mimeType: "image/png", sha256: outputSha256 },
+        workflow: { feature: result.workflow.key, workflowVersion: result.workflow.version,
+          jobId, imageIndex: index, total: request.imageCount, request,
+          agentModelLabel: director?.model.label, agentCode: director?.asset.code, agentVersion: director?.asset.version,
+          referenceRoles, originalSha256: source.originalSha256, submittedSha256: source.submittedSha256,
+          perspectiveGuideSha256: perspective?.guide.submittedSha256, submittedPromptSha256,
+          outputSha256, receipts: { director, image: { requestId: upstream.requestId, usageCost: upstream.usageCost,
+            transport: upstream.transport, requestedSize: upstream.metadata.requestedSize, nativeFormat: upstream.metadata.nativeFormat,
+            nativeSha256: upstream.metadata.nativeSha256, actualOutputWidth: upstream.metadata.actualOutputWidth,
+            actualOutputHeight: upstream.metadata.actualOutputHeight } },
+        },
+      };
+      try {
+        return { ...image, sync: scheduleGenerationSync(archive) };
+      } catch (error) {
+        return { ...image, sync: { status: "failed", error: String(error?.message || "飞书同步失败"), retryable: false } };
+      }
+    }) };
+  }
 
   async function admit(jobId, input, fingerprint) {
     const client = await getImageClient();
@@ -27,23 +78,29 @@ export function createFurnitureShowcaseApiHandler({ getImageClient, getOneApiMod
     const prepared = await prepareFurnitureShowcaseInput(input, catalog, { getDirectorPrompt });
     if (typeof client[prepared.method] !== "function") throw fail("当前连接不支持该模型的图片编辑", 409);
     if (input.directorModelKey && typeof client.generatePrompt !== "function") throw fail("当前连接不支持摄影导演推理", 409);
-    const job = generationJobs.enqueue(jobId, { featureMode: FURNITURE_SHOWCASE_FEATURE, total: 1 }, update =>
-      executeFurnitureShowcase(prepared, { client, onProgress(progress) { update({ message: progress.message, stages: progress }); } }));
+    const job = generationJobs.enqueue(jobId, { featureMode: FURNITURE_SHOWCASE_FEATURE, total: prepared.imageCount }, async update => {
+      const result = await executeFurnitureShowcase(prepared, { client, onProgress(progress) {
+        update({ message: progress.message, stages: progress, ...(progress.completed == null ? {} : { completed: progress.completed }) });
+      } });
+      return scheduleGenerationSync ? attachArchives(jobId, prepared, result) : result;
+    });
     admitted.set(jobId, fingerprint);
     return job;
   }
 
   async function handler(request, response, pathname) {
     if (request.method === "GET" && pathname === `${PREFIX}/config`) {
-      sendJson(response, 200, await readFurnitureShowcaseConfig({ getOneApiModels, getDirectorPrompt }));
+      const config = await readFurnitureShowcaseConfig({ getOneApiModels, getDirectorPrompt });
+      sendJson(response, 200, scheduleGenerationSync ? { ...config, archiveMode: "lark" } : config);
       return true;
     }
     if (request.method === "GET" && pathname.startsWith(`${PREFIX}/jobs/`)) {
       const jobId = pathname.slice(`${PREFIX}/jobs/`.length);
       if (!JOB_ID.test(jobId)) throw fail("家具宣传图任务 ID 无效");
       const snapshot = generationJobs.get(jobId);
-      const job = snapshot?.featureMode === FURNITURE_SHOWCASE_FEATURE ? snapshot : pending.has(jobId)
-        ? { jobId, featureMode: FURNITURE_SHOWCASE_FEATURE, status: "running", total: 1, completed: 0,
+      const admission = pending.get(jobId);
+      const job = snapshot?.featureMode === FURNITURE_SHOWCASE_FEATURE ? snapshot : admission
+        ? { jobId, featureMode: FURNITURE_SHOWCASE_FEATURE, status: "running", total: admission.total, completed: 0,
           message: "正在核验商品素材和生成设置", result: null, error: null }
         : null;
       sendJson(response, job ? 200 : 404, job ? { job } : { error: "家具宣传图任务不存在或已过期" });
@@ -66,8 +123,9 @@ export function createFurnitureShowcaseApiHandler({ getImageClient, getOneApiMod
     if (admitted.has(jobId)) throw fail("家具宣传图任务已超过结果保留期，请新建任务", 409);
     let operation = pending.get(jobId)?.operation;
     if (!operation) {
+      const total = readFurnitureShowcaseImageCount(input.imageCount);
       operation = admit(jobId, input, fingerprint);
-      pending.set(jobId, { operation, fingerprint });
+      pending.set(jobId, { operation, fingerprint, total });
     }
     let job;
     try { job = await operation; }

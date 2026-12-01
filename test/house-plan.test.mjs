@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 依赖户型布局服务/资产解析、共享任务HTTP边界、真实图片与模型替身
- * [OUTPUT]: 验证纯文本/旧JSON兼容与Agent指令隔离、实际标注图像素/安全转义/送模归档一致、16384-token额度/截断零生图、主卧准入、默认模型、Agent到生图顺序/原文、失败零二次调用及命名空间隔离
+ * [OUTPUT]: 验证旧单图、1–4张有界出图、共享推理与逐图归档、纯文本/旧JSON兼容、实际标注图同字节及失败不重提
  * [POS]: test 的户型平面布局专项合同，不发起真实付费请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
-import { readHousePlanConfig, prepareHousePlanInput, executeHousePlan, validateHousePlanAnnotations } from '../src/house-plan-service.mjs';
+import { readHousePlanConfig, prepareHousePlanInput, executeHousePlan, validateHousePlanAnnotations, housePlanTaskTotal } from '../src/house-plan-service.mjs';
 import { parseHousePlanOutput, getHousePlanPrompt, housePlanHash } from '../src/house-plan-prompt.mjs';
 import { createFloorPlanApiHandler } from '../src/floor-plan-api.mjs';
 import { staticSecurityHeaders } from '../src/http-security.mjs';
@@ -113,6 +113,86 @@ test('新API命名空间不接管旧接口或geometry，同ID只执行一次',as
   assert.equal(runs,1);const found=await call('GET','/api/house-plan/jobs/house-test-123');assert.equal(found.body.job.featureMode,'housePlanLayout');
   await assert.rejects(call('POST','/api/house-plan/jobs',{...body,action:'other'}),/不同输入/);
   assert.equal(staticSecurityHeaders('/house-plan.html')['X-Frame-Options'],'SAMEORIGIN');
+});
+test('布局张数严格准入，默认1张并公布1–4张目录', async () => {
+  const entry = await input();
+  const unavailable = async () => assert.fail('无效张数在远程读取前拒绝');
+  for (const imageCount of [null, '2', 0, 1.5, 5]) {
+    assert.equal(housePlanTaskTotal({ imageCount }), 1);
+    await assert.rejects(prepareHousePlanInput({ ...entry, imageCount }, { getModels: unavailable, getPrompt: unavailable }), /1至4张/);
+  }
+  assert.equal((await prepare(entry)).imageCount, 1);
+  assert.deepEqual((await readHousePlanConfig({ getModels, getPrompt })).batch.imageCounts, [1, 2, 3, 4]);
+});
+
+test('主工作台1次Agent后有界出4张，局部失败保留原序和各图归档，REST同ID不重跑', async () => {
+  let agentCalls = 0, imageCalls = 0, activeImages = 0, maxActive = 0;
+  let submittedImage, actualPrompt;
+  const archives = [];
+  const client = {
+    async generatePrompt(request) {
+      agentCalls += 1;
+      submittedImage = request.imageUrl;
+      return { text: JSON.stringify(plan), requestId: 'layout-agent', usageCost: { costUsd: .01 } };
+    },
+    async editImageAsync(request) {
+      const index = ++imageCalls;
+      activeImages += 1;
+      maxActive = Math.max(maxActive, activeImages);
+      try {
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(request.n, 1);
+        assert.equal(request.images[0].image_url, submittedImage);
+        actualPrompt ??= request.prompt;
+        assert.equal(request.prompt, actualPrompt);
+        if (index === 2) throw Object.assign(new Error('private upstream error'), { requestId: 'image-2' });
+        const [width, height] = request.size.split('x').map(Number);
+        const bytes = await sharp({ create: { width, height, channels: 3, background: ['red', 'black', 'green', 'blue'][index - 1] } }).png().toBuffer();
+        return { images: [{ url: `data:image/png;base64,${bytes.toString('base64')}` }], requestId: `image-${index}` };
+      } finally { activeImages -= 1; }
+    },
+  };
+  const route = '/api/house-plan/jobs';
+  const api = createFloorPlanApiHandler({ prefix: '/api/house-plan', featureMode: 'housePlanLayout', geometryEnabled: false,
+    getClient: async () => client, getModels, getPrompt, getTaskTotal: housePlanTaskTotal,
+    prepareInput: prepareHousePlanInput, execute: executeHousePlan,
+    scheduleArchive(payload) { archives.push(payload); return { status: 'pending', generationId: payload.archiveId }; },
+    readJson: async request => request.body, sendJson: (response, status, body) => Object.assign(response, { status, body }),
+  });
+  const call = async (method, url, body) => {
+    const response = {};
+    await api({ method, url, body }, response, url);
+    return response.body.job;
+  };
+  const request = { ...await input(), jobId: 'layout-batch-test', imageCount: 4 };
+  const queued = await call('POST', route, request);
+  assert.equal(queued.total, 4);
+  const jobRoute = `${route}/${request.jobId}`;
+  let job = await call('GET', jobRoute);
+  for (let attempt = 0; job.status === 'running' && attempt < 100; attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+    job = await call('GET', jobRoute);
+  }
+  assert.equal(job.status, 'success');
+  assert.equal(job.completed, 4);
+  assert.equal(job.result.image, undefined);
+  assert.equal(job.result.receipts.agent.usageCost.costUsd, .01);
+  assert.deepEqual(job.result.items.map(item => [item.index, item.status]), [[1, 'success'], [2, 'failed'], [3, 'success'], [4, 'success']]);
+  assert.equal(job.result.items[1].receipt.requestId, 'image-2');
+  assert.doesNotMatch(job.result.items[1].error, /private/);
+  assert.deepEqual([agentCalls, imageCalls, maxActive], [1, 4, 2]);
+  assert.deepEqual(archives.map(entry => entry.workflow.imageIndex), [1, 3, 4]);
+  assert.equal(new Set(archives.map(entry => entry.archiveId)).size, 3);
+  assert.equal(new Set(archives.map(entry => entry.resultImage.sha256)).size, 3);
+  for (const archive of archives) {
+    assert.equal(archive.finalPrompt, actualPrompt);
+    assert.equal(archive.referenceImages[0].imageUrl, submittedImage);
+    assert.equal(archive.referenceImages[1].imageUrl, request.referenceImage.dataUrl);
+    assert.equal(archive.workflow.receipts.agent.requestId, 'layout-agent');
+  }
+  assert.deepEqual(archives.map(entry => entry.workflow.receipts.agent.usageCost?.costUsd), [.01, undefined, undefined]);
+  assert.equal((await call('POST', route, request)).status, 'success');
+  assert.deepEqual([agentCalls, imageCalls], [1, 4]);
 });
 test('飞书多版本默认最新，显式旧版保持原文与SHA，下架及同号重复阻断', async () => {
   let versions = [{version:1},{version:2}];

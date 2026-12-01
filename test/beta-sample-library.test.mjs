@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、Beta 样本库控制器及最小 DOM/图片读取/飞书 API 替身
- * [OUTPUT]: 验证目录预读、切任务恢复草稿与房型、搜索不改批次、选集和异步隔离、跨功能复用、缺图守卫、启动提示，以及逐张上传、续传与回读
+ * [OUTPUT]: 验证目录预读、切任务恢复草稿与房型、搜索不改批次、选集和异步隔离、跨功能复用、缺图守卫、启动提示，以及逐张上传、续传与回读，覆盖文件名展开和 Esc 收起
  * [POS]: test 的 Beta 浏览器样本生命周期行为测试，不读写真实飞书或调用生成服务
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -27,6 +27,11 @@ class Element {
   }
   get options() { return this.children; }
   append(...children) { this.children.push(...children); }
+  insertBefore(child, before) {
+    if (this.children.includes(child)) this.removeChild(child);
+    this.children.splice(before ? this.children.indexOf(before) : this.children.length, 0, child);
+  }
+  removeChild(child) { this.children.splice(this.children.indexOf(child), 1); }
   replaceChildren(...children) { this.children = children; this.replaceCount += 1; }
   setAttribute() {}
   focus() { this.focusCount += 1; }
@@ -34,15 +39,16 @@ class Element {
   addEventListener(name, callback) {
     this.listeners.set(name, [...this.listeners.get(name) || [], callback]);
   }
-  async dispatch(name) {
-    await Promise.all((this.listeners.get(name) || []).map((callback) => callback({ target: this })));
+  async dispatch(name, event = {}) {
+    await Promise.all((this.listeners.get(name) || []).map((callback) => callback({ target: this, ...event })));
   }
 }
 
 function createElements() {
   return Object.fromEntries([
     "sampleSetSyncStatus", "sampleSetSelect", "sampleCount", "sampleList",
-    "betaSampleSearch", "betaSampleSearchField", "betaSampleSearchEmpty",
+    "betaSampleSearch", "betaSampleSearchField", "betaSampleSearchSummary",
+    "sampleSetReadState", "sampleSetReadMessage", "sampleSetReadDetail", "sampleSetRetryRead",
     "roomTypeSelect", "sampleSetLibraryPanel", "sampleSetCreatePanel", "sourceFilesField",
     "saveSampleSetButton", "cancelSampleSetButton", "newSampleSetButton",
     "sourceFilesInput", "sourceFilesDropZone", "sampleSetNameInput",
@@ -110,14 +116,78 @@ test("样本名称过滤只控制可见卡片，批次范围和顺序仍用原�
   assert.deepEqual(elements.sampleList.children.map((card) => card.classList.contains("hidden")), [true, false]);
   assert.deepEqual(library.currentCases().map((entry) => entry.caseId), ["living-sample", "kitchen-sample"]);
   assert.equal(library.sampleCount(), 2);
+  assert.equal(elements.betaSampleSearchSummary.textContent, "找到 1 / 2 个样本。本批仍使用全部 2 个样本。");
 
   elements.betaSampleSearch.value = "客厅";
   await elements.betaSampleSearch.dispatch("input");
-  assert.equal(elements.betaSampleSearchEmpty.classList.contains("hidden"), false);
+  assert.equal(elements.betaSampleSearchSummary.textContent, "找到 0 / 2 个样本。本批仍使用全部 2 个样本。");
   assert.equal(library.isReady(), true);
   await library.setFeatureMode("imageOutpaint");
   assert.equal(elements.betaSampleSearch.value, "");
-  assert.equal(elements.betaSampleSearchEmpty.classList.contains("hidden"), true);
+  assert.equal(elements.betaSampleSearchSummary.classList.contains("hidden"), true);
+});
+
+test("换样本集时旧卡立即离场，读取失败就地重读当前选集", async (context) => {
+  const first = imageSet("原样本集", "whiteModel");
+  const next = imageSet("精模测试集", "whiteModel");
+  const requests = [];
+  const { elements, library, selections } = existingFixture(context, [first, next], {
+    api(path) {
+      if (path === "/api/beta/sample-sets") return { sampleSets: [first, next] };
+      if (path.endsWith(encodeURIComponent(first.sampleSetId))) return { sampleSet: first };
+      assert.ok(path.endsWith(encodeURIComponent(next.sampleSetId)));
+      return new Promise((resolve, reject) => requests.push({ resolve, reject }));
+    },
+  });
+  await library.load("whiteModel");
+  assert.equal(library.sampleCount(), 1);
+  assert.equal(elements.sampleList.children.length, 1);
+  elements.sampleSetSelect.value = next.sampleSetId;
+  await elements.sampleSetSelect.dispatch("change");
+  assert.equal(elements.sampleSetSelect.disabled, false);
+  assert.equal(elements.sampleList.children.length, 0);
+  assert.equal(library.isReady(), false);
+  assert.equal(elements.sampleSetReadMessage.textContent, "正在读取「精模测试集」…");
+  assert.equal(elements.sampleSetRetryRead.hidden, true);
+
+  requests[0].reject(new Error("飞书暂不可用"));
+  await until(() => elements.sampleSetRetryRead.hidden === false);
+  assert.equal(elements.sampleSetReadDetail.textContent, "飞书暂不可用");
+  assert.equal(elements.sampleSetSelect.options[1].selected, true);
+  assert.equal(selections.length, 1);
+
+  await elements.sampleSetRetryRead.dispatch("click");
+  assert.equal(requests.length, 2);
+  requests[1].resolve({ sampleSet: next });
+  await until(() => library.isReady());
+  assert.equal(elements.sampleSetReadState.hidden, true);
+  assert.equal(library.activeSampleSetId(), next.sampleSetId);
+  assert.deepEqual(library.sourceImages().map(({ name }) => name), ["精模测试集.jpg"]);
+});
+
+test("移除别的样本会保留已编辑卡片与房型输入节点", async (context) => {
+  const set = imageSet("rooms", "emptyRoom");
+  set.samples.push({ sampleId: "second", roomType: "其他", image: { ...set.samples[0].image, name: "second.jpg" } });
+  const { elements, library } = existingFixture(context, [set]);
+  await library.load("emptyRoom");
+  const [first, second] = elements.sampleList.children;
+  const detail = second.children[3].children[2];
+  const filename = second.children[1].children[0];
+  assert.equal(filename.title, "second.jpg");
+  await filename.dispatch("click");
+  assert.equal(filename.ariaExpanded, "true");
+  detail.value = "衣帽间";
+  await detail.dispatch("input");
+  await first.children[2].dispatch("click");
+  assert.equal(elements.sampleList.children.length, 1);
+  assert.equal(elements.sampleList.children[0], second);
+  assert.equal(second.children[3].children[2], detail);
+  assert.equal(library.sourceImages()[0].roomTypeDetail, "衣帽间");
+  assert.equal(filename.ariaExpanded, "true");
+  await filename.dispatch("keydown", { key: "Escape", stopPropagation() {} });
+  assert.equal(filename.ariaExpanded, "false");
+  await second.children[2].dispatch("click");
+  assert.equal(library.sampleCount(), 0);
 });
 
 test("24MB 样本草稿逐张上传且第二张失败后只续传剩余项", async (context) => {
@@ -217,8 +287,10 @@ test("24MB 样本草稿逐张上传且第二张失败后只续传剩余项", asy
     await settled;
   };
   const previousRenderCount = elements.sampleList.replaceCount;
+  const secondCard = elements.sampleList.children[1];
   await save();
-  assert.equal(elements.sampleList.replaceCount - previousRenderCount, 2);
+  assert.equal(elements.sampleList.replaceCount, previousRenderCount);
+  assert.equal(elements.sampleList.children[1], secondCard);
   assert.equal(library.isReady(), false);
   assert.equal(elements.sampleSetSyncStatus.textContent, "同步失败 · 1 / 3");
   assert.equal(library.startBlockReason(), "同步失败 · 1 / 3");

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 GPT 光照模板/可选光源编辑与遮罩画布控制器、共享摄影机球、多角度/超分/扩图控制器、共享大画布、同源 API、单图和任务状态回调
- * [OUTPUT]: 提供独立图片工具控制器、按功能读取原图、只由当前工具写入共享尺寸摘要及版本隔离能力刷新
+ * [OUTPUT]: 提供独立图片工具控制器、按功能读取原图、只由当前工具写入共享尺寸摘要及版本隔离能力刷新。复用后切回各工具的可操作预览。
  * [POS]: public 的图片工具组合层，从主 app 编排器隔离控制器初始化细节
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -74,6 +74,11 @@ export function bindImageTools({ api, elements, getSourceImage, onChange, showTo
   const forMode = (mode) => mode === "imageRelight" ? relight : mode === "imageMaskFill" ? maskFill : mode === "imageMultiAngle" ? multiAngle : mode === "imageUpscale" ? upscale : mode === "imageOutpaint" ? outpaint : null;
   return {
     forMode,
+    showPreview(mode) {
+      const previews = { imageOutpaint: workspace, imageMultiAngle: angleWorkspace,
+        imageMaskFill: maskWorkspace, imageRelight: relightWorkspace };
+      previews[mode]?.showPreview();
+    },
     outpaint, multiAngle, maskFill, relight,
     refreshOutpaint: () => refreshImageOutpaintConfig(api, outpaint),
     refreshRelight,

@@ -1,14 +1,10 @@
 /**
  * [INPUT]: 依赖 choice-select.css 组件视觉真源及 custom-select.js 原生表单适配
- * [OUTPUT]: 全站下拉样式入口和增强后原生控件隐藏，不另定义菜单或选中态
+ * [OUTPUT]: 全站下拉样式入口，增强后原生控件不参与布局或原生弹层定位
  * [POS]: public 共享组件库样式入口，Main/Beta/Benchmark 同时加载
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-@import url("./choice-select.css?v=5");
+@import url("./choice-select.css?v=9");
 select.custom-select-native {
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
-  position: absolute;
-  width: 1px;
+  display: none;
 }

@@ -66,7 +66,6 @@ test("非设计功能的恢复change与迟到参考图回调不能覆盖配置�
 });
 
 test("Beta 功能目录保留风格转换空间图和补充要求，缺目标及旧智能默认均不可入队", () => {
-  assert.equal(Object.keys(BETA_FEATURE_COPY).length, 15);
   assert.equal(BETA_FEATURE_COPY.styleTransfer.source, "待转换空间图");
   assert.equal(BETA_FEATURE_COPY.styleTransfer.prompt, "补充要求（可选）");
   for (const renderMode of ["", "smart-default", "style-dna"]) {

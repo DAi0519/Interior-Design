@@ -146,13 +146,6 @@
     overflow-wrap: anywhere;
   }
 
-  #configurationPanel .control-panel-scroll .compact-config-note {
-    -webkit-line-clamp: unset;
-    display: block;
-    overflow: visible;
-    overflow-wrap: anywhere;
-  }
-
   #configurationPanel .control-panel-scroll #imageMultiAngleSection .cs-models {
     grid-template-columns: minmax(0, 1fr);
   }

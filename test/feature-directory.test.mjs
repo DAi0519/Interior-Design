@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、node:fs 与生图工作台入口/主题 CSS、共享画布控件样式
- * [OUTPUT]: 验证静态首页首帧、默认折叠目录、底栏、功能参数草稿、原生画布退场、查找与参数栏、无标题带结果和反推画布
+ * [OUTPUT]: 验证静态首页首帧、默认折叠目录、底栏、生成记录入口约定、功能参数草稿、原生画布退场、查找与参数栏、无标题带结果和反推画布
  * [POS]: test 的生图工作台信息架构回归测试，不创建 DOM 或发送请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -11,7 +11,7 @@ import test from "node:test";
 import { bindFeatureDrafts } from "../public/app-config-controls.js";
 import { bindHomeComposerFeatures } from "../public/home-image-chat.js";
 
-test("二十二个功能只在四组内嵌目录中出现一次，家具宣传图归AI渲染", async () => {
+test("功能只在四组内嵌目录中出现一次，家具宣传图与添加人物/宠物归AI渲染", async () => {
   const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
   const directory = html.match(/<nav id="featureModeList"[\s\S]*?<\/nav>/)?.[0] || "";
 
@@ -20,7 +20,9 @@ test("二十二个功能只在四组内嵌目录中出现一次，家具宣传�
     assert.ok(directory.includes(`aria-controls="ai${key}Features">${label}</button>`));
     assert.ok(directory.includes(`id="ai${key}Features" class="feature-directory-items"`));
   }
-  assert.equal((html.match(/data-feature-mode=/g) || []).length, 22);
+  const modes = [...html.matchAll(/data-feature-mode="([^"]+)"/g)].map(match => match[1]);
+  assert.equal(modes.length, 22);
+  assert.equal(new Set(modes).size, modes.length);
   const designGroup = directory.match(/<section[^>]*aria-labelledby="aiDesignTitle"[\s\S]*?<\/section>/)?.[0] || "";
   assert.deepEqual([...designGroup.matchAll(/data-feature-mode="([^"]+)"/g)].map((match) => match[1]), [
     "housePlanLayout", "emptyRoom", "roomRenovation", "styleTransfer",
@@ -36,6 +38,7 @@ test("二十二个功能只在四组内嵌目录中出现一次，家具宣传�
   assert.deepEqual([...renderGroup.matchAll(/data-feature-mode="([^"]+)"/g)].map((match) => match[1]), [
     "aiRenderStudio", "furnitureShowcase", "floorPlanCamera", "whiteModel", "refinedModel", "effectBeautification", "effectEnhancement", "panoramaEnhancement", "textureEnhancement", "lightingTransfer", "sceneCast",
   ]);
+  assert.match(renderGroup, /data-feature-mode="furnitureShowcase"[^>]*>家具宣传图<\/button>/);
   assert.match(renderGroup, /data-feature-mode="sceneCast"[^>]*>添加人物\/宠物<\/button>/);
   assert.deepEqual([...editGroup.matchAll(/data-feature-mode="([^"]+)"/g)].map((match) => match[1]), [
     "imageUpscale", "imageOutpaint", "imageMultiAngle", "imageMaskFill", "imageRelight",
@@ -137,7 +140,8 @@ test("首页无默认选中功能，复用自由生图提交和主结果区", as
   assert.match(app, /send: prompt => void generate\(\{ homePrompt: prompt \}\)/);
   assert.match(home, /current\.append\(stage\)/);
   assert.match(html, /<main class="workspace workspace-panel-layout">[\s\S]*?<section id="homeImageChat"[^>]*\binert>[\s\S]*?<h1 lang="en">Make it great before we ship it\.<\/h1>[\s\S]*?<textarea id="homeImageChatInput"/);
-  assert.match(html, /id="homeImageChatNew"[^>]*>新对话<\/button>/);
+  assert.doesNotMatch(html, /homeImageChatNew|home-image-chat-session-actions/);
+  assert.doesNotMatch(home, /homeImageChatNew|home-image-chat-session-actions/);
   assert.doesNotMatch(html, /home-image-chat-feature-row/);
   const footer = html.match(/<div class="home-image-chat-actions">[\s\S]*?<button id="homeImageChatSend"/)?.[0] || "";
   assert.match(footer, /home-image-chat-feature-control[\s\S]*?home-image-chat-feature-icon[\s\S]*?home-image-chat-feature-clear[\s\S]*?id="homeImageChatAttach"/);

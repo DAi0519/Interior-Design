@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、node:fs/promises、custom-select.js 原生适配器、choice-select 指针稳定器及共享视觉入口
- * [OUTPUT]: 验证主鼠标焦点、触摸与辅助点击、纯黑选中与已有勾线焦点反馈，以及搜索单选的原生值/change/动态选项/禁用和空占位合同
+ * [OUTPUT]: 验证主鼠标焦点、触摸与辅助点击、纯黑选中与已有勾线焦点反馈，标签打开共享菜单，搜索单选的原生值/change/动态选项/禁用和空占位合同
  * [POS]: test 的跨浏览器自定义下拉竞态与搜索单选原生适配回归测试，不启动浏览器或真实请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -11,7 +11,7 @@ import test from "node:test";
 
 import { enhanceSearchableSelect, stabilizePointerFocus } from "../public/custom-select.js";
 
-function searchableSelectFixture() {
+function searchableSelectFixture({ labels = [], trigger } = {}) {
   const listeners = new Map();
   const classes = new Set();
   let observerCallback;
@@ -19,14 +19,16 @@ function searchableSelectFixture() {
   let binding;
   const renders = [];
   const disabled = [];
-  const root = { hidden: false };
+  const root = { hidden: false, querySelector: () => trigger, remove() {} };
   const picker = {
     render(catalog, keys) { renders.push({ catalog, keys }); },
     setDisabled(value) { disabled.push(value); },
+    destroy() {},
   };
   const select = {
     classList: { contains: (name) => classes.has(name) },
     dataset: { placeholder: "请选择平台风格", searchPlaceholder: "搜索风格名称" },
+    labels,
     disabled: false,
     hidden: false,
     options: [
@@ -41,12 +43,14 @@ function searchableSelectFixture() {
         MutationObserver: class {
           constructor(callback) { observerCallback = callback; }
           observe(target, options) { observed = { target, options }; }
+          disconnect() {}
         },
       },
     },
     getAttribute: (name) => name === "aria-label" ? "平台风格" : null,
     insertAdjacentElement(position, element) { assert.equal(position, "afterend"); assert.equal(element, root); },
     addEventListener(name, callback) { listeners.set(name, callback); },
+    removeEventListener(name) { listeners.delete(name); },
     dispatchEvent(event) { this.changeEvents.push(event); listeners.get(event.type)?.(event); },
     changeEvents: [],
   };
@@ -75,6 +79,41 @@ test("搜索风格仅单选，空值显示占位且选择同步原生 change", (
   ui.binding.onChange(["missing"]);
   assert.equal(ui.select.value, "modern");
   assert.equal(ui.select.changeEvents.length, 1);
+});
+
+test("关联标签点击同款按钮并阻止原生弹层，交互元素、禁用和销毁保留各自语义", () => {
+  function label() {
+    let listener;
+    return {
+      addEventListener(type, callback) { assert.equal(type, "click"); listener = callback; },
+      removeEventListener(type, callback) { assert.equal(type, "click"); assert.equal(callback, listener); listener = null; },
+      click(interactive = false, options = {}) {
+        let prevented = false;
+        listener?.({ target: { closest: () => interactive }, preventDefault() { prevented = true; }, ...options });
+        return prevented;
+      },
+    };
+  }
+  const explicit = label(), implicit = label();
+  let opened = 0;
+  const ui = searchableSelectFixture({ labels: [explicit, implicit], trigger: { click() { opened += 1; }, removeAttribute() {} } });
+  assert.equal(explicit.click(), true);
+  assert.equal(implicit.click(), true);
+  assert.equal(implicit.click(true), false);
+  assert.equal(implicit.click(false, { defaultPrevented: true }), false);
+  assert.equal(implicit.click(false, { ctrlKey: true }), true);
+  assert.equal(opened, 2);
+  ui.select.disabled = true;
+  assert.equal(explicit.click(), true);
+  assert.equal(opened, 2);
+  ui.select.disabled = false;
+  ui.select.hidden = true;
+  ui.mutate();
+  assert.equal(implicit.click(), true);
+  assert.equal(opened, 2);
+  ui.controller.destroy();
+  assert.equal(explicit.click(), false);
+  assert.equal(implicit.click(), false);
 });
 
 test("原生选项动态替换、禁用与隐藏同步，外部恢复仍由 change 驱动", () => {
@@ -164,7 +203,8 @@ test("下拉统一加载组件视觉真源并保持完整标签与单行省略",
     readFile(new URL("../public/custom-select.css", import.meta.url), "utf8"),
     readFile(new URL("../public/choice-select.css", import.meta.url), "utf8"),
   ]);
-  assert.match(entry, /@import url\("\.\/choice-select\.css\?v=5"\)/);
+  assert.match(entry, /@import url\("\.\/choice-select\.css\?v=9"\)/);
+  assert.match(entry, /select\.custom-select-native\s*\{\s*display:\s*none;/);
   assert.doesNotMatch(css, /max-width:\s*55%/);
   assert.match(css, /text-overflow: ellipsis/);
   assert.match(css, /\.model-picker-option.selected\s*\{[^}]*background: var\(--select-selected-bg\)[^}]*color: var\(--select-selected-ink\)/s);
@@ -173,7 +213,9 @@ test("下拉统一加载组件视觉真源并保持完整标签与单行省略",
   assert.doesNotMatch(selected, /(?:box-shadow|outline|border)\s*:/);
   assert.match(css, /--select-selected-bg: var\(--brand-key-selected-bg, oklch\(0 0 0\)\)/);
   assert.match(css, /--select-selected-ink: var\(--brand-key-selected-ink, oklch\(1 0 0\)\)/);
-  assert.match(css, /:is\(\.model-picker-trigger,[^)]*\.model-picker-option[^)]*\):focus-visible:where\(:not\(\.selected\)\)\s*\{[^}]*background:/s);
+  assert.match(css, /\.model-picker-trigger\[aria-expanded="true"\]:focus-visible,\s*:is\([^)]*\.model-picker-option[^)]*\):focus-visible:where\(:not\(\.selected\)\)\s*\{[^}]*background:/s);
+  assert.match(css, /\.model-picker-trigger\[aria-expanded="false"\]:focus-visible\s*\{\s*outline: none !important;\s*\}/);
+  assert.match(css, /\.model-picker-trigger\[aria-expanded="false"\]:focus-visible \.model-picker-chevron\s*\{[^}]*stroke-width: 2\.25;/);
   const selectedFocus = css.match(/\.model-picker-option\.selected:focus-visible\s*\{([^}]+)\}/)?.[1] || "";
   assert.match(selectedFocus, /outline: none/);
   assert.doesNotMatch(selectedFocus, /background/);

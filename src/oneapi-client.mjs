@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 image-artifact 的请求图片体积收敛、model-config的独立思考强度准入、oneapi-image-async 的后台提交/轮询、undici Agent、全局 fetch、AbortController 与可选外部取消信号，接收后端内存中的公司 API Key
+ * [INPUT]: 依赖 image-artifact 的请求图片体积收敛、model-config 的思考强度准入、oneapi-image-async 的后台提交/轮询、undici Agent 与取消信号，接收公司 API Key 和可选的本机模型供应商路由
  * [OUTPUT]: 对外提供按额度/目录/提示词/出图/分析/评审/风格反推独立限时的 OneAPI 客户端、主动取消、Prompt Agent 单/双图及可选输出预算与完整性校验、空或截断回复的已知费用回执、请求侧图片压缩、可选complexity图生图、透明PNG遮罩编辑、图片/PDF评审及阶段脱敏诊断
  * [POS]: src 的外部服务边界，Claude 双图评分走 Chat Completions，分析/多模态及无mask异步编辑走 Responses，文生图与透明遮罩编辑走 Images generations/edits，并集中记录不含 Key/Prompt/图片正文的失败诊断
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -386,14 +386,30 @@ function isAnthropicModel(model) {
   return /(?:claude|anthropic)/i.test(String(model || ""));
 }
 
+function readModelProviderRoutes(value) {
+  if (!value?.trim()) return new Map();
+  let routes;
+  try { routes = JSON.parse(value); } catch { /* 格式错误用固定消息报告。 */ }
+  if (!routes || typeof routes !== "object" || Array.isArray(routes)) {
+    throw new TypeError("ONEAPI_MODEL_PROVIDER_ROUTES 必须是模型 ID 到供应商 ID 的 JSON 对象");
+  }
+  const entries = Object.entries(routes);
+  if (entries.some(([model, provider]) => !model.trim() || !Number.isSafeInteger(provider) || provider < 1)) {
+    throw new TypeError("ONEAPI_MODEL_PROVIDER_ROUTES 需要非空模型 ID 和正整数供应商 ID");
+  }
+  return new Map(entries);
+}
+
 export function createOneApiClient(
   apiKey,
   {
     diagnosticSink = defaultDiagnosticSink,
     signal: externalSignal = null,
+    modelProviderRoutes = process.env.ONEAPI_MODEL_PROVIDER_ROUTES,
   } = {},
 ) {
   const authorization = `Bearer ${apiKey}`;
+  const providerRoutes = readModelProviderRoutes(modelProviderRoutes);
 
   function emitDiagnostic(event) {
     try {
@@ -416,6 +432,7 @@ export function createOneApiClient(
     const signal = AbortSignal.any([controller.signal, externalSignal, requestSignal].filter(Boolean));
     const startedAt = Date.now();
     const requestBytes = Buffer.byteLength(String(options.body || ""), "utf8");
+    const providerId = providerRoutes.get(model);
     let responseStatus = null;
 
     try {
@@ -425,7 +442,7 @@ export function createOneApiClient(
         ...options,
         dispatcher: ONEAPI_DISPATCHER,
         headers: {
-          Authorization: authorization,
+          Authorization: providerId ? `${authorization}-${providerId}` : authorization,
           "Content-Type": "application/json",
           ...(options.headers || {}),
         },

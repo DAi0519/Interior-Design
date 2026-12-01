@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、node:crypto、sharp 与 OneAPI Prompt 单/双图、分析/评审/生成请求构造、响应归一化、文本提取和错误脱敏函数
- * [OUTPUT]: 验证 Prompt Agent 输出预算、截断与空回复的请求身份及费用、单/双图顺序、主动取消、评审/图生图压缩、complexity准入、透明PNG遮罩原样编辑、Style DNA 多轮附件和敏感错误脱敏
+ * [OUTPUT]: 验证本机指定供应商路由、Prompt Agent 输出预算、截断与空回复的请求身份及费用、单/双图顺序、主动取消、评审/图生图压缩、complexity准入、透明PNG遮罩原样编辑、Style DNA 多轮附件和敏感错误脱敏
  * [POS]: test 的 OneAPI 响应契约测试，不发送真实 API 请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -40,6 +40,34 @@ test("OneAPI 费用保留原币并统一折算 USD", () => {
     currency: "USD", exchange_rate: 1, payable_amount: 0.0757,
   } } }).costUsd, 0.0757);
   assert.equal(extractUsageCost({ usage: {} }), null);
+});
+
+test("OneAPI 按模型指定供应商，保留目录查询和其他模型的原 Key", async (context) => {
+  const calls = [];
+  context.mock.method(globalThis, "fetch", async (url, options) => {
+    calls.push([new URL(url).pathname, options.headers.Authorization]);
+    const body = url.endsWith("/models") ? { data: [] } : { output_text: "OK" };
+    return Response.json(body);
+  });
+  const client = createOneApiClient("sample-key", {
+    modelProviderRoutes: '{"routed-model":123}',
+  });
+  const input = {
+    imageUrl: "data:image/png;base64,c2FtcGxl",
+    systemPrompt: "只回复 OK", userPrompt: "识别样本",
+  };
+  await client.generatePrompt({ ...input, model: "routed-model" });
+  await client.generatePrompt({ ...input, model: "other-model" });
+  await client.listModels();
+  assert.deepEqual(calls, [
+    ["/v1/responses", "Bearer sample-key-123"],
+    ["/v1/responses", "Bearer sample-key"],
+    ["/v1/models", "Bearer sample-key"],
+  ]);
+  assert.throws(
+    () => createOneApiClient("sample-key", { modelProviderRoutes: '{"routed-model":"invalid"}' }),
+    /ONEAPI_MODEL_PROVIDER_ROUTES/,
+  );
 });
 
 test("OneAPI 客户端把外部取消信号传给正在运行的模型请求", async (context) => {

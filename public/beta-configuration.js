@@ -1,11 +1,11 @@
 /**
- * [INPUT]: 依赖持久化函数、Beta表单、精模光影/美化六档与新增模板混合多选控制器、独立扩图/超分/多角度和风格转换快照及重渲染回调
+ * [INPUT]: 依赖持久化函数、Beta表单、光影控制器、扩图/超分/多角度/添加人物/宠物/风格转换快照及重渲染回调
  * [OUTPUT]: 读取及保存当前任务草稿，按任务恢复共享表单、光影与提示词版本，恢复过程中不写入半完成草稿
  * [POS]: public 的 Beta跑图配置生命周期控制器，连接纯状态存储与 beta-app 页面编排，不持有图片或任务结果
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-import { readBetaPageState, readBetaTaskDraft, saveBetaPageState } from "./beta-page-state.js?v=13";
+import { readBetaPageState, readBetaTaskDraft, saveBetaPageState } from "./beta-page-state.js?v=14";
 
 function restoreTextValue(input, value) {
   if (typeof value === "string") input.value = value;
@@ -86,6 +86,7 @@ export function createBetaConfigurationPersistence({
       featureMode: pageState.featureMode,
       multiAngle: pageState.multiAngle,
       outpaint: pageState.outpaint,
+      sceneCast: pageState.sceneCast,
       upscale: pageState.upscale,
       sampleSetIds: pageState.sampleSetIds,
       selectedModelKeys: pageState.selectedModelKeys,
@@ -144,6 +145,7 @@ export function createBetaConfigurationPersistence({
     if (!refinedRenderConfiguration?.restorePromptVersion) restoreSelectValue(elements.refinedPromptSelect, controlsToRestore.refinedPromptVersion);
     renderOutputControls();
     restoreSelectValue(elements.resolutionSelect, controlsToRestore.resolution);
+    if (featureMode === "sceneCast") restoreSelectValue(elements.ratioSelect, controlsToRestore.ratio);
     restoreSelectValue(elements.qualitySelect, controlsToRestore.quality);
     elements.roomTypeDetailField.classList.toggle(
       "hidden",

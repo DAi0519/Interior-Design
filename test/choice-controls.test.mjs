@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、node:fs、共享刷新符号和样式、静态与动态刷新入口及功能/超分/风格下拉主题
- * [OUTPUT]: 验证功能/超分共享尺寸/表面/选中态、风格下拉引用及主页面和嵌入工具共用刷新图标
+ * [OUTPUT]: 验证功能/超分共享控件、风格下拉引用及主页面和嵌入工具共用刷新图标与参数标题样式版本
  * [POS]: test 的工作台选择按钮视觉合同护栏，不启动服务或访问外部网络
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -30,21 +30,20 @@ test("功能与超分按钮维持共享尺寸且加载风格下拉样式", async
   assert.match(themeCss, /\.feature-mode-option,\s*\.model-option-toggle\s*{[^}]*font-weight: 500[^}]*padding: 0 var\(--choice-control-padding\)/s);
   assert.match(html, /<link rel="stylesheet" href="\/theme\.css\?v=\d+" \/>/);
   assert.match(html, /\/theme-interactions\.css\?v=3/);
-  assert.match(html, /\/white-model-render-mode\.css\?v=5/);
+  assert.match(html, /\/white-model-render-mode\.css\?v=6/);
 });
 
 test("主页面和嵌入工具的刷新图标复用圆角单箭头符号", async () => {
-  const pages = ["index.html", "beta.html", "ai-render-studio.html", "floor-plan-camera.html", "house-plan.html", "scene-cast.html"];
+  const pages = ["index.html", "beta.html", "ai-render-studio.html", "floor-plan-camera.html", "furniture-showcase.html", "house-plan.html", "scene-cast.html"];
   const controls = ["config-refresh.js", "effect-beautification-controls.js", "image-relight.js", "panorama-lighting-controls.js", "refined-lighting-controls.js"];
   const files = [...pages, ...controls, "config-refresh-button.css", "theme.css", "icons/refresh.svg"];
   const sources = new Map(await Promise.all(files.map(async (file) => [
     file, await readFile(new URL(`../public/${file}`, import.meta.url), "utf8"),
   ])));
-  for (const file of pages) {
-    const version = ["index.html", "beta.html"].includes(file) ? 3 : 2;
-    const stylesheets = sources.get(file).match(/href="\/config-refresh-button\.css\?v=\d+"/g) || [];
-    assert.deepEqual(stylesheets, [`href="/config-refresh-button.css?v=${version}"`], file);
-  }
+  const stylesheetLink = /href="\/config-refresh-button\.css\?v=\d+"/g;
+  const workbenchLinks = sources.get("index.html").match(stylesheetLink);
+  assert.equal(workbenchLinks?.length, 1);
+  for (const file of pages) assert.deepEqual(sources.get(file).match(stylesheetLink), workbenchLinks, file);
   const sharedIcon = /<use href="\/icons\/refresh\.svg#refresh"><\/use>/;
   for (const file of ["index.html", "beta.html", "floor-plan-camera.html", "house-plan.html", "scene-cast.html", ...controls]) {
     const buttons = sources.get(file).match(/<button\b[^>]*aria-label="刷新[^"]*"[^>]*>[\s\S]*?<\/button>/g) || [];

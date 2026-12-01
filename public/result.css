@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 styles.css 的设计令牌、index.html 的结果区状态节点、共享生图反馈与原图/结果图叠层状态
- * [OUTPUT]: 提供结果状态、可滚动画廊、原图对比与逐图下载、大图预览和可选场景图操作样式
+ * [INPUT]: 依赖 styles.css 的设计令牌、index.html 的结果区状态节点、共享生图反馈、原图对比叠层及图面下载容器
+ * [OUTPUT]: 提供自适应结果画廊、沿图边对齐的模型耗时及操作、次要摘要与整行可点击的详情和大图样式
  * [POS]: public 的输出区样式模块，与 styles.css 的输入控制样式并列
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -118,9 +118,11 @@
 }
 
 .result-gallery {
+  --result-gallery-gap: 14px;
+  --result-preview-max-height: max(160px, calc(100dvh - 285px));
   align-content: center;
   display: grid;
-  gap: 14px;
+  gap: var(--result-gallery-gap);
   grid-template-columns: minmax(0, 1fr);
   height: 100%;
   min-height: 0;
@@ -131,8 +133,9 @@
 
 .result-gallery.multiple {
   align-content: start;
+  container-type: inline-size;
   grid-auto-rows: max-content;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(273px, (100% - var(--result-gallery-gap)) / 2)), 1fr));
 }
 
 .result-gallery.multiple .result-card {
@@ -141,6 +144,23 @@
 
 .result-gallery.multiple .result-media {
   flex-shrink: 0;
+}
+
+/* ---- 双列结果留出同尺寸框，原图与成图共用完整画面 ---- */
+@container (min-width: 560px) {
+  .result-gallery.multiple > .result-card > .result-media {
+    aspect-ratio: 16 / 9;
+    background: var(--panel-soft);
+    max-height: var(--result-preview-max-height);
+  }
+
+  .result-gallery.multiple > .result-card > .result-media > :is(.result-output-image, .result-before-image) {
+    background: var(--panel-soft);
+    height: 100%;
+    inset: 0;
+    max-height: none;
+    position: absolute;
+  }
 }
 
 .result-failure-note {
@@ -178,7 +198,7 @@
   border-radius: 8px;
   box-shadow: none;
   display: block;
-  max-height: calc(100vh - 285px);
+  max-height: var(--result-preview-max-height);
   max-width: 100%;
   min-height: 0;
   object-fit: contain;
@@ -298,6 +318,11 @@
   right: 10px;
 }
 
+.result-image-download-surface > .result-comparison-label {
+  bottom: 10px;
+  top: auto;
+}
+
 .result-comparison-range {
   cursor: col-resize;
   height: 100%;
@@ -331,63 +356,204 @@
   display: none;
 }
 
-.result-card footer {
-  align-items: center;
-  background: rgb(255 255 255 / 82%);
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  display: flex;
+.result-card-info {
+  display: grid;
   flex: 0 0 auto;
-  gap: 10px;
+  gap: 4px;
+  margin-block-start: 6px;
+  min-inline-size: 0;
+}
+
+.result-card-summary {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
   justify-content: space-between;
-  margin-top: 8px;
-  padding: 10px 12px;
-  width: 100%;
+  min-inline-size: 0;
+  line-height: 1.4;
+}
+
+.result-card-title {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-block-size: 40px;
+  min-inline-size: 0;
+}
+
+.result-card-summary strong {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.result-card-duration {
+  /* --- 补偿数字字形偏上，对齐同一行文字的视觉中线 --- */
+  position: relative;
+  inset-block-start: 1.5px;
+  color: var(--small-ink);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.result-card-meta {
+  color: var(--small-ink);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+
+.result-batch-meta {
+  grid-column: 1 / -1;
+  text-align: center;
 }
 
 .result-card-actions {
   align-items: center;
   display: flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   flex-wrap: wrap;
   gap: 6px;
   justify-content: flex-end;
+  margin-inline-start: auto;
   text-align: right;
 }
 
-.result-card footer strong,
-.result-card footer span {
-  display: block;
+.result-card-actions:not(:has(> :not([hidden], .hidden))) {
+  display: none;
 }
 
-.result-card footer strong {
+.result-card-sync {
+  align-items: center;
+  color: var(--small-ink);
+  display: flex;
+  flex-wrap: wrap;
   font-size: 11px;
-  margin-bottom: 2px;
+  gap: 0 8px;
+  justify-content: flex-end;
+  overflow-wrap: anywhere;
 }
 
-.result-card footer span,
-.result-record-link {
-  color: var(--muted);
-  font-size: 10px;
+.result-card-sync[hidden] {
+  display: none;
 }
 
-.result-record-link {
+.result-card-actions .result-record-link {
+  align-items: center;
   color: var(--text);
+  display: inline-flex;
+  font-size: 11px;
+  min-block-size: 40px;
+  text-underline-offset: 3px;
+}
+
+.result-card-sync:has(> button:not([hidden], .hidden)) [role="status"] {
+  color: var(--danger);
 }
 
 .result-download-button {
-  background: var(--accent);
-  border: 1px solid var(--accent);
-  border-radius: 5px;
-  color: #fff;
-  font-size: 10px;
-  height: 26px;
-  padding: 0 9px;
+  border: 1px solid var(--brand-key-border, var(--line));
+}
+
+.result-card-actions .result-download-button {
+  --brand-key-bg: var(--panel);
+  --brand-key-border: var(--line);
+  --brand-key-ink: var(--text);
+  --brand-key-shadow: none;
+  --brand-key-hover-bg: var(--surface-hover);
+  --brand-key-hover-border: var(--line-strong);
+  --brand-key-hover-shadow: none;
+  --brand-key-strong-ink: var(--text);
+  min-block-size: 40px;
+  padding-inline: 8px;
+}
+
+.result-card-actions .result-reuse-button {
+  min-inline-size: 40px;
+  padding: 0;
+}
+
+.result-reuse-button svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+:is(.result-card-actions, .result-image-viewer) .result-compare-button[aria-pressed="true"]:not(:disabled) {
+  background: var(--brand-key-active-bg);
+  color: var(--brand-key-strong-ink);
 }
 
 .result-download-button:disabled {
   cursor: wait;
   opacity: 0.55;
+}
+
+.result-card-details {
+  border-block-start: 1px solid var(--line);
+}
+
+.result-card-details > summary {
+  align-items: center;
+  border-radius: 4px;
+  color: var(--muted);
+  cursor: pointer;
+  display: flex;
+  font-size: 12px;
+  gap: 7px;
+  justify-content: space-between;
+  list-style: none;
+  min-block-size: 40px;
+}
+
+.result-card-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.result-card-details > summary::after {
+  block-size: 5px;
+  border-block-end: 1px solid currentColor;
+  border-inline-end: 1px solid currentColor;
+  content: "";
+  flex: 0 0 5px;
+  inline-size: 5px;
+  margin-inline-end: 4px;
+  transform: translateY(-1px) rotate(45deg);
+}
+
+.result-card-details[open] > summary::after {
+  transform: translateY(1px) rotate(225deg);
+}
+
+.result-card-details > summary:is(:hover, :focus-visible) {
+  color: var(--text);
+}
+
+.result-card-details > summary:focus-visible {
+  outline: 2px solid var(--brand-key-focus, var(--text));
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .result-card-title,
+  .result-card-actions :is(.result-download-button, .result-record-link),
+  .result-card-details > summary {
+    min-block-size: 44px;
+  }
+
+  .result-card-actions .result-reuse-button {
+    min-inline-size: 44px;
+  }
 }
 
 .result-card.failed {
@@ -421,12 +587,8 @@
 }
 
 @media (max-width: 920px) {
-  .result-gallery.multiple {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .result-card img {
-    max-height: 520px;
+  .result-gallery {
+    --result-preview-max-height: 520px;
   }
 }
 
@@ -455,7 +617,6 @@
   border-radius: 12px;
   box-shadow: var(--brand-modal-shadow);
   color: var(--text);
-  cursor: zoom-out;
   height: fit-content;
   margin: auto;
   max-height: calc(100dvh - 32px);
@@ -477,41 +638,91 @@
   cursor: zoom-out;
 }
 
-.result-image-viewer > img {
+.result-image-viewer-header {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  margin-block-end: 8px;
+}
+
+.result-image-viewer-caption {
+  contain: inline-size;
+  flex: 1;
+  font-size: 13px;
+  margin: 0;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.result-image-viewer-close {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  min-block-size: 32px;
+  min-inline-size: 32px;
+  padding: 0;
+}
+
+.result-image-viewer-close svg { fill: none; inline-size: 20px; stroke: currentColor; stroke-linecap: round; stroke-width: 1.6; }
+.result-image-viewer-close:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.result-image-viewer-close:active { background: var(--surface-hover, #ececef); }
+@media (hover: hover) and (pointer: fine) {
+  .result-image-viewer-close:hover { background: var(--surface-hover, #ececef); }
+}
+@media (pointer: coarse) {
+  .result-image-viewer-close { min-block-size: 44px; min-inline-size: 44px; }
+}
+
+.result-image-viewer > .result-media {
+  background: var(--panel-soft);
+  margin-inline: auto;
+  width: fit-content;
+}
+
+.result-image-viewer img:not(.result-before-image) {
   display: block;
   height: auto;
   margin: auto;
-  max-height: calc(100dvh - 100px);
+  max-height: calc(100dvh - 112px);
   max-width: min(1800px, calc(100vw - 58px));
   min-height: 0;
   object-fit: contain;
   width: auto;
 }
 
-.result-image-viewer:has(> .result-image-viewer-action) > img {
+.result-image-viewer:has(> .result-image-viewer-action, > .result-image-viewer-compare) img:not(.result-before-image) {
   max-height: max(24px, calc(100dvh - 160px));
+}
+
+.result-image-viewer .result-before-image {
+  background: var(--panel-soft);
+  width: 100%;
+}
+
+.result-image-viewer .result-output-image {
+  cursor: default;
+}
+
+.result-image-viewer > .result-image-viewer-compare {
+  --brand-key-shadow: none;
+  --brand-key-hover-shadow: none;
+  display: flex;
+  margin: 8px auto 0;
 }
 
 .result-image-viewer > .result-image-viewer-action {
   display: block;
   margin: 8px auto 0;
   min-block-size: 44px;
-}
-
-.result-image-viewer-caption,
-.result-image-viewer-hint {
-  display: block;
-  font-size: 12px;
-  margin: 8px 0 0;
-  overflow: hidden;
-  text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.result-image-viewer-hint {
-  color: var(--muted);
-  font-size: 11px;
 }
 
 .result-image-viewer-status {

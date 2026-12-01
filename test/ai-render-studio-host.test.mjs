@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖正式渲染台宿主、主目录/编排/布局源码和内存DOM/历史记录替身
- * [OUTPUT]: 验证独立入口、设计实验室下架、原控件挂载、保活交接、移动抽屉、浮层切换和旧动作恢复
+ * [OUTPUT]: 验证独立入口、直达首帧、设计实验室下架、原控件挂载、保活交接、移动抽屉、浮层切换和旧动作恢复
  * [POS]: test 的主工作台渲染台集成合同，不加载真实iframe、不调用网络或生图模型
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -9,9 +9,11 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { bindAiRenderStudioHost } from "../public/ai-render-studio-host.js";
 
-function fixture() {
+function fixture(feature = null) {
   const created = [], events = [], menus = [], map = new Map(), listeners = new Map();
-  const win = { location: { href: "http://127.0.0.1:4192/?other=keep#result", origin: "http://127.0.0.1:4192" },
+  const url = new URL("http://127.0.0.1:4192/?other=keep#result");
+  if (feature) url.searchParams.set("feature", feature);
+  const win = { location: { href: url.href, origin: url.origin },
     history: { state: { saved: true }, replaceState(state, _title, url) {
       assert.deepEqual(state, { saved: true }); win.location.href = String(url);
     } }, Event: class { constructor(type) { this.type = type; } },
@@ -22,7 +24,7 @@ function fixture() {
     createElement(tagName) {
       const classes = new Set(), attributes = new Map(), children = [];
       const node = { tagName, ownerDocument: doc, children, hidden: false, inert: false, dataset: {},
-        classList: { add: (name) => classes.add(name), remove: (name) => classes.delete(name), contains: (name) => classes.has(name),
+        classList: { add: (name) => classes.add(name), remove: (...names) => names.forEach(name => classes.delete(name)), contains: (name) => classes.has(name),
           toggle(name, active) { classes[active ? "add" : "delete"](name); } },
         get isConnected() { return this === doc.body || Boolean(this.parentNode?.isConnected); },
         append(...nodes) {
@@ -57,6 +59,8 @@ function fixture() {
       }
       created.push(node); return node;
     } };
+  doc.documentElement = doc.createElement("html");
+  if (feature) doc.documentElement.classList.add("feature-workspace-pending");
   doc.body = doc.createElement("body");
   const root = doc.createElement("main"), panel = doc.createElement("aside"), directory = doc.createElement("nav");
   doc.body.append(root, panel);
@@ -94,7 +98,7 @@ test("正式目录项使用同源独立宿主，不保留预览链接或接入�
   assert.doesNotMatch(html, /feature-preview-link/);
   assert.match(app, /from "\.\/ai-render-studio-host\.js\?v=\d+"/);
   assert.match(app, /if \(\["aiRenderStudio", SCENE_CAST_MODE, FURNITURE_SHOWCASE_MODE\]\.includes\(featureMode\)\) \{ aiRenderStudioHost\.show\(featureMode\); return; \}/);
-  assert.doesNotMatch(app.match(/const supported = \[[\s\S]*?\];/)?.[0] || "", /aiRenderStudio/);
+  assert.doesNotMatch(app.match(/const supported = \[[\s\S]*?\];/)?.[0] || "", /aiRenderStudio|furnitureShowcase/);
   assert.doesNotMatch(hostSource, /fetch\(|\/api\/generation-jobs|method:\s*["']POST/);
 });
 
@@ -117,8 +121,10 @@ test("进入后隐藏并inert旧参数/START/结果，iframe只在首次选中�
   assert.equal(f.host.isActive(), false);
   assert.equal(f.frame(), undefined);
   assert.equal(f.container().hidden, true);
+  f.doc.documentElement.classList.add("feature-workspace-error");
   f.host.show();
   assert.equal(f.host.isActive(), true);
+  assert.equal(f.doc.documentElement.classList.contains("feature-workspace-error"), false);
   for (const node of [f.scroll, f.actions, f.result]) { assert.equal(node.hidden, true); assert.equal(node.inert, true); }
   assert.equal(f.frame().src, "/ai-render-studio.html?embedded=1");
   assert.equal(f.frame().title, "AI渲染台");
@@ -127,6 +133,27 @@ test("进入后隐藏并inert旧参数/START/结果，iframe只在首次选中�
   assert.equal(f.container().inert, false);
   assert.equal(f.buttons[1].getAttribute("aria-checked"), "true");
   assert.equal(f.buttons[0].getAttribute("aria-checked"), "false");
+});
+
+test("户型与机位直达交接给专用画布后清除首帧标记", () => {
+  for (const [mode, page] of [
+    ["housePlanLayout", "/house-plan.html?embedded=1"],
+    ["floorPlanCamera", "/floor-plan-camera.html?embedded=1"],
+  ]) {
+    const f = fixture(mode);
+    assert.equal(f.doc.documentElement.classList.contains("feature-workspace-pending"), false);
+    assert.equal(f.host.currentMode(), mode);
+    assert.equal(f.host.isEmbedded(), false);
+    assert.equal(f.frame().src, page);
+    assert.notEqual(f.frame().dataset.ready, "true");
+    assert.equal(f.doc.defaultView.location.href, `http://127.0.0.1:4192/?other=keep&feature=${mode}#result`);
+    for (const node of [f.scroll, f.actions, f.result]) {
+      assert.equal(node.hidden, true);
+      assert.equal(node.inert, true);
+    }
+    f.frame().fire("load");
+    assert.equal(f.frame().dataset.ready, "true");
+  }
 });
 
 test("切回再进入保留iframe同一文档及两路输入/任务，不重复写src或创建新页面", () => {
@@ -181,16 +208,20 @@ test("入口和返回保留其他URL参数及锚点，异步配置刷新不抢�
   const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(app, /if \(aiRenderStudioHost\.isActive\(\) && !navigation\) return/);
   assert.match(app, /selectFeatureMode\(button\.dataset\.featureMode, \{ navigation: true \}\)/);
-  assert.match(app, /initialFeature === "aiRenderStudio" \|\| imageTools\.forMode\(initialFeature\)/);
 });
 
-test("旧生成函数在渲染台模式直接退出，布局同时隔离旧执行区并适配移动单列", async () => {
-  const [app, css] = await Promise.all([
+test("同源画布接管后隔离旧参数和结果，等待加载就绪并适配移动单列", async () => {
+  const [app, css, html] = await Promise.all([
     readFile(new URL("../public/app.js", import.meta.url), "utf8"),
     readFile(new URL("../public/ai-render-studio-host.css", import.meta.url), "utf8"),
+    readFile(new URL("../public/index.html", import.meta.url), "utf8"),
   ]);
   assert.match(app, /async function generate\([^\n]*\n\s*if \(aiRenderStudioHost\.isActive\(\)\) return/);
-  assert.match(css, /body\.is-ai-render-studio #configurationPanel > :is\(\.control-panel-scroll, \.action-section\)/);
+  assert.match(html, /<head>[\s\S]*?<link rel="stylesheet" href="\/ai-render-studio-host\.css\?v=\d+"[^>]*>[\s\S]*?<script[^>]*data-home-image-chat><\/script>\s*<\/head>/);
+  const activeRules = css.match(/[^{}]+body\.is-ai-render-studio[^{}]*\{[^{}]*display: none !important[^{}]*\}/g)?.join("\n") || "";
+  assert.match(activeRules, /#configurationPanel > :is\(\.control-panel-scroll, \.action-section\):not\(\.isolated-workspace-settings, \.isolated-workspace-actions\)/);
+  assert.match(activeRules, /\.workspace > \.result-panel/);
+  assert.match(css, /\.ai-render-studio-frame:not\(\[data-ready="true"\]\)\s*\{\s*visibility: hidden;/);
   assert.match(css, /\.workspace\.workspace-panel-layout\.is-ai-render-studio:not\(\.is-docked-workspace\)\s*{\s*grid-template-columns: minmax\(0, 1fr\)/);
   assert.match(css, /\.workspace\.is-ai-render-studio:not\(\.is-docked-workspace\) > \.ai-render-studio-host\s*{\s*grid-column: 1/);
   assert.match(css, /@media \(max-width: 900px\)[\s\S]*?grid-column: 1; grid-row: 2/);

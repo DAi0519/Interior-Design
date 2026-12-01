@@ -1,11 +1,35 @@
 /**
- * [INPUT]: 依赖 Pannellum 全局 viewer、全景结果图片的浏览器 Blob URL、预览 dialog 与 Toast 回调
+ * [INPUT]: 依赖按需加载的本地 Pannellum 脚本和样式、全景结果 Blob URL、预览 dialog 与 Toast 回调
  * [OUTPUT]: 对外提供全景功能判定与按需创建/复位/销毁 360° 等距柱状投影预览器
  * [POS]: public 的全景结果专属交互层，仅由 panoramaEnhancement 成功结果按需唤起
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 const INITIAL_VIEW = Object.freeze({ hfov: 100, pitch: 0, yaw: 0 });
+let pannellumAssets;
+
+function loadPannellum() {
+  if (pannellumAssets) return pannellumAssets;
+  const style = document.createElement("link");
+  style.rel = "stylesheet";
+  style.href = "/vendor/pannellum.css";
+  const script = document.createElement("script");
+  script.src = "/vendor/pannellum.js";
+  pannellumAssets = Promise.all([style, script].map((asset) => new Promise((resolve, reject) => {
+    asset.addEventListener("load", resolve, { once: true });
+    asset.addEventListener("error", () => reject(new Error("360°预览组件加载失败，请重试")), { once: true });
+    document.head.append(asset);
+  }))).then(() => {
+    if (typeof window.pannellum?.viewer !== "function") throw new Error("360°预览组件未就绪");
+    return window.pannellum.viewer.bind(window.pannellum);
+  }).catch((error) => {
+    style.remove();
+    script.remove();
+    pannellumAssets = null;
+    throw error;
+  });
+  return pannellumAssets;
+}
 
 export function isPanoramaPreviewFeature(featureMode) {
   return featureMode === "panoramaEnhancement";
@@ -15,7 +39,7 @@ export function bindPanoramaViewer({
   prepareImage,
   root = document,
   showToast,
-  viewerFactory = (element, config) => window.pannellum.viewer(element, config),
+  viewerFactory,
 } = {}) {
   const dialog = root.querySelector("#panoramaViewerDialog");
   const container = root.querySelector("#panoramaViewerCanvas");
@@ -50,23 +74,20 @@ export function bindPanoramaViewer({
   }
 
   async function open({ imageUrl, modelLabel, outputFormat }) {
-    if (typeof window.pannellum?.viewer !== "function") {
-      showToast("360°预览组件未就绪");
-      return;
-    }
-
     destroyViewer();
     const currentOpenId = ++openId;
     title.textContent = `${modelLabel} · 360°预览`;
     if (!dialog.open) dialog.showModal();
     try {
+      const createViewer = viewerFactory || await loadPannellum();
+      if (currentOpenId !== openId || !dialog.open) return;
       const prepared = await prepareImage({ imageUrl, modelLabel, outputFormat });
       if (currentOpenId !== openId || !dialog.open) {
         URL.revokeObjectURL(prepared.objectUrl);
         return;
       }
       objectUrl = prepared.objectUrl;
-      viewer = viewerFactory(container, {
+      viewer = createViewer(container, {
         autoLoad: true,
         backgroundColor: [8, 8, 10],
         draggable: true,
@@ -82,6 +103,7 @@ export function bindPanoramaViewer({
         yaw: INITIAL_VIEW.yaw,
       });
     } catch (error) {
+      if (currentOpenId !== openId || !dialog.open) return;
       close();
       showToast(`360°预览失败：${error.message}`);
     }

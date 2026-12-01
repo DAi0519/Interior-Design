@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、node:fs 与 Beta 功能目录/旧房准入和共享空房判定、HTML/CSS/样本库/预警组件/浏览器编排器、批次图片去重、飞书 Base 存储和 server 路由源码
- * [OUTPUT]: 覆盖批量跑图任务与草稿、桌面三栏和窄屏切换、样本工具栏、配置刷新、右侧进度和预警，以及跨列底栏的启动反馈和恢复操作
+ * [OUTPUT]: 覆盖批量任务与人宠编号参考图请求、草稿、桌面三栏和窄屏切换、样本工具栏、配置刷新、右侧进度和预警、跨列底栏的启动反馈和恢复操作
  * [POS]: test 的批量跑图页面合同测试，不启动浏览器或发送真实请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -263,7 +263,7 @@ test("批量跑图任务目录、并排工作台与任务进度", async () => {
   const taskGroups = [...sidebar.matchAll(/data-beta-task-modes="([^"]+)"/g)].map(([, keys]) => keys.split(" "));
   assert.deepEqual(taskGroups, [
     ["housePlanLayout", "emptyRoom", "roomRenovation", "styleTransfer"],
-    ["floorPlanCamera", "whiteModel", "refinedModel", "effectBeautification", "effectEnhancement", "panoramaEnhancement", "textureEnhancement"],
+    ["floorPlanCamera", "whiteModel", "refinedModel", "effectBeautification", "effectEnhancement", "panoramaEnhancement", "textureEnhancement", "sceneCast"],
     ["imageUpscale", "imageOutpaint", "imageMultiAngle"],
     ["free"],
   ]);
@@ -276,12 +276,12 @@ test("批量跑图任务目录、并排工作台与任务进度", async () => {
   assert.match(css, /\.beta-grid > \[hidden\] \{ display: none; \}/);
   assert.doesNotMatch(html, /betaFeatureOptions|data-feature-mode=/);
   assert.deepEqual(Object.entries(BETA_FEATURE_COPY).map(([key, copy]) => [key, copy.label]), [
-    ["housePlanLayout", "户型平面布局"], ["floorPlanCamera", "平面图机位渲染"], ["whiteModel", "白模渲染"], ["emptyRoom", "空房设计"], ["roomRenovation", "旧房改造"], ["styleTransfer", "风格转换"],
+    ["housePlanLayout", "户型平面布局"], ["floorPlanCamera", "平面图机位渲染"], ["sceneCast", "添加人物/宠物"], ["whiteModel", "白模渲染"], ["emptyRoom", "空房设计"], ["roomRenovation", "旧房改造"], ["styleTransfer", "风格转换"],
     ["refinedModel", "精模渲染"], ["textureEnhancement", "质感增强"], ["effectEnhancement", "效果图氛围转换"],
     ["effectBeautification", "效果图美化"], ["panoramaEnhancement", "全景图美化"],
     ["free", "自由生图"], ["imageOutpaint", "AI扩图"], ["imageMultiAngle", "多角度"], ["imageUpscale", "AI超分"],
   ]);
-  assert.match(source, /BETA_FEATURE_COPY as FEATURE_COPY[^\n]+"\.\/beta-model-rules\.js\?v=9"/);
+  assert.match(source, /BETA_FEATURE_COPY as FEATURE_COPY[^\n]+"\.\/beta-model-rules\.js\?v=10"/);
   assert.match(source, /mountBetaTaskDirectory\(elements\.featureModeList, FEATURE_COPY\)/);
   assert.match(source, /const state = \{[\s\S]*?featureMode: null,/);
   assert.match(source, /renderTaskDirectory\(state\.featureMode, [^\n]*sampleLibrary\.isMutating\(\)\)/);
@@ -316,10 +316,10 @@ test("批量跑图任务目录、并排工作台与任务进度", async () => {
   assert.doesNotMatch(html, /id="sampleSetStatus"|添加样本后保存|正在读取飞书样本集/);
   assert.doesNotMatch(html, /整批共用 · 仅智能默认|整批提示词共用/);
   assert.doesNotMatch(html, /BATCH GENERATION|<p class="eyebrow">RUNS|一条 Case/);
-  assert.match(html, /custom-select\.css\?v=14/);
-  assert.match(html, /generation-actions\.css\?v=17/);
-  assert.match(html, /beta\.css\?v=56/);
-  assert.match(html, /beta-app\.js\?v=76/);
+  assert.match(html, /custom-select\.css\?v=19/);
+  assert.match(html, /generation-actions\.css\?v=18/);
+  assert.match(html, /beta\.css\?v=59/);
+  assert.match(html, /beta-app\.js\?v=81/);
   assert.match(html, /<select id="betaCameraMode"[^>]*aria-label="机位生成模式"/);
   assert.match(html, /<textarea id="betaCameraDirectPrompt"[^>]*maxlength="4000"[^>]*aria-required="true"/);
   assert.match(source, /createBetaFloorPlanCameraConfiguration[^\n]+"\.\/beta-floor-plan-camera\.js\?v=14"/);
@@ -329,6 +329,12 @@ test("批量跑图任务目录、并排工作台与任务进度", async () => {
   assert.match(source, /multiAngleConfiguration\.configure\(betaConfig\.multiAngle\)/);
   assert.match(source, /multiAngleConfiguration\.buildItems\(cases, startedAt\)/);
   assert.match(betaFeatureUnavailableReason("imageMultiAngle", {}), /更新工作台服务/);
+  assert.match(html, /id="betaSceneCastFields"[^>]*hidden[\s\S]*?id="betaSceneCastPeople"[\s\S]*?id="betaSceneCastPet"[^>]*role="switch"/);
+  assert.match(source, /sceneCastConfiguration\.configure\(betaConfig\.sceneCast\)/);
+  assert.match(source, /sceneCastConfiguration\.buildItems\(cases, selectedModels\(\), startedAt\)/);
+  assert.match(source, /sceneCast: sceneCastConfiguration\.payload\(\)/);
+  assert.match(betaFeatureUnavailableReason("sceneCast", {}), /更新工作台服务/);
+  assert.equal(betaFeatureUnavailableReason("sceneCast", { features: ["sceneCast"] }), null);
   assert.match(html, /id="upscaleResolutionField"[^>]*><span>输出尺寸<\/span>/);
   assert.match(html, /id="upscaleResolutionSelect"[^>]*aria-label="超分输出尺寸"[^>]*><\/select>/);
   assert.match(html, /id="upscaleResolutionNote"[^>]*>按所选工作流的共同尺寸输出，保持每张原图比例。/);
@@ -382,12 +388,12 @@ test("批量跑图任务目录、并排工作台与任务进度", async () => {
   assert.match(source, /packBatchAssets\(buildItems\(startedAt\), state\.featureMode\)/);
   assert.match(assetSource, /export function packBatchAssets\(items, featureMode\)/);
   assert.match(assetSource, /referenceAssetKey/);
-  assert.match(source, /import "\.\/custom-select\.js\?v=9"/);
-  assert.match(source, /import \{ createBetaSampleLibrary \} from "\.\/beta-sample-library\.js\?v=12"/);
+  assert.match(source, /import "\.\/custom-select\.js\?v=11"/);
+  assert.match(source, /import \{ createBetaSampleLibrary \} from "\.\/beta-sample-library\.js\?v=15"/);
   assert.match(source, /sampleSetId: sampleLibrary\.activeSampleSetId\(\)/);
   assert.match(source, /sampleId: currentCase\.caseId/);
   assert.doesNotMatch(source, /MAX_BATCH_IMAGE_BYTES|assertBatchImageSize|assertCurrentAssetSize/);
-  assert.match(source, /import \{ [^}]*renderBetaMonitor \} from "\.\/beta-results\.js\?v=4"/);
+  assert.match(source, /import \{ [^}]*renderBetaMonitor \} from "\.\/beta-results\.js\?v=5"/);
   assert.match(source, /import \{ createBetaRunId, formatBetaTestTime \} from "\.\/beta-run-id\.js\?v=3"/);
   assert.match(source, /testTime: formatBetaTestTime\(startedAt\)/);
   assert.match(source, /DEFAULT_BETA_MODEL_KEY/);
@@ -397,12 +403,12 @@ test("批量跑图任务目录、并排工作台与任务进度", async () => {
   assert.match(configuration, /saveBetaPageState\(storage/);
   assert.match(configuration, /window\.addEventListener\("pagehide", save\)/);
   assert.match(configuration, /document\.visibilityState === "hidden"/);
-  assert.match(source, /selectable\.find\(\(model\) => model\.key === \(state\.featureMode === "housePlanLayout" \? "gptImage25Sunburst" : state\.featureMode === "floorPlanCamera" \? "banana21" : DEFAULT_BETA_MODEL_KEY\)\)/);
+  assert.match(source, /selectable\.find\(\(model\) => model\.key === \(state\.featureMode === "housePlanLayout" \? "gptImage25Sunburst" : state\.featureMode === "floorPlanCamera" \? "banana21"\s+: state\.featureMode === "sceneCast" \? sceneCastConfiguration\.defaultModelKey\(\) : DEFAULT_BETA_MODEL_KEY\)\)/);
   assert.match(source, /bindImageDrop/);
   assert.match(source, /createBetaSampleLibrary/);
   assert.match(source, /runButtonLabel\.textContent = running \? "RUNNING…" : failed \? "RETRY" : "START"/);
-  assert.match(source, /batchSummary = failed \? "仅重试失败项"/);
-  assert.match(source, /failed \? "已成功结果保留" : "结果自动同步飞书"/);
+  assert.match(source, /failed \? betaRetryAction\(job\)/);
+  assert.match(source, /retry\?\.hint \|\| "结果自动同步飞书"/);
   assert.match(resultSource, /job\.stages\?\.generated/);
   assert.match(resultSource, /job\.stages\?\.synced/);
   assert.match(resultSource, /elements\.jobProgress\.hidden = !job/);

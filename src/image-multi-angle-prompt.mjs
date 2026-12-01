@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享俯仰范围，接收水平角、俯仰角和三档景别
- * [OUTPUT]: 严格机位校验、含90°正俯视的共享英文镜头指令及独立指令版本
+ * [OUTPUT]: 严格机位校验、水平角方向语义、含90°正俯视的共享英文镜头指令及独立指令版本
  * [POS]: src 多角度镜头语义真源，Qwen与OneAPI共同消费，统一俯视/反打/景别/空间保持约束
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -23,11 +23,16 @@ export function normalizeCameraPose(pose, { elevationRange = MULTI_ANGLE_ELEVATI
   }));
 }
 
-export function multiAnglePrompt(input) {
-  const { azimuth, elevation, distance } = normalizeCameraPose(input);
+export function describeCameraAzimuth(azimuth) {
   const direction = azimuth <= 180 ? "right" : "left";
   const degrees = azimuth <= 180 ? azimuth : 360 - azimuth;
   const reverse = azimuth > 90 && azimuth < 270;
+  return { direction, degrees, reverse };
+}
+
+export function multiAnglePrompt(input) {
+  const { azimuth, elevation, distance } = normalizeCameraPose(input);
+  const { direction, degrees, reverse } = describeCameraAzimuth(azimuth);
   const position = azimuth === 90 || azimuth === 270 ? `the ${direction} side of the scene` : `a ${direction} oblique view`;
   const horizontal = reverse ? [
     "Create a REVERSE-ANGLE COUNTER-SHOT, looking back toward where the original photograph was taken.",

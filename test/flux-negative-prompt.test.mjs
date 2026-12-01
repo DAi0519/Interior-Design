@@ -274,7 +274,7 @@ test("OneAPI 不接收 Flux 负向字段，结果摘要标记生效模式", () =
 test("工作台与 ComfyUI 客户端完成负向字段接线", async () => {
   const [html, app, client] = await Promise.all([
     readFile(new URL("../public/index.html", import.meta.url), "utf8"),
-    readFile(new URL("../public/app.js", import.meta.url), "utf8"),
+    readFile(new URL("../public/workbench-generation-draft.js", import.meta.url), "utf8"),
     readFile(new URL("../src/comfyui-client.mjs", import.meta.url), "utf8"),
   ]);
   assert.match(html, /id="negativePromptInput"[\s\S]*?maxlength="8000"/);

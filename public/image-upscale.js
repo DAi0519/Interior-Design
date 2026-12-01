@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖工作流目录和双噪声能力、原图、当前工具状态、共享分辨率与数字控件及 sessionStorage
- * [OUTPUT]: 提供档位和双噪声草稿恢复、0..1/0.001校验与旧进程阻断、冻结版本/噪声单图请求及运行时控件锁定
+ * [OUTPUT]: 提供档位和双噪声草稿恢复、0..1/0.001校验与旧进程阻断、冻结版本/噪声单图请求及运行时控件锁定。恢复成功任务的工作流、尺寸和双噪声。
  * [POS]: public 的图片超分交互边界，让主编排器无需理解 SeedVR2 工作流细节
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -219,6 +219,15 @@ export function bindImageUpscale({
       activate();
     },
     activate,
+    restoreDraft(input) {
+      workflowKey = input.upscaleWorkflowKey;
+      resolutionKey = input.resolution;
+      for (const field of noiseFields) {
+        noiseValues[field.key] = input[field.key] ?? 0;
+        if (field.input) field.input.value = String(noiseValues[field.key]);
+      }
+      renderWorkflows(); activate(); onChange();
+    },
     currentItem,
     availabilityReason,
     isAvailable: () => !availabilityReason(),

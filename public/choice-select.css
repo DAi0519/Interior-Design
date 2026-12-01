@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 choice-select.js 唯一菜单结构、共享主题令牌及 selected/disabled/expanded 状态
- * [OUTPUT]: 全站下拉组件视觉真源：统一选项、纯黑选中、侧开与行内布局及键盘焦点
+ * [OUTPUT]: 全站下拉组件视觉真源：统一选项、纯黑选中、收起后恢复常态底色及键盘箭头反馈，支持侧开与行内布局
  * [POS]: public 共享下拉组件库样式，由 custom-select.css 统一引入，业务不得另写选中配色
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -132,8 +132,8 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .model-picker-popover[data-choice-right] {
-    animation: model-picker-slide-in 135ms ease-out;
+  .model-picker-popover[data-choice-right][data-choice-hover] {
+    animation: model-picker-slide-in 135ms var(--ease-out, cubic-bezier(.23, 1, .32, 1));
   }
   @keyframes model-picker-slide-in {
     from { opacity: 0; translate: -4px 0; }
@@ -318,9 +318,20 @@
 .model-picker-option.selected .model-picker-option-reason { color: #d6d6da; }
 .model-picker-option:disabled { opacity: 0.5; }
 
-:is(.model-picker-trigger, .model-picker-action, .model-picker-option, .model-picker-search):focus-visible:where(:not(.selected)) {
+.model-picker-trigger[aria-expanded="true"]:focus-visible,
+:is(.model-picker-action, .model-picker-option, .model-picker-search):focus-visible:where(:not(.selected)) {
   background: var(--brand-key-active-bg, #dedfe3);
   outline: none;
+}
+
+/* -------- 下拉收起归焦时屏蔽宿主表单的通用外框 -------- */
+.model-picker-trigger[aria-expanded="false"]:focus-visible {
+  outline: none !important;
+}
+
+.model-picker-trigger[aria-expanded="false"]:focus-visible .model-picker-chevron {
+  color: var(--text, #202024);
+  stroke-width: 2.25;
 }
 
 .model-picker-option.selected:focus-visible {
@@ -336,7 +347,8 @@
 }
 
 @media (forced-colors: active) {
-  :is(.model-picker-trigger, .model-picker-action, .model-picker-option, .model-picker-search):focus-visible:where(:not(.selected)) {
+  .model-picker-trigger[aria-expanded="true"]:focus-visible,
+  :is(.model-picker-action, .model-picker-option, .model-picker-search):focus-visible:where(:not(.selected)) {
     background: Highlight;
     color: HighlightText;
     forced-color-adjust: none;

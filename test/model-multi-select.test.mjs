@@ -1,12 +1,13 @@
 /**
  * [INPUT]: 依赖 node:test/assert、共享搜索单选/模型多选与全选/取消纯规则及内存 DOM/Popover 替身
- * [OUTPUT]: 对外提供模型选择、键盘导航、鼠标拖选、触屏、输入法及共享浮层固定向上、视口裁剪和可选最小宽度回归
+ * [OUTPUT]: 对外提供模型选择与参数来源提示、键盘导航、触屏、输入法及共享浮层布局回归
  * [POS]: test 的 Main/Beta 模型与设计风格共享选择测试，不调用网络、真实浏览器或模型
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { renderModelParameterNote } from "../public/app-config-controls.js";
 
 import {
   bindModelMultiSelect, bindSearchableChoice, filterModelCatalog,
@@ -23,6 +24,22 @@ const catalog = [
   { key: "seedream", label: "Seedream 5.0", id: "seedream-5" },
   { key: "seedreamPro", label: "Seedream 5.0 Pro", id: "seedream-5-pro" },
 ];
+
+test("出图模型仅在多选或不可用时显示操作说明", () => {
+  const classes = new Map();
+  const note = { classList: { toggle: (name, value) => classes.set(name, value) } };
+  renderModelParameterNote(note, { modelKeys: [], catalog: [] });
+  assert.equal(note.hidden, true);
+  renderModelParameterNote(note, { modelKeys: [], catalog });
+  assert.equal(note.hidden, false);
+  assert.equal(classes.get("error"), true);
+  renderModelParameterNote(note, { modelKeys: ["seedreamPro", "flux"], catalog }, catalog.at(-1));
+  assert.equal(classes.get("error"), false);
+  assert.equal(note.textContent, "已选 2 个模型。当前显示 Seedream 5.0 Pro 的参数。");
+  renderModelParameterNote(note, { modelKeys: ["seedreamPro"], catalog }, catalog.at(-1));
+  assert.equal(note.hidden, true);
+  assert.equal(note.textContent, "");
+});
 
 test("同一模型入口允许超过四项并至少保留一项", () => {
   assert.deepEqual(toggleModelSelection(["a"], "b").values, ["a", "b"]);

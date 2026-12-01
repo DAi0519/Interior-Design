@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖空房房间类型容器、服务端公开的允许值/其他类型长度策略与选择变更回调
- * [OUTPUT]: 提供房间类型归一化、其他类型条件必填校验，以及按设计功能保留无默认值的房型草稿
+ * [OUTPUT]: 提供房间类型归一化、其他类型条件必填校验，以及按设计功能保留无默认值的房型草稿。恢复成片所用房型及具体类型。
  * [POS]: public 的空房专属输入层，管理客户显式选择及“其他”具体类型，不推断或默认房间功能
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -88,6 +88,12 @@ export function bindEmptyRoomType({ onChange, root }) {
   detailInput.addEventListener("input", () => onChange(selection));
 
   return {
+    restore({ roomType, roomTypeDetail }) {
+      selection = normalizeRoomTypeSelection(roomType, roomTypes);
+      detailInput.value = roomTypeDetail || "";
+      render();
+      onChange(selection);
+    },
     focusInvalid() {
       const validation = roomTypeSelectionValidation({
         detail: detailInput.value,

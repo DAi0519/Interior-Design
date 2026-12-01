@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖飞书记录/附件及 {id} 对象关联 CellValue、旧房/空房共享房型、参考图真实字节/MIME/尺寸/8MB与全景2:1校验和轻量预览，接收样本集 ID 和逐张样本上传
  * [OUTPUT]: 对外提供按来源功能创建的草稿样本集、自由生图图片集标记、单样本幂等保存、完成回读、无原图元数据与跨功能按需读取，以及共享参考图单张校验；执行时由目标功能决定真实图片/全景2:1准入，省略目标时沿用来源合同，保留ID关联/8MB保护及扩图真实源尺寸
- * [POS]: src 的 Beta 样本资产边界，被 beta-base.mjs 组合；可用状态只在全部选定样本确认后写入
+ * [POS]: src 的 Beta 样本资产边界，被 beta-base.mjs 组合；缩略图复用短期索引与按附件版本缓存的 WebP
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
@@ -16,11 +16,20 @@ import { betaBaseContractError } from "./beta-base-schema.mjs";
 const SET_FIELDS = ["样本集 ID", "名称", "功能", "状态", "样本数量", "说明"];
 const SAMPLE_FIELDS = ["样本 ID", "样本集", "样本图", "提示词", "文件名", "状态", "空间类型", "其他空间类型"];
 const FREE_IMAGE_SET_DESCRIPTION = "自由生图图片样本集";
+const PREVIEW_INDEX_TTL_MS = 10_000;
+const MAX_PREVIEW_INDEXES = 8;
+const MAX_CACHED_PREVIEWS = 128;
 const selectValue = (value) => Array.isArray(value) ? value[0] ?? null : value ?? null;
 const links = (value) => Array.isArray(value) ? value.map((entry) => typeof entry === "string"
   ? entry : entry?.record_id || entry?.recordId || entry?.id).filter(Boolean) : [];
 const types = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp" };
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+function rememberBounded(cache, key, value, limit) {
+  cache.delete(key);
+  cache.set(key, value);
+  if (cache.size > limit) cache.delete(cache.keys().next().value);
+}
 
 function inputError(message, statusCode = 400) {
   return Object.assign(new Error(message), { statusCode, retryable: false });
@@ -51,6 +60,8 @@ export function singleSharedImages(images, fieldName) {
 export function createBetaSampleStore({ config, run, featureLabels, createRecord, updateRecord,
   listRecords, getRecord, uploadAttachments }) {
   const locks = new Map();
+  const previewIndexes = new Map();
+  const previews = new Map();
   async function exclusive(setId, operation) {
     const previous = locks.get(setId) || Promise.resolve();
     const pending = previous.catch(() => {}).then(operation);
@@ -80,6 +91,31 @@ export function createBetaSampleStore({ config, run, featureLabels, createRecord
     return (await listRecords(run, config, config.sampleTableId, SAMPLE_FIELDS))
       .filter(({ fields }) => links(fields["样本集"]).includes(set.recordId));
   }
+  function indexPreviewRows(set, rows) {
+    const bySampleId = new Map();
+    for (const row of rows) {
+      const id = row.fields["样本 ID"];
+      if (!bySampleId.has(id)) bySampleId.set(id, row);
+    }
+    return { set, bySampleId };
+  }
+  function previewIndex(setId) {
+    const cached = previewIndexes.get(setId);
+    if (cached?.expiresAt > Date.now()) return cached.value;
+    const entry = { expiresAt: Infinity };
+    entry.value = (async () => {
+      const set = await findSet(setId);
+      if (!set) throw inputError("样本集不存在或已归档", 404);
+      const index = indexPreviewRows(set, await sampleRows(set));
+      entry.expiresAt = Date.now() + PREVIEW_INDEX_TTL_MS;
+      return index;
+    })().catch((error) => {
+      if (previewIndexes.get(setId) === entry) previewIndexes.delete(setId);
+      throw error;
+    });
+    rememberBounded(previewIndexes, setId, entry, MAX_PREVIEW_INDEXES);
+    return entry.value;
+  }
   function metadata(set, { fields, recordId }) {
     const attachment = Array.isArray(fields["样本图"]) ? fields["样本图"][0] : null;
     const sampleId = String(fields["样本 ID"] || "").trim();
@@ -91,7 +127,7 @@ export function createBetaSampleStore({ config, run, featureLabels, createRecord
       image: attachment?.file_token ? {
         name: String(fields["文件名"] || attachment.name || ""), size: Number(attachment.size) || 0,
         type: types[extname(attachment.name || fields["文件名"] || "").toLowerCase()] || "",
-        previewUrl: `/api/beta/sample-sets/${encodeURIComponent(set.sampleSetId)}/samples/${encodeURIComponent(sampleId)}/image`,
+        previewUrl: `/api/beta/sample-sets/${encodeURIComponent(set.sampleSetId)}/samples/${encodeURIComponent(sampleId)}/image?v=${digest(attachment.file_token).slice(0, 16)}`,
       } : null,
     };
   }
@@ -119,8 +155,14 @@ export function createBetaSampleStore({ config, run, featureLabels, createRecord
     async listSampleSets() { return (await sets()).filter((entry) => entry.status === "可用"); },
     async getSampleSet(setId, { includeDraft = false } = {}) {
       const set = await findSet(setId, includeDraft);
-      if (!set) return null;
+      if (!set) {
+        previewIndexes.delete(setId);
+        return null;
+      }
       const rows = await sampleRows(set);
+      if (set.status === "可用") rememberBounded(previewIndexes, setId, {
+        expiresAt: Date.now() + PREVIEW_INDEX_TTL_MS, value: indexPreviewRows(set, rows),
+      }, MAX_PREVIEW_INDEXES);
       return { ...set, samples: rows.filter(({ fields }) => selectValue(fields["状态"]) === "可用")
         .map((row) => metadata(set, row)) };
     },
@@ -239,10 +281,26 @@ export function createBetaSampleStore({ config, run, featureLabels, createRecord
           ? null : await download(row, targetMode) };
     },
     async getSampleImage(setId, sampleId) {
-      const sample = await store.resolveSample(setId, sampleId);
-      if (!sample.image) throw inputError("此样本没有图片", 404);
-      const preview = await createImagePreviewDataUrl(decodeImageDataUrl(sample.image.dataUrl));
-      return { bytes: decodeImageDataUrl(preview), contentType: "image/webp" };
+      const { set, bySampleId } = await previewIndex(setId);
+      const row = bySampleId.get(sampleId);
+      if (!row || selectValue(row.fields["状态"]) !== "可用") {
+        throw inputError("样本不属于所选样本集或尚未上传确认", 409);
+      }
+      if (set.featureMode === "free" && set.sampleType !== "image") throw inputError("此样本没有图片", 404);
+      const attachment = row.fields["样本图"]?.[0];
+      const key = JSON.stringify([row.recordId, set.featureMode, attachment?.file_token, attachment?.name, attachment?.size]);
+      if (previews.has(key)) return previews.get(key);
+      const pending = (async () => {
+        const image = await download(row, set.featureMode);
+        const preview = await createImagePreviewDataUrl(decodeImageDataUrl(image.dataUrl));
+        const bytes = decodeImageDataUrl(preview);
+        return { bytes, contentType: "image/webp", etag: `"${digest(bytes)}"` };
+      })().catch((error) => {
+        if (previews.get(key) === pending) previews.delete(key);
+        throw error;
+      });
+      rememberBounded(previews, key, pending, MAX_CACHED_PREVIEWS);
+      return pending;
     },
   };
   return store;

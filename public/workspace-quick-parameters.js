@@ -1,19 +1,19 @@
 /**
  * [INPUT]: 依赖对话嵌入的原工作区表单、共享下拉组件与光影区定位控制器
- * [OUTPUT]: 对话底栏提供可同步原表单的常用设置，含机位可搜索风格模板及家具宣传图视角、构图和画幅，光影面板可暂回原表单
+ * [OUTPUT]: 对话底栏提供可同步原表单的常用设置，包括机位风格模板、人宠的出图设置与家具场景、生图模型、照片方位、GLB 视角和画幅
  * [POS]: public 的对话参数快捷条，独立工作区参数由自身表单管理
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import { bindChoiceSelect } from "./choice-select.js?v=2";
+import { bindChoiceSelect } from "./choice-select.js?v=3";
 import { toggleAvailableModels, toggleModelSelection } from "./model-multi-select.js";
 import { bindParameterPopover } from "./parameter-popover.js";
 
 const parametersByMode = {
   aiRenderStudio: ["#aiRenderStudioSettingsMount", [
-    ["#studioRenderStyle", "渲染风格"], ["#studioLightingPresets", "光影", { lighting: true }],
+    ["#studioRenderStyle", "渲染风格"], ["#studioImageCount", "生成张数"], ["#studioLightingPresets", "光影", { lighting: true }],
   ]],
   housePlanLayout: ["#housePlanSettingsMount", [
-    ["#model", "生图模型"],
+    ["#model", "生图模型"], ["#housePlanImageCount", "生成张数"],
   ]],
   floorPlanCamera: ["#floorPlanCameraSettingsMount", [
     ["#camera-generationMode", "生成模式"], ["#camera-style", "风格模板", { picker: true, searchPlaceholder: "搜索风格名称" }],
@@ -21,11 +21,14 @@ const parametersByMode = {
     ["#camera-aspectRatio", "画幅"], ["#camera-resolution", "分辨率"], ["#camera-imageCount", "出图张数"],
   ]],
   sceneCast: ["#sceneCastSettingsMount", [
-    ["#castPeopleCount", "人物数量", { unit: "人" }], ["#castPetCount", "宠物数量", { unit: "只" }],
-    ["#castModel", "合成模型"], ["#castRatio", "画幅"], ["#castResolution", "分辨率"],
+    ["#castPeopleCount", "人物数量", { unit: "人" }],
+    ["#castModel", "出图模型", { picker: true }], ["#castRatio", "画幅"], ["#castResolution", "分辨率"], ["#castImageCount", "生成张数"],
   ]],
   furnitureShowcase: ["#furnitureShowcaseSettingsMount", [
-    ["#furnitureView", "视角"], ["#furnitureComposition", "构图"], ["#furnitureRatio", "画幅"],
+    ["#furnitureScene", "场景"],
+    ["#furnitureModel", "生图模型"],
+    ["#furniturePhotoCamera .cs-presets", "方位"],
+    ["#furnitureView", "视角"], ["#furnitureRatio", "画幅"], ["#furnitureCount", "生成张数"],
   ]],
   imageOutpaint: ["#imageOutpaintSection", [
     [".image-outpaint-engines", "扩图引擎"], ["#imageOutpaintModelSelect", "扩图模型"],
@@ -118,7 +121,7 @@ export function bindWorkspaceQuickChoice(container, source, label, { picker = fa
       disabled: node.disabled || node.parentElement?.disabled,
     }));
     container.hidden = Boolean(source.closest("[hidden], .hidden"));
-    choice.setDisabled(container.hidden || Boolean(source.disabled || trigger?.disabled));
+    choice.setDisabled(container.hidden || Boolean(source.disabled || trigger?.disabled || source.closest("[inert]")));
     choice.render(entries, entries.filter(({ key }) => isSelected(rows[Number(key)])).map(({ key }) => key));
   }
 
@@ -128,7 +131,7 @@ export function bindWorkspaceQuickChoice(container, source, label, { picker = fa
   observer.observe(list, changeOptions);
   if (trigger) observer.observe(trigger, { attributes: true, attributeFilter: ["disabled"] });
   for (let node = source.parentElement; node && node !== doc.body; node = node.parentElement) {
-    observer.observe(node, { attributes: true, attributeFilter: ["hidden", "class"] });
+    observer.observe(node, { attributes: true, attributeFilter: ["hidden", "class", "inert"] });
   }
   source.addEventListener("change", sync);
   sync();

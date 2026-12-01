@@ -1,11 +1,11 @@
 /**
- * [INPUT]: 依赖 Beta 样本集 DOM、beta-upload 懒加载交互、同源 /api/beta/sample-sets 元信息/单样本上传/完成接口，以及外部单图读取、全景 2:1 源图校验与状态回调
- * [OUTPUT]: 提供样本目录预读、按任务保留的草稿和本次房型、图片复用、逐张续传与回读、启动前样本状态；按文件名浏览过滤保留原顺序及批次范围
+ * [INPUT]: 依赖 Beta 样本集 DOM、beta-upload 懒加载和样本卡复用交互、同源 /api/beta/sample-sets 元信息/单样本上传/完成接口，以及外部单图读取、全景 2:1 源图校验与状态回调
+ * [OUTPUT]: 提供样本目录预读、按任务保留的草稿和本次房型、图片复用、逐张续传与回读、启动前样本状态；按文件名浏览过滤保留原顺序及批次范围，样本详情等候、错误和重读就地展示，搜索回显全批范围
  * [POS]: public 的 Beta 可复用样本库控制器，把样本资产生命周期与可见飞书同步证据从 beta-app 的运行编排中分离
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-import { bindImageDrop, renderImagePreviews } from "./beta-upload.js";
+import { bindImageDrop, renderImagePreviews } from "./beta-upload.js?v=3";
 import { isEmptyRoomDesign } from "./room-renovation.js";
 
 function imageIdentity(image) {
@@ -33,6 +33,7 @@ export function createBetaSampleLibrary({
     draftSampleSetId: "",
     featureMode: "",
     mode: "library",
+    requestedSampleSetId: "",
     sampleSets: [],
     sourceImages: [],
     textSampleIds: [],
@@ -46,6 +47,7 @@ export function createBetaSampleLibrary({
   const rememberedSelections = new Map();
   const sampleDrafts = new Map();
   const roomTypeDrafts = new Map();
+  const roomFields = new WeakMap();
 
   function setSyncStatus(message, syncState, detail = "") {
     state.syncDetail = detail;
@@ -91,7 +93,7 @@ export function createBetaSampleLibrary({
     const sampleSets = setsForFeature();
     elements.sampleSetSelect.replaceChildren(...(sampleSets.length
       ? sampleSets.map((sampleSet) => Object.assign(document.createElement("option"), {
-        selected: sampleSet.sampleSetId === state.activeSampleSetId,
+        selected: sampleSet.sampleSetId === (state.requestedSampleSetId || state.activeSampleSetId),
         textContent: `${sampleSet.name} · ${sampleSet.sampleCount} 个${isTextSet(sampleSet) ? " · 历史文本集" : ""}`,
         value: sampleSet.sampleSetId,
       }))
@@ -99,7 +101,7 @@ export function createBetaSampleLibrary({
         textContent: "暂无可用样本集",
         value: "",
       })]));
-    elements.sampleSetSelect.disabled = state.busy || sampleSets.length === 0;
+    elements.sampleSetSelect.disabled = (state.busy && !state.requestedSampleSetId) || sampleSets.length === 0;
   }
 
   function rememberRoomType(image) {
@@ -124,14 +126,56 @@ export function createBetaSampleLibrary({
       item.classList.toggle("hidden", !matches);
       if (matches) matching += 1;
     });
-    elements.betaSampleSearchEmpty.classList.toggle("hidden", !showSearch || matching > 0);
+    const summary = elements.betaSampleSearchSummary;
+    if (summary) {
+      summary.classList.toggle("hidden", !showSearch || !query);
+      const total = state.sourceImages.length;
+      summary.textContent = showSearch && query
+        ? `找到 ${matching} / ${total} 个样本。本批仍使用全部 ${total} 个样本。` : "";
+    }
+  }
+
+  function sampleRoomFields(item, image) {
+    if (roomFields.has(item)) return roomFields.get(item);
+    const field = document.createElement("label");
+    field.className = "field beta-sample-room";
+    const label = document.createElement("span");
+    const select = document.createElement("select");
+    select.append(...[...elements.roomTypeSelect.options].map((option) => option.cloneNode(true)));
+    select.value = image.roomType || "";
+    select.setAttribute("aria-label", `${image.name} 房间类型`);
+    const detail = document.createElement("input");
+    detail.placeholder = "具体空间类型，例如：衣帽间";
+    detail.maxLength = 40;
+    detail.value = image.roomTypeDetail || "";
+    detail.setAttribute("aria-label", `${image.name} 具体空间类型`);
+    detail.classList.toggle("hidden", select.value !== "其他");
+    select.addEventListener("change", () => {
+      image.roomType = select.value;
+      image.roomTypeDetail = "";
+      detail.value = "";
+      detail.classList.toggle("hidden", select.value !== "其他");
+      rememberRoomType(image);
+      onChange();
+    });
+    detail.addEventListener("input", () => {
+      image.roomTypeDetail = detail.value;
+      rememberRoomType(image);
+      onChange();
+    });
+    field.append(label, select, detail);
+    item.append(field);
+    const controls = { label, select, detail };
+    roomFields.set(item, controls);
+    return controls;
   }
 
   function renderSamples() {
-    elements.sampleCount.textContent = `${sampleCount()} 个样本`;
+    elements.sampleCount.textContent = state.requestedSampleSetId ? "" : `${sampleCount()} 个样本`;
     elements.sampleList.classList.toggle("hidden", state.sourceImages.length === 0);
     renderImagePreviews(elements.sampleList, state.sourceImages, {
       canRemove: () => !state.busy && !state.draftSampleSetId,
+      reuse: true,
       onRemove: (index) => {
         const [removed] = state.sourceImages.splice(index, 1);
         releasePreview(removed);
@@ -140,41 +184,27 @@ export function createBetaSampleLibrary({
     });
     if (isEmptyRoomDesign(state.featureMode)) {
       [...elements.sampleList.children].forEach((item, index) => {
-        const image = state.sourceImages[index];
-        const field = document.createElement("label");
-        field.className = "field beta-sample-room";
-        const label = document.createElement("span");
-        label.textContent = state.mode === "create" ? "房间类型" : "本次房型";
-        const select = document.createElement("select");
-        select.append(...[...elements.roomTypeSelect.options].map((option) => option.cloneNode(true)));
-        select.value = image.roomType || "";
+        const { label, select, detail } = sampleRoomFields(item, state.sourceImages[index]);
+        const title = state.mode === "create" ? "房间类型" : "本次房型";
+        if (label.textContent !== title) label.textContent = title;
         select.disabled = state.busy || Boolean(state.draftSampleSetId);
-        select.setAttribute("aria-label", `${image.name} 房间类型`);
-        const detail = document.createElement("input");
-        detail.placeholder = "具体空间类型，例如：衣帽间";
-        detail.maxLength = 40;
-        detail.value = image.roomTypeDetail || "";
-        detail.disabled = state.busy || Boolean(state.draftSampleSetId);
-        detail.setAttribute("aria-label", `${image.name} 具体空间类型`);
-        detail.classList.toggle("hidden", select.value !== "其他");
-        select.addEventListener("change", () => {
-          image.roomType = select.value;
-          image.roomTypeDetail = "";
-          detail.value = "";
-          detail.classList.toggle("hidden", select.value !== "其他");
-          rememberRoomType(image);
-          onChange();
-        });
-        detail.addEventListener("input", () => {
-          image.roomTypeDetail = detail.value;
-          rememberRoomType(image);
-          onChange();
-        });
-        field.append(label, select, detail);
-        item.append(field);
+        detail.disabled = select.disabled;
       });
     }
     filterSampleList();
+  }
+
+  function renderSampleReadState() {
+    const { sampleSetReadState, sampleSetReadMessage, sampleSetReadDetail, sampleSetRetryRead } = elements;
+    if (!sampleSetReadState) return;
+    sampleSetReadState.hidden = !state.requestedSampleSetId;
+    if (sampleSetReadState.hidden) return;
+    const name = state.sampleSets.find(({ sampleSetId }) => sampleSetId === state.requestedSampleSetId)?.name;
+    const label = name ? `「${name}」` : "样本集";
+    sampleSetReadMessage.textContent = state.busy ? `正在读取${label}…` : `无法读取${label}`;
+    sampleSetReadDetail.textContent = state.busy ? "" : state.syncDetail;
+    sampleSetReadDetail.hidden = !sampleSetReadDetail.textContent;
+    sampleSetRetryRead.hidden = state.busy;
   }
 
   function render({ samplesChanged = true } = {}) {
@@ -191,6 +221,7 @@ export function createBetaSampleLibrary({
     elements.sourceFilesInput.disabled = state.busy || Boolean(state.draftSampleSetId);
     elements.sampleSetSyncStatus.textContent = state.syncMessage;
     elements.sampleSetSyncStatus.dataset.state = state.syncState;
+    renderSampleReadState();
     if (samplesChanged) {
       renderCatalog();
       renderSamples();
@@ -205,6 +236,7 @@ export function createBetaSampleLibrary({
   function clearSamples() {
     state.sourceImages.forEach(releasePreview);
     state.activeSampleSetId = "";
+    state.requestedSampleSetId = "";
     state.draftSampleSetId = "";
     state.textSampleIds = [];
     state.sourceImages = [];
@@ -265,6 +297,7 @@ export function createBetaSampleLibrary({
     assertExistingSamples(sampleSet, state.featureMode);
     state.sourceImages.forEach(releasePreview);
     state.activeSampleSetId = sampleSet.sampleSetId;
+    state.requestedSampleSetId = "";
     state.draftSampleSetId = "";
     const textSet = isTextSet(sampleSet);
     const draft = roomTypeDrafts.get(state.featureMode);
@@ -282,12 +315,12 @@ export function createBetaSampleLibrary({
     onSelectionChange(state.featureMode, state.activeSampleSetId);
   }
 
-  async function loadSampleSet(sampleSetId) {
+  async function loadSampleSet(sampleSetId, { fromRetry = false } = {}) {
     if (!sampleSetId) return;
-    if (elements.betaSampleSearch) elements.betaSampleSearch.value = "";
     const revision = ++loadRevision;
     const targetFeatureMode = state.featureMode;
-    state.activeSampleSetId = sampleSetId;
+    clearSamples();
+    state.requestedSampleSetId = sampleSetId;
     state.busy = true;
     setSyncStatus("读取飞书中", "syncing");
     render();
@@ -299,12 +332,17 @@ export function createBetaSampleLibrary({
     } catch (error) {
       if (revision !== loadRevision) return;
       clearSamples();
+      state.requestedSampleSetId = sampleSetId;
       setSyncStatus("读取失败", "error", error.message);
-      onError(error);
+      onError(error, { local: Boolean(elements.sampleSetReadState) });
     } finally {
       if (revision === loadRevision) {
+        const message = elements.sampleSetReadMessage;
+        const restoreFocus = fromRetry && message?.ownerDocument?.activeElement === message;
         state.busy = false;
         render();
+        if (restoreFocus) (state.requestedSampleSetId ? elements.sampleSetRetryRead : elements.betaSampleScroll || elements.sampleSetSelect)
+          .focus({ preventScroll: true });
       }
     }
   }
@@ -471,6 +509,11 @@ export function createBetaSampleLibrary({
     });
     elements.sampleSetSelect.addEventListener("change", () => {
       loadSampleSet(elements.sampleSetSelect.value).catch(onError);
+    });
+    elements.sampleSetRetryRead?.addEventListener("click", () => {
+      if (state.busy || !state.requestedSampleSetId) return;
+      elements.sampleSetReadMessage.focus({ preventScroll: true });
+      loadSampleSet(state.requestedSampleSetId, { fromRetry: true }).catch(onError);
     });
     elements.betaSampleSearch?.addEventListener("input", filterSampleList);
     elements.betaSampleSearch?.addEventListener("keydown", (event) => {

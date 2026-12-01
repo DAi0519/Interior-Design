@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖首页生图静态首帧与激活路由、共享功能目录与参数表单、视觉令牌、首页标题字体及现有生图结果区
- * [OUTPUT]: 提供首帧标题与输入框、对齐缩略图圆弧的附件删除键、单行底栏、快捷下拉、居中等待和结果画廊
+ * [OUTPUT]: 提供首帧标题与输入框、附件删除键、单行底栏、快捷下拉、居中等待和随内容增高的结果区
  * [POS]: public 的首页生图对话视觉层，保持右侧画布和主工作台结果交互共用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -40,7 +40,6 @@ html:not(.image-chat-home) .home-image-chat,
 
 .home-image-chat-thread,
 .home-image-chat-composer,
-.home-image-chat-session-actions,
 .home-image-chat-active-task {
   inline-size: min(calc(100% - 2 * var(--home-chat-inset)), var(--home-chat-width));
   margin-inline: auto;
@@ -108,29 +107,6 @@ html:not(.image-chat-home) .home-image-chat,
   gap: 28px;
 }
 
-.home-image-chat-session-actions {
-  display: flex;
-  justify-content: flex-end;
-  padding-block-end: 4px;
-}
-
-#homeImageChatNew {
-  background: transparent;
-  border: 0;
-  border-radius: 6px;
-  box-shadow: none;
-  color: var(--muted);
-  font-size: 12px;
-  min-block-size: 30px;
-  padding-inline: 10px;
-}
-
-#homeImageChatNew:focus-visible,
-#homeImageChatNew:hover {
-  background: var(--surface-control);
-  color: var(--text);
-}
-
 .home-image-chat-active-task {
   align-items: center;
   color: var(--muted);
@@ -167,11 +143,9 @@ html:not(.image-chat-home) .home-image-chat,
   margin-bottom: 0;
 }
 
-#homeImageChat :is(#resultStage, .home-image-chat-outputs) {
-  container: workspace-result / inline-size;
-}
-
 #homeImageChat #resultStage {
+  /* 对话结果的高度由卡片撑开，保留宽度容器查询。 */
+  container-type: inline-size;
   flex: 0 0 auto;
   min-block-size: 0;
   overflow: visible;
@@ -179,14 +153,11 @@ html:not(.image-chat-home) .home-image-chat,
 }
 
 #homeImageChat :is(#resultStage > .result-gallery, .home-image-chat-outputs) {
+  --result-preview-max-height: min(570px, 65dvh);
   align-content: start;
   height: auto;
   overflow: visible;
   padding: 0;
-}
-
-#homeImageChat :is(#resultStage, .home-image-chat-outputs) .result-output-image {
-  max-height: min(570px, 65dvh);
 }
 
 /* ---- 等待占据最新提示词下方的余量，历史内容超高时自然滚动 ---- */

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 DOM/Popover、指针能力、选项目录与展示函数、多选业务规则及菜单方向设置
- * [OUTPUT]: bindChoiceSelect / filterChoiceCatalog / stabilizePointerFocus，统一下拉、模态浮层、触发按钮右侧定位与可配置菜单宽度
+ * [OUTPUT]: bindChoiceSelect / filterChoiceCatalog / stabilizePointerFocus，统一下拉、模态浮层、触发按钮右侧定位与可配置菜单宽度，区分主动打开和悬停呈现
  * [POS]: public 共享下拉组件库唯一渲染器；custom-select 适配原生表单，model-multi-select 注入模型规则
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -222,6 +222,7 @@ export function bindChoiceSelect({ container, onChange, onMessage = () => {},
     if (trigger.disabled || isOpen) return;
     if (sideChoice) {
       if (!fromHover) win.clearTimeout(hoverTimer);
+      panel.toggleAttribute("data-choice-hover", fromHover);
       inline = !desktopPointer.matches;
       panel.toggleAttribute("data-choice-inline", inline);
       if (inline) {
@@ -375,6 +376,7 @@ export function bindChoiceSelect({ container, onChange, onMessage = () => {},
     win.clearTimeout(hoverTimer);
     stopCrossing();
     hoverOpened = false;
+    panel.removeAttribute("data-choice-hover");
     if (activeSideHovers.get(doc) === hoverSession) activeSideHovers.delete(doc);
   }
 

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖原图解码尺寸、原生Canvas2D、指针捕获与缩放坐标/矩形/多边形规则、共享蓝色及点数上限，以及画笔/擦除/框选/圈选/清空/撤销控件
- * [OUTPUT]: 对外提供bindMaskFillCanvas、受模型能力约束的setTool、始终可见且非GPT禁用提示的蓝色矩形/自由圈选入口、归一化坐标、三份历史、触屏取消和原图等尺寸黑底白编辑区PNG
+ * [OUTPUT]: 对外提供bindMaskFillCanvas、受模型能力约束的setTool、始终可见且非GPT禁用提示的蓝色矩形/自由圈选入口、归一化坐标、三份历史、触屏取消和原图等尺寸黑底白编辑区PNG。冻结与恢复可编辑的笔迹、矩形和圈选。
  * [POS]: public 的区域编辑画布层，当前工具决定遮罩或矩形/多边形，切换保留各自完成状态，不重新编码或发送原图
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -229,6 +229,12 @@ export function bindMaskFillCanvas({ preview, toolbar, getBrushSize, onChange = 
 
   return {
     setTool,
+    captureDraft: () => structuredClone({ strokes, boxHistory, lassoHistory, tool }),
+    restoreDraft(draft) {
+      finish();
+      ({ strokes, boxHistory, lassoHistory, tool } = structuredClone(draft));
+      repaint();
+    },
     setBoxSelectionAvailable(value) {
       boxSelectionAvailable = Boolean(value);
       if (!boxSelectionAvailable && isSelection()) { finish(); tool = "brush"; repaint(); }

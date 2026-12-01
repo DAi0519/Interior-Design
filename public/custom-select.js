@@ -1,14 +1,15 @@
 /**
  * [INPUT]: 依赖原生 select 的值/change/禁用/动态选项，以及 choice-select 共享组件库
- * [OUTPUT]: 原生 select 渐进增强、搜索/普通单选共用渲染器，保持表单值和变更事件合同
+ * [OUTPUT]: 原生 select 渐进增强、搜索/普通单选共用渲染器，显式或隐式标签打开同一个组件菜单，保持表单值和变更事件合同
  * [POS]: public 表单适配层；所有页面及动态插入 select 统一接入组件，不维护第二套下拉
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import { bindChoiceSelect } from "./choice-select.js?v=2";
-export { stabilizePointerFocus } from "./choice-select.js?v=2";
+import { bindChoiceSelect } from "./choice-select.js?v=3";
+export { stabilizePointerFocus } from "./choice-select.js?v=3";
 
 export function enhanceSearchableSelect(select, bindChoice = bindChoiceSelect, { searchable = true } = {}) {
   const doc = select.ownerDocument || document;
+  const labels = [...(select.labels || [])];
   const root = doc.createElement("div");
   select.insertAdjacentElement("afterend", root);
   const picker = bindChoice({
@@ -27,12 +28,23 @@ export function enhanceSearchableSelect(select, bindChoice = bindChoiceSelect, {
       select.dispatchEvent(new Event("change", { bubbles: true }));
     },
   });
+  const trigger = root.querySelector?.(".model-picker-trigger");
+
+  function activateFromLabel(event) {
+    if (event.defaultPrevented || event.target.closest?.("a[href], button, input, select, textarea, summary, [contenteditable], [role='button'], [role='link']")) return;
+    event.preventDefault();
+    if (!select.disabled && !root.hidden && !event.ctrlKey) trigger?.click();
+  }
+  for (const label of labels) label.addEventListener("click", activateFromLabel);
 
   function sync() {
     const catalog = [...select.options].filter((option) => (!searchable || option.value) && !option.hidden)
       .map((option) => ({ key: option.value, label: option.textContent,
         disabled: option.disabled || option.parentElement?.disabled === true }));
     root.hidden = select.hidden || select.classList.contains("hidden");
+    const description = select.getAttribute("aria-describedby");
+    if (description) trigger?.setAttribute("aria-describedby", description);
+    else trigger?.removeAttribute("aria-describedby");
     picker.setDisabled(select.disabled || root.hidden);
     picker.render(catalog, catalog.some((option) => option.key === select.value) ? [select.value] : []);
   }
@@ -44,6 +56,7 @@ export function enhanceSearchableSelect(select, bindChoice = bindChoiceSelect, {
   sync();
   return { ...picker, destroy() {
     observer.disconnect();
+    for (const label of labels) label.removeEventListener("click", activateFromLabel);
     select.removeEventListener("change", sync);
     picker.destroy();
     root.remove();

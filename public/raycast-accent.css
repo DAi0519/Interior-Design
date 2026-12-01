@@ -441,12 +441,13 @@ body {
   opacity: 1;
 }
 
-.generation-actions.is-busy .generate-button.functional-accent-button:disabled {
+.generation-actions.is-busy .generate-button.functional-accent-button:is(:disabled, [aria-disabled="true"]) {
   background: var(--functional-action-bg);
   border-color: var(--functional-action-border);
   box-shadow: var(--functional-action-busy-shadow);
   color: var(--functional-action-ink);
   cursor: progress;
+  transform: none;
 }
 
 .feature-mode-option.selected:active:not(:disabled),
@@ -503,7 +504,7 @@ body {
 }
 
 .connection-action-button:disabled,
-.regenerate-prompt-button:disabled,
+.regenerate-prompt-button:is(:disabled, [aria-disabled="true"]),
 .job-progress-actions .job-cancel-button:disabled {
   background: var(--brand-key-disabled-bg);
   border-color: var(--brand-key-disabled-border);

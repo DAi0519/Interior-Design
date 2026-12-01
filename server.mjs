@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖http-response的统一响应写入；依赖floor-plan-camera-service的机位墙线分析、裁剪送模预览、渲染与任务张数计算；依赖beta-house-plan的主服务适配；依赖floor-plan-api的独立识图/任务、floor-plan-retired-route的旧入口拦截、ai-render-studio-api的生成/同步、scene-cast-api的模特任务与http-security的同源嵌入策略，以及独立精模光影基础目录、光影库同源预览/精模Flux双图与R5_4全景专用客户端、GPT打光Prompt/强制刷新与Flux/Qwen/Sunburst遮罩服务、ComfyUI/OneAPI目录、HTTP/静态文件、更新/安装、本机设置、飞书Schema及日常/Beta/Benchmark工作流
- * [OUTPUT]: 提供家具宣传图任务、飞书摄影导演 Prompt 与同源 Three.js 模块、户型平面布局与平面图机位出图、送模预览与逐图飞书归档；拦截已下架的设计实验室旧页面与API；组合主工作台、AI渲染台、AI模特、Beta跑图、模型评测、更新、连接、额度与下载接口。
- * [POS]: 项目根 HTTP 组合入口，隔离浏览器、本机凭据、OneAPI、ComfyUI 超分与生图、新旧飞书 Base 及三套工作台边界；向主工作台机位配置注入共享风格目录与 Qwen 生图
+ * [INPUT]: 依赖http-response的统一响应写入；依赖floor-plan-camera-service的机位墙线分析、裁剪送模预览、渲染与任务张数计算；依赖house-plan-service的布局张数计算与beta-house-plan的主服务适配；依赖floor-plan-api的独立识图/任务、floor-plan-retired-route的旧入口拦截、ai-render-studio-api的生成/同步、scene-cast-api的模特任务与http-security的同源嵌入策略，以及独立精模光影基础目录、光影库同源预览/精模Flux双图与R5_4全景专用客户端、GPT打光Prompt/强制刷新与Flux/Qwen/Sunburst遮罩服务、ComfyUI/OneAPI目录、HTTP/静态文件、更新/安装、本机设置、飞书Schema及日常/Beta/Benchmark工作流
+ * [OUTPUT]: 提供家具宣传图任务与同源 Three.js 模块、工作台逐图飞书归档、户型平面布局与平面图机位出图、送模预览与逐图飞书归档；拦截已下架的设计实验室旧页面与API；组合主工作台、AI渲染台、AI模特、Beta跑图、模型评测、更新、连接、额度与下载接口。
+ * [POS]: 项目根 HTTP 组合入口，隔离浏览器、本机凭据、OneAPI、ComfyUI 超分与生图、新旧飞书 Base 及三套工作台边界；为主工作台机位配置注入共享风格目录和 Qwen 生图
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { createServer } from "node:http";
@@ -25,6 +25,7 @@ import { captureBetaGenerationArchive, createBetaBaseStore } from "./src/beta-ba
 import { readBetaUpscaleConfig } from "./src/beta-upscale.mjs";
 import { createBetaApiHandler, createBetaRunnerService } from "./src/beta-runner.mjs";
 import { createBetaFloorPlanCameraService } from "./src/beta-floor-plan-camera.mjs";
+import { createBetaSceneCastService } from "./src/beta-scene-cast.mjs";
 import { readGenerationConfig } from "./src/generation-config.mjs";
 import { createGenerationJobApiHandler, supportedGenerationFeatureCapabilities, supportedGenerationFeatureModes } from "./src/generation-job-api.mjs";
 import { createGenerationJobRegistry } from "./src/generation-jobs.mjs";
@@ -34,7 +35,7 @@ import { createFurnitureShowcaseApiHandler } from "./src/furniture-showcase-api.
 import { getFurnitureShowcaseDirectorPrompt } from "./src/furniture-showcase-prompt.mjs";
 import { createFloorPlanApiHandler } from "./src/floor-plan-api.mjs";
 import { handleRetiredFloorPlanRoute } from "./src/floor-plan-retired-route.mjs";
-import { readHousePlanConfig, prepareHousePlanInput, executeHousePlan } from "./src/house-plan-service.mjs";
+import { readHousePlanConfig, prepareHousePlanInput, executeHousePlan, housePlanTaskTotal } from "./src/house-plan-service.mjs";
 import { readFloorPlanCameraConfig, analyzeFloorPlanCameraAnnotation, previewFloorPlanCameraInput, prepareFloorPlanCameraInput, executeFloorPlanCamera, floorPlanCameraTaskTotal } from "./src/floor-plan-camera-service.mjs";
 import { createFloorPlanCameraQwenClient } from "./src/floor-plan-camera-qwen.mjs";
 import { createGenerationService } from "./src/generation-service.mjs";
@@ -58,7 +59,8 @@ import { benchmarkBaseConfigFromEnv, createBenchmarkBaseStore } from "./src/benc
 import { createBenchmarkJobRegistry } from "./src/benchmark-jobs.mjs";
 import { createBenchmarkWorkbenchService } from "./src/benchmark-workbench.mjs";
 import { createBenchmarkWorkbenchStore } from "./src/benchmark-workbench-store.mjs";
-import { syncGenerationToLark, verifyLarkSyncSchema } from "./src/lark-sync.mjs";
+import { syncGenerationToLark, verifyLarkSyncSchema, workbenchArchiveScope } from "./src/lark-sync.mjs";
+import { createWorkbenchArchiveScheduler } from "./src/workbench-archive.mjs";
 import { verifyFloorPlanArchiveSchema } from "./src/floor-plan-archive.mjs";
 import { createFloorPlanArchiveScheduler } from "./src/floor-plan-archive-input.mjs";
 import { createLarkSetupService } from "./src/lark-setup.mjs";
@@ -286,7 +288,9 @@ async function getSessionModelCatalog(client, { force = false } = {}) {
   }
 }
 
+const scheduleWorkbenchArchive = createWorkbenchArchiveScheduler(syncJobs);
 function scheduleGenerationSync(input) {
+  if (workbenchArchiveScope(input.workflow)) return scheduleWorkbenchArchive(input);
   const generationId = randomUUID();
   const syncInput = {
     ...input,
@@ -309,20 +313,21 @@ const handleAiRenderStudioApi = createAiRenderStudioApiHandler({
   getOneApiModels: () => getSessionModelCatalog(createOneApiClient(requireApiKey())),
   readJson, sendJson,
 });
+const getSceneCastClient = () => createOneApiClient(requireApiKey());
 const handleSceneCastApi = createSceneCastApiHandler({
-  getImageClient: () => createOneApiClient(requireApiKey()),
+  getImageClient: getSceneCastClient, scheduleGenerationSync,
   getOneApiModels: () => getSessionModelCatalog(createOneApiClient(requireApiKey())), readJson, sendJson,
 });
 const handleFurnitureShowcaseApi = createFurnitureShowcaseApiHandler({
   getImageClient: () => createOneApiClient(requireApiKey()),
-  getDirectorPrompt: getFurnitureShowcaseDirectorPrompt,
+  getDirectorPrompt: getFurnitureShowcaseDirectorPrompt, scheduleGenerationSync,
   getOneApiModels: () => getSessionModelCatalog(createOneApiClient(requireApiKey())), readJson, sendJson,
 });
 const floorPlanRuntime = { getClient: () => createOneApiClient(requireApiKey()), requireKey: requireApiKey, readJson, sendJson,
   getModels: ({ forceRefresh } = {}) => getSessionModelCatalog(createOneApiClient(requireApiKey()), { force: forceRefresh }) };
 const floorPlanArchiveRuntime = { ...floorPlanRuntime, verifyArchive: verifyFloorPlanArchiveSchema, scheduleArchive: createFloorPlanArchiveScheduler(syncJobs) };
 const handleHousePlanApi = createFloorPlanApiHandler({ ...floorPlanArchiveRuntime, prefix: "/api/house-plan", featureMode: "housePlanLayout",
-  geometryEnabled: false, readConfig: readHousePlanConfig, prepareInput: prepareHousePlanInput, execute: executeHousePlan });
+  geometryEnabled: false, readConfig: readHousePlanConfig, prepareInput: prepareHousePlanInput, execute: executeHousePlan, getTaskTotal: housePlanTaskTotal });
 const handleFloorPlanCameraApi = createFloorPlanApiHandler({ ...floorPlanArchiveRuntime, prefix: "/api/floor-plan-camera", featureMode: "floorPlanCamera",
   geometryEnabled: false, getTaskTotal: floorPlanCameraTaskTotal,
   readConfig: options => readFloorPlanCameraConfig({ ...options, getStyles: listPublicStyles, qwenClient: floorPlanCameraQwenClient }),
@@ -338,6 +343,7 @@ const betaRunner = createBetaRunnerService({
   generationService: betaGenerationService,
   housePlanService: createBetaHousePlanService(floorPlanRuntime),
   floorPlanCameraService: createBetaFloorPlanCameraService(floorPlanRuntime),
+  sceneCastService: createBetaSceneCastService({ getClient: getSceneCastClient }),
   getMultiAngleConfig: getImageMultiAngleConfig,
   getOutpaintConfig: getImageOutpaintConfig,
   getUpscaleConfig: () => readBetaUpscaleConfig(imageUpscaleClient),

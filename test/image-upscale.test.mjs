@@ -478,7 +478,8 @@ test("生图页公开图片超分入口且不把它绑定到 OneAPI 或飞书准
   assert.match(html, /data-feature-mode="imageUpscale"[\s\S]*图片超分/);
   assert.match(html, /id="imageUpscaleWorkflowList"/);
   assert.match(app, /!state\.larkReady && featureMode !== "imageUpscale"/);
-  assert.match(jobApi, /const localImageRequest = \[[^\]]*"imageUpscale"[^\]]*\]\.includes\(featureMode\)/);
+  assert.match(jobApi, /const REPEATABLE_IMAGE_TOOLS = \[[^\]]*"imageUpscale"[^\]]*\]/);
+  assert.match(jobApi, /const localImageRequest = REPEATABLE_IMAGE_TOOLS\.includes\(featureMode\)/);
   assert.doesNotMatch(html, /图片超分[\s\S]{0,160}OneAPI/);
 });
 

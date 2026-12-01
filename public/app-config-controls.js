@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖旧房/空房模式判定、模型上传和质量能力、共享下拉填充、页面配置元素及各设计场景的 Agent 状态
- * [OUTPUT]: 提供启动目录、模型能力、独立功能的出图规格草稿，以及设计Agent、上传、参考风格与质量字段投影
+ * [OUTPUT]: 提供启动目录、模型能力与参数来源提示、出图规格草稿，以及设计 Agent、上传、参考风格和质量字段
  * [POS]: public 的生图配置展示层，由 app.js 在状态变化后调用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -52,6 +52,16 @@ export function renderConnectionAvailability(elements, connected, models) {
   elements.promptAgentAvailability.textContent = connected ? "检查模型中" : "等待连接";
   elements.modelAvailability.classList.toggle("ready", connected || workflowCount > 0);
   elements.promptAgentAvailability.classList.toggle("ready", connected);
+}
+
+export function renderModelParameterNote(note, { modelKeys, catalog }, primary) {
+  const count = modelKeys.length;
+  const unavailable = !count && catalog.length > 0;
+  const showParameterSource = count > 1 && Boolean(primary?.label);
+  note.hidden = !unavailable && !showParameterSource;
+  note.classList.toggle("error", unavailable);
+  note.textContent = unavailable ? "当前默认模型不可用，请检查 API 权限或手动选择。"
+    : showParameterSource ? `已选 ${count} 个模型。当前显示 ${primary.label} 的参数。` : "";
 }
 
 export function designPromptConfiguration(state) {

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖工作台银灰与表头高度令牌、共享上传外观、下拉、生成按钮和结果画廊样式
- * [OUTPUT]: 提供与主工作台表头对齐的机位工具条、鼠标紧凑读数与触屏输入、对话内分阶段操作、取景图例、字形中线对齐的逐图信息、同行批次摘要与详情样式
+ * [OUTPUT]: 提供与主工作台表头对齐的机位工具条、鼠标紧凑读数与触屏输入、对话内分阶段操作、取景图例、共享标题行下的机位批次摘要与详情
  * [POS]: public 的平面图相机局部样式，保持现有工作台操作视觉
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -83,82 +83,11 @@
 .plan-camera-empty p { margin: 0; font-size: 12px; line-height: 1.9; }
 .plan-camera-empty button { margin-top: 24px; padding: 10px 18px; border: 1px solid var(--line-strong, #b6b6bd); border-radius: 6px; background: var(--panel); color: var(--text); font-size: 12px; cursor: pointer; }
 .plan-camera-result { display: flex; flex-direction: column; justify-content: flex-start; min-width: 0; padding-inline: 2px; }
-.plan-camera-result .result-gallery {
-  --result-gallery-gap: 14px;
-  --result-preview-max-height: max(160px, calc(100dvh - 285px));
-  gap: var(--result-gallery-gap);
-  height: auto;
-  overflow: visible;
-  padding: 2px 0 0;
-}
-.plan-camera-result .result-gallery.multiple {
-  container: camera-result-gallery / inline-size;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(273px, (100% - var(--result-gallery-gap)) / 2)), 1fr));
-}
-.plan-camera-result .result-media > .result-output-image { max-height: var(--result-preview-max-height); }
-@container camera-result-gallery (min-width: 560px) {
-  .plan-camera-result .result-gallery.multiple .result-media {
-    aspect-ratio: 16 / 9;
-    background: var(--panel-soft);
-    max-height: var(--result-preview-max-height);
-  }
-  .plan-camera-result .result-gallery.multiple .result-output-image {
-    background: var(--panel-soft);
-    height: 100%;
-    inset: 0;
-    max-height: none;
-    position: absolute;
-  }
-}
-@media (max-width: 920px) {
-  .plan-camera-result .result-gallery { --result-preview-max-height: 520px; }
-}
+.plan-camera-result .result-gallery { height: auto; overflow: visible; padding: 2px 0 0; }
 .result-card-info.plan-camera-result-info {
   container: camera-result-info / inline-size;
-  align-items: stretch;
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  display: grid;
   gap: 6px;
-  justify-content: normal;
-  margin-block-start: 6px;
-  padding: 0;
 }
-.plan-camera-result-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 12px; min-width: 0; line-height: 1.4; }
-.plan-camera-result .plan-camera-result-heading strong { font-size: 15px; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
-.plan-camera-result-caption { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; min-width: 0; }
-.plan-camera-result .plan-camera-result-duration {
-  /* --- 补偿数字字形在行盒内偏上，让耗时与相邻文字的视觉中线对齐 --- */
-  position: relative;
-  inset-block-start: 1.5px;
-  color: var(--small-ink);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.plan-camera-result-actions {
-  --brand-key-shadow: none;
-  --brand-key-hover-shadow: none;
-  flex: 0 1 auto;
-  margin-inline-start: auto;
-}
-.plan-camera-result-actions:not(:has(> :not([hidden]))) { display: none; }
-.plan-camera-result-sync { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 0 8px; font-size: 11px; color: var(--small-ink); overflow-wrap: anywhere; }
-.plan-camera-result-actions :is(.result-download-button, .result-record-link) { min-block-size: 40px; }
-.plan-camera-result-actions .result-reuse-button { min-inline-size: 40px; padding: 0; }
-.plan-camera-result-actions .result-reuse-button svg {
-  fill: none;
-  width: 16px;
-  height: 16px;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.6;
-}
-.plan-camera-result-sync .result-record-link { display: inline-flex; align-items: center; font-size: 11px; color: var(--text); text-underline-offset: 3px; }
-.plan-camera-result-sync > [role="status"] { color: inherit; font-size: inherit; }
-.plan-camera-result-sync:has(button:not([hidden])) [role="status"] { color: var(--danger); }
 .plan-camera-result-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -168,7 +97,6 @@
 }
 .plan-camera-result-fields dt { font-size: 11px; line-height: 1.45; color: var(--small-ink); }
 .plan-camera-result-fields dd { margin: 2px 0 0; font-size: 13px; font-weight: 500; line-height: 1.5; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.plan-camera-result .result-card-details { border-block-start: 1px solid var(--line); }
 .plan-camera-result-details .plan-camera-result-fields { padding: 2px 0 12px; }
 .plan-camera-result-details .plan-camera-result-fields > div:first-child { grid-column: 1 / -1; }
 .plan-camera-result-notes { container: camera-result-info / inline-size; }
@@ -190,31 +118,7 @@
   padding-block-start: 8px;
   border-block-start: 1px solid var(--line);
 }
-.plan-camera-result-image-details .plan-camera-result-heading strong { font-size: 13px; }
-.plan-camera-result .result-card-details > summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 7px;
-  min-block-size: 40px;
-  border-radius: 4px;
-  color: var(--small-ink);
-  cursor: pointer;
-  font-size: 12px;
-  list-style: none;
-}
-.plan-camera-result .result-card-details > summary::-webkit-details-marker { display: none; }
-.plan-camera-result .result-card-details > summary::after {
-  block-size: 5px;
-  border-block-end: 1px solid currentColor;
-  border-inline-end: 1px solid currentColor;
-  content: "";
-  flex: 0 0 5px;
-  margin-inline-end: 4px;
-  transform: translateY(-1px) rotate(45deg);
-}
-.plan-camera-result .result-card-details[open] > summary::after { transform: translateY(1px) rotate(225deg); }
-.plan-camera-result .result-card-details > summary:is(:hover, :focus-visible) { color: var(--text); }
+.plan-camera-result-image-details .result-card-summary strong { font-size: 13px; }
 .plan-camera-result-notes :is(p, pre) {
   max-block-size: 18rem;
   overflow: auto;
@@ -228,11 +132,6 @@
 }
 @container camera-result-info (min-width: 500px) {
   .plan-camera-result-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
-@media (pointer: coarse) {
-  .plan-camera-result-actions :is(.result-download-button, .result-record-link),
-  .plan-camera-result .result-card-details > summary { min-block-size: 44px; }
-  .plan-camera-result-actions .result-reuse-button { min-inline-size: 44px; }
 }
 .plan-camera-canvas-footer { display: flex; justify-content: space-between; align-items: baseline; gap: 8px 20px; flex-wrap: wrap; padding: 12px 20px; border-top: 1px solid var(--line); flex: none; }
 .plan-camera-canvas-footer p, .plan-camera-canvas-footer span { margin: 0; font-size: 11px; line-height: 1.7; color: var(--muted); }

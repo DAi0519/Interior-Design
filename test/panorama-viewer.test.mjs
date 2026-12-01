@@ -28,14 +28,16 @@ test("360°预览仅对全景图美化开放", () => {
   }
 });
 
-test("页面从本地依赖加载 Pannellum 并提供可关闭预览 dialog", async () => {
-  const [html, staticSource, css] = await Promise.all([
+test("360°预览按需从本地加载 Pannellum 并提供可关闭 dialog", async () => {
+  const [html, staticSource, css, viewer] = await Promise.all([
     read("../public/index.html"),
     read("../src/serve-static.mjs"),
     read("../public/panorama-viewer.css"),
+    read("../public/panorama-viewer.js"),
   ]);
-  assert.match(html, /href="\/vendor\/pannellum\.css"/);
-  assert.match(html, /src="\/vendor\/pannellum\.js"/);
+  assert.doesNotMatch(html, /\/vendor\/pannellum\.(?:css|js)/);
+  assert.match(viewer, /style\.href = "\/vendor\/pannellum\.css"/);
+  assert.match(viewer, /script\.src = "\/vendor\/pannellum\.js"/);
   assert.match(html, /id="panoramaViewerDialog"/);
   assert.match(html, /id="panoramaViewerReset"/);
   assert.match(html, /id="panoramaViewerClose"/);

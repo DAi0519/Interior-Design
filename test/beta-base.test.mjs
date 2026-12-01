@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖正式生图记录映射、node:test/assert、sharp 真实编码夹具、Beta Base 配置/字段映射与独立扩图真源
- * [OUTPUT]: 验证新 Base 隔离、版本及模型身份冻结、自由生图原件、扩图与机位 GPT 6.1 Sol 单选回读、多角度结果及冻结机位核验和冷恢复
+ * [OUTPUT]: 验证新 Base 隔离、版本及模型身份冻结、自由生图原件、机位风格与推理模型字段回读、扩图和多角度核验及冷恢复
  * [POS]: test 的 Beta跑图独立持久化合同测试，不调用 CLI、不读写真实 Base
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -548,7 +548,7 @@ test("AI扩图只在独立Beta表归档真实Prompt/工作流/费用与源图结
   }
 });
 
-test("Beta 机位归档实际送模图与最终词，成功和冷恢复都核对下载字节", async () => {
+for (const styled of [false, true]) test(`Beta ${styled ? "风格" : "智能默认"}机位归档核对字段、送模图与冷恢复字节`, async () => {
   const digest = value => createHash("sha256").update(value).digest("hex");
   const guide = await sharp(onePixelPngBytes).resize(16, 8).png().toBuffer();
   const resultSha = digest(onePixelPngBytes);
@@ -557,10 +557,12 @@ test("Beta 机位归档实际送模图与最终词，成功和冷恢复都核对
   const camera = { x: .25, y: .55, heading: 91, fov: 60, height: 1.5 };
   const prompt = { code: "floor-plan-camera-frame-agent", version: 9, sha256: digest("immutable agent") };
   const agent = { key: "gpt61Sol", id: "gpt-6.1-sol", label: "GPT 6.1 Sol" };
+  const styleTemplate = { code: "Scandinavian@v3", name: "北欧风", version: 3, sha256: digest("immutable style") };
   const item = { runId: "RUN-camera-base", caseId: "CASE-camera", input: {
     featureMode: "floorPlanCamera", modelKey: "banana21", camera, aspectRatio: "16:9", resolution: "2K",
     outputFormat: "png", prompt: "保持墙体", promptVersion: prompt.version, promptAgentModelKey: agent.key,
     floorPlanCameraWorkflowVersion: FLOOR_PLAN_CAMERA_WORKFLOW, floorPlanCameraPromptSha256: prompt.sha256,
+    ...(styled ? { styleCode: styleTemplate.code, floorPlanCameraStyleTemplate: styleTemplate } : {}),
   } };
   const archiveItem = { ...item, input: { ...item.input, floorPlanCameraSubmittedSha256: guideSha,
     floorPlanCameraSourceSha256: sourceSha, referenceImages: [{ type: "image/png", size: guide.length,
@@ -572,9 +574,11 @@ test("Beta 机位归档实际送模图与最终词，成功和冷恢复都核对
     images: [{ url: onePixelPng }], prompt, durationMs: 123, request: { outputFormat: "png" },
     upstream: { metadata: { costUsd: .03 } }, workflow: { key: "floor-plan-camera", version: FLOOR_PLAN_CAMERA_WORKFLOW },
     sync: { archiveFields: { "最终 Prompt": finalPrompt, "Prompt融合": agent.label,
+      ...(styled ? { "设计方式": "平台风格", "风格选择": "北欧风 · v3" } : {}),
       "Agent 编码": prompt.code, "Agent 版本": prompt.version, "生成参数": JSON.stringify({
         referenceImageCount: 1, workflow: { featureMode: "floorPlanCamera", workflowVersion: FLOOR_PLAN_CAMERA_WORKFLOW,
           camera, prompt, agent, model: { key: "banana21" }, resolution: "2K", aspectRatio: "16:9",
+          ...(styled ? { styleTemplate } : {}),
           compiledPromptSha256: digest(finalPrompt), source: { sha256: sourceSha }, receipts, agentCostAttributed: true,
           betaCostUsd: .03, outputWidth: 8, outputHeight: 8, outputSha256: resultSha,
           actual: { camera, aspectRatio: "16:9", referenceImageCount: 1, referenceImageRole: "camera-annotated-plan",
@@ -607,7 +611,10 @@ test("Beta 机位归档实际送模图与最终词，成功和冷恢复都核对
     if (args.includes("+record-download-attachment")) {
       await writeFile(join(cwd, param("--output")), files.get(param("--file-token")));
     }
-    if (args.includes("+record-get")) return recordEnvelope(recordId, { ...fields });
+    if (args.includes("+record-get")) {
+      const requested = new Set(args.flatMap((arg, index) => arg === "--field-id" ? [args[index + 1]] : []));
+      return recordEnvelope(recordId, Object.fromEntries(Object.entries(fields).filter(([name]) => requested.has(name))));
+    }
     if (args.includes("+record-list")) return recordEnvelope(recordId, { ...fields });
     return { ok: true, data: {} };
   };
@@ -635,6 +642,14 @@ test("Beta 机位归档实际送模图与最终词，成功和冷恢复都核对
   assert.equal(commands.filter(command => command === "+record-upload-attachment").length, 2);
   const coldStore = createBetaBaseStore({ run });
   assert.equal((await coldStore.recoverRun({ batchId, featureMode, item, testTime })).runId, item.runId);
+  if (styled) {
+    assert.equal(fields["设计方式"], "平台风格");
+    assert.equal(fields["风格选择"], "北欧风 · v3");
+    assert.deepEqual(JSON.parse(fields["配置快照"]).floorPlanCameraStyleTemplate, styleTemplate);
+    fields["风格选择"] = "北欧风 · v2";
+    await assert.rejects(coldStore.recoverRun({ batchId, featureMode, item, testTime }), /风格字段/);
+    fields["风格选择"] = "北欧风 · v3";
+  }
   files.set("guide-token", altered);
   await assert.rejects(coldStore.recoverRun({ batchId, featureMode, item, testTime }), /输入附件字节/);
 });

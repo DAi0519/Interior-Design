@@ -8,7 +8,7 @@
 const DRAG_THRESHOLD = 6;
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 
-export function bindResultImageViewer({ action, comparisonView = false } = {}) {
+export function bindResultImageViewer({ action } = {}) {
   let dialog;
   let preview;
   let status;
@@ -30,33 +30,31 @@ export function bindResultImageViewer({ action, comparisonView = false } = {}) {
 
   function createDialog(document) {
     dialog = document.createElement("dialog");
-    dialog.className = comparisonView ? "result-image-viewer result-image-viewer-with-comparison" : "result-image-viewer";
+    dialog.className = "result-image-viewer";
     dialog.tabIndex = -1;
     preview = document.createElement("img");
     preview.draggable = false;
     status = document.createElement("p");
     status.className = "result-image-viewer-status";
     status.setAttribute("role", "status");
+    header = document.createElement("header");
+    header.className = "result-image-viewer-header";
     caption = document.createElement("p");
     caption.className = "result-image-viewer-caption";
-    if (comparisonView) {
-      header = document.createElement("header");
-      header.className = "result-image-viewer-header";
-      const close = document.createElement("button");
-      close.type = "button";
-      close.className = "result-image-viewer-close";
-      close.setAttribute("aria-label", "关闭大图预览");
-      const icon = document.createElementNS(SVG_NAMESPACE, "svg");
-      icon.setAttribute("viewBox", "0 0 20 20");
-      icon.setAttribute("aria-hidden", "true");
-      const path = document.createElementNS(SVG_NAMESPACE, "path");
-      path.setAttribute("d", "m6 6 8 8m0-8-8 8");
-      icon.append(path);
-      close.append(icon);
-      close.addEventListener("click", () => dialog.close());
-      header.append(caption, close);
-      dialog.append(header, preview, status);
-    } else dialog.append(preview, status, caption);
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "result-image-viewer-close";
+    close.setAttribute("aria-label", "关闭大图预览");
+    const icon = document.createElementNS(SVG_NAMESPACE, "svg");
+    icon.setAttribute("viewBox", "0 0 20 20");
+    icon.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(SVG_NAMESPACE, "path");
+    path.setAttribute("d", "m6 6 8 8m0-8-8 8");
+    icon.append(path);
+    close.append(icon);
+    close.addEventListener("click", () => dialog.close());
+    header.append(caption, close);
+    dialog.append(header, preview, status);
     if (action) {
       actionButton = document.createElement("button");
       actionButton.type = "button";
@@ -68,12 +66,6 @@ export function bindResultImageViewer({ action, comparisonView = false } = {}) {
         action.run();
       });
       dialog.append(actionButton);
-    }
-    if (!comparisonView) {
-      const hint = document.createElement("span");
-      hint.className = "result-image-viewer-hint";
-      hint.textContent = action ? "点击图片或按 Esc 关闭" : "点击任意位置或按 Esc 关闭";
-      dialog.append(hint);
     }
     document.body.append(dialog);
     preview.addEventListener("load", event => {
@@ -95,7 +87,7 @@ export function bindResultImageViewer({ action, comparisonView = false } = {}) {
     });
     dialog.addEventListener("pointercancel", () => { backdropPress = false; });
     dialog.addEventListener("click", (event) => {
-      if (!comparisonView || (!event.defaultPrevented && backdropPress && onBackdrop(event))) dialog.close();
+      if (!event.defaultPrevented && backdropPress && onBackdrop(event)) dialog.close();
       backdropPress = false;
     });
     dialog.addEventListener("close", event => {
@@ -104,7 +96,7 @@ export function bindResultImageViewer({ action, comparisonView = false } = {}) {
       clearComparison();
       preview.removeAttribute("src");
       const active = document.activeElement;
-      if (trigger?.isConnected && (!comparisonView || active === focusBeforeOpen || active === document.body || dialog.contains(active))) {
+      if (trigger?.isConnected && (active === focusBeforeOpen || active === document.body || dialog.contains(active))) {
         trigger.focus({ preventScroll: true });
       }
       trigger = null;
@@ -128,7 +120,7 @@ export function bindResultImageViewer({ action, comparisonView = false } = {}) {
     if (actionButton) actionButton.disabled = Boolean(action.disabled?.());
     dialog.setAttribute("aria-label", `${image.alt} · 大图预览`);
     preview.alt = image.alt;
-    comparison = comparisonView ? renderComparison?.(preview) : null;
+    comparison = renderComparison?.(preview);
     if (comparison) {
       comparison.toggle.classList.add("result-image-viewer-compare");
       header.after(comparison.media);

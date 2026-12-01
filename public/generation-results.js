@@ -1,23 +1,25 @@
 /**
- * [INPUT]: 依赖统一 API、含精模预设执行方式的结果摘要/安全图片 URL、当前任务标识及原图、真实图片揭示反馈、浏览器 Blob 与同源图片下载接口、二维大图及全景预览器
- * [OUTPUT]: 对外提供可挂载的当前与历史结果画廊、结果卡和大图的原图对比、下载、信息卡内的可选回执、真实等待态及飞书同步轮询
+ * [INPUT]: 依赖统一 API、技术摘要和同步状态、安全图片 URL、当前任务标识及原图、成片解码、浏览器下载、二维大图和全景预览器
+ * [OUTPUT]: 提供当前与历史结果画廊、同一行的模型耗时及操作、图片右上角下载、飞书文字右侧的对比和复用
  * [POS]: public 的生成结果呈现层，承接单模型最多四张或任意数量模型的成功与部分失败结果，隔离下载传输并按功能限定滑动对比与沉浸式预览
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-import { resultMetadata, secureImageUrl } from "./workbench-utils.js";
-import { bindResultImageViewer } from "./result-image-viewer.js?v=5";
-import { cancelGenerationReveal, revealGenerationImage } from "./generation-feedback.js?v=3";
+import { resultMetadata, resultSyncLabel, secureImageUrl } from "./workbench-utils.js";
+import { bindResultImageViewer } from "./result-image-viewer.js?v=4";
+import { cancelGenerationReveal, revealGenerationImage } from "./generation-feedback.js?v=4";
 import {
   bindPanoramaViewer,
   isPanoramaPreviewFeature,
-} from "./panorama-viewer.js";
+} from "./panorama-viewer.js?v=2";
 
 const DOWNLOAD_EXTENSIONS = Object.freeze({
   jpeg: "jpg",
   png: "png",
   webp: "webp",
 });
+const syncPollIntervalMs = 1500;
+const syncPollLimit = 160;
 
 export function normalizeComparisonSplit(value) {
   const number = Number(value);
@@ -31,6 +33,15 @@ export function comparisonValueText(value) {
 
 function wait(milliseconds) {
   return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
+}
+
+function resultActionIcon(doc, href) {
+  const svg = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("aria-hidden", "true");
+  const icon = doc.createElementNS(svg.namespaceURI, "use");
+  icon.setAttribute("href", href);
+  svg.append(icon);
+  return svg;
 }
 
 export function downloadFileNameFromHeader(value) {
@@ -207,19 +218,24 @@ export function comparisonMedia(resultImage, comparisonImage, modelLabel, startC
   return { media, toggle };
 }
 
-export function bindGenerationResults({ api, showToast, omitFailedCards = () => false, renderDetails, compareInViewer = false, elements = {
+export function bindGenerationResults({
+  api, showToast, omitFailedCards = () => false, renderDetails, canReuse = () => false, onReuse,
+  elements = {
     empty: document.querySelector("#emptyState"),
     error: document.querySelector("#errorState"),
     errorMessage: document.querySelector("#errorMessage"),
     gallery: document.querySelector("#resultGallery"),
     loading: document.querySelector("#loadingState"),
     loadingLabel: document.querySelector("#loadingLabel"),
-  } }) {
-  const imageViewer = bindResultImageViewer({ comparisonView: compareInViewer });
+  },
+}) {
+  const imageViewer = bindResultImageViewer();
   let panorama;
   let renderId = 0;
   let renderedResults;
   const archivedCards = new WeakSet();
+  const pollingCards = new WeakSet();
+  const knownSync = new WeakMap();
 
   function setStage(stage) {
     if (stage !== "gallery") renderedResults = undefined;
@@ -239,40 +255,102 @@ export function bindGenerationResults({ api, showToast, omitFailedCards = () => 
     setStage("error");
   }
 
-  function updateCardSummary(card, result, sync = result.sync) {
-    card.querySelector("[data-result-meta]").textContent = resultMetadata(result, sync);
+  function currentSync(result) {
+    return knownSync.get(result) || result.sync;
+  }
+
+  function canRetrySync(sync) {
+    return sync?.status === "failed" && Boolean(sync.generationId) && sync.retryable === true;
+  }
+
+  function updateCardSummary(card, result, sync = currentSync(result)) {
+    const status = card.querySelector("[data-result-sync-status]");
+    status.textContent = resultSyncLabel(result, sync);
+    if (sync?.error) status.title = sync.error;
+    else status.removeAttribute("title");
     const link = card.querySelector("[data-record-link]");
     link.classList.toggle("hidden", !sync?.recordUrl);
     if (sync?.recordUrl) link.href = sync.recordUrl;
     else link.removeAttribute("href");
+    card.querySelector("[data-sync-retry]").classList.toggle("hidden", !canRetrySync(sync));
+  }
+
+  function ownCard(card, currentRenderId) {
+    return archivedCards.has(card) ? card.isConnected : renderId === currentRenderId;
+  }
+
+  async function readSync(generationId, retry = false) {
+    const route = `/api/sync-jobs/${encodeURIComponent(generationId)}`;
+    const { sync } = retry ? await api(`${route}/retry`, { method: "POST", body: "{}" }) : await api(route);
+    if (sync?.generationId !== generationId || !["pending", "success", "failed"].includes(sync.status)) {
+      throw new Error("同步状态暂未确认");
+    }
+    return sync;
+  }
+
+  function showSyncReceipt(card, result, sync) {
+    if (sync.status !== "unavailable") knownSync.set(result, sync);
+    updateCardSummary(card, result, sync);
   }
 
   async function followSync(card, result, currentRenderId) {
-    const generationId = result.sync?.generationId;
-    if (!generationId || result.sync.status !== "pending") return;
-    const isCurrent = () => archivedCards.has(card) ? card.isConnected : renderId === currentRenderId;
-    for (let attempt = 0; attempt < 40; attempt += 1) {
-      await wait(1500);
-      if (!isCurrent()) return;
-      try {
-        const body = await api(`/api/sync-jobs/${encodeURIComponent(generationId)}`);
-        if (!isCurrent()) return;
-        updateCardSummary(card, result, body.sync);
-        if (body.sync.status === "success") return;
-        if (body.sync.status === "failed") {
-          showToast(`飞书同步失败：${body.sync.error}`);
-          return;
+    const receipt = currentSync(result);
+    const generationId = receipt?.generationId;
+    if (!generationId || receipt.status !== "pending" || pollingCards.has(card)) return;
+    pollingCards.add(card);
+    try {
+      for (let attempt = 0; attempt < syncPollLimit; attempt += 1) {
+        await wait(syncPollIntervalMs);
+        if (!ownCard(card, currentRenderId)) return;
+        try {
+          const sync = await readSync(generationId);
+          if (!ownCard(card, currentRenderId)) return;
+          showSyncReceipt(card, result, sync);
+          if (sync.status === "failed") showToast(sync.error ? `飞书同步失败：${sync.error}` : "飞书同步失败");
+          if (sync.status !== "pending") return;
+        } catch (error) {
+          if (!ownCard(card, currentRenderId)) return;
+          if (error.statusCode === 404) {
+            showSyncReceipt(card, result, { ...currentSync(result), status: "unavailable", error: "同步状态已过保留时间" });
+            return;
+          }
         }
-      } catch (error) {
-        if (attempt === 39 && isCurrent()) showToast(error.message);
       }
+      showSyncReceipt(card, result, { ...currentSync(result), status: "unavailable", error: "同步状态暂未确认" });
+    } finally {
+      pollingCards.delete(card);
+    }
+  }
+
+  async function retrySync(card, result, button) {
+    const receipt = currentSync(result);
+    if (button.disabled || button.classList.contains("hidden") || !canRetrySync(receipt)) return;
+    const currentRenderId = renderId;
+    let failure;
+    button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+    try {
+      const sync = await readSync(receipt.generationId, true).catch(error => {
+        failure = error;
+        // -------- 请求返回不明时只读取原任务状态 --------
+        return readSync(receipt.generationId).catch(checkError => checkError.statusCode === 404
+          ? { ...receipt, status: "unavailable", error: "同步状态已过保留时间" } : null);
+      });
+      if (!ownCard(card, currentRenderId)) return;
+      if (sync) {
+        showSyncReceipt(card, result, sync);
+        void followSync(card, result, currentRenderId);
+      }
+      if (failure && (!sync || sync.status === "failed")) showToast(`同步重试未确认：${failure.message}`);
+    } finally {
+      button.disabled = false;
+      button.removeAttribute("aria-busy");
     }
   }
 
   async function downloadImage(button, result, modelLabel) {
-    if (button.disabled) return;
-    button.disabled = true;
-    button.textContent = "准备中";
+    if (button.hasAttribute("aria-busy")) return;
+    button.setAttribute("aria-busy", "true");
     try {
       const download = await prepareBrowserImageDownload({
         imageUrl: result.images[0].url,
@@ -288,12 +366,30 @@ export function bindGenerationResults({ api, showToast, omitFailedCards = () => 
     } catch (error) {
       showToast(`下载失败：${error.message}`);
     } finally {
-      button.disabled = false;
-      button.textContent = "下载";
+      button.removeAttribute("aria-busy");
     }
   }
 
-  function resultCard(outcome, { comparisonImage, featureMode }) {
+  function reuseButton(doc, context) {
+    if (!onReuse || !canReuse(context)) return null;
+    const button = doc.createElement("button");
+    button.type = "button";
+    button.className = "result-download-button result-reuse-button";
+    button.title = "复用参数";
+    button.setAttribute("aria-label", button.title);
+    button.append(resultActionIcon(doc, "/icons/workbench.svg#reuse"));
+    button.addEventListener("click", async () => {
+      if (!canReuse(context)) return;
+      try {
+        await onReuse(context);
+      } catch (error) {
+        showToast(error.message);
+      }
+    });
+    return button;
+  }
+
+  function resultCard(outcome, { comparisonImage, featureMode, jobId }) {
     const doc = elements.gallery.ownerDocument || document;
     const card = doc.createElement("article");
     card.className = "result-card";
@@ -317,37 +413,51 @@ export function bindGenerationResults({ api, showToast, omitFailedCards = () => 
     image.alt = `${outcome.item.label} 生成结果`;
     image.src = secureImageUrl(result.images[0].url);
     const comparison = comparisonMedia(image, comparisonImage, outcome.item.label);
+    comparison.media.classList.add("result-image-download-surface");
     imageViewer.bind(comparison.media, image, {
-      renderComparison: compareInViewer && comparison.toggle && (preview => comparisonMedia(
+      renderComparison: comparison.toggle && (preview => comparisonMedia(
         preview, comparisonImage, outcome.item.label, comparison.media.classList.contains("comparison-active"),
       )),
     });
     const caption = doc.createElement("footer");
+    caption.className = "result-card-info";
+    const summary = doc.createElement("div");
+    summary.className = "result-card-summary";
     const copy = doc.createElement("div");
     const model = doc.createElement("strong");
     const meta = doc.createElement("span");
     const actions = doc.createElement("div");
     const duration = doc.createElement("span");
-    const download = doc.createElement("button");
     const record = doc.createElement("a");
+    const retry = doc.createElement("button");
     model.textContent = outcome.item.label;
     meta.dataset.resultMeta = "";
-    duration.textContent = `总 ${(result.durationMs / 1000).toFixed(1)} 秒`;
     actions.className = "result-card-actions";
-    download.type = "button";
-    download.className = "result-download-button";
-    download.textContent = "下载";
-    download.ariaLabel = `下载 ${outcome.item.label} 生成结果`;
-    download.addEventListener("click", () => {
-      void downloadImage(download, result, outcome.item.label);
-    });
     record.dataset.recordLink = "";
     record.className = "result-record-link hidden";
     record.target = "_blank";
     record.rel = "noreferrer";
     record.textContent = "飞书记录";
-    copy.append(model, meta);
-    actions.append(duration);
+    retry.dataset.syncRetry = "";
+    retry.className = "result-download-button hidden";
+    retry.type = "button";
+    retry.textContent = "重试同步";
+    retry.setAttribute("aria-label", `重试同步 ${outcome.item.label} 生成结果`);
+    retry.addEventListener("click", () => retrySync(card, result, retry));
+    copy.className = "result-card-title";
+    copy.append(model);
+    if (Number.isFinite(result.durationMs)) {
+      duration.className = "result-card-duration";
+      duration.textContent = `${(result.durationMs / 1000).toFixed(1)} 秒`;
+      copy.append(duration);
+    }
+    const sync = doc.createElement("div");
+    const status = doc.createElement("span");
+    sync.className = "result-card-sync";
+    status.dataset.resultSyncStatus = "";
+    status.setAttribute("role", "status");
+    sync.append(status, retry, record);
+    actions.append(sync);
     if (comparison.toggle) actions.append(comparison.toggle);
     if (isPanoramaPreviewFeature(featureMode)) {
       const preview = doc.createElement("button");
@@ -365,19 +475,45 @@ export function bindGenerationResults({ api, showToast, omitFailedCards = () => 
       });
       actions.append(preview);
     }
-    actions.append(download, record);
+    const reuse = reuseButton(doc, { outcome, featureMode, jobId });
+    if (reuse) actions.append(reuse);
+    summary.append(copy, actions);
+    meta.className = "result-card-meta";
+    meta.textContent = resultMetadata(result, undefined, { includeSync: false });
+    caption.append(summary, meta);
     const details = renderDetails?.(doc, result, outcome.item.label);
     if (details) {
-      caption.className = "result-card-info";
-      const summary = doc.createElement("div");
-      summary.className = "result-card-summary";
-      summary.append(copy, actions);
       details.classList.add("result-card-details");
-      caption.append(summary, details);
-    } else caption.append(copy, actions);
+      caption.append(details);
+    }
+    const download = doc.createElement("button");
+    download.type = "button";
+    download.className = "result-image-download";
+    download.title = "下载图片";
+    download.setAttribute("aria-label", `下载 ${outcome.item.label} 生成结果`);
+    download.append(resultActionIcon(doc, "/icons/workbench.svg?v=2#download"));
+    download.addEventListener("click", () => {
+      void downloadImage(download, result, outcome.item.label);
+    });
+    comparison.media.append(download);
     card.append(comparison.media, caption);
     updateCardSummary(card, result);
     return card;
+  }
+
+  function renderGallery(gallery, cards) {
+    const metadata = cards.map(card => card.querySelector("[data-result-meta]")).filter(Boolean);
+    const common = metadata[0]?.textContent;
+    const shared = Boolean(common && metadata.length > 1 && metadata.every(element => element.textContent === common));
+    for (const element of metadata) element.hidden = shared;
+    gallery.replaceChildren(...cards);
+    gallery.classList.toggle("multiple", cards.length > 1);
+    if (shared) {
+      const note = gallery.ownerDocument.createElement("p");
+      note.className = "result-card-meta result-batch-meta";
+      note.textContent = common;
+      gallery.append(note);
+    }
   }
 
   return {
@@ -389,7 +525,7 @@ export function bindGenerationResults({ api, showToast, omitFailedCards = () => 
         ? [...elements.gallery.querySelectorAll(".result-card:not(.failed)")]
         : [];
       const reused = existing.length === successes.length;
-      const cards = reused ? existing : successes.map(outcome => resultCard(outcome, { comparisonImage, featureMode }));
+      const cards = reused ? existing : successes.map(outcome => resultCard(outcome, { comparisonImage, featureMode, jobId }));
       for (const [index, card] of cards.entries()) {
         const image = card.querySelector(".result-output-image");
         cancelGenerationReveal(image);
@@ -397,8 +533,7 @@ export function bindGenerationResults({ api, showToast, omitFailedCards = () => 
         archivedCards.add(card);
         if (!reused) void followSync(card, successes[index].value);
       }
-      gallery.replaceChildren(...cards);
-      gallery.classList.toggle("multiple", cards.length > 1);
+      renderGallery(gallery, cards);
     },
     showEmpty() {
       renderId += 1;
@@ -427,10 +562,10 @@ export function bindGenerationResults({ api, showToast, omitFailedCards = () => 
       const cards = visible.map((outcome) => resultCard(outcome, {
         comparisonImage,
         featureMode,
+        jobId,
       }));
-      elements.gallery.replaceChildren(...cards);
+      renderGallery(elements.gallery, cards);
       if (failed.length) elements.gallery.append(failureDisclosure(failed));
-      elements.gallery.classList.toggle("multiple", cards.length > 1);
       if (reveal) elements.loadingLabel.textContent = "正在加载结果图…";
       setStage("gallery");
       renderedResults = { comparisonImage, featureMode, jobId, outcomes, omitFailed };

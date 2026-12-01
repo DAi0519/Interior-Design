@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 icons/refresh.svg 的共享刷新符号；依赖统一精模Prompt可用性/双图身份、多光影及预设执行能力/版本化预览、精模Flux双图能力及共享参考图上传、图标与图片策略
- * [OUTPUT]: 提供随光影标题排列的刷新入口；对外提供共享图卡/稳定预览、纯词仅卡片身份与旧规则草稿清理、双图Prompt身份、同网格无图选项/混合选择摘要、失效阻断和上传互斥
+ * [OUTPUT]: 提供随光影标题排列的刷新入口；对外提供共享图卡/稳定预览、纯词仅卡片身份与旧规则草稿清理、双图Prompt身份、同网格无图选项/混合选择摘要、失效阻断和上传互斥。恢复冻结的光影设置和已验证参考图。
  * [POS]: public 的白模可选纯词/精模光影共享选择层，卡图由服务端读取、上传图直接参考，无选中高亮框或说明段，不持有Prompt正文或密钥
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -403,6 +403,11 @@ export function bindRefinedLightingControls({ root, onChange = () => {}, storage
       const legacy = value && !value.mode && ["preset", "time", "weather", "tone"].some(key => Object.hasOwn(value, key));
       expanded = false;
       update(legacy ? { mode: "unselected" } : normalizeRefinedLighting(value ?? { mode: "unselected" }), false);
+    },
+    restore(value, images = []) {
+      upload.restore(images, { notify: false });
+      expanded = false;
+      update(normalizeRefinedLighting(value ?? { mode: "unselected" }));
     },
     setAvailability(value) { config = value || { available: false, referenceAvailable: false, presets: [] }; render(); },
     setLeadingSelection(value) {

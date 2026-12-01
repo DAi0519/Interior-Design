@@ -17,6 +17,6 @@ woodland_camp.jpg: 林间营地｜Clay Banks，2025-09-14，[原照片](https://
 covered_walkway.jpg: 建筑外廊｜Francesco Liotti，2026-10-01，[原照片](https://unsplash.com/photos/wicker-lounge-chairs-on-patio-jTH55fGqBo4)
 CLAUDE.md: 场景实拍照片的来源、许可及转换记录
 
-缩略图以家具为视觉主体，展示对应空间的布光和陈设。照片通过 [Unsplash License](https://unsplash.com/license) 取得，按 640×400 裁切并编码为 JPEG，仅用于场景选择。成片生成使用场景描述和用户提交的家具视图。
+缩略图以家具为视觉主体，供工作台识别对应场景类型。照片通过 [Unsplash License](https://unsplash.com/license) 取得，按 640×400 裁切并编码为 JPEG，仅用于场景选择。成片生成依据场景类型、用户提交的家具视图和拍摄要求自主设计布景。
 
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md

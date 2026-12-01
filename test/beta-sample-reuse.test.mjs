@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 node:test/assert/fs、sharp真实图片、Beta Runner/样本Store、模型及功能目录与扩图能力合同，精模明确旧参数并替身冻结Prompt
  * [OUTPUT]: 对外提供已有样本跨功能按ID复用、自由生图整批共享多行提示词与原图绑定、含合法旧精模参数的目标功能内容准入、成员/记录ID/状态/8MB/MIME守卫、新建保留来源功能与零样本复制写入回归保障
- * [POS]: test 的 Beta跨来源样本复用合同，真实图片和本地下载替身，不调用模型或飞书
+ * [POS]: test 的 Beta跨来源样本复用合同，真实图片、预览条件请求和本地下载替身，不调用模型或飞书
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
@@ -11,8 +11,9 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
 import { BETA_BASE_CONFIG, betaFeatureLabel } from "../src/beta-base.mjs";
-import { BETA_FEATURE_MODES, createBetaRunnerService } from "../src/beta-runner.mjs";
+import { BETA_FEATURE_MODES, createBetaApiHandler, createBetaRunnerService } from "../src/beta-runner.mjs";
 import { createBetaSampleStore } from "../src/beta-sample-store.mjs";
+import { sendImage } from "../src/http-response.mjs";
 import { publicImageOutpaintConfig } from "../src/image-outpaint-service.mjs";
 
 const SET_ID = "SET-CROSSFEATURE1", SAMPLE_ID = "SAMPLE-CROSSFEATURE1";
@@ -35,6 +36,7 @@ function sampleFixture(bytes, { sourceFeature = "whiteModel", prompt = "", hasIm
   secondImage = null } = {}) {
   const config = BETA_BASE_CONFIG;
   const counts = { downloaded: 0, written: 0, created: 0 };
+  const listing = [];
   const set = { recordId: "rec-set", fields: { "样本集 ID": SET_ID, "名称": "旧功能样本", "功能": featureLabels[sourceFeature], "状态": "可用", "样本数量": 1 } };
   const sample = { recordId: "rec-sample", fields: { "样本 ID": SAMPLE_ID, "样本集": [{ id: "rec-set" }], "状态": "可用", "提示词": prompt, "文件名": "source.png",
     "样本图": hasImage ? [{ file_token: "source-token", name: "source.png", size: bytes.length }] : [] } };
@@ -46,7 +48,10 @@ function sampleFixture(bytes, { sourceFeature = "whiteModel", prompt = "", hasIm
       "样本图": [{ file_token: "second-token", name: "second.png", size: secondImage.length }] } });
   }
   const store = createBetaSampleStore({ config, featureLabels,
-    async listRecords(_run, _config, table) { return table === config.sampleSetTableId ? [set] : rows; },
+    async listRecords(_run, _config, table) {
+      listing.push(table);
+      return table === config.sampleSetTableId ? [set] : rows;
+    },
     async getRecord(_run, _config, table, recordId) {
       return (table === config.sampleSetTableId ? [set] : rows).find((row) => row.recordId === recordId) || null;
     },
@@ -60,7 +65,7 @@ function sampleFixture(bytes, { sourceFeature = "whiteModel", prompt = "", hasIm
       await writeFile(join(cwd, args[args.indexOf("--output") + 1]), file);
     },
   });
-  return { store, counts, set, sample };
+  return { store, counts, listing, set, sample };
 }
 function runner(fixture, overrides = {}) {
   const queue = registry(), generated = [], archives = [];
@@ -75,6 +80,39 @@ function runner(fixture, overrides = {}) {
   });
   return { service, queue, generated, archives };
 }
+
+test("缩略图共用索引和下载，附件替换后更新版本并支持条件请求", async () => {
+  const secondImage = await png(160, 96);
+  const { store, counts, listing, set, sample } = sampleFixture(await png(), { secondImage });
+  const handler = createBetaApiHandler({ sendImage, service: store });
+  const path = `/api/beta/sample-sets/${SET_ID}/samples/${SAMPLE_ID}/image`;
+  const request = async (tag) => {
+    const response = { writeHead(status, headers) { Object.assign(this, { status, headers }); }, end(body) { this.body = body; } };
+    await handler({ method: "GET", headers: { "if-none-match": tag } }, response, path);
+    return response;
+  };
+  const [first, duplicate, second] = await Promise.all([request(), request(), store.getSampleImage(SET_ID, `${SAMPLE_ID}-2`)]);
+  assert.equal(listing.length, 2);
+  assert.equal(counts.downloaded, 2);
+  assert.equal(first.status, 200);
+  assert.equal(first.headers["Cache-Control"], "private, no-cache");
+  assert.equal(duplicate.headers.ETag, first.headers.ETag);
+  assert.equal((await request(first.headers.ETag)).status, 304);
+  assert.equal((await request()).body.length, first.body.length);
+  assert.equal(listing.length, 2);
+  assert.equal(counts.downloaded, 2);
+
+  const current = await store.getSampleSet(SET_ID);
+  sample.fields["样本图"] = [{ file_token: "second-token", name: "second.png", size: secondImage.length }];
+  const updated = await store.getSampleSet(SET_ID);
+  assert.notEqual(updated.samples[0].image.previewUrl, current.samples[0].image.previewUrl);
+  assert.equal((await request(first.headers.ETag)).headers.ETag, second.etag);
+  assert.equal(counts.downloaded, 3);
+
+  set.fields["状态"] = "已归档";
+  assert.equal(await store.getSampleSet(SET_ID), null);
+  await assert.rejects(request(first.headers.ETag), /不存在或已归档/);
+});
 
 test("已有白模样本跨来源复用于扩图/其他图像功能，原ID与源图不复制也不改归属", async () => {
   for (const target of ["imageOutpaint", "effectBeautification", "refinedModel", "emptyRoom"]) {

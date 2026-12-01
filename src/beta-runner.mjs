@@ -1,9 +1,10 @@
 /**
  * [INPUT]: 依赖户型布局与平面图机位适配器及实际标注图归档投影、任务批处理、generation-service、美化/精模及全景光影版本/SHA冻结、普通Flux后置超分身份/尺寸规划、Beta图片工具能力与真实原图校验、风格转换/旧房独立Agent版本、模型2:1矩阵与用户词长度、三表Schema/资产Store及参考图/全景/房型/Agent准入
- * [OUTPUT]: 对外提供Beta样本集、原图和墙线读取、自由生图整批共享提示词、功能准入、配置和飞书全景规则ID/版本/SHA冻结、两路并发及逐图归档。机位冻结整批风格并按同机位同风格共享推理，各模型独立成图。多角度冻结机位且只提交一次，复用同步失败的原结果并按原工作流约束恢复旧批次。
- * [POS]: src 的 批量跑图应用服务，隔离整批队列总数与正式生成服务单次批次语义，同机位共享分析，分别记录模型生成和飞书回读进度
+ * [OUTPUT]: 对外提供轻量运行进度、Beta样本集和墙线读取、自由生图批次共享提示词、功能准入、配置冻结、两路并发及逐图归档。机位按所选冻结风格复用推理并按模型独立成图。多角度冻结机位且只提交一次，复用同步失败的原结果并按冻结身份恢复旧批次。失败状态查询附带重试计数。
+ * [POS]: src 的批量跑图应用服务，隔离整批队列与单次生成，同机位共享分析，同批共享人物/宠物参考图，分别记录生成和飞书进度
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+
 import { normalizeBetaHousePlanInput, housePlanArchiveItem } from "./beta-house-plan.mjs";
 import { normalizeBetaFloorPlanCameraInput, floorPlanCameraArchiveItem, restoreBetaFloorPlanCameraBatchStyle } from "./beta-floor-plan-camera.mjs";
 import { normalizeEmptyRoomType, normalizeEmptyRoomTypeDetail, EMPTY_ROOM_TYPE_DETAIL_MAX_LENGTH } from "./empty-room-type.mjs";
@@ -18,12 +19,16 @@ import { assertEffectBeautificationLightingFeature, prepareEffectBeautificationL
 import { BETA_OUTPAINT_WORKFLOWS, normalizeBetaOutpaintInput } from "./beta-outpaint.mjs";
 import { normalizeBetaUpscaleInput } from "./beta-upscale.mjs";
 import { createBetaImageToolAdmission, multiAngleRecoveryError, normalizeBetaMultiAngleInput, singleBetaImageToolAttempt } from "./beta-image-tools.mjs";
+import { normalizeBetaSceneCastItem } from "./beta-scene-cast.mjs";
+import { withBetaRetryWork } from "./beta-retry-work.mjs";
 import { resolveMultiAngleModel } from "./image-multi-angle-service.mjs";
 
 import {
   createGenerationJobRegistry,
   runGenerationJobBatch,
 } from "./generation-jobs.mjs";
+
+export { assertBetaPromptAgentAccess, createBetaApiHandler } from "./beta-api.mjs";
 
 export const BETA_FEATURE_MODES = Object.freeze([
   "housePlanLayout",
@@ -37,6 +42,7 @@ export const BETA_FEATURE_MODES = Object.freeze([
   "effectEnhancement",
   "effectBeautification",
   "panoramaEnhancement",
+  "sceneCast",
   "free",
   "imageOutpaint",
   "imageMultiAngle",
@@ -85,18 +91,6 @@ function inputError(message) {
   const error = new Error(message);
   error.statusCode = 400;
   return error;
-}
-
-export function assertBetaPromptAgentAccess(batch, agentModels) {
-  if (!["whiteModel", "emptyRoom", "roomRenovation", "styleTransfer"].includes(batch?.featureMode)) return;
-  const available = new Map(agentModels.map((model) => [model.key, model]));
-  const keys = new Set((batch.items || []).map((item) => item?.input?.promptAgentModelKey));
-  for (const key of keys) {
-    const model = available.get(key);
-    if (!model?.selectable) {
-      throw inputError(`${model?.label || "所选提示词模型"} 当前未向这个 API Key 开放；请切换可用模型后重新运行`);
-    }
-  }
 }
 
 function assetImages(assets, key, fieldName) {
@@ -205,7 +199,7 @@ async function bindBatchSamples(batch, baseStore, { preserveInput = false } = {}
       if (!preserveInput && !batch.sharedPrompt) item.input.prompt = prompt.trim();
       item.input.referenceImages = sharedImages(item.input.referenceImages, "共用源图");
     }
-    if (!preserveInput || free) {
+    if (!preserveInput || free || batch.featureMode === "sceneCast") {
       item.caseId = sample.sampleId;
       item.sourceRecordId = sample.recordId;
       item.sourceSetRecordId = set.recordId;
@@ -266,6 +260,7 @@ function normalizeBatch(body = {}, { recovering = false } = {}) {
   if (!BETA_FEATURE_MODES.includes(featureMode)) {
     throw inputError("批量跑图功能不受支持");
   }
+  if (body.sceneCast !== undefined && featureMode !== "sceneCast") throw inputError("整批角色设置仅支持添加人物/宠物");
   const sharedPrompt = typeof body.sharedPrompt === "string" ? body.sharedPrompt.trim() : "";
   if (body.sharedPrompt !== undefined && (featureMode !== "free" || sharedPrompt.length < USER_PROMPT_LENGTH.min
     || sharedPrompt.length > USER_PROMPT_LENGTH.max)) {
@@ -283,6 +278,7 @@ function normalizeBatch(body = {}, { recovering = false } = {}) {
     throw inputError("批量跑图测试时间无效");
   }
   const runIds = new Set();
+  const sceneCastRuns = new Set();
   const sharedStyleReferences = new Map();
   const normalizedItems = items.map((item, index) => {
     const runId = String(item?.runId || "").trim();
@@ -297,6 +293,15 @@ function normalizeBatch(body = {}, { recovering = false } = {}) {
     runIds.add(runId);
     if (!item.input || typeof item.input !== "object") {
       throw inputError(`第 ${index + 1} 个 Run 缺少生成输入`);
+    }
+    const sampleId = String(item.sampleId || "").trim();
+    if (featureMode === "sceneCast") {
+      const { input, modelLabel } = normalizeBetaSceneCastItem(item.input);
+      const pair = JSON.stringify([sampleId, input.modelKey]);
+      if (sceneCastRuns.has(pair)) throw inputError("添加人物/宠物的每个样本和模型只能组合一次");
+      sceneCastRuns.add(pair);
+      return { attempt: 1, caseId, input, key: runId, label: String(item.label || caseId).slice(0, 160),
+        modelLabel, runId, sampleId };
     }
     if (featureMode === "roomRenovation" && item.input.featureMode != null
       && !["roomRenovation", "emptyRoom"].includes(item.input.featureMode)) throw inputError("旧房改造输入功能不匹配");
@@ -358,10 +363,11 @@ function normalizeBatch(body = {}, { recovering = false } = {}) {
       modelLabel: modelLabel || String(item.modelLabel || item.input.modelKey || "").slice(0, 120),
       ...(outpaintWorkflow ? { outpaintWorkflowKey: outpaintWorkflow.key } : {}),
       runId,
-      sampleId: String(item.sampleId || "").trim(),
+      sampleId,
     };
   });
   return { batchId, featureMode, items: normalizedItems, jobId, sharedPrompt,
+    ...(featureMode === "sceneCast" ? { sceneCast: body.sceneCast } : {}),
     sampleSetId: String(body.sampleSetId || "").trim(), testTime };
 }
 
@@ -370,6 +376,7 @@ export function createBetaRunnerService({
   generationService,
   housePlanService = null,
   floorPlanCameraService = null,
+  sceneCastService = null,
   getOutpaintConfig = null,
   getUpscaleConfig = null,
   getMultiAngleConfig = null,
@@ -385,7 +392,7 @@ export function createBetaRunnerService({
     throw new TypeError("批量跑图需要独立 Base Store 与生成服务");
   }
   const imageTools = createBetaImageToolAdmission({ getOutpaintConfig, getUpscaleConfig, getMultiAngleConfig });
-  const needsFeatureSchema = featureMode => ["floorPlanCamera", "imageMultiAngle"].includes(featureMode);
+  const needsFeatureSchema = featureMode => ["floorPlanCamera", "imageMultiAngle", "sceneCast"].includes(featureMode);
   const afterSchemaVerification = (operation, featureMode) => baseStore.verifySchema
     ? Promise.resolve(baseStore.verifySchema(needsFeatureSchema(featureMode) ? { featureMode } : undefined)).then(operation)
     : operation();
@@ -422,6 +429,7 @@ export function createBetaRunnerService({
       modelLabel: state.item.modelLabel,
       recordUrl: state.archive?.recordUrl || null,
       retryable: isRetryableBetaError(state.error),
+      ...(state.sceneCastUnconfirmed ? { sceneCastUnconfirmed: true } : {}),
       runId: state.currentItem?.runId || state.item.runId,
       stage: state.stage,
     }));
@@ -467,6 +475,11 @@ export function createBetaRunnerService({
               throw error;
             }
           }
+          if (state.sceneCastUnconfirmed && !state.result) {
+            state.error ||= inputError("上游任务可能已提交，请先核对结果");
+            updateStages(`${item.label} · ${betaErrorMessage(state.error)}`);
+            throw state.error;
+          }
           if (state.multiAngleDispatched && !state.result) {
             state.error ||= multiAngleRecoveryError();
             updateStages(`${item.label} · ${betaErrorMessage(state.error)}`);
@@ -495,8 +508,11 @@ export function createBetaRunnerService({
                   if (currentItem.input.postUpscaleWorkflowKey) createGenerationRequest(currentItem.input);
                   const housePlan = batch.featureMode === "housePlanLayout" ? await housePlanService.prepare(currentItem.input) : null;
                   const camera = cameraAnalysis ? await floorPlanCameraService.prepare(currentItem.input, currentItem.cameraStyleTemplate) : null;
+                  const sceneCast = batch.sceneCastFrozen ? await sceneCastService.prepare(currentItem, batch.sceneCastFrozen) : null;
+                  const sceneCastClient = sceneCast ? batch.sceneCastClient || await sceneCastService.authorize([currentItem]) : null;
                   const archiveItem = camera ? floorPlanCameraArchiveItem(currentItem, camera)
-                    : housePlan ? housePlanArchiveItem(currentItem, housePlan) : currentItem;
+                    : housePlan ? housePlanArchiveItem(currentItem, housePlan)
+                    : sceneCast ? sceneCastService.archiveItem(currentItem, batch.sceneCastFrozen) : currentItem;
                   state.stage = "archive";
                   state.archive = await baseStore.beginRun({ batchId: batch.batchId,
                     featureMode: batch.featureMode, item: archiveItem, testTime: batch.testTime });
@@ -504,6 +520,7 @@ export function createBetaRunnerService({
                   if (batch.featureMode === "imageMultiAngle") state.multiAngleDispatched = true;
                   if (camera) state.result = await floorPlanCameraService.execute(currentItem, camera, cameraAnalysis);
                   else if (housePlan) state.result = await housePlanService.execute(housePlan);
+                  else if (sceneCast) state.result = await sceneCastService.execute(sceneCast, sceneCastClient);
                   else state.result = await generationService.executeForMode(batch.featureMode === "roomRenovation" ? "emptyRoom" : batch.featureMode, singleRunGenerationInput(currentItem.input));
                   state.generated = true;
                   state.stage = "sync";
@@ -523,6 +540,7 @@ export function createBetaRunnerService({
                 return { archive: completedArchive, attempt: state.attempt };
               } catch (cause) {
                 const error = state.multiAngleDispatched && !state.result ? multiAngleRecoveryError(cause) : cause;
+                if (error?.code === "scene_cast_dispatch_unknown") state.sceneCastUnconfirmed = true;
                 state.error = error;
                 if (state.archive?.recordId) {
                   try { await baseStore.failRun(state.archive.recordId, error, { retainArchive: Boolean(state.result) }); }
@@ -550,6 +568,20 @@ export function createBetaRunnerService({
   const admitBatch = (batch, previous = null) => afterSchemaVerification(() => {
     const bindAndEnqueue = () => baseStore.getSampleSet
       ? bindBatchSamples(batch, baseStore, { preserveInput: Boolean(previous) }).then(() => enqueueBatch(batch, previous)) : enqueueBatch(batch, previous);
+    if (batch.featureMode === "sceneCast") return (async () => {
+      if (!sceneCastService || !baseStore.getSampleSet || !baseStore.resolveSample) throw inputError("当前服务未加载批量添加人物/宠物");
+      const frozen = batch.sceneCastFrozen || await sceneCastService.freeze(batch.sceneCast);
+      batch.sceneCastFrozen = frozen;
+      delete batch.sceneCast;
+      for (const { input } of batch.items) Object.assign(input, { sceneCast: frozen.snapshot, prompt: frozen.snapshot.requirements });
+      await bindBatchSamples(batch, baseStore, { preserveInput: Boolean(previous) });
+      const pending = batch.items.filter((_, index) => {
+        const state = previous?.states[index];
+        return !state?.result && !state?.synced && !state?.recoverArchived && !state?.sceneCastUnconfirmed;
+      });
+      batch.sceneCastClient = pending.length ? await sceneCastService.authorize(pending) : null;
+      return enqueueBatch(batch, previous);
+    })();
     if (["housePlanLayout", "floorPlanCamera"].includes(batch.featureMode)) {
       const service = batch.featureMode === "housePlanLayout" ? housePlanService : floorPlanCameraService;
       if (!service) throw inputError(batch.featureMode === "housePlanLayout" ? "当前服务未加载户型布局" : "当前服务未加载平面图机位");
@@ -634,7 +666,9 @@ export function createBetaRunnerService({
         freeSharedPrompt: true,
         features: BETA_FEATURE_MODES.filter(mode => mode !== "housePlanLayout" || housePlanService)
           .filter(mode => mode !== "floorPlanCamera" || floorPlanCameraService)
+          .filter(mode => mode !== "sceneCast" || sceneCastService)
           .filter(mode => mode !== "imageMultiAngle" || getMultiAngleConfig),
+        ...(sceneCastService ? { sceneCast: await sceneCastService.config() } : {}),
         tableId: baseStore.config.tableId,
         ...await imageTools.config(),
       };
@@ -673,9 +707,7 @@ export function createBetaRunnerService({
     getSampleSet(sampleSetId) {
       return baseStore.getSampleSet(String(sampleSetId || "").trim());
     },
-    getJob(jobId) {
-      return jobs.get?.(jobId);
-    },
+    getJob: (jobId) => withBetaRetryWork(jobs.get?.(jobId), batches.get(jobId)?.states, Boolean(baseStore.recoverRun)),
     hasActiveJobs() {
       return jobs.hasActiveJobs();
     },
@@ -697,6 +729,7 @@ export function createBetaRunnerService({
       if (previousJob.total !== batch.items.length) throw inputError("重试必须保留原批次全部 Run");
       if (batch.featureMode === "floorPlanCamera") restoreBetaFloorPlanCameraBatchStyle(batch.items, previousJob.result?.styleTemplate);
       const successful = new Map((previousJob.result?.results || []).map((result) => [result.index, result]));
+      const unconfirmed = (previousJob.result?.warnings || []).filter(warning => warning.sceneCastUnconfirmed);
       const states = batch.items.map((item, index) => {
         const result = successful.get(index);
         if (result && result.runId !== item.runId && !result.runId?.startsWith(`${item.runId}-A`)) {
@@ -706,6 +739,7 @@ export function createBetaRunnerService({
           singleBetaImageToolAttempt(batch.featureMode, item.input) ? 1 : maxAttempts),
           generated: Boolean(result), synced: Boolean(result), archive: null, result: null,
           error: null, stage: "generation", publicResult: result, recoverArchived: !result,
+          sceneCastUnconfirmed: batch.featureMode === "sceneCast" && unconfirmed.some(({ runId }) => runId === item.runId || runId?.startsWith(`${item.runId}-A`)),
           multiAngleDispatched: batch.featureMode === "imageMultiAngle" && !result };
       });
       batch.retryOfJobId = String(body.retryOfJobId);
@@ -719,82 +753,5 @@ export function createBetaRunnerService({
       if (!/^beta-[A-Za-z0-9-]{12,80}$/.test(batch.jobId) || batch.jobId === jobId) throw inputError("请为重试创建新的 Beta任务 ID");
       return admitBatch(batch, previous);
     },
-  };
-}
-
-export function createBetaApiHandler({ getAgentModels, readJson, sendImage, sendJson, service }) {
-  return async function handleBetaApi(request, response, pathname) {
-    if (request.method === "GET" && pathname === "/api/beta/config") {
-      sendJson(response, 200, await service.config());
-      return true;
-    }
-    if (request.method === "GET" && pathname === "/api/beta/floor-plan-camera/config") {
-      sendJson(response, 200, await service.getFloorPlanCameraConfig());
-      return true;
-    }
-    if (request.method === "GET" && pathname === "/api/beta/sample-sets") {
-      sendJson(response, 200, { sampleSets: await service.listSampleSets() });
-      return true;
-    }
-    if (request.method === "POST" && pathname === "/api/beta/sample-sets") {
-      const body = await readJson(request);
-      if (body.samples?.length) throw inputError("请先创建样本集，再逐张上传样本");
-      sendJson(response, 201, { sampleSet: await service.createSampleSet(body) });
-      return true;
-    }
-    const sampleImageRoute = pathname.match(/^\/api\/beta\/sample-sets\/([^/]+)\/samples\/([^/]+)\/image$/);
-    if (request.method === "GET" && sampleImageRoute) {
-      sendImage(response, await service.getSampleImage(decodeURIComponent(sampleImageRoute[1]), decodeURIComponent(sampleImageRoute[2])));
-      return true;
-    }
-    const sampleCameraRoute = pathname.match(/^\/api\/beta\/sample-sets\/([^/]+)\/samples\/([^/]+)\/camera-annotation$/);
-    if (request.method === "GET" && sampleCameraRoute) {
-      sendJson(response, 200, await service.getSampleCameraAnnotation(decodeURIComponent(sampleCameraRoute[1]), decodeURIComponent(sampleCameraRoute[2])));
-      return true;
-    }
-    const sampleUploadRoute = pathname.match(/^\/api\/beta\/sample-sets\/([^/]+)\/samples$/);
-    if (request.method === "POST" && sampleUploadRoute) {
-      sendJson(response, 201, { sample: await service.addSample(decodeURIComponent(sampleUploadRoute[1]), await readJson(request)) });
-      return true;
-    }
-    const sampleCompleteRoute = pathname.match(/^\/api\/beta\/sample-sets\/([^/]+)\/complete$/);
-    if (request.method === "POST" && sampleCompleteRoute) {
-      sendJson(response, 200, { sampleSet: await service.completeSampleSet(decodeURIComponent(sampleCompleteRoute[1]), await readJson(request)) });
-      return true;
-    }
-    if (request.method === "GET" && pathname.startsWith("/api/beta/sample-sets/")) {
-      const sampleSetId = decodeURIComponent(pathname.slice("/api/beta/sample-sets/".length));
-      const sampleSet = await service.getSampleSet(sampleSetId);
-      sendJson(
-        response,
-        sampleSet ? 200 : 404,
-        sampleSet ? { sampleSet } : { error: "样本集不存在或已归档" },
-      );
-      return true;
-    }
-    const retryRoute = pathname.match(/^\/api\/beta\/jobs\/([^/]+)\/retry$/);
-    if (request.method === "POST" && retryRoute) {
-      sendJson(response, 202, { job: await service.retry(decodeURIComponent(retryRoute[1]), await readJson(request)) });
-      return true;
-    }
-    if (request.method === "GET" && pathname.startsWith("/api/beta/jobs/")) {
-      const jobId = decodeURIComponent(pathname.slice("/api/beta/jobs/".length));
-      const job = service.getJob(jobId);
-      sendJson(
-        response,
-        job ? 200 : 404,
-        job ? { job } : { error: "批量跑图任务不存在或已过期" },
-      );
-      return true;
-    }
-    if (request.method === "POST" && pathname === "/api/beta/jobs") {
-      const body = await readJson(request);
-      if (["whiteModel", "emptyRoom", "roomRenovation", "styleTransfer"].includes(body.featureMode)) {
-        assertBetaPromptAgentAccess(body, await getAgentModels());
-      }
-      sendJson(response, 202, { job: await service.start(body) });
-      return true;
-    }
-    return false;
   };
 }

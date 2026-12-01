@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 依赖主工作台主题、上传/参数/START 组件、家具场景目录和本地三维取景控制器
-[OUTPUT]: 提供单家具上传、室内外模板、机位和补充要求、推理模型与提示词版本、三维网格视口、实际送图和成片验款
+[INPUT]: 依赖主工作台主题、上传/参数/START 组件、共享摄影机球与结果画廊、家具取景控制器
+[OUTPUT]: 提供家具素材、场景选择、机位编辑、独立模型、画布切换、逐图飞书状态与成片参数复用
 [POS]: public 的 AI 渲染「家具宣传图」保活工作区，支持参数与 START 迁入主工作台
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -12,14 +12,17 @@
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="/styles.css?v=13" />
   <link rel="stylesheet" href="/theme.css?v=38" />
-  <link rel="stylesheet" href="/custom-select.css?v=14" />
-  <link rel="stylesheet" href="/config-refresh-button.css?v=2" />
+  <link rel="stylesheet" href="/custom-select.css?v=19" />
+  <link rel="stylesheet" href="/config-refresh-button.css?v=4" />
   <link rel="stylesheet" href="/generation-actions.css?v=17" />
-  <link rel="stylesheet" href="/generation-feedback.css?v=3" />
-  <link rel="stylesheet" href="/result.css?v=21" />
+  <link rel="stylesheet" href="/generation-feedback.css?v=4" />
+  <link rel="stylesheet" href="/result.css?v=25" />
   <link rel="stylesheet" href="/raycast-accent.css?v=45" />
   <link rel="stylesheet" href="/ai-render-studio.css?v=10" />
-  <link rel="stylesheet" href="/furniture-showcase.css?v=5" />
+  <link rel="stylesheet" href="/image-multi-angle.css?v=5" />
+  <link rel="stylesheet" href="/canvas-view-controls.css?v=4" />
+  <link rel="stylesheet" href="/furniture-showcase.css?v=19" />
+  <link rel="stylesheet" href="/result-image-download.css?v=2" />
   <script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/addons/":"/vendor/three/addons/"}}</script>
   <title>Canvas Lab · 家具宣传图</title>
 </head>
@@ -50,37 +53,30 @@
         </div>
         <p id="furnitureSourceError" class="studio-error" role="alert" hidden></p>
       </section>
-      <section class="panel-section" aria-labelledby="furnitureSceneTitle">
-        <div class="section-heading"><h2 id="furnitureSceneTitle">场景</h2></div>
-        <details id="furnitureScenePicker" class="furniture-scene-picker">
-          <summary id="furnitureSceneSummary" class="furniture-scene-summary">
-            <img id="furnitureSelectedSceneImage" alt="" hidden />
-            <span id="furnitureSelectedSceneName">自动搭配</span>
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
-          </summary>
-          <div id="furnitureSceneOptions" class="furniture-scene-options"></div>
-        </details>
-      </section>
-      <section class="panel-section furniture-fields" aria-label="视角和构图">
-        <label class="field" for="furnitureView">
+      <section id="furniturePhotoCamera" class="panel-section" aria-labelledby="furniturePhotoCameraTitle" hidden></section>
+      <section class="panel-section furniture-fields" aria-label="出图设置">
+        <div>
+          <label class="field" for="furnitureScene">
+            <span>场景</span>
+            <select id="furnitureScene" aria-describedby="furnitureSceneDescription" disabled>
+              <option value="minimal_studio">极简影棚</option>
+            </select>
+          </label>
+          <p id="furnitureSceneDescription" class="compact-config-note furniture-scene-description" data-selection-rule hidden></p>
+        </div>
+        <label id="furnitureModelViewField" class="field" for="furnitureView" hidden>
           <span>视角</span>
           <select id="furnitureView" disabled><option value="source">原图视角</option></select>
         </label>
-        <button id="furnitureAngleImage" class="furniture-text-button" type="button" hidden>更换角度图</button>
-        <label class="field" for="furnitureComposition">
-          <span>构图</span>
-          <select id="furnitureComposition"></select>
-        </label>
-        <label id="furnitureDetailField" class="field" for="furnitureDetail" hidden>
-          <span>细节部位</span>
-          <input id="furnitureDetail" type="text" maxlength="100" placeholder="如扶手布纹、桌腿接缝" />
-        </label>
+        <button id="furnitureAngleImage" class="furniture-text-button" type="button" hidden>重新上传 GLB 调整机位</button>
+        <label class="field" for="furnitureModel"><span>生图模型</span><select id="furnitureModel" disabled><option value="">读取模型中…</option></select></label>
         <div class="furniture-output-field">
           <label class="field" for="furnitureRatio"><span>画幅</span><select id="furnitureRatio"></select></label>
           <button id="furnitureRefresh" class="config-refresh-button" type="button" title="刷新生成配置" aria-label="刷新生成配置">
             <svg class="refresh-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons/refresh.svg#refresh"></use></svg>
           </button>
         </div>
+        <label id="furnitureCountField" class="field" for="furnitureCount" hidden><span>生成张数</span><select id="furnitureCount"></select></label>
         <div id="furnitureDirectorField" hidden>
           <label class="field" for="furnitureDirectorModel">
             <span>推理模型 <span id="furnitureDirectorPromptVersion" class="optional" hidden></span></span>
@@ -113,46 +109,50 @@
       <button id="furnitureResume" class="studio-secondary" type="button" hidden>检查现有任务</button>
     </footer>
   </aside>
-  <section id="furnitureStage" class="result-panel studio-stage furniture-stage" aria-label="家具取景与宣传图">
-    <div id="furnitureEmpty" class="furniture-empty"><p>上传单件家具的图片或 GLB 模型</p></div>
-    <figure id="furnitureLivePreview" class="furniture-preview" hidden>
-      <div id="furnitureOrbitFrame" class="furniture-image-frame furniture-orbit-frame">
-        <img id="furnitureSourcePreview" alt="实际送图预览" />
-        <div id="furnitureOrbitPreview" class="furniture-orbit-layer" aria-hidden="true" hidden></div>
+  <section class="result-panel studio-stage furniture-workspace-stage" aria-label="家具取景与宣传图">
+    <div id="furnitureViewActions" class="furniture-view-actions" hidden>
+      <div class="canvas-view-controls" role="tablist" aria-label="画布视图">
+        <button id="furnitureShowSource" class="canvas-view-button" type="button" role="tab" aria-selected="true" aria-controls="furnitureSourceView" aria-label="调整机位" title="调整机位"><svg aria-hidden="true"><use href="/icons/workbench.svg#camera"></use></svg></button>
+        <button id="furnitureShowInput" class="canvas-view-button" type="button" role="tab" aria-selected="false" aria-controls="furnitureInputPreview" aria-label="送模预览" title="送模预览"><svg aria-hidden="true"><use href="/icons/workbench.svg#frame"></use></svg></button>
+        <button id="furnitureShowResult" class="canvas-view-button" type="button" role="tab" aria-selected="false" aria-controls="furnitureResultPanel" aria-label="生成结果" title="生成结果"><svg aria-hidden="true"><use href="/icons/workbench.svg#result"></use></svg></button>
       </div>
-      <figcaption>
-        <span id="furniturePreviewLabel">实际送图预览</span>
-        <span id="furnitureOrbitHint" class="furniture-orbit-hint" hidden>拖动旋转，也可用方向键</span>
-      </figcaption>
-    </figure>
-    <div id="furnitureJobState" class="furniture-job-state generation-feedback" role="status" aria-live="polite" hidden>
-      <p id="furnitureJobMessage" class="generation-feedback-text"></p>
-      <div class="generation-feedback-preview" aria-hidden="true"></div>
+      <button id="furnitureReuse" class="canvas-view-button" type="button" aria-label="复用参数" title="复用参数" hidden><svg aria-hidden="true"><use href="/icons/workbench.svg?v=2#reuse"></use></svg></button>
     </div>
-    <section id="furnitureResultPanel" class="furniture-result" aria-label="家具宣传图验款" hidden>
-      <div class="furniture-comparison">
-        <figure class="furniture-preview">
-          <div class="furniture-image-frame"><img id="furnitureSubmittedPreview" alt="本次实际送图" /></div>
-          <figcaption id="furnitureSubmittedLabel">本次实际送图</figcaption>
-        </figure>
-        <figure class="furniture-preview">
-          <div class="furniture-image-frame"><img id="furnitureResultPreview" alt="生成的家具宣传图" /></div>
-          <figcaption id="furnitureResultLabel">生成的家具宣传图</figcaption>
+    <div id="furnitureStage" class="furniture-stage">
+      <div id="furnitureSourceView" class="furniture-source-view" role="tabpanel" aria-labelledby="furnitureShowSource">
+        <div id="furnitureEmpty" class="furniture-empty"><p>上传单件家具的图片或 GLB 模型</p></div>
+        <div id="furniturePhotoViewport" hidden></div>
+        <figure id="furnitureLivePreview" class="furniture-preview" hidden>
+          <div id="furnitureOrbitFrame" class="furniture-image-frame furniture-orbit-frame">
+            <img id="furnitureSourcePreview" alt="实际送图预览" />
+            <div id="furnitureOrbitPreview" class="furniture-orbit-layer" aria-hidden="true" hidden></div>
+          </div>
+          <figcaption>
+            <span id="furniturePreviewLabel">实际送图预览</span>
+            <span id="furnitureOrbitHint" class="furniture-orbit-hint" hidden>拖动旋转，也可用方向键</span>
+          </figcaption>
         </figure>
       </div>
-      <footer class="furniture-result-actions">
-        <p id="furnitureResultMeta" class="studio-result-meta"></p>
-          <label id="furnitureReviewField" class="furniture-review"><input id="furnitureReview" type="checkbox" /> 我已核对商品、视角和场景比例</label>
-        <div class="furniture-result-buttons studio-result-actions">
-          <button id="furnitureChangeScene" type="button">换场景</button>
-          <button id="furnitureReuse" type="button">用同样设置再生成</button>
-          <button id="furnitureDownload" type="button" disabled>下载图片</button>
-        </div>
-        <p id="furnitureResultError" class="studio-error" role="alert" hidden></p>
-      </footer>
-    </section>
+      <div id="furnitureJobState" class="furniture-job-state generation-feedback" role="status" aria-live="polite" hidden>
+        <p id="furnitureJobMessage" class="generation-feedback-text"></p>
+        <div class="generation-feedback-preview" aria-hidden="true"></div>
+      </div>
+      <figure id="furnitureInputPreview" class="furniture-preview" role="tabpanel" aria-labelledby="furnitureShowInput" hidden>
+        <div class="furniture-image-frame"><img id="furnitureSubmittedPreview" alt="本次实际送图" /></div>
+        <figcaption id="furnitureSubmittedLabel">本次实际送图</figcaption>
+      </figure>
+      <section id="furnitureResultPanel" class="furniture-result" role="tabpanel" aria-labelledby="furnitureShowResult" hidden>
+        <div id="furnitureResultGallery" class="result-gallery" role="group" aria-label="本次成片" aria-live="polite"></div>
+        <details id="furnitureGenerationDetails" class="result-card-details furniture-generation-details" hidden>
+          <summary>生成参数</summary>
+          <dl id="furnitureGenerationParameters"></dl>
+          <h3 id="furnitureActualPromptTitle">实际生图提示词</h3>
+          <pre id="furnitureActualPrompt" tabindex="0" aria-labelledby="furnitureActualPromptTitle"></pre>
+        </details>
+      </section>
+    </div>
   </section>
 </main>
-<script type="module" src="/furniture-showcase.js?v=9"></script>
+<script type="module" src="/furniture-showcase.js?v=26"></script>
 </body>
 </html>

@@ -1,9 +1,26 @@
 /**
  * [INPUT]: 依赖工作台及嵌入页面的共享配置操作语义、icons/refresh.svg 符号与银灰主题令牌
- * [OUTPUT]: 提供轻量刷新按钮、贴分区标题的等宽图标按钮、操作行排列及悬停/按压/忙碌反馈
- * [POS]: public 的共享刷新按钮样式，由主工作台、批量跑图和嵌入工具显式加载
+ * [OUTPUT]: 提供标题与徽标居中对齐、贴分区标题的等宽刷新按钮、操作行排列及交互反馈
+ * [POS]: public 的共享参数标题和刷新样式，由主工作台、批量跑图和嵌入工具显式加载
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+.section-heading:has(> :is(h2, h3) + :is(.optional, .required-badge):not([hidden])),
+:is(.section-heading :is(h2, h3), .field > span, .mask-fill-instruction > span):has(> :is(.optional, .required-badge, .beta-field-qualifier):not([hidden])),
+:is(.plan-camera-field > span:not(.plan-camera-count-label), .plan-camera-count-label > span):has(> small:not([hidden])) {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: flex-start;
+}
+
+.section-heading > :is(h2, h3) + :is(.optional, .required-badge),
+:is(.section-heading :is(h2, h3), .field > span, .mask-fill-instruction > span) > :is(.optional, .required-badge, .beta-field-qualifier):not([hidden]),
+:is(.plan-camera-field > span:not(.plan-camera-count-label), .plan-camera-count-label > span) > small {
+  flex: none;
+  margin-inline-start: 0;
+  white-space: nowrap;
+}
+
 .section-heading-actions {
   align-items: center;
   display: flex;

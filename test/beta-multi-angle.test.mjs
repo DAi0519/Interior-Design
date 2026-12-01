@@ -146,6 +146,7 @@ test("多角度未知生成状态不二次提交，手动重试只复用原结�
   await service.start(request);
   const original = await waitJob(service, request.jobId);
   assert.equal(original.status, "failed");
+  assert.deepEqual(original.result.retryWork, { generate: 0, sync: 1, checkArchive: 0, blocked: 1 });
   assert.equal(events.slept, 0);
   assert.equal(events.generate.length, 2);
   assert.deepEqual(original.result.warnings.map(warning => warning.retryable), [false, true]);
@@ -153,6 +154,7 @@ test("多角度未知生成状态不二次提交，手动重试只复用原结�
   await service.retry(request.jobId, { jobId: retryId });
   const retry = await waitJob(service, retryId);
   assert.equal(retry.status, "failed");
+  assert.deepEqual(retry.result.retryWork, { generate: 0, sync: 0, checkArchive: 0, blocked: 1 });
   assert.equal(retry.result.results.length, 1);
   assert.match(retry.result.warnings[0].message, /原多角度请求已尝试执行/);
   assert.equal(events.begin.length, 2);

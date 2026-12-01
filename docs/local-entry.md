@@ -7,6 +7,8 @@
 
 # 本机统一工作台入口
 
+2026-12-01 日常入口 4192 已切换到 GitHub 正式包 v1.0.4，运行目录为 `~/Library/Application Support/Canvas Lab/canvas-lab-v1.0.4`。沿用 `com.canvas-lab.workspace`，启动日志为 `/tmp/canvas-lab-v1.0.4.log`。更新接口回读当前版本 1.0.4，机位页面加载 v44 样式，OneAPI 连接来自本机配置，评测继续使用原状态文件。开发目录的包版本、发布说明和锁文件版本也同步到 1.0.4。需要冷启动正式包时，从安装目录运行启动脚本。
+
 2026-11-24 侧栏界面预览：4198 使用项目标准 npm start 和独立端口重启，加载本机已保存配置。只读核对会话已连接，额度接口 HTTP 200 返回数字和币种。4192 进程保持运行。
 
 2026-11-20 机位裁剪纠正：用户要求保留三角两侧内容，已移除角域外蒙白，改为按射线交集的外接矩形裁边，矩形内原图完整保留。新mode=view-rays-bounds、preservesContext=true，Agent区分上下文与实际入镜，历史角域mask快照沿旧mode说明。2112项当前全量回归全部通过；确认旧进程仅监听后，通过既有run-workspace.sh重启4192，Node PID2576。实际preview HTTP200、1142×1217，新SHA 895ee44c6f63090631ca72d8494a56709b431ffc9395a5de02aa6a8b00976077，人工查看两侧原图恢复；HTML加载v35，未创建生成或新归档。见[本轮证据](../outputs/floor-plan-camera/view-ray-crop-20261120/report.md)。
@@ -104,7 +106,7 @@ Beta页面已读取为待运行、START可用，Node仅监听4192且无上游连
 
 2026-10-29光影转换独立预览：用户明确选择在新端口验收，4194加载当前源码，入口为 `http://127.0.0.1:4194/?feature=lightingTransfer`；已回读功能目录、独立Prompt v1及10张光影卡片。4192正在执行113项Beta批次，本次保持该进程及4193不变。4194只作本次预览，日常端口仍为4192；功能未在旧4192服务加载时，浏览器明确禁用提交。尚未执行本功能真实出图。
 
-日常工作目录为 `/Users/dai/Work_qunhe/Interior Design`，统一入口为 [4192工作台](http://127.0.0.1:4192/)。本机 `.env.local` 设置 `PORT=4192`，不提交密钥配置。
+开发源码位于 `/Users/dai/Work_qunhe/Interior Design`，统一入口为 [4192工作台](http://127.0.0.1:4192/)。正式运行目录见本页最上方记录。本机 `.env.local` 设置 `PORT=4192`，不提交密钥配置。
 
 macOS/Windows双击启动脚本、`npm start`和Codex“运行工作台”读取同一端口配置。Codex动作复用启动器的 `resolvePort`，启动前先检查原入口；已有服务时打开原入口，不额外启动副本。
 

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖AI模特HTTP处理器、OneAPI客户端及内存HTTP替身、真实图片和可控会话
- * [OUTPUT]: 验证GPT/Banana/Seedream送模与图片回执、编号参考及原图对照，以及多模型进度、权限、保序和部分失败
+ * [OUTPUT]: 验证GPT/Banana/Seedream送模、编号参考及原图对照、每模型张数和总量、逐图进度、飞书归档及部分失败
  * [POS]: test 的AI模特API离线验收，不调用真实模型、不写外部服务
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -39,8 +39,9 @@ const input = {
     actualPrompt: "真实原渲染提示词", parameters: { renderStyle: "cinematic", lights: [{ action: "keep" }] } },
 };
 
-function harness({ listModels = async () => [model], editImageAsync, client = { listModels, editImageAsync } } = {}) {
+function harness({ listModels = async () => [model], editImageAsync, client = { listModels, editImageAsync }, scheduleGenerationSync } = {}) {
   const api = createSceneCastApiHandler({ getImageClient: () => client, getOneApiModels: () => client.listModels(),
+    scheduleGenerationSync,
     readJson: async request => request.body, sendJson(response, status, value) { Object.assign(response, { status, value }); } });
   async function request(method, path, body) {
     const response = {};
@@ -70,8 +71,10 @@ test("配置只开放有权限的模型，分辨率和质量沿用各模型目�
   assert.deepEqual(value.referenceRoles, ["person", "pet"]);
   assert.equal(value.supportsIndexedReferences, true);
   assert.equal(value.supportsMultipleModels, true);
+  assert.deepEqual(value.imageCounts, [1, 2, 3, 4]);
+  assert.equal(value.maxImages, 12);
   assert.equal(value.imagePolicy.maxTotalBytes, 20 * 1024 * 1024);
-  assert.equal(value.workflow.version, "2026-11-27.scene-cast.8");
+  assert.equal(value.workflow.version, "2026-11-30.scene-cast.9");
   assert.deepEqual(Object.fromEntries(value.models.map(({ key, id }) => [key, id])), modelIds);
   const directory = Object.fromEntries(value.models.map(entry => [entry.key, entry]));
   assert.deepEqual(directory.banana2.outputResolutions, ["512", "1K", "2K", "4K"]);
@@ -325,6 +328,117 @@ test("多模型比较拒绝非法选择和未授权模型，所有失败仍保�
   assert.deepEqual(done.result.outputs, [{ modelKey, model: model.id, modelLabel: "GPT Image 2.5 Sunburst",
     status: "failed", error: "本模型连接失败" }]);
   assert.equal(calls, 1);
+});
+
+test("多个模型各出两张，最多两路并发并逐张归档成功成片", async () => {
+  const keys = ["gptImage25Sunburst", "gptImage26Flare"];
+  const calls = [], archives = [];
+  const orientedReference = url(await sharp(referenceBytes).jpeg().withMetadata({ orientation: 6 }).toBuffer(), "image/jpeg");
+  let catalogReads = 0, active = 0, peak = 0;
+  const { request } = harness({
+    async listModels() { catalogReads += 1; return keys.map(key => ({ id: modelIds[key] })); },
+    scheduleGenerationSync(syncInput) {
+      archives.push(syncInput);
+      return { generationId: syncInput.generationId, status: "pending" };
+    },
+    async editImageAsync(payload) {
+      calls.push(payload);
+      const index = calls.length;
+      active += 1;
+      peak = Math.max(peak, active);
+      await setTimeout(index === 1 ? 40 : 5);
+      active -= 1;
+      if (index === 2) throw new Error("第二张合成失败");
+      return { requestId: `cast-upstream-${index}`, images: [{ url: url(resultBytes) }] };
+    },
+  });
+  const jobId = "cast-multiple-per-model";
+  const requirements = "两位角色自然互动";
+  const batch = { jobId, input: { ...input, requirements, modelKeys: keys, imageCount: 2,
+    referenceImage: { name: "原角色.jpg", dataUrl: orientedReference } } };
+  const [post, duplicate] = await Promise.all([request("POST", "/jobs", batch), request("POST", "/jobs", batch)]);
+  assert.equal(post.value.job.total, 4);
+  assert.equal(duplicate.value.job.jobId, jobId);
+  await assert.rejects(request("POST", "/jobs", { ...batch, input: { ...batch.input, imageCount: 3 } }), { statusCode: 409 });
+  const job = await until(async () => {
+    const { value } = await request("GET", `/jobs/${jobId}`);
+    return value.job.status === "success" ? value.job : null;
+  });
+  assert.equal(job.completed, 4);
+  assert.equal(catalogReads, 1);
+  assert.equal(peak, 2);
+  assert.equal(calls.length, 4);
+  assert.ok(calls.every(({ n, images, prompt }) => n === 1 && images[0].image_url === input.sourceImage.dataUrl && prompt === calls[0].prompt));
+  assert.equal(job.result.imageCount, 2);
+  assert.deepEqual(job.result.comparisonImage, { dataUrl: input.sourceImage.dataUrl });
+  assert.deepEqual(job.result.outputs.map(({ modelKey, index, status, result, error }) => [modelKey, index, status, result?.upstream.requestId, error]), [
+    [keys[0], 1, "success", "cast-upstream-1", undefined], [keys[0], 2, "failed", undefined, "第二张合成失败"],
+    [keys[1], 1, "success", "cast-upstream-3", undefined], [keys[1], 2, "success", "cast-upstream-4", undefined],
+  ]);
+  await request("POST", "/jobs", batch);
+  await request("GET", `/jobs/${jobId}`);
+  assert.equal((await request("GET", "/config")).value.archiveMode, "lark");
+  assert.notEqual(calls[0].images[1].image_url, orientedReference);
+  assert.equal(archives.length, 3);
+  assert.equal(new Set(archives.map(archive => archive.generationId)).size, 3);
+  const successful = job.result.outputs.filter(output => output.status === "success");
+  for (const [index, archive] of archives.entries()) {
+    const output = successful[index];
+    assert.equal(output.result.request.syncMode, "lark");
+    assert.deepEqual(output.result.sync, { generationId: archive.generationId, status: "pending" });
+    assert.equal(archive.workflow.feature, "scene-cast");
+    assert.equal(archive.workflow.sceneCastJobId, jobId);
+    assert.equal(archive.workflow.modelKey, output.modelKey);
+    assert.equal(archive.workflow.imageIndex, output.index);
+    assert.equal(archive.workflow.imageCount, 2);
+    assert.equal(archive.workflow.referenceImages[0].role, "person");
+    assert.equal(archive.workflow.outputSha256, sha(resultBytes));
+    assert.equal(archive.preview.referenceImageCount, 2);
+    assert.equal(archive.finalPrompt, output.result.upstream.metadata.prompt);
+    assert.equal(archive.sourcePrompt, [requirements, input.position, input.action].join("\n"));
+    assert.equal(archive.referenceImages[0].imageUrl, input.sourceImage.dataUrl);
+    assert.equal(archive.styleReferenceImages[0].imageUrl, orientedReference);
+    assert.deepEqual(archive.resultImage, { url: url(resultBytes) });
+    assert.equal(JSON.stringify(output.result).includes(orientedReference), false);
+  }
+});
+
+test("单张成片遇到同步调度错误仍可查询并下载", async () => {
+  const { request } = harness({
+    async editImageAsync() { return { images: [{ url: url(resultBytes) }] }; },
+    scheduleGenerationSync() { throw new Error("测试注入：同步无法入队"); },
+  });
+  const jobId = "cast-single-sync-error";
+  await request("POST", "/jobs", { jobId, input });
+  const job = await until(async () => {
+    const { value: { job } } = await request("GET", `/jobs/${jobId}`);
+    return job.status === "success" ? job : null;
+  });
+  assert.deepEqual(job.result.images, [{ url: url(resultBytes) }]);
+  assert.deepEqual(job.result.sync, { status: "failed", error: "未能启动飞书同步" });
+  assert.equal(job.result.request.syncMode, "lark");
+});
+
+test("单模型可选多张，非法张数及超过 12 张在模型查询前拒绝", async () => {
+  let modelReads = 0, calls = 0;
+  const one = "gptImage25Sunburst";
+  const { request } = harness({
+    async listModels() { modelReads += 1; return [model]; },
+    async editImageAsync() { calls += 1; return { images: [{ url: url(resultBytes) }] }; },
+  });
+  const jobId = "cast-single-model-multi";
+  for (const overrides of [{ imageCount: 0 }, { imageCount: "2" }, { imageCount: null }, { imageCount: 5 },
+    { imageCount: 4, modelKeys: Object.keys(modelIds).slice(0, 4) }]) {
+    await assert.rejects(request("POST", "/jobs", { jobId, ...input, ...overrides }), /1 至 4 张|最多生成 12 张/);
+  }
+  assert.equal(modelReads, 0);
+  await request("POST", "/jobs", { jobId, ...input, modelKey: one, imageCount: 2 });
+  const job = await until(async () => {
+    const { value } = await request("GET", `/jobs/${jobId}`);
+    return value.job.status === "success" ? value.job : null;
+  });
+  assert.equal(calls, 2);
+  assert.deepEqual(job.result.outputs.map(({ modelKey, index }) => [modelKey, index]), [[one, 1], [one, 2]]);
 });
 
 test("补充要求与自动互动、双参考身份共同送模，回执保留实际要求和图片摘要", async () => {

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖保活宿主的参数挂接槽；依赖工作台令牌、二次编辑表单/工具栏和共享START按钮
- * [OUTPUT]: 提供随可用工作区等比缩放的无外框画布、上传引导、框选工具、页脚文字焦点、生成等待及独立页窄屏分区
+ * [INPUT]: 依赖保活宿主的参数挂接槽、工作台令牌、二次编辑表单/工具栏、共享START按钮、结果画廊和图片角落下载样式
+ * [OUTPUT]: 提供等比原图画布和空间标注、生成反馈、由工作区统一滚动的成片画廊及批次核对提示间距
  * [POS]: public 的户型平面布局局部样式，与二次编辑保持相同操作层级
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -12,6 +12,7 @@
 .house-plan-panel-header { height: 44px; flex: none; padding: 0 16px; display: flex; align-items: center; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 600; }
 .house-plan-settings-scroll { flex: 1; min-height: 0; overflow: auto; }
 .house-plan-upload-section, .house-plan-generation { padding: 20px; border-bottom: 1px solid var(--line); }
+.house-plan-generation .field[hidden] { display: none; }
 .house-plan-shell .section-heading h2 { font-size: 12px; margin: 0; }
 .house-plan-shell .optional { margin-left: 5px; font-size: 10px; font-weight: 400; color: var(--small-ink); }
 .house-plan-upload { display: flex; align-items: center; gap: 12px; padding: 12px; width: 100%; border: 1px dashed var(--line-strong, #c4c4c9); border-radius: 6px; background: var(--panel-soft); text-align: left; color: var(--text); cursor: pointer; }
@@ -42,8 +43,11 @@
   cursor: crosshair;
   background: white;
 }
-#resultView { min-width: 0; }
-.house-plan-viewer img { display: block; width: 100%; max-height: calc(100dvh - 220px); object-fit: contain; }
+#resultView { min-width: 0; align-self: start; }
+#housePlanResults { height: auto; overflow: visible; }
+#housePlanBatchSummary { margin-block: 0 12px; }
+#housePlanResultNotice { margin: 12px 2px 0; }
+#planDetails { margin-block-start: 16px; }
 .house-plan-note, #plan p { color: var(--muted); font-size: 12px; line-height: 1.7; }
 .house-plan-tools { flex: none; padding-top: 12px; gap: 10px; }
 .house-plan-tool-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; width: 100%; }

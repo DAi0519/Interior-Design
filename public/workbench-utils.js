@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖精模实际光影和旧氛围摘要、浏览器 fetch、FileReader 与原生 select/option DOM，接收统一生成/同步结果和通用展示值
- * [OUTPUT]: 提供同源API、格式化/文件读取、从冻结元数据读取独立超分双噪声与实际后置KS摘要、精模光影、ComfyUI耗时和下拉工具
+ * [OUTPUT]: 提供同源API、格式化和文件读取、可独立显示的成片参数与飞书状态、精模光影、超分双噪声、后置KS摘要、ComfyUI耗时和下拉工具
  * [POS]: public 的无状态浏览器基础设施，被生成、Benchmark 与对话控制器复用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -76,11 +76,8 @@ function postUpscaleSummary(metadata) {
   return `2K→${label} ${metadata.upscaleResolution}${metadata.postUpscale?.fixedInferenceLongEdge === 5120 ? "（5K推理）" : ""}`;
 }
 
-export function resultMetadata(result, sync = result.sync) {
-  const noise = result.upstream?.metadata;
-  const noiseSummary = Number.isFinite(noise?.upscaleInputNoiseScale) && Number.isFinite(noise?.upscaleLatentNoiseScale)
-    ? `输入噪声 ${noise.upscaleInputNoiseScale} · 潜空间噪声 ${noise.upscaleLatentNoiseScale}` : null;
-  const syncLabel =
+export function resultSyncLabel(result, sync = result.sync) {
+  return (
     result.request?.syncMode === "local-only"
       ? (result.request?.provider === "oneapi" || result.upstream?.metadata?.provider === "oneapi" ? "仅本机结果" : "仅 ComfyUI 本机结果")
       : sync?.status === "success"
@@ -89,7 +86,14 @@ export function resultMetadata(result, sync = result.sync) {
         ? "飞书同步失败"
         : sync?.status === "pending"
           ? "飞书同步中"
-          : "未同步飞书";
+          : sync?.status === "unavailable" ? "暂时无法读取同步状态" : "未同步飞书"
+  );
+}
+
+export function resultMetadata(result, sync = result.sync, { includeSync = true } = {}) {
+  const noise = result.upstream?.metadata;
+  const noiseSummary = Number.isFinite(noise?.upscaleInputNoiseScale) && Number.isFinite(noise?.upscaleLatentNoiseScale)
+    ? `输入噪声 ${noise.upscaleInputNoiseScale} · 潜空间噪声 ${noise.upscaleLatentNoiseScale}` : null;
   return [
     result.request.size.replace("x", " × "),
     result.request.outputFormat.toUpperCase(),
@@ -126,7 +130,7 @@ export function resultMetadata(result, sync = result.sync) {
     Number.isFinite(result.upstream.metadata.executionDurationMs)
       ? `Comfy 执行 ${(result.upstream.metadata.executionDurationMs / 1000).toFixed(1)}s`
       : null,
-    syncLabel,
+    includeSync ? resultSyncLabel(result, sync) : null,
   ]
     .filter(Boolean)
     .join(" · ");

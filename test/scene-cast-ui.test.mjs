@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖添加人物/宠物的真实页面、控制器、参数与模型目录、内存 DOM、共享画廊及任务 API 替身
- * [OUTPUT]: 验证人数与宠物种类选项、角色参考与草稿、多模型参数与单批次提交、共享画廊和内嵌等待可见性及旧任务恢复
+ * [OUTPUT]: 验证角色、参考图、出图规格和张数、多模型提交、单张成片复用及旧任务恢复
  * [POS]: test 的添加人物/宠物前端交互回归，不访问网络或收费模型
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -10,6 +10,7 @@ import { readFile } from "node:fs/promises";
 import { setImmediate } from "node:timers/promises";
 import test from "node:test";
 import vm from "node:vm";
+import { createBetaRunId } from "../public/beta-run-id.js";
 import * as presets from "../public/scene-cast-presets.js";
 import { MODEL_CONFIGS } from "../src/model-config.mjs";
 
@@ -28,7 +29,7 @@ const alternateModel = {
 const unavailableModel = { ...alternateModel, key: "gptImage26Sunburst", label: "无权限模型", available: false };
 const config = {
   available: true, defaultModelKey: primaryModel.key, referenceRoles: ["person", "pet"],
-  supportsIndexedReferences: true, supportsMultipleModels: true,
+  supportsIndexedReferences: true, supportsMultipleModels: true, imageCounts: [1, 2, 3, 4], maxImages: 12,
   maxDescriptionLength: 900, workflow: { version: "2026-11-27.scene-cast.7" },
   models: [primaryModel, alternateModel, unavailableModel],
 };
@@ -197,7 +198,7 @@ async function fixture({ restoredResult, submittedResult, configuration = config
         values: () => [...picker.keys],
       };
     },
-    bindGenerationResults({ elements, renderDetails }) {
+    bindGenerationResults({ elements, renderDetails, canReuse, onReuse }) {
       return {
         showEmpty() {}, showError() {}, showLoading() {},
         showResults(outcomes, options) {
@@ -209,7 +210,8 @@ async function fixture({ restoredResult, submittedResult, configuration = config
             return card;
           });
           elements.gallery.replaceChildren(...cards);
-          galleryShows.push({ outcomes, options, cards });
+          const context = index => ({ outcome: outcomes[index], featureMode: options.featureMode, jobId: options.jobId });
+          galleryShows.push({ outcomes, options, cards, canReuse: index => canReuse(context(index)), reuse: index => onReuse(context(index)) });
         },
       };
     },
@@ -412,6 +414,7 @@ test("补充要求和出图设置直接显示，出图字段均有明确标签�
     ["castRatio", "画幅", "auto"],
     ["castResolution", "分辨率", "2K"],
     ["castQuality", "质量", "medium"],
+    ["castImageCount", "每模型张数", "1"],
   ];
   const grid = output.querySelector(".field-grid");
   assert.deepEqual(grid.children.filter(field => field.matches(".field"))
@@ -655,13 +658,143 @@ test("只读恢复把不同模型的结果和回执交给同一画廊，原图�
   ]);
 });
 
-test("首页人宠等待和画廊由内容撑开，只有此入口开启大图对比", async () => {
-  const [styles, adapter, renderer] = await Promise.all([
-    "home-image-chat-tools.css", "home-image-chat-workspace-inputs.js", "generation-results.js",
-  ].map(file => readFile(new URL(`../public/${file}`, import.meta.url), "utf8")));
-  assert.match(adapter, /views: "#castProgress, #castGallery, #castResultError",\s*inlineResult: "#castResultPanel"/);
-  assert.match(styles, /\.home-image-chat-workspace-result #castProgress\s*\{[^}]*flex:\s*none;/);
-  assert.match(styles, /\.home-image-chat-workspace-result #castGallery\s*\{[^}]*height:\s*auto;[^}]*overflow:\s*visible;/);
-  assert.match(renderer, /compareInViewer = false/);
-  assert.match(script, /compareInViewer: true/);
+test("复用其中一张成片带回场景素材、角色编号参考和本张模型，点 START 后才提交", async () => {
+  const cast = { people: [{ age: "中年" }, {}], pets: [{}], interaction: "auto" };
+  const settings = { cast, requirements: "看向窗外", ratio: "4:3", resolution: "2K", quality: "medium",
+    referenceSubjects: ["person", "pet"] };
+  const f = await fixture({ submittedResult: { imageCount: 2, outputs: [
+    completedOutput(primaryModel, personOne, settings), { ...completedOutput(alternateModel, personTwo, settings), index: 2 },
+  ] } });
+  await f.upload("Source", source);
+  f.count(2);
+  f.togglePet(true);
+  f.node("castPerson1").querySelector(ageSelector).value = "中年";
+  await f.upload("Person2Ref", personTwo);
+  await f.upload("PetRef", pet);
+  f.node("castRequirements").value = settings.requirements;
+  f.selectModels([primaryModel, alternateModel]);
+  f.selectOutput("castRatio", settings.ratio);
+  f.selectOutput("castImageCount", "2");
+  assert.equal(f.node("castImageTotal").textContent, "2 个模型 × 2 张，共 4 张");
+  assert.equal((await f.submit()).imageCount, 2);
+  f.count(0);
+  f.togglePet(false);
+  f.node("castPerson2RefRemove").fire("click");
+  f.node("castPetRefRemove").fire("click");
+  f.node("castRequirements").value = "待编辑草稿";
+  f.selectModels([primaryModel]); f.selectOutput("castImageCount", "1");
+  const gallery = f.galleryShows.at(-1);
+  assert.equal(gallery.outcomes[1].item.label, `${alternateModel.label} · 第 2 张`);
+  assert.equal(gallery.canReuse(1), true);
+  gallery.reuse(1);
+  assert.equal(f.calls.filter(call => call.method === "POST").length, 1);
+  assert.equal(f.node("castPeopleCount").value, "2");
+  assert.equal(f.node("castAddPet").checked, true);
+  assert.equal(f.node("castPerson2RefThumb").src, personTwo.dataUrl);
+  assert.equal(f.node("castPetRefThumb").src, pet.dataUrl);
+  assert.equal(f.node("castRequirements").value, settings.requirements);
+  assert.deepEqual(f.picker.keys, [alternateModel.key]);
+  assert.equal(f.node("castRatio").value, settings.ratio);
+  const next = await f.submit();
+  assert.equal(next.modelKey, alternateModel.key);
+  assert.equal(next.imageCount, 2);
+  assert.ok(!Object.hasOwn(next, "modelKeys"));
+  assert.deepEqual(next.sourceImage, descriptor(source));
+  assert.deepEqual(next.referenceImages, { people: [null, descriptor(personTwo)], pet: descriptor(pet) });
+  assert.deepEqual(next.cast, cast);
+  assert.equal(next.quality, settings.quality);
+});
+
+test("刷新后只在场景原图和所需角色素材齐全时允许带回参数", async () => {
+  const cast = { people: [{ age: "成年", hairColor: "棕色" }], pets: [], interaction: "no" };
+  const bare = { cast, resolution: "1K", ratio: "1:1", quality: "low", position: "窗边", action: "看书",
+    requirements: "补充要求", sourceRender: { actualPrompt: "旧渲染提示词" } };
+  const supported = completedOutput(primaryModel, personOne, bare).result;
+  const requiresRef = completedOutput(primaryModel, personTwo, { ...bare, referenceSubject: "person" }).result;
+  const result = { comparisonImage: { dataUrl: source.dataUrl }, outputs: [
+    { modelKey: primaryModel.key, result: supported }, { modelKey: primaryModel.key, result: requiresRef },
+  ] };
+  supported.upstream = { metadata: { sourceFileName: source.name } };
+  const f = await fixture({ restoredResult: result });
+  const gallery = f.galleryShows.at(-1);
+  assert.equal(gallery.canReuse(0), true);
+  assert.equal(gallery.canReuse(1), false);
+  gallery.reuse(0);
+  assert.equal(f.calls.filter(call => call.method === "POST").length, 0);
+  assert.equal(f.node("castSourceThumb").src, source.dataUrl);
+  assert.equal(f.node("castPerson1").querySelector(ageSelector).value, "成年");
+  const next = await f.submit();
+  assert.deepEqual(next.sourceImage, descriptor(source));
+  assert.deepEqual(next.cast, cast);
+  assert.equal(next.position, bare.position);
+  assert.equal(next.action, bare.action);
+  assert.equal(next.requirements, bare.requirements);
+  assert.equal(next.resolution, bare.resolution);
+  assert.deepEqual(next.sourceRender, bare.sourceRender);
+});
+
+test("Beta人宠场景按样本乘模型建档，编号参考图只进共享配置", async () => {
+  const [beta, controller] = await Promise.all(["beta.html", "beta-scene-cast.js"].map(file =>
+    readFile(new URL(`../public/${file}`, import.meta.url), "utf8")));
+  const document = readDocument(beta);
+  const node = id => document.querySelector(`#${id}`);
+  const elements = Object.fromEntries([
+    "betaSceneCastFields", "betaSceneCastPeople", "betaSceneCastPet", "betaSceneCastRoles", "betaSceneCastRoleTemplate",
+    "commonPromptInput", "qualityField", "qualityLabel", "qualitySelect", "ratioSelect", "resolutionSelect",
+  ].map(id => [id, node(id)]));
+  const uploads = new Map();
+  const samples = [{ caseId: "scene-one", label: "客厅" }, { caseId: "scene-two", label: "卧室" }];
+  const selected = [gptModel, bananaModel, seedream55Model];
+  const script = controller.replace(/^import[^\n]*\n/gm, "").replaceAll("export function ", "function ");
+  const { createBetaSceneCastConfiguration: create, normalizeBetaSceneCastState: normalize } =
+    vm.runInNewContext(`${script}\n({ createBetaSceneCastConfiguration, normalizeBetaSceneCastState })`, {
+    ...presets, createBetaRunId, formatBytes: value => `${value}B`,
+    bindImageDrop: ({ input, onFiles }) => uploads.set(input.getAttribute("aria-label"), onFiles),
+    readBetaImage: async image => image,
+    renderBetaSingleReference() {},
+  });
+  const legacy = normalize({ peopleCount: 4, addPet: true, people: [{}, {}, { age: "青年" }, {}], pet: { species: "豚鼠" } });
+  assert.equal(legacy.peopleCount, 3);
+  assert.equal(legacy.people.length, 3);
+  assert.equal(legacy.people[2].age, "青年");
+  assert.equal(legacy.pet.species, "");
+  assert.equal(legacy.addPet, true);
+  const cast = create({ elements, sourceImages: () => samples, onChange() {}, fillSelect(select, options, selectedValue) {
+    select.replaceChildren(...options.map(({ value, label }) => Object.assign(document.createElement("option"), {
+      value, textContent: label, selected: value === selectedValue,
+    })));
+  } });
+  cast.configure({ maxSubjects: 4, maxDescriptionLength: 1000,
+    modelKeys: selected.map(model => model.key), imagePolicy: { maxTotalBytes: 20 * 1024 * 1024 } });
+  cast.setVisible(true);
+  elements.betaSceneCastPeople.value = "0";
+  elements.betaSceneCastPeople.fire("change");
+  assert.equal(cast.reason(selected), "请选择至少一位人物或一只宠物");
+  elements.betaSceneCastPeople.value = "2";
+  elements.betaSceneCastPeople.fire("change");
+  elements.betaSceneCastPet.checked = true;
+  elements.betaSceneCastPet.fire("change");
+  assert.deepEqual(elements.betaSceneCastPeople.options.filter(option => !option.disabled).map(option => option.value),
+    ["0", "1", "2", "3"]);
+  const petSpecies = elements.betaSceneCastRoles.querySelectorAll('[data-trait="species"]').find(field => !field.hidden);
+  assert.deepEqual(petSpecies.querySelector("select").options.map(option => option.value), ["", "猫", "狗"]);
+  await uploads.get("添加人物 2参考图")([personTwo]);
+  await uploads.get("添加宠物参考图")([pet]);
+  elements.commonPromptInput.value = "  坐在沙发旁  ";
+  cast.renderOutput(selected);
+  assert.equal(elements.qualityLabel.textContent, "质量（仅 GPT）");
+  assert.equal(elements.resolutionSelect.value, "2K");
+  assert.deepEqual(Array.from(elements.resolutionSelect.options, option => option.value), ["1K", "2K"]);
+  assert.equal(cast.reason(selected), "");
+  cast.setVisible(false);
+  cast.setVisible(true);
+  const items = cast.buildItems(samples, selected, new Date("2026-11-30T10:00:00+08:00"));
+  assert.deepEqual(Array.from(items, item => item.sampleId), ["scene-one", "scene-one", "scene-one", "scene-two", "scene-two", "scene-two"]);
+  assert.equal(new Set(items.map(item => item.runId)).size, 6);
+  assert.deepEqual(Array.from(items, item => item.input.quality), ["medium", undefined, undefined, "medium", undefined, undefined]);
+  assert.equal(items.some(item => "referenceImages" in item.input || "cast" in item.input), false);
+  const shared = JSON.parse(JSON.stringify(cast.payload()));
+  assert.deepEqual(shared, { cast: { people: [{}, {}], pets: [{}], interaction: "auto" }, requirements: "坐在沙发旁",
+    referenceImages: { people: [null, descriptor(personTwo)], pet: descriptor(pet) } });
+  assert.doesNotMatch(JSON.stringify(cast.snapshot()), /data:image|人物2\.png|宠物\.png/);
 });

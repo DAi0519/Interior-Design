@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享参考图校验、模型尺寸和请求构造、图片请求体积收敛、批任务及OneAPI同步生图和异步编辑
- * [OUTPUT]: 对外提供工作台的编号参考预处理、按GPT/Banana/Seedream适配的场景送模和多模型回执
+ * [OUTPUT]: 提供工作台与Beta共用的编号参考预处理、可选参考原件留存、GPT/Banana/Seedream送模、每模型张数准入及逐图回执
  * [POS]: src 的AI渲染成图后编辑服务，独立于控光及二次编辑的替换语义
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -15,8 +15,10 @@ import { RELIGHT_MODEL_KEY, RELIGHT_MODEL_KEYS } from "../public/image-relight-g
 import { AI_RENDER_STUDIO_IMAGE_POLICY } from "./ai-render-studio-definitions.mjs";
 
 export const SCENE_CAST_FEATURE = "sceneCast";
-const WORKFLOW = Object.freeze({ key: "scene-cast", label: "添加人物/宠物", version: "2026-11-27.scene-cast.8" });
+const WORKFLOW = Object.freeze({ key: "scene-cast", label: "添加人物/宠物", version: "2026-11-30.scene-cast.9" });
 const MODEL_KEYS = Object.freeze([...RELIGHT_MODEL_KEYS, "banana2", "banana21", "bananaPro", "seedream5", "seedream5Pro", "seedream55"]);
+const IMAGE_COUNTS = Object.freeze([1, 2, 3, 4]);
+const MAX_IMAGES = 12;
 const MAX_SUBJECTS = 4;
 const MAX_DESCRIPTION_LENGTH = 1_000;
 const MAX_TRAIT_LENGTH = 120;
@@ -31,7 +33,7 @@ const SUBJECTS = ["person", "pet"];
 const PEOPLE_FIELDS = ["age", "gender", "region", "build", "hairColor", "description"];
 const PET_FIELDS = ["species", "breed", "description"];
 const INPUT_FIELDS = ["sourceImage", "referenceImage", "referenceSubject", "referenceImages", "subject", "cast", "position", "action",
-  "requirements", "modelKey", "resolution", "quality", "ratio", "sourceRender"];
+  "requirements", "modelKey", "resolution", "quality", "ratio", "sourceRender", "imageCount"];
 const SOURCE_FIELDS = ["featureMode", "featureLabel", "jobId", "modelKey", "model", "resolution", "quality", "size", "width", "height",
   "renderStyle", "materialMode", "lightingPreset", "sourcePrompt", "actualPrompt", "promptVersion", "promptSha256", "outputSha256",
   "requestId", "parameters", "workflow", "origin"];
@@ -61,8 +63,14 @@ export async function readSceneCastConfig({ getOneApiModels } = {}) {
     reason: firstAllowed ? null : catalogError ? "无法读取OneAPI模型权限，请检查连接" : "请连接有图像模型权限的OneAPI Key",
     models, defaultModelKey: firstAllowed?.key || RELIGHT_MODEL_KEY, imagePolicy: IMAGE_POLICY,
     maxSubjects: MAX_SUBJECTS, referenceRoles: SUBJECTS, supportsIndexedReferences: true, supportsMultipleModels: true,
-    maxDescriptionLength: MAX_DESCRIPTION_LENGTH,
+    maxDescriptionLength: MAX_DESCRIPTION_LENGTH, imageCounts: IMAGE_COUNTS, maxImages: MAX_IMAGES,
     archiveMode: "local-only", workflow: WORKFLOW };
+}
+
+export function sceneCastImageCount(value = IMAGE_COUNTS[0], modelCount = 1) {
+  if (!IMAGE_COUNTS.includes(value)) throw fail("每个模型可生成 1 至 4 张合成图");
+  if (value * modelCount > MAX_IMAGES) throw fail(`每次最多生成 ${MAX_IMAGES} 张合成图`);
+  return value;
 }
 
 function checkedObject(value, keys, label) {
@@ -201,7 +209,7 @@ function buildPrompt({ cast, references, position, action, requirements }) {
   ].filter(Boolean).join("\n");
 }
 
-function sceneCastModelOptions(input, modelKey) {
+export function sceneCastModelOptions(input, modelKey) {
   if (!MODEL_KEYS.includes(modelKey)) throw fail("请选择支持的图像模型");
   const model = MODEL_CONFIGS[modelKey];
   const method = modelMethod(modelKey);
@@ -241,7 +249,7 @@ async function fitGenerationInput(image) {
     submittedMimeType: IMAGE_MIME[format], submittedWidth: width, submittedHeight: height };
 }
 
-async function prepareSceneCastSharedInput(input) {
+export async function prepareSceneCastSharedInput(input, { keepOriginalReferences = false } = {}) {
   const { subject, cast } = normalizeCast(input);
   const uploads = referenceUploads(input, subject, cast.people.length);
   const position = optionalText(input.position, "模特位置");
@@ -250,7 +258,7 @@ async function prepareSceneCastSharedInput(input) {
   const references = await Promise.all(uploads.map(async ({ image, ...identity }) => {
     const { role, subjectIndex } = identity;
     const label = subjectIndex === undefined ? REFERENCE_LABELS[role] : `人物 ${subjectIndex} 参考图`;
-    return { ...identity, ...await decodeInput(image, label) };
+    return { ...identity, ...await decodeInput(image, label, { keepOriginal: keepOriginalReferences }) };
   }));
   const referenceBytes = references.reduce((total, image) => total + image.originalSizeBytes, 0);
   if (referenceBytes >= IMAGE_POLICY.maxTotalBytes) throw fail("场景图和参考图合计不能超过20MiB");
@@ -260,7 +268,7 @@ async function prepareSceneCastSharedInput(input) {
     fitReferences: () => fittedReferences ??= Promise.all(references.map(fitGenerationInput)) };
 }
 
-async function prepareSceneCastSourceInput(input, shared, models) {
+export async function prepareSceneCastSourceInput(input, shared, models) {
   const source = await decodeInput(input.sourceImage, "场景原图", { keepOriginal: true });
   if (source.originalSizeBytes + shared.referenceBytes > IMAGE_POLICY.maxTotalBytes) {
     throw fail("场景图和参考图合计不能超过20MiB");
@@ -273,20 +281,21 @@ async function prepareSceneCastSourceInput(input, shared, models) {
   return plans.map(plan => plan.method === "generateImage" ? { ...plan, source: fittedSource, references: fittedReferences } : plan);
 }
 
-async function prepareSceneCastModels(input, modelKeys) {
+async function prepareSceneCastModels(input, modelKeys, options) {
+  sceneCastImageCount(input.imageCount, modelKeys.length);
   const mixed = modelKeys.length > 1 && modelKeys.some(key => modelMethod(key) === "generateImage");
   const output = mixed ? { ...input, resolution: input.resolution ?? DEFAULT_MIXED_RESOLUTION } : input;
   const models = modelKeys.map(modelKey => sceneCastModelOptions(output, modelKey));
-  return prepareSceneCastSourceInput(input, await prepareSceneCastSharedInput(input), models);
+  return prepareSceneCastSourceInput(input, await prepareSceneCastSharedInput(input, options), models);
 }
 
-export async function prepareSceneCastInput(input) {
+export async function prepareSceneCastInput(input, options) {
   checkedObject(input, INPUT_FIELDS, "AI模特输入");
-  const [prepared] = await prepareSceneCastModels(input, [input.modelKey ?? RELIGHT_MODEL_KEY]);
+  const [prepared] = await prepareSceneCastModels(input, [input.modelKey ?? RELIGHT_MODEL_KEY], options);
   return prepared;
 }
 
-export async function prepareSceneCastBatchInput(input) {
+export async function prepareSceneCastBatchInput(input, options) {
   checkedObject(input, [...INPUT_FIELDS, "modelKeys"], "AI模特输入");
   if (Object.hasOwn(input, "modelKey")) throw fail("不能同时提交单个模型和多个模型");
   if (!Array.isArray(input.modelKeys) || !input.modelKeys.length || input.modelKeys.length > MODEL_KEYS.length) {
@@ -294,7 +303,7 @@ export async function prepareSceneCastBatchInput(input) {
   }
   const modelKeys = [...input.modelKeys];
   if (new Set(modelKeys).size !== modelKeys.length) throw fail("请选择不同的图像编辑模型");
-  return prepareSceneCastModels(input, modelKeys);
+  return prepareSceneCastModels(input, modelKeys, options);
 }
 
 export async function assertSceneCastModelAccess(client, ...prepared) {
@@ -359,12 +368,15 @@ export async function executeSceneCast(prepared, { client, onProgress = () => {}
     workflow: WORKFLOW };
 }
 
-export async function executeSceneCastBatch(prepared, { client, onProgress }) {
-  const items = prepared.map(item => ({ ...item, key: item.modelKey, label: item.model.label }));
+export async function executeSceneCastBatch(prepared, { client, onProgress, imageCount = 1 }) {
+  sceneCastImageCount(imageCount, prepared.length);
+  const items = prepared.flatMap(item => Array.from({ length: imageCount }, (_, index) => ({
+    ...item, key: item.modelKey, label: item.model.label, imageIndex: index + 1,
+  })));
   const outcomes = await runGenerationJobBatch({ items, onProgress, execute: item => executeSceneCast(item, { client }) });
-  return { outputs: outcomes.map(({ index, status, value, reason }) => {
-    const { modelKey, model } = prepared[index];
-    const identity = { modelKey, model: model.id, modelLabel: model.label };
+  return { ...(imageCount > 1 ? { imageCount } : {}), outputs: outcomes.map(({ index, status, value, reason }) => {
+    const { modelKey, model, imageIndex } = items[index];
+    const identity = { modelKey, model: model.id, modelLabel: model.label, ...(imageCount > 1 ? { index: imageIndex } : {}) };
     return status === "fulfilled"
       ? { ...identity, status: "success", result: value }
       : { ...identity, status: "failed", error: reason.message.slice(0, 1000) };

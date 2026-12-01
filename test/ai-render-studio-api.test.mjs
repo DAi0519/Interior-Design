@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖独立渲染台HTTP适配器、真实任务注册表与内存准备/模型替身
- * [OUTPUT]: 验证隔离路由、并发准备幂等、输入冲突、失败与过期不重复收费、忙碌守卫及私有状态不外泄
+ * [OUTPUT]: 验证批次准入、有界执行、部分成功、逐图同步重试、旧单图兼容、任务幂等和私有状态隔离
  * [POS]: test 的AI渲染台任务合同测试，不请求网络、不调用真实模型或飞书
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -16,6 +16,7 @@ function harness(options = {}) {
   const handler = createAiRenderStudioApiHandler({
     generationJobs: registry,
     getOneApiModels: async () => [],
+    syncGeneration: options.syncGeneration,
     getImageClient: options.getImageClient || (async (modelKey) => { calls.client.push(modelKey); return {}; }),
     readJson: async (request) => request.body,
     sendJson(response, status, payload) { Object.assign(response, { status, payload: structuredClone(payload) }); },
@@ -28,6 +29,7 @@ function harness(options = {}) {
     },
     execute: async (prepared, dependencies) => {
       calls.execute.push({ prepared, dependencies });
+      if (options.execute) return options.execute(prepared, dependencies);
       dependencies.onProgress({ phase: "executing", message: "正在生成", upstreamResponseId: "response-offline" });
       if (options.executeGate) await options.executeGate.promise;
       completed.resolve();
@@ -47,6 +49,11 @@ function harness(options = {}) {
       assert.equal(await handler({ method: "GET" }, response, `/api/ai-render-studio/jobs/${jobId}`), true);
       return response;
     },
+    async retry(body, jobId = "studio-job-0001") {
+      const response = {};
+      assert.equal(await handler({ method: "POST", body }, response, `/api/ai-render-studio/jobs/${jobId}/sync-retry`), true);
+      return response;
+    },
     async settled(jobId = "studio-job-0001") {
       const started = Date.now();
       while (registry.get(jobId)?.status === "running") {
@@ -57,6 +64,61 @@ function harness(options = {}) {
     },
   };
 }
+
+test("多张共用冻结输入与连接，保序返回成功和失败，归档可单独重试", async () => {
+  let sequence = 0, active = 0, maxActive = 0;
+  const syncs = [];
+  const h = harness({
+    async execute(_prepared, dependencies) {
+      const slot = ++sequence;
+      maxActive = Math.max(maxActive, ++active);
+      await new Promise(resolve => setImmediate(resolve));
+      active -= 1;
+      if (slot === 2) throw new Error("第二张失败");
+      return { images: [{ url: `data:image/png;base64,${Buffer.from(String(slot)).toString("base64")}` }],
+        sync: dependencies.scheduleSync(() => ({ slot, archiveId: dependencies.jobId })) };
+    },
+    async syncGeneration({ slot, archiveId }) {
+      const attempts = syncs.filter(item => item.slot === slot).length;
+      syncs.push({ slot, archiveId });
+      return slot === 3 && attempts === 0 ? { ok: false, error: "暂未同步" } : { ok: true };
+    },
+  });
+  const body = { jobId: "studio-job-0001", input: { prompt: "软光", imageCount: 3 } };
+  const replies = await Promise.all([h.post(body), h.post(body)]);
+  assert.ok(replies.every(response => response.payload.job.total === 3));
+  await h.settled();
+  const { completed, result } = (await h.get()).payload.job;
+  assert.equal(completed, 3);
+  assert.equal(maxActive, 2);
+  assert.deepEqual(h.calls.prepare.map(item => item.input), [{ prompt: "软光" }]);
+  assert.equal(h.calls.client.length, 1);
+  assert.deepEqual(result.outcomes.map(item => [item.index, item.status, item.value?.sync?.status]),
+    [[0, "fulfilled", "success"], [1, "rejected", undefined], [2, "fulfilled", "failed"]]);
+  await assert.rejects(h.retry({}), { statusCode: 409 });
+  await assert.rejects(h.retry({ index: 2 }), { statusCode: 409 });
+  await assert.rejects(h.post({ ...body, input: { ...body.input, imageCount: 4 } }), { statusCode: 409 });
+  await h.retry({ index: 3 });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal((await h.get()).payload.job.result.outcomes[2].value.sync.status, "success");
+  assert.equal(h.calls.execute.length, 3);
+  assert.equal(syncs[2].archiveId, syncs[1].archiveId);
+  assert.notEqual(syncs[0].archiveId, syncs[1].archiveId);
+});
+
+test("非法张数在权限或模型读取前拒绝，显式 1 与省略张数沿用单图回执", async () => {
+  const h = harness();
+  for (const imageCount of [0, 5, "2", null, 1.5]) {
+    await assert.rejects(h.post({ jobId: "studio-job-0001", input: { imageCount } }), { statusCode: 400 });
+  }
+  assert.equal(h.calls.prepare.length, 0);
+  await h.post({ jobId: "studio-job-0001", input: { imageCount: 1 } });
+  await h.settled();
+  const { result } = (await h.post({ jobId: "studio-job-0001", input: {} })).payload.job;
+  assert.equal(result.images.length, 1);
+  assert.equal(result.outcomes, undefined);
+  assert.equal(h.calls.execute.length, 1);
+});
 
 test("独立配置和任务路由不接管普通生图，未知任务404", async () => {
   const h = harness(), response = {};

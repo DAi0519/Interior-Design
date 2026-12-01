@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、Beta Store/runner、独立扩图/超分模型目录与三表字段响应内存替身
- * [OUTPUT]: 验证稳定归档单选标签、共用 Agent 目录的融合标签及多角度按功能准入、Schema 漂移前置阻断、实时分页和合同错误不重生成
+ * [OUTPUT]: 验证稳定归档单选标签、共用 Agent 目录的融合标签、多角度和人物/宠物按功能准入、Schema 漂移前置阻断、实时分页和合同错误不重生成
  * [POS]: test 的 Beta 归档 Schema 合同集成测试，不读写真实 Base 或调用模型
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -90,6 +90,21 @@ test("平面图机位需要明细和样本集功能选项，旧功能仍可使�
     error.statusCode === 409 && error.message.includes(`跑图明细“功能”缺少选项：${label}`)
     && error.message.includes(`样本集“功能”缺少选项：${label}`));
   await storeForSchema(schemaFixture(), []).verifySchema({ featureMode: "floorPlanCamera" });
+});
+
+test("添加人物/宠物各自在跑图明细及样本集需要功能单选选项", async () => {
+  const label = betaFeatureLabel("sceneCast");
+  const schemas = schemaFixture();
+  await storeForSchema(schemas, []).verifySchema({ featureMode: "sceneCast" });
+  for (const tableId of [config.tableId, config.sampleSetTableId]) {
+    const field = schemas[tableId].find(entry => entry.name === "功能");
+    field.options = field.options.filter(option => option.name !== label);
+  }
+  const store = storeForSchema(schemas, []);
+  await store.verifySchema({ featureMode: "imageMultiAngle" });
+  await assert.rejects(store.verifySchema({ featureMode: "sceneCast" }), error =>
+    error.statusCode === 409 && error.message.includes(`跑图明细“功能”缺少选项：${label}`)
+    && error.message.includes(`样本集“功能”缺少选项：${label}`));
 });
 
 test("跑图明细对户型与机位均要求通用 GPT 6.2 和新视觉 Agent 标签", async () => {

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 workbench-utils 的字节格式化与文件读取、image-ratio 图片尺寸及 Beta 跑图上传槽
- * [OUTPUT]: 提供 8MB 静态图片读取、Blob/飞书轻量预览、可选删除、点击选择、多图拖放与单图原位替换
+ * [OUTPUT]: 提供 8MB 图片读取、可复用的 Blob/飞书预览卡、样本长文件名展开、可选删除、多图拖放与单图参考图渲染及原位替换
  * [POS]: public 的 Beta跑图上传层，保持批量状态归 beta-app.js 管理
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -9,6 +9,18 @@ import { readImageDimensions } from "./image-ratio.js";
 import { formatBytes, readFileAsInput } from "./workbench-utils.js";
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const previewLists = new WeakMap();
+
+function updateNameOverflow(name) {
+  if (name.ariaExpanded === "true") return;
+  const width = name.clientWidth;
+  const disabled = !width || name.scrollWidth <= width;
+  if (name.disabled !== disabled) name.disabled = disabled;
+}
+
+const nameObserver = typeof ResizeObserver === "function"
+  ? new ResizeObserver((entries) => entries.forEach(({ target }) => updateNameOverflow(target)))
+  : null;
 
 export async function readBetaImage(file, { previewOnly = false } = {}) {
   if (!file || !["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
@@ -33,18 +45,41 @@ export async function readBetaImage(file, { previewOnly = false } = {}) {
   };
 }
 
-function createImagePreview(image, onRemove, { replaceEnabled = false, canRemove = () => true } = {}) {
+function createPreviewName(label, expandable) {
+  const name = document.createElement(expandable ? "button" : "strong");
+  name.textContent = label;
+  name.title = label;
+  if (!expandable) return name;
+
+  name.type = "button";
+  name.className = "reference-name";
+  name.ariaExpanded = "false";
+  name.disabled = Boolean(nameObserver);
+  name.addEventListener("click", () => {
+    name.ariaExpanded = String(name.ariaExpanded !== "true");
+    if (nameObserver) updateNameOverflow(name);
+  });
+  name.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || name.ariaExpanded !== "true") return;
+    event.stopPropagation();
+    name.ariaExpanded = "false";
+    if (nameObserver) updateNameOverflow(name);
+  });
+  nameObserver?.observe(name);
+  return name;
+}
+
+function createImagePreview(image, replaceEnabled, expandableName) {
   const item = document.createElement("article");
   const preview = document.createElement("img");
   const copy = document.createElement("div");
-  const name = document.createElement("strong");
+  const name = createPreviewName(image.name, expandableName);
   const size = document.createElement("span");
   const remove = document.createElement("button");
   item.className = "reference-item";
   preview.src = image.previewUrl || image.dataUrl;
   preview.loading = "lazy";
   preview.alt = "";
-  name.textContent = image.name;
   size.textContent = [
     formatBytes(image.size),
     image.width && image.height ? `${image.width} × ${image.height}` : null,
@@ -60,17 +95,47 @@ function createImagePreview(image, onRemove, { replaceEnabled = false, canRemove
   remove.className = "reference-remove";
   remove.ariaLabel = `移除 ${image.name}`;
   remove.textContent = "×";
-  remove.disabled = !canRemove(image);
-  remove.addEventListener("click", onRemove);
   item.append(preview, copy, remove);
-  return item;
+  const card = { item, name, remove };
+  remove.addEventListener("click", () => card.onRemove(card.index));
+  return card;
 }
 
-export function renderImagePreviews(list, images, { onRemove, replaceEnabled = false, canRemove } = {}) {
+export function renderImagePreviews(list, images, { onRemove, replaceEnabled = false, canRemove = () => true, reuse = false } = {}) {
   list.classList.toggle("replace-enabled", replaceEnabled);
   if (!replaceEnabled) list.classList.remove("dragging");
-  list.replaceChildren(...images.map((image, index) =>
-    createImagePreview(image, () => onRemove(index), { replaceEnabled, canRemove })));
+  const previous = previewLists.get(list);
+  const next = reuse ? new Map() : null;
+  const cards = images.map((image, index) => {
+    const card = (reuse && previous?.get(image)) || createImagePreview(image, replaceEnabled, reuse);
+    card.remove.disabled = !canRemove(image);
+    card.onRemove = onRemove;
+    card.index = index;
+    next?.set(image, card);
+    return card.item;
+  });
+  if (!previous || !reuse) {
+    previous?.forEach((card) => nameObserver?.unobserve(card.name));
+    list.replaceChildren(...cards);
+  } else {
+    for (const [image, card] of previous) {
+      if (!next.has(image)) {
+        nameObserver?.unobserve(card.name);
+        list.removeChild(card.item);
+      }
+    }
+    cards.forEach((card, index) => {
+      if (list.children[index] !== card) list.insertBefore(card, list.children[index] || null);
+    });
+  }
+  if (reuse) previewLists.set(list, next);
+  else previewLists.delete(list);
+}
+
+export function renderBetaSingleReference({ list, dropZone, image, onRemove }) {
+  const images = image ? [image] : [];
+  renderImagePreviews(list, images, { onRemove, replaceEnabled: Boolean(image), reuse: true });
+  dropZone.classList.toggle("hidden", Boolean(image));
 }
 
 export function bindImageDrop({ canReplace = () => false, dropZone, input, list, onFiles }) {

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖工作台参数挂接、共享光影/下拉/打光控件、生图反馈及独立生成/飞书同步接口
- * [OUTPUT]: 提供可挂接的光影、风格、精细控光和发送，支持对话内结果保留原状态、新图揭示、对比下载和同步重试
+ * [INPUT]: 依赖工作台参数挂接、共享光影/下拉/打光控件、生图反馈与大图查看器及独立生成/飞书同步接口
+ * [OUTPUT]: 提供光影、风格与精细控光，在共享成片信息行展示实际模型、耗时、逐图归档和右侧对比，并支持任务恢复和参数复用
  * [POS]: public 的独立AI渲染台浏览器编排层，仅保存任务ID，不持有模型密钥或运营Prompt正文
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -11,7 +11,9 @@ import { RELIGHT_MODEL_KEY, RELIGHT_IMAGE_POLICY, relightImageIssue } from "./im
 import { api, formatBytes, readFileAsInput } from "./workbench-utils.js";
 import { readImageDimensions } from "./image-ratio.js";
 import { mountWorkspaceControls } from "./ai-render-studio-host.js?v=4";
-import { cancelGenerationReveal, revealGenerationImage } from "./generation-feedback.js?v=3";
+import { cancelGenerationReveal, revealGenerationImage } from "./generation-feedback.js?v=4";
+import { comparisonMedia } from "./generation-results.js?v=12";
+import { bindResultImageViewer } from "./result-image-viewer.js?v=4";
 
 const nodes = new Map([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
 const by = id => nodes.get(id) || document.getElementById(id);
@@ -22,10 +24,13 @@ const STORAGE_KEY = "canvas-lab.ai-render-studio.job.v1";
 const API_ROOT = "/api/ai-render-studio";
 const RENDER_STYLES = new Set(["photoreal", "soft", "cinematic", "film"]);
 const terminal = new Set(["success", "failed", "error"]);
-let source = null, config = null, relight, lighting, job = null, result = null, renderStyle = "photoreal";
+const DOWNLOAD_ICON = '<svg aria-hidden="true"><use href="/icons/workbench.svg?v=2#download"></use></svg>';
+let source = null, config = null, relight, lighting, job = null, renderStyle = "photoreal";
 let generating = false, uploadPending = false, uploadSequence = 0, pollTimer = null, toastTimer = null;
-let comparisonSource = null, selectedTab = "result", savedJobId = null, queryingId = null, syncReadError = "", syncRetrying = false;
+let comparisonSource = null, selectedTab = "result", savedJobId = null, queryingId = null, syncReadError = "", syncRetry = null;
 let revealJobId = null;
+let submittedDraft = null, resultDraft = null, resultJob = null;
+const resultCards = new Map();
 const studioImagePolicy = () => ({ ...RELIGHT_IMAGE_POLICY, maxBytesPerImage: 8 * 1024 * 1024, maxTotalBytes: 8 * 1024 * 1024, ...config?.imagePolicy });
 
 // --- 只保存任务身份，图片和补充正文停留在当前页面内存 ---
@@ -65,15 +70,8 @@ stage.innerHTML = `
         <p class="studio-conversation-empty">上传模型图开始渲染</p>
       </div>
       <div id="studioJobState" class="studio-job-state generation-feedback" role="status" aria-live="polite" hidden><h3 id="studioJobTitle"></h3><p id="studioJobMessage"></p><div id="studioJobPlaceholder" class="generation-feedback-preview" aria-hidden="true" hidden></div></div>
-      <div id="studioResultFrame" class="studio-result-frame" hidden>
-        <!-- impeccable-disable-next-line broken-image: 只有实际任务成功后才设置src并显示结果 -->
-        <img id="studioResultImage" alt="AI渲染台实际生成结果" />
-        <div id="studioCompareOverlay" class="studio-compare-overlay" hidden><img id="studioCompareOriginal" alt="上传的原模型图" /><span class="studio-compare-label original">原模型</span></div>
-        <div id="studioCompareLine" class="studio-compare-line" hidden></div><span id="studioRenderedLabel" class="studio-compare-label rendered" hidden>渲染结果</span>
-      </div>
-      <div id="studioResultActions" class="studio-result-actions" hidden><span id="studioResultMeta" class="studio-result-meta"></span><label><input id="studioCompareEnabled" type="checkbox" />原图对比</label><button id="studioDownload" type="button">下载 PNG</button></div>
-      <div id="studioSync" class="studio-sync" role="status" aria-live="polite" hidden><span id="studioSyncStatus"></span><a id="studioRecordLink" target="_blank" rel="noopener noreferrer" hidden>查看飞书记录<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10" /></svg></a><button id="studioRetrySync" type="button" hidden>仅重试飞书同步</button></div>
-      <input id="studioCompareRange" class="studio-compare-range" type="range" min="0" max="100" value="50" aria-label="原图与渲染图对比位置" hidden />
+      <div id="studioResultActions" class="studio-result-actions" hidden><button id="studioReuse" class="studio-reuse-button" type="button" aria-label="复用参数" title="复用参数" disabled><svg aria-hidden="true"><use href="/icons/workbench.svg#reuse"></use></svg></button></div>
+      <div id="studioResultFrame" class="result-gallery studio-result-gallery" role="group" aria-label="渲染结果" hidden></div>
     </div>
   </div>
   <footer id="studioStageFooter" class="studio-stage-footer" hidden><div id="studioCanvasTools"></div></footer>`;
@@ -89,7 +87,7 @@ if (mountWorkspaceControls("aiRenderStudio", by("studioSettingsForm"), by("studi
   by("studioRenderSettings").remove();
   document.body.classList.add("studio-integrated");
 } else {
-  void import("./custom-select.js?v=10");
+  void import("./custom-select.js?v=11");
 }
 function byInStage(id) { return stage.querySelector(`#${id}`); }
 settings.querySelector("h2").textContent = "光线设置";
@@ -119,6 +117,13 @@ function lightingPreset() {
   const selection = lighting.value();
   return selection.mode === "unselected" ? null : { id: selection.presetId, version: selection.version, sha256: selection.sha256 };
 }
+function supportsDraftPrompt(draft) {
+  return draft && config?.prompt?.available && config.prompt.version === draft.input.studioPromptVersion
+    && config.prompt.sha256 === draft.input.studioPromptSha256 && imageCounts().includes(draft.input.imageCount ?? 1);
+}
+const imageCounts = () => config?.imageCounts || [1];
+const imageCount = () => Number(by("studioImageCount").value);
+const hasPendingSync = () => studioOutcomes(resultJob?.result).some(item => item.value?.sync?.status === "pending");
 
 // --- 配置、上传与表单状态 ---
 async function loadConfig(force = false) {
@@ -139,6 +144,8 @@ async function loadConfig(force = false) {
     relight.configure(config);
     lighting.setAvailability({ available: false, presets: [], reason: config.reason });
   } finally {
+    by("studioImageCountField").hidden = imageCounts().length <= 1;
+    for (const option of by("studioImageCount").options) option.disabled = !imageCounts().includes(Number(option.value));
     refresh.disabled = false; refresh.setAttribute("aria-busy", "false");
   }
   render();
@@ -151,6 +158,8 @@ function render() {
   if (sourcePreview.hidden && sourcePreview.src) sourcePreview.removeAttribute("src");
   else if (!sourcePreview.hidden && sourcePreview.src !== source.dataUrl) sourcePreview.src = source.dataUrl;
   const busy = generating || uploadPending;
+  by("studioResultActions").hidden = !resultDraft || by("studioResultFrame").hidden;
+  by("studioReuse").disabled = busy || !supportsDraftPrompt(resultDraft);
   const showProgress = generating && resume.hidden;
   by("studioJobTitle").hidden = generating;
   by("studioJobMessage").classList.toggle("generation-feedback-text", showProgress);
@@ -159,12 +168,15 @@ function render() {
   upload.disabled = replaceSource.disabled = input.disabled = by("studioRemoveSource").disabled = busy;
   by("studioPrompt").disabled = busy;
   by("studioRenderStyle").disabled = busy;
+  by("studioImageCount").disabled = busy;
   by("studioAdvancedToggle").disabled = busy || !source;
   by("studioLightingPresets").inert = busy;
   settings.inert = busy; toolbar.inert = busy; preview.inert = busy || selectedTab !== "preview";
   by("studioUploadPolicy").textContent = `PNG / JPEG / WebP · 单张 ${Math.floor(studioImagePolicy().maxBytesPerImage / (1024 * 1024))}MB`;
   by("studioSourceCount").textContent = source ? "1 / 1" : "0 / 1";
-  const issue = config?.available ? source ? relight.validate()?.message || lighting.validation() : "" : config?.reason || "正在读取渲染配置。";
+  const issue = config?.available ? source ? relight.validate()?.message || lighting.validation()
+    || (!imageCounts().includes(imageCount()) ? "当前服务不支持已选生成张数，请刷新或修改张数。" : "") : ""
+    : config?.reason || "正在读取渲染配置。";
   generate.disabled = busy || !source || Boolean(issue);
   generate.setAttribute("aria-busy", String(generating));
   by("studioActions").classList.toggle("is-busy", generating);
@@ -182,6 +194,14 @@ async function chooseFile(file) {
   if (file.size > studioImagePolicy().maxBytesPerImage) { showError("studioUploadError", `模型图超过${formatBytes(studioImagePolicy().maxBytesPerImage)}，请压缩后重新添加。${source ? "当前原图已保留。" : ""}`); return; }
   await loadSource(() => readFileAsInput(file));
 }
+function renderSource() {
+  by("studioSourceSummary").hidden = !source;
+  upload.hidden = Boolean(source);
+  if (!source) { by("studioSourceThumbnail").removeAttribute("src"); return; }
+  by("studioSourceThumbnail").src = source.dataUrl;
+  by("studioSourceName").textContent = source.name; by("studioSourceName").title = source.name;
+  by("studioSourceDimensions").textContent = `${source.width} × ${source.height} · ${formatBytes(source.size)} · 可替换`;
+}
 async function loadSource(readSource) {
   if (generating || uploadPending) return;
   const sequence = ++uploadSequence; showError("studioUploadError");
@@ -191,12 +211,10 @@ async function loadSource(readSource) {
     const next = { ...value, ...dimensions, id: crypto.randomUUID() }, issue = relightImageIssue(next, studioImagePolicy());
     if (issue) throw new Error(issue);
     if (sequence !== uploadSequence) return;
-    source = next; result = null; job = null; comparisonSource = null; saveJobId(null);
-    showError("studioRequestError"); resume.hidden = true; stopPoll();
-    by("studioSourceThumbnail").src = next.dataUrl; by("studioSourceSummary").hidden = false; upload.hidden = true;
-    by("studioSourceName").textContent = next.name; by("studioSourceName").title = next.name;
-    by("studioSourceDimensions").textContent = `${next.width} × ${next.height} · ${formatBytes(next.size)} · 可替换`;
-    clearResult(); relight.activate(); setTab("result");
+    source = next; renderSource();
+    showError("studioRequestError"); resume.hidden = true;
+    if (!resultJob) { job = null; saveJobId(null); stopPoll(); clearResult(); }
+    relight.activate(); setTab(resultJob ? "preview" : "result");
   } catch (error) {
     if (sequence === uploadSequence) showError("studioUploadError", `${error.message}。${source ? "当前原图已保留。" : "请重新选择图片。"}`);
   } finally { if (sequence === uploadSequence) { uploadPending = false; render(); } }
@@ -210,9 +228,9 @@ for (const target of [upload, replaceSource]) {
 }
 by("studioRemoveSource").addEventListener("click", () => {
   if (generating) return;
-  ++uploadSequence; source = null; result = null; job = null; comparisonSource = null; saveJobId(null); stopPoll();
-  by("studioSourceSummary").hidden = true; by("studioSourceThumbnail").removeAttribute("src"); upload.hidden = false;
-  showError("studioUploadError"); showError("studioRequestError"); resume.hidden = true; clearResult();
+  ++uploadSequence; uploadPending = false; source = null; renderSource();
+  showError("studioUploadError"); showError("studioRequestError"); resume.hidden = true;
+  if (!resultJob) { job = null; saveJobId(null); stopPoll(); clearResult(); }
   relight.restore({ templateKey: "custom", blendMode: "balanced", originalLights: { action: "keep" }, lights: [], outputResolution: "1K", quality: "medium" });
   setTab("result"); render();
 });
@@ -225,12 +243,21 @@ by("studioRenderStyle").addEventListener("change", () => {
 // --- 仅START提交一次；异常只按原jobId查询，不自动重发收费请求 ---
 function stopPoll() { clearTimeout(pollTimer); pollTimer = null; }
 function pausePolling(error) {
-  if (job?.status === "success" && result) {
+  if (job?.status === "success" && resultJob) {
     stopPoll(); syncReadError = error.message; renderSync(); return;
   }
   stopPoll(); generating = true; resume.hidden = false;
   const text = `任务状态暂未确认：${error.message}。点击“检查现有任务”继续查询，不会重新提交。`;
   showError("studioRequestError", text); by("studioJobMessage").textContent = text; render();
+}
+function restorePreviousResult() {
+  if (!resultJob) return;
+  job = resultJob;
+  saveJobId(resultJob.jobId);
+  showResultGallery();
+  setTab("result");
+  renderSync();
+  if (hasPendingSync()) pollTimer = setTimeout(queryJob, 1800);
 }
 async function queryJob() {
   if (!savedJobId || queryingId === savedJobId) return;
@@ -243,7 +270,9 @@ async function queryJob() {
     if (queriedId !== savedJobId) return;
     if (error.message === "AI渲染台任务不存在或已过期") {
       stopPoll(); generating = false; resume.hidden = true; saveJobId(null);
-      if (job?.status === "success" && result) { syncReadError = "任务已过期，无法继续查询飞书同步状态"; renderSync(); render(); return; }
+      if (job?.status === "success" && resultJob) { syncReadError = "任务已过期，无法继续查询飞书同步状态"; renderSync(); render(); return; }
+      submittedDraft = null;
+      restorePreviousResult();
       by("studioJobTitle").textContent = "任务未找到或已过期";
       by("studioJobMessage").textContent = "未恢复到现有任务。请检查设置后手动发起新任务。";
       showError("studioRequestError", "任务不存在或已过期，已解除等待；不会自动重新生成。"); render();
@@ -259,31 +288,45 @@ function applyJob(next) {
   const jobMessage = by("studioJobMessage");
   if (jobMessage.textContent !== message) jobMessage.textContent = message;
   if (next.status === "success") {
-    const previousResultUrl = result?.images?.[0]?.url;
-    result = next.result;
-    if (!result?.images?.[0]?.url) {
-      showResultError("任务已结束，但未取得可展示的图片。请保留任务页面检查服务日志。");
-    } else if (previousResultUrl !== result.images[0].url) { displayResult(result, shouldReveal); setTab("result"); }
     stopPoll();
+    const sameJob = resultJob?.jobId === next.jobId;
+    const outcomes = studioOutcomes(next.result);
+    if (!outcomes.some(item => item.url)) {
+      submittedDraft = null;
+      showResultError("任务已结束，但未取得可展示的图片。请保留任务页面检查服务日志。");
+      restorePreviousResult();
+      render(); return;
+    }
+    if (!sameJob) {
+      resultDraft = submittedDraft?.jobId === next.jobId ? submittedDraft : null;
+      submittedDraft = null;
+      comparisonSource = resultDraft?.source.dataUrl ?? null;
+    }
+    resultJob = next;
+    if (!sameJob) { renderResultCards(outcomes, shouldReveal); showResultGallery(); setTab("result"); }
     syncReadError = ""; renderSync();
-    if (result?.sync?.status === "pending") pollTimer = setTimeout(queryJob, 1800);
+    if (hasPendingSync()) pollTimer = setTimeout(queryJob, 1800);
   } else if (next.status === "failed" || next.status === "error") {
     stopPoll(); by("studioJobTitle").textContent = "本次渲染未完成";
     by("studioJobMessage").textContent = next.error || next.message || "请检查设置后手动发起新任务。";
+    submittedDraft = null;
+    restorePreviousResult();
     showError("studioRequestError", next.error || "本次渲染失败；不会自动重新生成。");
   } else { stopPoll(); pollTimer = setTimeout(queryJob, 1800); }
   render();
 }
 generate.addEventListener("click", async () => {
-  if (generating || uploadPending || !source) return;
+  if (generate.disabled || generating || uploadPending || !source) return;
   const issue = relight.validate(); if (issue) { showError("studioRequestError", issue.message); return; }
   const lightingIssue = lighting.validation(); if (lightingIssue) { showError("studioRequestError", lightingIssue); return; }
   const identity = config?.prompt;
   if (!identity?.available || identity.code !== "ai-render-studio" || !identity.version || !identity.sha256) { showError("studioRequestError", "渲染配置未完整加载，请先刷新光线设置。"); return; }
   const jobId = `studio-${crypto.randomUUID()}`;
-  const submitted = { ...relight.value(), templateKey: "custom", lightingPreset: lightingPreset(), referenceImages: [{ name: source.name, type: source.type, size: source.size, dataUrl: source.dataUrl }],
-    modelKey: relight.value().modelKey || RELIGHT_MODEL_KEY, materialMode: "faithful", renderStyle, prompt: by("studioPrompt").value.trim(), studioPromptVersion: identity.version, studioPromptSha256: identity.sha256 };
-  comparisonSource = source.dataUrl; result = null;
+  const controls = relight.value(), prompt = by("studioPrompt").value;
+  const submitted = { ...controls, templateKey: "custom", lightingPreset: lightingPreset(), referenceImages: [{ name: source.name, type: source.type, size: source.size, dataUrl: source.dataUrl }],
+    modelKey: controls.modelKey || RELIGHT_MODEL_KEY, materialMode: "faithful", renderStyle, prompt: prompt.trim(), studioPromptVersion: identity.version, studioPromptSha256: identity.sha256 };
+  if (imageCount() > 1) submitted.imageCount = imageCount();
+  submittedDraft = { jobId, source, input: submitted, prompt, lighting: lighting.value() };
   job = { jobId, status: "running", message: "正在准备光源方案与材质表现…" };
   revealJobId = jobId;
   generating = true; saveJobId(jobId); clearResult(); showError("studioRequestError"); resume.hidden = true;
@@ -295,47 +338,123 @@ generate.addEventListener("click", async () => {
   } catch (error) { pausePolling(error); await queryJob(); }
 });
 resume.addEventListener("click", () => { if (!savedJobId) return; resume.hidden = true; void queryJob(); });
+by("studioReuse").addEventListener("click", () => {
+  if (by("studioReuse").disabled || !supportsDraftPrompt(resultDraft)) return;
+  source = resultDraft.source; renderSource();
+  renderStyle = resultDraft.input.renderStyle;
+  const style = by("studioRenderStyle"); style.value = renderStyle; style.dispatchEvent(new Event("change"));
+  const prompt = by("studioPrompt"); prompt.value = resultDraft.prompt; prompt.dispatchEvent(new Event("input"));
+  const count = by("studioImageCount"); count.value = String(resultDraft.input.imageCount ?? 1); count.dispatchEvent(new Event("change"));
+  relight.restore(resultDraft.input); lighting.restore(resultDraft.lighting);
+  showError("studioUploadError"); showError("studioRequestError");
+  setTab("preview");
+});
+by("studioImageCount").addEventListener("change", render);
 
-// --- 只展示真实结果，原图对比使用该次任务冻结的源图 ---
+// --- 批次直接显示各张结果，后续轮询只更新对应的归档回执 ---
+const imageViewer = bindResultImageViewer();
 function clearResult() {
   by("studioEmptyState").hidden = Boolean(job); by("studioJobState").hidden = !job;
   by("studioResultFrame").hidden = true; by("studioResultActions").hidden = true;
-  const image = by("studioResultImage");
-  cancelGenerationReveal(image);
-  image.removeAttribute("src"); by("studioCompareOriginal").removeAttribute("src");
-  syncReadError = ""; syncRetrying = false; by("studioSync").hidden = true;
-  by("studioRecordLink").removeAttribute("href");
-  by("studioCompareEnabled").checked = false; by("studioCompareRange").value = "50"; updateComparison();
+  for (const { image } of resultCards.values()) cancelGenerationReveal(image);
+  syncReadError = ""; syncRetry = null;
+}
+function showResultGallery() {
+  by("studioEmptyState").hidden = true;
+  by("studioJobState").hidden = true;
+  by("studioResultFrame").hidden = false;
+}
+function showResultError(message) {
+  generating = false; by("studioJobTitle").textContent = "未取得可展示的结果";
+  by("studioJobMessage").textContent = message;
+  by("studioEmptyState").hidden = true; by("studioJobState").hidden = false;
+  by("studioResultFrame").hidden = true; by("studioResultActions").hidden = true;
+  showError("studioRequestError", message);
 }
 function safeResultUrl(value) {
   if (typeof value !== "string") return null;
   if (/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(value)) return value;
   try { const url = new URL(value, location.href); return url.origin === location.origin && ["http:", "https:"].includes(url.protocol) ? url.href : null; } catch { return null; }
 }
-function showResultError(message) {
-  generating = false; by("studioJobTitle").textContent = "未取得可展示的结果";
-  by("studioJobMessage").textContent = message;
-  by("studioEmptyState").hidden = true; by("studioJobState").hidden = false; by("studioResultFrame").hidden = true; by("studioResultActions").hidden = true;
-  by("studioCompareRange").hidden = true;
-  showError("studioRequestError", message);
+function studioOutcomes(result) {
+  if (!result) return [];
+  const entries = result.outcomes ?? [{ index: null, status: "fulfilled", value: result }];
+  return entries.map(outcome => ({ ...outcome,
+    url: outcome.status === "fulfilled" ? safeResultUrl(outcome.value?.images?.[0]?.url) : null }));
 }
-function displayResult(value, shouldReveal) {
-  const url = safeResultUrl(value.images?.[0]?.url);
-  if (!url) { showResultError("结果图片地址无效，已阻止展示与下载。"); return; }
-  const image = by("studioResultImage");
-  cancelGenerationReveal(image);
-  image.src = url; by("studioEmptyState").hidden = true; by("studioResultFrame").hidden = false; by("studioJobState").hidden = true; by("studioResultActions").hidden = false;
-  if (shouldReveal) revealGenerationImage(image);
-  const size = value.request?.size?.replace("x", " × ") || "原生PNG";
+function studioResultMeta(value) {
+  const { actualOutputWidth, actualOutputHeight } = value.upstream?.metadata || {};
+  const size = actualOutputWidth && actualOutputHeight ? `${actualOutputWidth} × ${actualOutputHeight}`
+    : value.request?.size?.replace("x", " × ");
   const styleKey = value.request?.renderStyle || value.upstream?.metadata?.renderStyle;
   const style = config?.renderStyles?.find(item => item.key === styleKey)?.label || "写实摄影";
   const preset = value.request?.lightingPreset;
   const lightingName = preset?.name || (Object.hasOwn(value.request || {}, "lightingPreset") ? "原光影" : "");
-  by("studioResultMeta").textContent = `${lightingName ? `${lightingName} · ` : ""}${style} · ${size}${Number.isFinite(value.durationMs) ? ` · ${(value.durationMs / 1000).toFixed(1)} 秒` : ""}`;
-  by("studioCompareEnabled").disabled = !comparisonSource;
-  by("studioCompareEnabled").parentElement.title = comparisonSource ? "" : "刷新后的任务没有原图副本，暂不提供对比";
-  if (comparisonSource) by("studioCompareOriginal").src = comparisonSource;
-  updateComparison();
+  return [size, value.request?.outputFormat?.toUpperCase() || "PNG", lightingName, style].filter(Boolean).join(" · ");
+}
+function resultElement(tag, className, text) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text) element.textContent = text;
+  return element;
+}
+function renderResultCards(outcomes, reveal) {
+  const gallery = by("studioResultFrame");
+  resultCards.clear();
+  gallery.replaceChildren(...outcomes.map(({ index, value, url, reason }) => {
+    const label = index === null ? "渲染结果" : `第 ${index + 1} 张`;
+    const model = config?.models?.find(item => item.key === value?.request?.modelKey)?.label || value?.request?.model;
+    const title = url && model ? (index === null ? model : `${model} · ${label}`) : label;
+    const card = resultElement("article", "result-card");
+    const heading = resultElement("strong", null, title);
+    if (!url) {
+      card.className = "result-card failed";
+      const copy = resultElement("div");
+      copy.append(heading, resultElement("p", null, reason?.message || "未读取到成图"));
+      card.append(resultElement("div", "result-card-error", "!"), copy);
+      return card;
+    }
+    const image = resultElement("img");
+    image.alt = `AI渲染台${label}`;
+    const original = comparisonSource ? { dataUrl: comparisonSource } : null;
+    const { media, toggle } = comparisonMedia(image, original, label);
+    media.classList.add("result-image-download-surface");
+    imageViewer.bind(media, image, { renderComparison: toggle && (preview => comparisonMedia(
+      preview, original, label, media.classList.contains("comparison-active"),
+    )) });
+    const download = resultElement("button", "result-image-download");
+    download.type = "button"; download.title = `下载${label}`; download.setAttribute("aria-label", download.title);
+    download.innerHTML = DOWNLOAD_ICON;
+    download.addEventListener("click", () => downloadResult(url, index));
+    media.append(download);
+    const info = resultElement("footer", "result-card-info");
+    const summary = resultElement("div", "result-card-summary");
+    const identity = resultElement("div", "result-card-title");
+    identity.append(heading);
+    if (Number.isFinite(value.durationMs)) {
+      identity.append(resultElement("span", "result-card-duration", `${(value.durationMs / 1000).toFixed(1)} 秒`));
+    }
+    const actions = resultElement("div", "result-card-actions");
+    const sync = resultElement("div", "result-card-sync studio-sync");
+    const status = resultElement("span", "studio-sync-status");
+    status.setAttribute("role", "status");
+    const link = resultElement("a", "result-record-link", "飞书记录");
+    link.hidden = true; link.rel = "noopener noreferrer"; link.target = "_blank";
+    const retry = resultElement("button", "result-download-button"); retry.type = "button"; retry.hidden = true;
+    retry.addEventListener("click", () => void retryArchive(index));
+    sync.append(status, link, retry);
+    actions.append(sync);
+    if (toggle) actions.append(toggle);
+    summary.append(identity, actions);
+    info.append(summary, resultElement("p", "result-card-meta", studioResultMeta(value)));
+    image.addEventListener("error", () => info.append(resultElement("p", "studio-error", "结果图片读取失败，可关闭后重试查看。")));
+    image.src = url;
+    card.append(media, info);
+    resultCards.set(index, { image, sync, status, link, retry });
+    return card;
+  }));
+  gallery.classList.toggle("multiple", outcomes.length > 1);
+  if (reveal) for (const { image } of resultCards.values()) revealGenerationImage(image);
 }
 
 // --- 归档状态跟随同一job查询；失败只重试现有图片同步 ---
@@ -346,48 +465,51 @@ function safeRecordUrl(value) {
   } catch { return null; }
 }
 function renderSync() {
-  const sync = result?.sync, container = by("studioSync"), retry = by("studioRetrySync");
-  if (!result) { container.hidden = true; return; }
-  container.hidden = false; container.dataset.status = syncReadError ? "unknown" : sync?.status || "unknown";
-  const messages = { pending: "图片已生成，正在同步飞书…", success: "图片已生成，飞书同步成功", failed: `图片已生成，飞书同步失败${sync?.error ? `：${sync.error}` : ""}` };
-  by("studioSyncStatus").textContent = syncRetrying ? "正在重新同步已有图片，不会重新生成…" : syncReadError ? `图片已生成，飞书同步状态暂未确认：${syncReadError}` : messages[sync?.status] || "图片已生成，未取得飞书同步状态";
-  const href = safeRecordUrl(sync?.recordUrl), link = by("studioRecordLink");
-  link.hidden = !href; if (href) link.href = href; else link.removeAttribute("href");
-  retry.hidden = !savedJobId || !syncReadError && sync?.status !== "failed";
-  retry.disabled = syncRetrying;
-  retry.textContent = syncRetrying ? "同步中" : syncReadError ? "检查飞书同步" : "仅重试飞书同步";
+  for (const { index, value } of studioOutcomes(resultJob?.result)) {
+    const card = resultCards.get(index);
+    if (!card) continue;
+    const { sync: container, status, link, retry } = card;
+    const sync = value?.sync, retrying = syncRetry?.index === index;
+    const readError = sync?.status === "success" ? "" : syncReadError;
+    container.dataset.status = readError ? "unknown" : sync?.status || "unknown";
+    const messages = { pending: "正在同步飞书…", success: "已同步飞书",
+      failed: `飞书同步失败${sync?.error ? `：${sync.error}` : ""}` };
+    const message = retrying ? "正在检查飞书同步…" : readError ? `飞书同步状态暂未确认：${readError}`
+      : messages[sync?.status] || "未取得飞书同步状态";
+    if (status.textContent !== message) status.textContent = message;
+    const href = safeRecordUrl(sync?.recordUrl);
+    link.hidden = !href; if (href) link.href = href; else link.removeAttribute("href");
+    retry.hidden = !savedJobId || !readError && sync?.status !== "failed" && !retrying;
+    retry.disabled = Boolean(syncRetry);
+    retry.textContent = retrying ? "同步中" : readError ? "检查飞书同步" : "仅重试飞书同步";
+  }
 }
-by("studioRetrySync").addEventListener("click", async () => {
-  if (!savedJobId || syncRetrying) return;
-  if (syncReadError) { by("studioRetrySync").disabled = true; await queryJob(); return; }
-  if (result?.sync?.status !== "failed") return;
-  const retryJobId = savedJobId; syncRetrying = true; renderSync();
+async function retryArchive(index) {
+  if (!savedJobId || syncRetry) return;
+  const outcome = studioOutcomes(resultJob?.result).find(item => item.index === index);
+  if (!outcome?.url || !syncReadError && outcome.value?.sync?.status !== "failed") return;
+  const retryJobId = savedJobId;
+  const retry = { index };
+  syncRetry = retry; renderSync();
   try {
-    const response = await api(`${API_ROOT}/jobs/${encodeURIComponent(retryJobId)}/sync-retry`, { method: "POST", body: "{}" });
+    if (syncReadError) { await queryJob(); return; }
+    const body = index === null ? "{}" : JSON.stringify({ index: index + 1 });
+    const response = await api(`${API_ROOT}/jobs/${encodeURIComponent(retryJobId)}/sync-retry`, { method: "POST", body });
     if (retryJobId !== savedJobId) return;
     applyJob(response.job || response);
   } catch (error) {
     if (retryJobId !== savedJobId) return;
     syncReadError = error.message;
-  } finally { if (retryJobId === savedJobId) { syncRetrying = false; renderSync(); } }
-});
-function updateComparison() {
-  const active = Boolean(by("studioCompareEnabled")?.checked && comparisonSource);
-  for (const id of ["studioCompareOverlay", "studioCompareLine", "studioRenderedLabel", "studioCompareRange"]) by(id).hidden = !active;
-  const value = Number(by("studioCompareRange").value);
-  by("studioCompareOverlay").style.clipPath = `inset(0 ${100 - value}% 0 0)`;
-  by("studioResultFrame").style.setProperty("--compare-position", `${value}%`);
+  } finally { if (syncRetry === retry) { syncRetry = null; renderSync(); } }
 }
-by("studioCompareEnabled").addEventListener("change", updateComparison);
-by("studioCompareRange").addEventListener("input", updateComparison);
-by("studioResultImage").addEventListener("error", () => { if (result) { showResultError("结果图片读取失败；本次任务不会自动重新生成。"); render(); } });
-by("studioDownload").addEventListener("click", () => {
-  const url = safeResultUrl(result?.images?.[0]?.url); if (!url) return;
-  const link = document.createElement("a"); link.href = url; link.download = `AI渲染台-${new Date().toISOString().replace(/[:.]/g, "-")}.png`; document.body.append(link); link.click(); link.remove();
-});
+function downloadResult(url, index) {
+  const link = document.createElement("a"); link.href = url;
+  link.download = `AI渲染台-${index === null ? "" : `${index + 1}-`}${new Date().toISOString().replace(/[:.]/g, "-")}.png`;
+  document.body.append(link); link.click(); link.remove();
+}
 window.addEventListener("pagehide", stopPoll);
 function resumeFollowingJob() {
-  const pending = generating || job?.status === "success" && result?.sync?.status === "pending";
+  const pending = generating || job?.status === "success" && hasPendingSync();
   if (!document.hidden && pending && savedJobId && !pollTimer && resume.hidden && !syncReadError) void queryJob();
 }
 window.addEventListener("pageshow", resumeFollowingJob);

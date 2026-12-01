@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖美化六档规范化/白模纯词/光影转换/精模及全景光影版本SHA准备、独立超分双噪声合同、GPT打光/多光源准入、生成服务、任务注册表、Flux后置超分身份及尺寸规划、模型目录、Schema与JSON读写
- * [OUTPUT]: 含GPT2.6 Sunburst/Flare独立模型身份； 对外提供独立超分双噪声入队前400准入及数值冻结、Flux4K/6K后置超分身份冻结与Agent/收费前尺寸准入、局部消除操作冻结、运行进程功能及美化/全景多光影能力目录、各组合限额、打光正文/飞书全景规则身份冻结和任务入队/查询
+ * [OUTPUT]: 含GPT2.6 Sunburst/Flare独立模型身份； 对外提供独立超分双噪声入队前400准入及数值冻结、Flux4K/6K后置超分身份冻结与Agent/收费前尺寸准入、局部消除操作冻结、运行进程功能及美化/全景多光影能力目录、各组合限额、打光正文/飞书全景规则身份冻结和任务入队/查询。图片工具同一配置可生成 1–4 张，保留逐张结果与归档身份。
  * [POS]: src 的日常生图 HTTP 适配层，从 server.mjs 抽离以给 Beta跑图独立 API 留出根入口边界，并作为前台提交到飞书同步的后端准入门
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -25,6 +25,9 @@ import { effectBeautificationPreset } from "./effect-beautification-workflow.mjs
 import { REFINED_LIGHTING_PRESET_EXECUTIONS } from "../public/refined-flux-reference.js";
 import { prepareLightingTransferInput, validateLightingTransferInput } from "./lighting-transfer-workflow.mjs";
 import { normalizeImageUpscaleNoise } from "./image-upscale-workflow.mjs";
+import { GENERATION_COUNT_VALUES } from "../public/generation-count.js";
+
+const REPEATABLE_IMAGE_TOOLS = ["imageUpscale", "imageOutpaint", "imageMultiAngle", "imageMaskFill", "imageRelight"];
 
 const FEATURE_MODES = new Set([
   "effectEnhancement",
@@ -50,6 +53,7 @@ export function supportedGenerationFeatureModes() {
 
 export function supportedGenerationFeatureCapabilities() {
   return Object.freeze({
+    ...Object.fromEntries(REPEATABLE_IMAGE_TOOLS.map(mode => [mode, Object.freeze({ multipleOutputs: true })])),
     panoramaEnhancement: Object.freeze({ multipleLightingSelections: true }),
     whiteModel: Object.freeze({ promptLighting: true }),
     effectBeautification: Object.freeze({ promptLighting: true, multipleLightingSelections: true }),
@@ -91,7 +95,7 @@ export function createGenerationJobApiHandler({
 
     const body = await readJson(request);
     const featureMode = String(body.featureMode || "");
-    const localImageRequest = ["imageUpscale", "imageOutpaint", "imageMultiAngle", "imageMaskFill", "imageRelight"].includes(featureMode);
+    const localImageRequest = REPEATABLE_IMAGE_TOOLS.includes(featureMode);
     const sharedInput = body.sharedInput && typeof body.sharedInput === "object" ? body.sharedInput : {};
     let imageStage = "comfyUi";
     const jobId = String(body.jobId || "");
@@ -118,6 +122,11 @@ export function createGenerationJobApiHandler({
     }
     if (items.length < 1) {
       sendJson(response, 400, { error: "生成任务至少需要 1 个生成项" });
+      return true;
+    }
+    const outputCount = body.imageCount === undefined ? 1 : body.imageCount;
+    if (body.imageCount !== undefined && (!localImageRequest || items.length !== 1 || !GENERATION_COUNT_VALUES.includes(outputCount))) {
+      sendJson(response, 400, { error: "图片工具需提交一份设置，生成张数为 1–4 张" });
       return true;
     }
     if (!localImageRequest) {
@@ -419,17 +428,20 @@ export function createGenerationJobApiHandler({
         return true;
       }
     }
+    const work = outputCount === 1 ? items : Array.from({ length: outputCount }, (_, index) => ({
+      ...items[0], label: `${items[0].label} · ${index + 1}/${outputCount}`,
+    }));
     const job = generationJobs.enqueue(
       jobId,
       {
         featureMode,
         stages: localImageRequest || featureMode === "panoramaEnhancement" ? { [imageStage]: "submitting" } : null,
-        total: items.length,
+        total: work.length,
       },
       async (update) => ({
         outcomes: await runGenerationJobBatch({
           concurrency: body.forcePromptRegeneration ? 1 : 2,
-          items,
+          items: work,
           onProgress({ completed, total }) {
             update({ completed, message: `已完成 ${completed} / ${total} 张图` });
           },
@@ -437,7 +449,7 @@ export function createGenerationJobApiHandler({
             return generationService.executeForMode(featureMode, {
               ...sharedInput,
               ...(item.input || {}),
-              batchCount: items.length,
+              batchCount: work.length,
               batchId: body.batchId || null,
               batchIndex: index + 1,
               forcePromptRegeneration:

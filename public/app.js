@@ -1,17 +1,17 @@
 /**
  * [INPUT]: 依赖生成尺寸控制器的后置KS输入/旧进程门禁、效果图美化六氛围/新增纯词光影控制器、ai-render-studio-host保活宿主、白模光影、质感Prompt、精模光影、图片工具、任务/飞书状态、首页对话及设计/模型/上传/结果与连接中心
- * [OUTPUT]: 提供首页自由生图、同对话完整历史卡片、已选功能原表单、内嵌画布与独立原图/模型/尺寸/张数草稿、共享任务；提供AI渲染人物宠物独立功能导航；异步普通模型刷新不覆盖图片工具尺寸与参数；提供效果图美化六档/九卡混合多选×模型×每模板张数、逐项标签与旧进程门禁；提供AI渲染台正式目录分流与保活宿主，隔离旧START且保留输入任务；白模默认自动/单卡纯词光影、能力门禁及Prompt复用指纹隔离；AI渲染光影转换卡片双图迁移/独立补充要求与规则冻结；运行进程不支持新功能时阻止START/重试；全景R5_4多光影×模型独立对比/逐卡标签与旧进程多选门禁、自定义要求； 对外提供质感增强飞书固定Prompt版本冻结/可用性门禁及单图入口、GPT点线面打光/逐灯两模式、二次编辑与URL功能直达、按功能任务恢复与飞书记录、生图/二次编辑与三引擎扩图的飞书同步合同阻断、超分保留本机路径；旧房独立Prompt配置/版本记忆与共享单流程、精模默认Banana2.1/其余默认Flux2 Klein、多角度生成与飞书同步、连接/换Key后的权限刷新、任务恢复与图片工具画布/进度/准入、效果图/全景美化、房型家具、精模预设/上传参考及Flux双图尺寸切换、白模/空房/旧房/风格转换设计配置、双参考图、旧房独立Flux负向草稿、模型×精模模式展开/单模型每模式多张与独立飞书反馈
+ * [OUTPUT]: 绑定当前功能布局并切换首帧隔离与错误态；提供首页自由生图、同对话完整历史卡片、已选功能原表单、内嵌画布与独立原图/模型/尺寸/张数草稿、共享任务；提供AI渲染人物宠物独立功能导航；异步普通模型刷新不覆盖图片工具尺寸与参数；提供效果图美化六档/九卡混合多选×模型×每模板张数、逐项标签与旧进程门禁；提供AI渲染台正式目录分流与保活宿主，隔离旧START且保留输入任务；白模默认自动/单卡纯词光影、能力门禁及Prompt复用指纹隔离；AI渲染光影转换卡片双图迁移/独立补充要求与规则冻结；运行进程不支持新功能时阻止START/重试；全景R5_4多光影×模型独立对比/逐卡标签与旧进程多选门禁、自定义要求； 对外提供质感增强飞书固定Prompt版本冻结/可用性门禁及单图入口、GPT点线面打光/逐灯两模式、二次编辑与URL功能直达、按功能任务恢复与飞书记录、生图/二次编辑与三引擎扩图的飞书同步合同阻断、超分保留本机路径；旧房独立Prompt配置/版本记忆与共享单流程、精模默认Banana2.1/其余默认Flux2 Klein、多角度生成与飞书同步、连接/换Key后的权限刷新、任务恢复与图片工具画布/进度/准入、效果图/全景美化、房型家具、精模预设/上传参考及Flux双图尺寸切换、白模/空房/旧房/风格转换设计配置、双参考图、旧房独立Flux负向草稿、模型×精模模式展开/单模型每模式多张与独立飞书反馈，多模型时显示当前参数来源。成功成片与首页历史可复用冻结的素材和参数，图片工具可按运行配置选张数。
  * [POS]: public 的生成状态编排器，不接触 OneAPI Key、ComfyUI 地址、Prompt 正文或 SeedVR2 工作流正文
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { isEmptyRoomDesign } from "./room-renovation.js";
-import { bindAiRenderStudioHost } from "./ai-render-studio-host.js?v=17";
+import { bindAiRenderStudioHost } from "./ai-render-studio-host.js?v=18";
 import { SCENE_CAST_MODE } from "./scene-cast-handoff.js";
 import { FURNITURE_SHOWCASE_MODE } from "./furniture-showcase-config.js";
 import { bindConfigRefresh, effectEnhancementPromptStatus } from "./config-refresh.js";
 import { bindConnectionCenter } from "./connection-center.js?v=10";
 import { createAppElements } from "./app-elements.js?v=2";
-import { bindFeatureDrafts, designPromptConfiguration, designSourceValidation, loadWorkbenchStartup, platformStyleAvailability, renderConnectionAvailability, renderPromptAgentContext as renderAgentContext, renderPromptAgentModels as renderAgentControls, renderQualityControl, updateReferenceRequirements as renderReferenceControls } from "./app-config-controls.js?v=5";
+import { bindFeatureDrafts, designPromptConfiguration, designSourceValidation, loadWorkbenchStartup, platformStyleAvailability, renderConnectionAvailability, renderModelParameterNote, renderPromptAgentContext as renderAgentContext, renderPromptAgentModels as renderAgentControls, renderQualityControl, updateReferenceRequirements as renderReferenceControls } from "./app-config-controls.js?v=6";
 import { bindDesignInputs } from "./design-inputs.js?v=5";
 import { bindPanoramaLightingControls } from "./panorama-lighting-controls.js";
 import { bindLightingTransferControls } from "./lighting-transfer-controls.js";
@@ -19,25 +19,25 @@ import { bindEffectBeautificationControls } from "./effect-beautification-contro
 import { bindFluxNegativePrompt } from "./flux-negative-prompt.js";
 import { bindGenerationCount } from "./generation-count.js";
 import { bindGenerationSizeControls, SOURCE_ASPECT_OPTION } from "./generation-size-controls.js";
-import { buildGenerationInput } from "./generation-input.js";
-import { bindGenerationActions } from "./generation-actions.js?v=2";
-import { bindGenerationResults } from "./generation-results.js?v=10";
+import { bindWorkbenchGenerationDraft, workbenchGenerationInput } from "./workbench-generation-draft.js";
+import { bindGenerationActions } from "./generation-actions.js?v=3";
+import { bindGenerationResults } from "./generation-results.js?v=14";
 import { bindGenerationTaskController } from "./generation-task-controller.js?v=5";
-import { bindHomeComposerFeatures, bindHomeImageChat } from "./home-image-chat.js?v=55";
-import { bindImageTools } from "./image-tools.js?v=7";
+import { bindHomeComposerFeatures, bindHomeImageChat } from "./home-image-chat.js?v=54";
+import { bindImageTools } from "./image-tools.js?v=8";
 import { beautificationItemsForSelection, buildGenerationJobRequest, generationItemsForSelection, generationLoadingCopy, panoramaItemsForSelection } from "./generation-task-request.js";
 import { createGenerationTask } from "./generation-task-state.js";
 import { describeFinalModelOption, finalModelCatalogStatus } from "./final-model-availability.js";
 import { bindModelMultiSelect } from "./model-multi-select.js?v=5";
 import { bindPromptAgentVersionSelect } from "./prompt-agent-version-select.js?v=2";
-import { bindReferenceUpload } from "./reference-upload.js?v=5";
+import { bindReferenceUpload } from "./reference-upload.js?v=6";
 import { bindRefinedModelControls, createRefinedModelSelection } from "./refined-model-controls.js";
 import { bindStyleDnaChat } from "./style-dna-chat.js?v=4";
 import { bindWhiteModelRenderMode } from "./white-model-render-mode.js";
 import { bindWhiteModelLighting } from "./white-model-lighting.js";
 import { generationFeatureUnavailableReason, referenceCapability, referenceSubject, singleReferenceValidation } from "./model-capabilities.js?v=2";
 import { api } from "./workbench-utils.js";
-import "./custom-select.js?v=9";
+import "./custom-select.js?v=11";
 const state = {
   availablePromptAgents: new Map(),
   catalog: [],
@@ -175,6 +175,7 @@ function selectFeatureMode(featureMode, { navigation = false, home = homeChat.ac
     "imageUpscale", "imageOutpaint", "imageMultiAngle", "imageMaskFill", "imageRelight", "panoramaEnhancement", "refinedModel", "styleDna", "styleTransfer", "whiteModel",
   ];
   if (!supported.includes(featureMode)) return;
+  document.documentElement.classList.remove("feature-workspace-pending", "feature-workspace-error");
   aiRenderStudioHost.hide(home ? null : featureMode);
   const draft = featureDrafts(featureMode);
   const keys = refinedModelSelection.forFeature(featureMode, featureMode === "refinedModel" && draft ? draft.modelKeys : state.modelKeys, state.catalog);
@@ -231,7 +232,8 @@ function selectFeatureMode(featureMode, { navigation = false, home = homeChat.ac
   elements.imageMaskFillSection.classList.toggle("hidden", featureMode !== "imageMaskFill");
   elements.imageRelightSection.classList.toggle("hidden", featureMode !== "imageRelight");
   elements.imageOutpaintSection.classList.toggle("hidden", featureMode !== "imageOutpaint");
-  elements.parameterSection.classList.toggle("hidden", ["imageOutpaint", "imageMultiAngle", "imageMaskFill", "imageRelight"].includes(featureMode));
+  const toolCountAvailable = state.generationFeatureCapabilities?.[featureMode]?.multipleOutputs === true;
+  elements.parameterSection.classList.toggle("hidden", Boolean(imageTool) && featureMode !== "imageUpscale" && !toolCountAvailable);
   elements.resolutionField.classList.toggle("hidden", ["imageOutpaint", "imageMultiAngle", "imageMaskFill", "imageRelight"].includes(featureMode));
   elements.modelSection.classList.toggle("hidden", Boolean(imageTool));
   elements.effectEnhancementSection.classList.toggle("hidden", !isEffectEnhancement);
@@ -251,7 +253,7 @@ function selectFeatureMode(featureMode, { navigation = false, home = homeChat.ac
     "hidden", featureMode === "lightingTransfer" || isRefinedModel || isEffectEnhancement || isEffectBeautification || isTextureEnhancement || isPanoramaEnhancement || Boolean(imageTool),
   );
   elements.ratioField.classList.toggle("hidden", Boolean(imageTool));
-  elements.generationCountField.classList.toggle("hidden", Boolean(imageTool));
+  if (imageTool) generationCount.setSingleModel(toolCountAvailable, draft?.count);
   elements.qualityField.classList.toggle("hidden", Boolean(imageTool));
   if (imageTool) {
     fluxNegativePrompt.render([], featureMode);
@@ -265,10 +267,7 @@ function renderModelSelect() {
   refinedModel.setModels(selectedModels());
   lightingTransfer.setModels(selectedModels());
   modelMultiSelect.render(state.catalog, state.modelKeys);
-  const count = state.modelKeys.length;
-  elements.modelNote.textContent = !count ? "当前默认模型不可用，请检查 API 权限或手动选择。" : count === 1
-    ? "已选 1 个模型，生成张数可在参数中设置。"
-    : `${count} 个模型，各 1 张，共 ${count} 张；参数以 ${selectedModel()?.label} 为准。`;
+  renderModelParameterNote(elements.modelNote, state, selectedModel());
 }
 function configurePrimaryModel(draft = null, preserveResolution = homeChat.active()) {
   if (imageTools.forMode(state.featureMode)) { fluxNegativePrompt.render([], state.featureMode); imageTools.forMode(state.featureMode).activate(); return; }
@@ -288,40 +287,15 @@ function selectModels(modelKeys) {
   state.modelKeys = refinedModelSelection.chooseByUser(state.featureMode, modelKeys);
   configurePrimaryModel();
 }
-function generationInput(freePrompt) {
-  const renderMode = whiteModelRenderMode.current();
-  return buildGenerationInput({
-    effectBeautification: effectBeautification.value(),
-    effectBeautificationLighting: effectBeautification.lightingValue(),
-    effectBeautificationPromptVersion: state.effectBeautificationPrompt.version,
-    textureEnhancementPromptVersion: state.textureEnhancementPrompt.version,
-    effectTime: elements.effectTimeSelect.value,
-    effectWeather: elements.effectWeatherSelect.value,
-    emptyRoomFields: emptyRoomType.requestFields(),
-    featureMode: state.featureMode,
-    model: selectedModel(),
-    negativePrompt: fluxNegativePrompt.value(),
-    prompt: {
-      free: freePrompt,
-      refined: elements.refinedPromptInput.value.trim(),
-      panorama: panoramaLighting.requestFields().prompt,
-      lightingTransfer: lightingTransfer.promptValue(),
-    },
-    promptAgentModelKey: state.promptAgentModelKey,
-    promptAgentVersion: promptAgentVersionSelect.value(),
-    promptVersion: refinedModel.promptVersion(),
-    ...activeLighting().requestFields(),
-    ...whiteModelLighting.requestFields(state.featureMode),
-    panoramaLighting: panoramaLighting.requestFields().panoramaLighting,
-    quality: elements.qualitySelect.value,
-    ratio: generationSize.selectedRatio(),
-    ratioMode: selectedSourceImage() ? state.ratioMode : "manual",
-    referenceImages: referenceImages(),
-    renderMode,
-    resolution: elements.resolutionSelect.value,
-    styleReferenceImages: styleReferenceImages(),
-  });
-}
+const draftContext = () => ({ elements, state, homeChat, imageTools, referenceUpload, styleReferenceUpload,
+  activeLighting, selectedModel, generationSize, generationCount, fluxNegativePrompt, promptAgentVersionSelect,
+  emptyRoomType, whiteModelRenderMode, whiteModelLighting, panoramaLighting, refinedModel, effectBeautification, lightingTransfer,
+  selectModels, selectPromptAgent, configurePrimaryModel, isDesignPromptFlow, showToast,
+  refresh: generationActions.refresh, view: generationTasks.view,
+  selectFeature: mode => homeChat.active()
+    ? selectComposerFeature({ featureMode: mode, label: elements.featureModeButtons.find(button => button.dataset.featureMode === mode)?.textContent.trim() || "" })
+    : selectFeatureMode(mode, { navigation: true }),
+});
 function updatePromptCount() { elements.promptCount.textContent = `${elements.promptInput.value.length} / 8000`; }
 function setApiConnectionState(connected) {
   if (state.connected !== connected) generationActions.clearReusable();
@@ -338,7 +312,9 @@ function showToast(message) {
     elements.toast.classList.add("hidden");
   }, 2400);
 }
-const generationResults = bindGenerationResults({ api, showToast, omitFailedCards: homeChat.active });
+const generationDraft = bindWorkbenchGenerationDraft(draftContext);
+const generationResults = bindGenerationResults({ api, showToast, omitFailedCards: homeChat.active,
+  canReuse: generationDraft.canReuse, onReuse: generationDraft.reuse });
 const generationTasks = bindGenerationTaskController({
   generationResults,
   getFeatureMode: () => state.featureMode,
@@ -542,30 +518,27 @@ async function generate({ forcePromptRegeneration = false, homePrompt } = {}) {
     styleReferenceCount: styleReferenceImages().length,
   });
   const generationItems = localImageRequest
-    ? models
+    ? generationItemsForSelection(models, state.generationFeatureCapabilities?.[featureMode]?.multipleOutputs ? generationCount.value() : 1)
     : panoramaEnhancementRequest ? panoramaItemsForSelection(models, generationCount.value(), panoramaLighting.getSelections())
     : effectBeautificationRequest ? beautificationItemsForSelection(generationItemsForSelection(models, generationCount.value()), effectBeautification.selections())
     : generationItemsForSelection(models, generationCount.value(), refinedModelRequest ? refinedModel.selections() : null);
   const sourceImage = selectedSourceImage();
   const task = createGenerationTask({ featureMode, loadingLabel: loadingCopy, models: generationItems });
   try {
-    const baseInput = localImageRequest ? null : generationInput(freePrompt);
+    const baseInput = localImageRequest ? null : workbenchGenerationInput(draftContext(), freePrompt);
+    const batchId = generationItems.length > 1 ? crypto.randomUUID().replaceAll("-", "") : null;
+    const request = localImageRequest ? imageTool.jobRequest({ image: sourceImage, jobId: task.jobId })
+      : buildGenerationJobRequest({ baseInput, batchId, featureMode,
+        forcePromptRegeneration: designPromptRequest && forcePromptRegeneration, jobId: task.jobId, models: generationItems, sourceImage });
+    if (localImageRequest && generationItems.length > 1) Object.assign(request, { imageCount: generationItems.length, batchId });
+    generationDraft.remember(request, baseInput, generationItems);
     if (homeChat.active()) {
       homeChat.start(task.jobId, homePrompt ?? (featureMode === "free" ? freePrompt : homeChat.promptText()),
         generationTasks.view(featureMode), homePrompt !== undefined);
     }
     generationTasks.start(task, { comparisonImage: featureMode === "imageOutpaint" ? null : sourceImage });
-    const batchId = generationItems.length > 1
-      ? crypto.randomUUID().replaceAll("-", "")
-      : null;
     const body = await api("/api/generation-jobs", {
-      body: JSON.stringify(localImageRequest
-        ? imageTool.jobRequest({ image: sourceImage, jobId: task.jobId })
-        : buildGenerationJobRequest({
-          baseInput, batchId, featureMode,
-          forcePromptRegeneration: designPromptRequest && forcePromptRegeneration,
-          jobId: task.jobId, models: generationItems, sourceImage,
-        })),
+      body: JSON.stringify(request),
       method: "POST",
     });
     generationTasks.setJob(task.jobId, body.job);
@@ -657,7 +630,7 @@ const connectionCenter = bindConnectionCenter({
 async function initialize() {
   const initialFeature = new URLSearchParams(window.location.search).get("feature");
   if (!initialFeature) selectFeatureMode("free", { home: true });
-  else if (initialFeature === "aiRenderStudio" || imageTools.forMode(initialFeature) || initialFeature === SCENE_CAST_MODE || initialFeature === FURNITURE_SHOWCASE_MODE) selectFeatureMode(initialFeature);
+  else selectFeatureMode(elements.featureModeButtons.some(button => button.dataset.featureMode === initialFeature) ? initialFeature : state.featureMode);
   generationTasks.resume();
   const [catalogBody, sessionBody, imageUpscaleConfig, imageOutpaintConfig, multiAngleConfig, maskFillConfig, relightConfig] =
     await loadWorkbenchStartup({ api, loadConnection: () => connectionCenter.load({ autoOpen: Boolean(initialFeature) }), configureRelight: imageTools.relight.configure });
@@ -680,8 +653,7 @@ async function initialize() {
   emptyRoomType.setOptions(catalogBody.emptyRoomTypes, catalogBody.emptyRoomTypeDetailMaxLength, catalogBody.emptyRoomFurniture, catalogBody.otherFurnitureMaxLength);
   styleDnaChat.setCatalog(catalogBody.agentModels);
   renderPromptAgentModels();
-  const requestedFeature = new URLSearchParams(window.location.search).get("feature");
-  selectFeatureMode(elements.featureModeButtons.some(button => button.dataset.featureMode === requestedFeature) ? requestedFeature : state.featureMode);
+  selectFeatureMode(state.featureMode);
   await loadConfiguration();
   referenceUpload.render();
   styleReferenceUpload.render();
@@ -796,4 +768,5 @@ elements.resolutionSelect.addEventListener("change", () => {
 initialize().catch((error) => {
   if (homeChat.active()) homeChat.showStartupError();
   generationResults.showError(`工作台初始化失败：${error.message}`);
+  document.documentElement.classList.replace("feature-workspace-pending", "feature-workspace-error");
 });

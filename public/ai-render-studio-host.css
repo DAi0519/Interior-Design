@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖主工作台独立参数列、共享参数边距、移动抽屉规则和保活iframe宿主
- * [OUTPUT]: 提供独立画布填充工作区，挂载参数与START共用主栏边缘及移动抽屉布局
+ * [OUTPUT]: 提供独立画布、参数与 START 布局，停靠期间隐藏通用控件，嵌入页加载完成后显示画布
  * [POS]: public 的主工作台宿主布局覆盖层，不改变独立AI渲染台页面内部样式
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -9,6 +9,7 @@
 .ai-render-studio-host { grid-column: 2; grid-row: 1; height: 100%; min-height: 0; min-width: 0; overflow: hidden; }
 .ai-render-studio-frame { background: transparent; border: 0; display: block; height: 100%; min-height: 0; width: 100%; }
 .ai-render-studio-frame[hidden] { display: none !important; }
+.ai-render-studio-frame:not([data-ready="true"]) { visibility: hidden; }
 body.is-ai-render-studio #configurationPanel > :is(.control-panel-scroll, .action-section):not(.isolated-workspace-settings, .isolated-workspace-actions),
 body.is-ai-render-studio .workspace > .result-panel,
 body.is-ai-render-studio:not(.is-docked-workspace) #workspacePanelResize { display: none !important; }

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖首页首帧、共享功能目录、当前功能的原图与参数、原生画布停用及同源工作区输入挂载和任务
- * [OUTPUT]: 提供单行底栏、宽度适配的原参数快捷项、手机规格、按需画布与共用原图预览和删除
+ * [OUTPUT]: 提供单行底栏、宽度适配的原参数快捷项、手机规格、按需画布、原图预览与删除以及按任务展示的生成记录。从结果卡恢复自由生图模型和输入正文。
  * [POS]: public 的首页生图视图，由 app.js 注入同一套自由生图能力
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -9,9 +9,9 @@ import { bindHomeChatParameters } from "./home-image-chat-parameters.js?v=11";
 import { bindHomeNativeTools } from "./home-image-chat-native-tools.js?v=10";
 import { bindHomeImageCamera } from "./home-image-chat-camera.js?v=8";
 import { bindHomeCanvasPanel } from "./home-image-chat-canvas-panel.js";
-import { bindHomeWorkspaceInputs } from "./home-image-chat-workspace-inputs.js?v=11";
-import { bindEmbeddedWorkspaceQuickParameters } from "./workspace-quick-parameters.js?v=14";
-import { bindResultImageViewer } from "./result-image-viewer.js?v=5";
+import { bindHomeWorkspaceInputs } from "./home-image-chat-workspace-inputs.js?v=12";
+import { bindEmbeddedWorkspaceQuickParameters } from "./workspace-quick-parameters.js?v=13";
+import { bindResultImageViewer } from "./result-image-viewer.js?v=4";
 import { bindHomeChatToolbar } from "./home-image-chat-toolbar.js?v=3";
 
 const DEFAULT_TEXT_MODEL = "banana2";
@@ -59,7 +59,6 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
   const viewport = root.querySelector(".home-image-chat-viewport");
   const thread = root.querySelector(".home-image-chat-thread");
   const current = root.querySelector(".home-image-chat-current");
-  const sessionActions = root.querySelector(".home-image-chat-session-actions");
   const activeTask = root.querySelector(".home-image-chat-active-task");
   const history = root.querySelector(".home-image-chat-history");
   const prompt = current.querySelector(".home-image-chat-prompt");
@@ -282,7 +281,6 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
     const hasTurn = visible || history.childElementCount > 0;
     root.dataset.hasTurn = String(hasTurn);
     current.hidden = !visible;
-    sessionActions.hidden = !hasTurn;
     activeTask.hidden = visible || !running;
     syncComposer();
   }
@@ -383,10 +381,6 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
     openFeature({ featureMode: "free", label: "" });
     picker.focus({ preventScroll: true });
   });
-  root.querySelector("#homeImageChatNew").addEventListener("click", () => {
-    reset();
-    (activeInput() || picker).focus({ preventScroll: true });
-  });
   model.addEventListener("change", () => { homeModelKey = model.value; selectModel(homeModelKey); });
   composer.addEventListener("submit", event => {
     event.preventDefault();
@@ -420,6 +414,12 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
     owns,
     lastPrompt: () => lastTurn,
     promptText: () => activeInput()?.value.trim() || "",
+    restoreFreeDraft({ prompt: text, modelKey }) {
+      input.value = text;
+      homeModelKey = modelKey;
+      resizeInput();
+      syncComposer();
+    },
     revealParameters: parameters.reveal,
     refreshAction: syncComposer,
     setReady(value) { ready = value; syncComposer(); },
@@ -452,7 +452,7 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
       input.hidden = mode !== "free";
       freeModelField.hidden = model.hidden = mode !== "free";
       activeTask.querySelector("a").href = `/?feature=${mode}`;
-      for (const { field } of generationFields) field.hidden = (mode === "imageUpscale" && field.id !== "resolutionField") || (mode === "free" && model.disabled);
+      for (const { field } of generationFields) field.hidden = (mode === "imageUpscale" && field.id === "ratioField") || (mode === "free" && model.disabled);
       parameters.setFeature(mode, label);
       if (workspace || nativeTools.supports(mode)) {
         const kind = workspace ? "workspace" : mode === "styleDna" ? "style" : "image";

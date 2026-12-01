@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 node:test/assert、Beta跑图任务服务与内存 Base/生成替身
+ * [INPUT]: 依赖 node:test/assert、Beta进度轮询和跑图服务与内存 Base/生成替身
  * [OUTPUT]: 对外提供超分旧版本零入队阻断、精模模板/双Prompt版本摘要冻结与漂移阻断、异构光影配置串行准备/重复去重及失败零入队、含平面图机位的十四功能样本准入、Agent权限门禁、409不重试、两路并发单图隔离/保序归档、生成/同步双阶段与仅同步重试、终态前忙碌守卫回归保障
  * [POS]: test 的 Beta跑图应用服务内存集成测试，不调用真实模型或飞书
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -7,6 +7,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { betaJobSummaryChanged, followBetaJob } from "../public/beta-job-monitor.js";
 import { publicModelCatalog } from "../src/model-config.mjs";
 
 import {
@@ -19,6 +20,55 @@ import {
 } from "../src/beta-runner.mjs";
 
 const TEST_TIME = "2026-09-02 14:03:21";
+
+test("进度请求运行时只传摘要与预警，终态和原有调用保留完整结果", async () => {
+  const result = { batchId: "batch", results: [{ index: 0 }], warnings: [{ message: "等待重试" }] };
+  const job = { status: "running", result };
+  const handler = createBetaApiHandler({ service: { getJob: () => job },
+    sendJson: (response, status, payload) => Object.assign(response, { status, ...payload }) });
+  const path = "/api/beta/jobs/beta-test";
+  const request = async (search = "") => {
+    const response = {};
+    await handler({ method: "GET", url: `${path}${search}` }, response, path);
+    assert.equal(response.status, 200);
+    return response.job;
+  };
+  const pending = await request("?view=progress");
+  assert.deepEqual(pending.result.warnings, result.warnings);
+  assert.equal(pending.result.results, undefined);
+  assert.deepEqual((await request()).result, result);
+  job.status = "failed";
+  assert.deepEqual((await request("?view=progress")).result, result);
+});
+
+test("隐藏页延迟轮询，恢复时补刷，运行中相同快照不重复渲染", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const page = Object.assign(new EventTarget(), { hidden: true });
+  const first = { jobId: "beta test", status: "running", total: 2, completed: 0 };
+  const synced = { ...first, completed: 1 };
+  const failed = { ...synced, status: "failed" };
+  const jobs = [first, { ...first }, synced, failed];
+  const changes = [];
+  const done = followBetaJob(async (url) => {
+    assert.equal(url, "/api/beta/jobs/beta%20test?view=progress");
+    return { job: jobs.shift() };
+  }, "beta test", (job) => changes.push(job), page);
+  context.mock.timers.tick(4_999);
+  assert.equal(jobs.length, 4);
+  page.hidden = false;
+  page.dispatchEvent(new Event("visibilitychange"));
+  await new Promise(setImmediate);
+  assert.deepEqual(changes, [first]);
+  for (let index = 0; index < 3; index += 1) {
+    context.mock.timers.tick(800);
+    await new Promise(setImmediate);
+  }
+  assert.equal(await done, failed);
+  assert.deepEqual(changes, [first, synced, failed]);
+  assert.equal(betaJobSummaryChanged(first, { ...first, message: "正在生成" }), false);
+  assert.equal(betaJobSummaryChanged(first, synced), true);
+  assert.equal(betaJobSummaryChanged(synced, failed), true);
+});
 
 test("Beta超分显式旧工作流版本在读样本、建档和GPU执行之前阻断", async () => {
   const calls = [];
@@ -100,7 +150,7 @@ test("Beta 批次入队及飞书同步期间保持忙碌，成功或失败终态
   assert.equal(service.hasActiveJobs(), false);
 });
 
-test("Beta跑图公开十五个场景且不发布整批结果数量上限", () => {
+test("Beta跑图公开十六个场景且不发布整批结果数量上限", () => {
   assert.deepEqual(BETA_FEATURE_MODES, [
     "housePlanLayout",
     "floorPlanCamera",
@@ -113,6 +163,7 @@ test("Beta跑图公开十五个场景且不发布整批结果数量上限", () =
     "effectEnhancement",
     "effectBeautification",
     "panoramaEnhancement",
+    "sceneCast",
     "free",
     "imageOutpaint",
     "imageMultiAngle",

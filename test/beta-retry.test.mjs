@@ -6,6 +6,7 @@
  */
 
 import assert from "node:assert/strict";
+import { betaRetryAction } from "../public/beta-results.js";
 import test from "node:test";
 import { createBetaApiHandler, createBetaRunnerService } from "../src/beta-runner.mjs";
 import { createGenerationJobRegistry } from "../src/generation-jobs.mjs";
@@ -46,6 +47,10 @@ test("手动RETRY保留成功项，只重生失败项；已生成同步失败复
   const failed = await settled(service, input().jobId);
   assert.equal(failed.status, "failed");
   assert.deepEqual(failed.stages, { generated: 2, synced: 1 });
+  assert.deepEqual(failed.result.retryWork, { generate: 1, sync: 1, checkArchive: 0, blocked: 0 });
+  assert.deepEqual(betaRetryAction(failed), {
+    summary: "重新生成 1 张 · 仅同步 1 张", hint: "已成功结果保留", disabled: false,
+  });
   assert.equal(failed.result.warnings.length, 2);
   assert.deepEqual(failed.result.warnings.map(({ stage, retryable }) => [stage, retryable]), [["generation", false], ["sync", true]]);
   assert.equal(failed.result.warnings[1].recordUrl, "https://example.test/run");
@@ -144,6 +149,7 @@ test("已有附件恢复失败保持同步预警，禁止回退收费生成", as
   const job = await settled(service, retryId);
   assert.equal(job.status, "failed");
   assert.equal(generationCalls, 0);
+  assert.deepEqual(job.result.retryWork, { generate: 0, sync: 0, checkArchive: 2, blocked: 0 });
   assert.ok(job.result.warnings.every((warning) => warning.stage === "sync" && warning.retryable === false));
 });
 

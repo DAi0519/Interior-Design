@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖共享工作台外壳、workbench-colors.css 的表头高度、参数栏和移动抽屉、真实参数宽度与视觉令牌
- * [OUTPUT]: 提供统一参数边距、贴边分隔线与独立滚动、短线收展及调宽、无标题带画布和窄屏配置抽屉
+ * [INPUT]: 依赖共享工作台外壳、导航的表头行高、参数栏和移动抽屉、真实参数宽度与视觉令牌
+ * [OUTPUT]: 提供功能直链初始化前的布局隔离、统一参数边距、独立滚动、结果区预览高度上限、短线调宽及窄屏配置抽屉
  * [POS]: public 主工作台主题后的布局覆盖层，仅约束workspace-panel结构，不修改Beta或动态业务控件
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -21,7 +21,7 @@ body:has(.workspace-panel-layout) {
 }
 
 .workspace.workspace-panel-layout {
-  --workspace-parameter-column: var(--workspace-parameter-visible-width, 304px);
+  --workspace-parameter-column: var(--workspace-parameter-visible-width, clamp(304px, calc(33vw - 144px), 332px));
   display: grid;
   gap: 0;
   grid-template-columns: var(--workspace-parameter-column) minmax(0, 1fr);
@@ -37,6 +37,17 @@ body:has(.workspace-panel-layout) {
 }
 
 .workspace > .workspace-mobile-actions {
+  display: none;
+}
+
+/* -------- 功能直达时先显示框架，等当前功能接管再显示参数与结果 -------- */
+html:is(.feature-workspace-pending, .feature-workspace-error) #configurationPanel > :is(.control-panel-scroll, .action-section):not(.isolated-workspace-settings, .isolated-workspace-actions),
+html.feature-workspace-pending .workspace > .result-panel {
+  display: none !important;
+}
+
+.empty-specs:not(:has(span:not(:empty))),
+.empty-specs:has(span:empty) > i {
   display: none;
 }
 
@@ -67,14 +78,8 @@ body:has(.workspace-panel-layout) {
   align-content: safe center;
 }
 
-.workspace-panel-layout .result-output-image {
-  max-height: max(160px, calc(100cqh - 80px));
-}
-
-@container workspace-result (max-width: 560px) {
-  .result-gallery.multiple {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.workspace-panel-layout .result-gallery {
+  --result-preview-max-height: max(160px, calc(100cqh - 80px));
 }
 
 .workspace-panel-layout > .result-panel {

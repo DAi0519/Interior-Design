@@ -1,43 +1,47 @@
 /**
- * [INPUT]: 依赖house-plan-annotation共享标注绘制、house-plan.css 的挂载参数样式、共享API、文件与下拉、生成动效、独立户型布局和归档状态接口、归一化标注画布
- * [OUTPUT]: 提供原图上传与清除、按工作区尺寸重绘归一化空间标注、画布视图、Agent 生图、任务恢复、下载与飞书归档
+ * [INPUT]: 依赖house-plan-annotation共享标注绘制、共享API、文件与下拉、归一化标注画布、结果画廊和大图预览、独立户型布局和归档状态接口
+ * [OUTPUT]: 提供户型原图与空间标注、Agent 生图、1–4张结果的逐图模型、耗时和归档信息、批次核对提示，以及参数复用、预览、下载和归档重试
  * [POS]: public 的户型平面布局控制器，与实验室会话和收费任务隔离
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { drawHousePlanAnnotation } from './house-plan-annotation.js?v=1';
 import { api, readFileAsInput, fillSelect } from './workbench-utils.js';
 import { bindGenerationSync } from './generation-sync.js?v=1';
-import { cancelGenerationReveal, revealGenerationImage } from './generation-feedback.js?v=3';
+import { cancelGenerationReveal, revealGenerationImage } from './generation-feedback.js?v=4';
+import { inlineImageBlob } from './generation-results.js?v=12';
+import { bindResultImageViewer } from './result-image-viewer.js?v=4';
 
 // --- 缓存节点引用，嵌入时将参数和START交给主工作台原容器管理 ---
 const nodes = new Map([...document.querySelectorAll('[id]')].map(node => [node.id, node]));
 const $ = id => nodes.get(id);
-const resultArchive = bindGenerationSync({ api, container: $('resultSync'), status: $('resultSyncStatus'),
-  link: $('resultSyncLink'), retry: $('resultSyncRetry') });
-let integrated = false;
+const viewer = bindResultImageViewer();
 if (window.parent !== window) {
   try {
     const parentDoc = window.parent.document;
     const settings = parentDoc.getElementById('housePlanSettingsMount');
     const actions = parentDoc.getElementById('housePlanActionsMount');
     if (settings && actions) {
-      for (const path of ['/house-plan.css?v=12']) {
-        if (!parentDoc.querySelector(`link[href="${path}"]`)) { const link = parentDoc.createElement('link'); link.rel = 'stylesheet'; link.href = path; parentDoc.head.append(link); }
+      const stylesheet = '/house-plan.css?v=16';
+      if (!parentDoc.querySelector(`link[href="${stylesheet}"]`)) {
+        const link = parentDoc.createElement('link'); link.rel = 'stylesheet'; link.href = stylesheet; parentDoc.head.append(link);
       }
       settings.replaceChildren(document.querySelector('.house-plan-settings-scroll'));
       actions.replaceChildren(document.querySelector('.house-plan-actions'));
       document.querySelector('.house-plan-settings').remove();
       document.body.classList.add('house-plan-integrated');
-      integrated = true;
     }
   } catch { /* 独立打开或不同源时保持完整页面。 */ }
 }
-void import('./custom-select.js?v=9');
+void import('./custom-select.js?v=11');
 const SESSION = 'canvas-lab:house-plan:v1';
 const state = { config: null, source: null, bitmap: null, annotations: [], history: [], mode: '主卧', drag: null,
-  sourceReading: false, busy: false, pending: null, result: null, jobId: null, model: 'gptImage25Sunburst', agent: '', promptVersion: null, view: 'source' };
+  sourceReading: false, busy: false, pending: null, batch: null, jobId: null,
+  model: 'gptImage25Sunburst', agent: '', promptVersion: null, imageCount: 1, view: 'source' };
 let sourceRevision = 0;
 let freshGenerationJob = null;
+let submittedDraft = null;
+let resultDraft = null;
+let resultCards = [];
 const generating = () => state.busy && Boolean(state.pending);
 function status(text) {
   const feedback = $('generationFeedbackText');
@@ -47,32 +51,40 @@ function status(text) {
 function error(value) { $('error').textContent = value.message || '操作未完成'; $('error').hidden = false; }
 function action(task) { return (...args) => { $('error').hidden = true; Promise.resolve().then(() => task(...args)).catch(error); }; }
 function remember() {
-  try { sessionStorage.setItem(SESSION, JSON.stringify({ pending: state.pending, jobId: state.jobId, model: state.model, agent: state.agent, promptVersion: state.promptVersion })); }
+  try { sessionStorage.setItem(SESSION, JSON.stringify({ pending: state.pending, jobId: state.jobId, model: state.model,
+    agent: state.agent, promptVersion: state.promptVersion, imageCount: state.imageCount })); }
   catch { status('会话存储不可用，请及时下载图片'); }
 }
+const imageCounts = () => Array.isArray(state.config?.batch?.imageCounts) ? state.config.batch.imageCounts : [1];
 function update() {
   const locked = state.busy || Boolean(state.pending);
   const loading = generating();
+  const countAvailable = imageCounts().includes(state.imageCount);
   $('generationFeedback').hidden = !loading;
   const archiveReady = state.config?.archive?.required === true && state.config.archive.available === true;
   for (const id of ['upload','sourceInput','spaceType','spaceName','requirements','model','agentModel','promptVersion']) $(id).disabled = locked;
   $('housePlanRemoveSource').hidden = !state.source;
   $('housePlanRemoveSource').disabled = locked;
-  $('generate').disabled = locked || state.sourceReading || !state.source || !state.annotations.some(item => item.label === '主卧') || !state.config?.available || !archiveReady || !selectedPrompt()
+  $('housePlanImageCount').disabled = locked;
+  $('generate').disabled = locked || !countAvailable || state.sourceReading || !state.source || !state.annotations.some(item => item.label === '主卧') || !state.config?.available || !archiveReady || !selectedPrompt()
     || !state.config.layoutModels.some(model => model.key === state.model && model.available)
     || !state.config.agentModels.some(model => model.key === state.agent);
   $('model').disabled ||= !state.config; $('agentModel').disabled ||= !state.config;
-  $('showResult').disabled = !state.result; $('download').disabled = !state.result;
+  $('showResult').disabled = !state.batch;
   $('refresh').disabled = state.busy; $('refreshLabel').textContent = state.pending ? '检查任务' : '刷新';
   $('generate').setAttribute('aria-busy', String(locked));
+  $('generate').setAttribute('aria-label', state.imageCount === 1 ? '生成户型布局' : `生成 ${state.imageCount} 张户型布局`);
   $('generateLabel').textContent = state.busy ? '生成中…' : 'START';
   $('sourceView').hidden = loading || state.view !== 'source' || !state.source;
   $('empty').hidden = loading || Boolean(state.source) || state.view === 'result';
-  $('resultView').hidden = loading || state.view !== 'result' || !state.result;
+  const showResults = !loading && state.view === 'result' && Boolean(state.batch);
+  $('resultView').hidden = !showResults;
   $('showSource').setAttribute('aria-pressed', String(state.view === 'source'));
   $('showResult').setAttribute('aria-pressed', String(state.view === 'result'));
-  $('viewActions').hidden = loading || !state.result;
-  $('download').hidden = !state.result;
+  $('viewActions').hidden = loading || !state.batch;
+  $('housePlanReuse').hidden = !showResults || !resultCards.length || !resultDraft;
+  $('housePlanReuse').disabled = locked || state.sourceReading || !supportsDraftPrompt(resultDraft);
+  for (const { archive, receipt } of resultCards) archive.show(showResults ? receipt : null);
   $('drawingTools').hidden = loading || state.view !== 'source';
   $('undo').disabled = locked || !state.history.length;
   $('clear').disabled = locked || !state.annotations.length;
@@ -80,7 +92,7 @@ function update() {
   $('spaceName').disabled = locked || !state.source;
   $('sourceCount').textContent = state.source ? '1 / 1' : '0 / 1';
   $('drawingHint').textContent = locked ? '正在处理当前户型，标注已锁定' : !state.source ? '上传原图后，拖动框选主卧' : state.mode ? `拖动框选${state.mode} · Esc 取消` : '先填写空间名称，再拖动框选';
-  if (!locked && state.config?.available && !state.result) status(!state.source ? '上传户型图开始' : state.annotations.some(item => item.label === '主卧') ? `已标注 ${state.annotations.length} 个空间，可以开始生成` : '请先在画布上框选主卧');
+  if (!locked && state.config?.available && !state.batch) status(!state.source ? '上传户型图开始' : state.annotations.some(item => item.label === '主卧') ? `已标注 ${state.annotations.length} 个空间，可以开始生成` : '请先在画布上框选主卧');
   $('status').hidden = loading || !locked;
   renderAnnotations();
 }
@@ -140,11 +152,10 @@ $('canvas').addEventListener('keydown', event => {
 });
 new ResizeObserver(draw).observe($('canvas'));
 function selectedPrompt() { return state.config?.promptVersions?.find(item => item.version === state.promptVersion); }
-async function loadConfig() {
-  state.config = await api('/api/house-plan/config?refresh=1');
-  if (state.config.workflowVersion !== '2026-11-09.house-plan.2') throw new Error('当前服务尚未加载带标注图的户型平面布局，请更新服务并刷新工作台');
-  if (!state.config.promptVersionSelection) throw new Error('当前服务未加载Prompt版本选择，请重载服务');
-  if (state.config.archive?.required !== true) throw new Error('当前服务尚未接入飞书生成记录，请重载工作台');
+function supportsDraftPrompt(draft) {
+  return draft && state.config?.promptVersions?.some(item => item.version === draft.promptVersion && item.sha256 === draft.promptSha256);
+}
+function populateSettings() {
   const models = state.config.layoutModels || [], agents = state.config.agentModels || [];
   if (!state.agent) state.agent = state.config.defaultAgentModel || '';
   const populate = (id, items, selected) => {
@@ -153,6 +164,12 @@ async function loadConfig() {
     for (const option of $(id).options) option.disabled = list.find(item => item.key === option.value)?.available === false;
   };
   populate('model', models, state.model); populate('agentModel', agents, state.agent);
+  const counts = imageCounts();
+  const countOptions = counts.map(count => ({ value: String(count), label: `${count} 张` }));
+  if (!counts.includes(state.imageCount)) countOptions.push({ value: String(state.imageCount), label: `${state.imageCount} 张（不可用）` });
+  fillSelect($('housePlanImageCount'), countOptions, String(state.imageCount));
+  for (const option of $('housePlanImageCount').options) option.disabled = !counts.includes(Number(option.value));
+  $('housePlanImageCountField').hidden = counts.length === 1 && counts.includes(state.imageCount);
   const versions = state.config.promptVersions || [];
   if (state.promptVersion === null) state.promptVersion = state.config.prompt?.version ?? null;
   const versionOptions = versions.map(item => ({ value: String(item.version), label: `v${item.version} · ${item.name}` }));
@@ -162,17 +179,81 @@ async function loadConfig() {
   $('promptAvailability').textContent = selectedPrompt() ? '已上架' : '不可用';
   $('promptLink').hidden = !state.config.prompt?.tableUrl;
   if (state.config.prompt?.tableUrl) $('promptLink').href = state.config.prompt.tableUrl;
+}
+async function loadConfig() {
+  state.config = await api('/api/house-plan/config?refresh=1');
+  if (state.config.workflowVersion !== '2026-11-09.house-plan.2') throw new Error('当前服务尚未加载带标注图的户型平面布局，请更新服务并刷新工作台');
+  if (!state.config.promptVersionSelection) throw new Error('当前服务未加载Prompt版本选择，请重载服务');
+  if (state.config.archive?.required !== true) throw new Error('当前服务尚未接入飞书生成记录，请重载工作台');
+  populateSettings();
   status(state.config.available ? '上传户型图并框选主卧，即可生成' : state.config.reason); update();
 }
+function cancelResultReveal() {
+  for (const { image } of resultCards) cancelGenerationReveal(image);
+}
+function layoutResultCard({ index, status, result, error }) {
+  const order = index ? `第 ${index} 张` : '';
+  const label = order || '布局结果';
+  const success = status === 'success' && Boolean(result?.image?.url);
+  const card = $(success ? 'housePlanResultCard' : 'housePlanResultError').content.firstElementChild.cloneNode(true);
+  const title = card.querySelector('[data-result-title]');
+  if (!success) {
+    title.textContent = `${label} · 失败`;
+    card.querySelector('[data-result-reason]').textContent = error || '未返回完整图片';
+    return card;
+  }
+  title.textContent = [result.model?.label, order].filter(Boolean).join(' · ') || label;
+  const duration = card.querySelector('[data-result-duration]');
+  if (Number.isFinite(result.durationMs)) {
+    duration.textContent = `${(result.durationMs / 1000).toFixed(1)} 秒`;
+    duration.hidden = false;
+  }
+  const { width, height } = result.image;
+  const metadata = card.querySelector('[data-result-meta]');
+  if (width > 0 && height > 0) {
+    metadata.textContent = `${width} × ${height} · PNG`;
+    metadata.hidden = false;
+  }
+  const media = card.querySelector('.result-media'), image = card.querySelector('img'), download = card.querySelector('.result-image-download');
+  image.alt = index ? `第 ${index} 张户型布局图` : 'AI生成的户型平面布局图';
+  image.decoding = 'async'; image.src = result.image.url;
+  viewer.bind(media, image);
+  download.title = index ? `下载第 ${index} 张布局图` : '下载户型布局图';
+  download.setAttribute('aria-label', download.title);
+  download.href = result.image.url;
+  download.download = index ? `户型平面布局-${index}.png` : '户型平面布局.png';
+  const controls = card.querySelector('[data-result-archive]');
+  const archive = bindGenerationSync({ api, container: controls, status: controls.querySelector('[data-result-sync-status]'),
+    link: controls.querySelector('a'), retry: controls.querySelector('button') });
+  resultCards.push({ image, archive, receipt: result.sync });
+  return card;
+}
+function renderResultGallery(items) {
+  cancelResultReveal();
+  for (const { archive } of resultCards) archive.show(null);
+  resultCards = [];
+  const gallery = $('housePlanResults');
+  gallery.replaceChildren(...items.map(layoutResultCard));
+  gallery.classList.toggle('multiple', items.length > 1);
+  $('housePlanBatchSummary').textContent = `成功 ${resultCards.length} / ${items.length} 张`;
+  $('housePlanBatchSummary').hidden = items.length <= 1;
+  $('housePlanResultNotice').hidden = !resultCards.length;
+}
 function showResult(result, id) {
-  if (result?.featureMode !== 'housePlanLayout' || !result.image?.url) throw new Error('任务结果不完整，请检查原任务');
-  cancelGenerationReveal($('result'));
-  state.result = result; state.jobId = id; state.view = 'result'; $('result').src = result.image.url;
-  resultArchive.show(result.sync);
-  $('resultMeta').textContent = `${result.image.width} × ${result.image.height} · ${result.model.label} · 请核对结构、家具比例与通行`;
-  const lines = [result.plan.summary, ...result.plan.spaces.map(item => `${item.name}：${item.layout}`), ...result.plan.warnings.map(item => `待核实：${item}`)];
+  const items = Array.isArray(result?.items) ? result.items : [];
+  if (result?.featureMode !== 'housePlanLayout' || (!result.image?.url && !items.length)) throw new Error('任务结果不完整，请检查原任务');
+  resultDraft = submittedDraft?.jobId === id ? submittedDraft : null;
+  submittedDraft = null;
+  state.batch = result; state.jobId = id; state.view = 'result';
+  renderResultGallery(items.length ? items : [{ status: 'success', result }]);
+  const { summary, spaces = [], warnings = [] } = result.plan || {};
+  const lines = [summary, ...spaces.map(item => `${item.name}：${item.layout}`), ...warnings.map(item => `待核实：${item}`)].filter(Boolean);
   $('plan').replaceChildren(...lines.map(text => { const p = document.createElement('p'); p.textContent = text; return p; }));
-  if (freshGenerationJob === id) { freshGenerationJob = null; revealGenerationImage($('result')); }
+  $('planDetails').hidden = !lines.length;
+  if (freshGenerationJob === id) {
+    freshGenerationJob = null;
+    for (const { image } of resultCards) revealGenerationImage(image);
+  }
 }
 async function poll() {
   if (!state.pending || state.busy) return;
@@ -180,26 +261,30 @@ async function poll() {
   try {
     for (;;) {
       const { job } = await api(`/api/house-plan/jobs/${encodeURIComponent(state.pending)}`);
-      if (job.status === 'success') { showResult(job.result, state.pending); state.pending = null; remember(); status('布局图已生成，请下载保存'); return; }
-      if (job.status === 'failed') { state.pending = null; remember(); throw new Error(job.error || '生成失败，未自动重试'); }
-      status(job.message || '正在生成…'); await new Promise(resolve => setTimeout(resolve, 1400));
+      if (job.status === 'success') { showResult(job.result, state.pending); state.pending = null; remember(); return; }
+      if (job.status === 'failed') { state.pending = null; submittedDraft = null; remember(); throw new Error(job.error || '生成失败，未自动重试'); }
+      status(job.total > 1 && job.completed > 0 ? `已处理 ${job.completed} / ${job.total} 张` : job.message || '正在生成…');
+      await new Promise(resolve => setTimeout(resolve, 1400));
     }
   } catch (error) {
-    if (error.statusCode === 404) { state.pending = null; remember(); status('原任务已过期或服务已重启，未重新提交'); }
+    if (error.statusCode === 404) { state.pending = null; submittedDraft = null; remember(); status('原任务已过期或服务已重启，未重新提交'); }
     else if (state.pending) status('任务状态尚未确认，请点击“检查现有任务”');
     throw error;
   } finally { state.busy = false; update(); }
 }
 async function generate() {
   if ($('generate').disabled) return;
+  const prompt = selectedPrompt();
   state.pending = freshGenerationJob = crypto.randomUUID(); state.busy = true;
+  submittedDraft = { jobId: state.pending, action: 'layout', referenceImage: state.source,
+    annotations: structuredClone(state.annotations), userRequirements: $('requirements').value,
+    modelKey: state.model, agentModelKey: state.agent, promptVersion: prompt.version, promptSha256: prompt.sha256,
+    ...(state.imageCount > 1 ? { imageCount: state.imageCount } : {}) };
   remember(); status('正在提交图片任务…'); update();
   try {
-    await api('/api/house-plan/jobs', { method: 'POST', body: JSON.stringify({ jobId: state.pending, action: 'layout', referenceImage: state.source,
-      annotations: state.annotations, userRequirements: $('requirements').value,
-      modelKey: state.model, agentModelKey: state.agent, promptVersion: selectedPrompt().version, promptSha256: selectedPrompt().sha256 }) });
+    await api('/api/house-plan/jobs', { method: 'POST', body: JSON.stringify(submittedDraft) });
   } catch (error) {
-    if ([400,401,403,404,409,413,415,422,429].includes(error.statusCode)) { state.pending = null; remember(); }
+    if ([400,401,403,404,409,413,415,422,429].includes(error.statusCode)) { state.pending = null; submittedDraft = null; remember(); }
     state.busy = false;
     status(state.pending ? '提交状态未知，请检查现有任务；不会重复提交' : '请求未接受，请检查输入或刷新配置'); update(); throw error;
   }
@@ -208,12 +293,11 @@ async function generate() {
 }
 $('upload').addEventListener('click', () => $('sourceInput').click());
 function setSource(source, bitmap) {
-  state.bitmap?.close(); state.bitmap = bitmap; state.source = source;
-  state.annotations = []; state.history = []; state.drag = null; state.mode = '主卧'; state.result = null; state.jobId = null; state.view = 'source';
-  freshGenerationJob = null;
-  resultArchive.show(null);
-  cancelGenerationReveal($('result'));
-  $('result').removeAttribute('src'); $('resultMeta').textContent = ''; $('plan').replaceChildren();
+  if (state.bitmap !== bitmap) state.bitmap?.close();
+  state.bitmap = bitmap; state.source = source;
+  state.annotations = []; state.history = []; state.drag = null; state.mode = '主卧';
+  state.view = !source && state.batch ? 'result' : 'source';
+  cancelResultReveal();
   const preview = $('sourceThumbnail');
   preview.hidden = !source;
   $('uploadIcon').toggleAttribute('hidden', Boolean(source));
@@ -228,6 +312,33 @@ function setSource(source, bitmap) {
   }
   remember();
   $('spaceType').value = '主卧'; $('spaceType').dispatchEvent(new Event('change'));
+}
+async function reuseResult() {
+  const draft = resultDraft;
+  if ($('housePlanReuse').disabled || !draft) return;
+  const revision = ++sourceRevision;
+  state.sourceReading = true; update();
+  let decoded;
+  try {
+    const bitmap = state.source?.dataUrl === draft.referenceImage.dataUrl && state.bitmap
+      ? state.bitmap : (decoded = await createImageBitmap(inlineImageBlob(draft.referenceImage.dataUrl)));
+    if (sourceRevision !== revision) return;
+    if (!supportsDraftPrompt(draft)) throw new Error('上次布局使用的 Prompt 版本已变更');
+    state.model = draft.modelKey; state.agent = draft.agentModelKey; state.promptVersion = draft.promptVersion; state.imageCount = draft.imageCount ?? 1;
+    $('requirements').value = draft.userRequirements;
+    $('requirements').dispatchEvent(new Event('input', { bubbles: true }));
+    populateSettings();
+    for (const id of ['model', 'agentModel', 'promptVersion']) {
+      $(id).dispatchEvent(new Event('change'));
+    }
+    setSource(draft.referenceImage, bitmap);
+    decoded = null;
+    state.annotations = structuredClone(draft.annotations);
+  } finally {
+    decoded?.close();
+    if (sourceRevision === revision) { state.sourceReading = false; update(); draw(); }
+  }
+  $('showSource').focus({ preventScroll: true });
 }
 async function selectSource(file) {
   if (!file || state.busy || state.pending) return;
@@ -279,17 +390,25 @@ $('clear').addEventListener('click', () => { if (state.busy || state.pending || 
 $('requirements').addEventListener('input', update);
 $('promptVersion').addEventListener('change', () => { state.promptVersion = Number($('promptVersion').value); $('promptAvailability').textContent = selectedPrompt() ? '已上架' : '不可用'; remember(); update(); });
 for (const [id, key] of [['model','model'],['agentModel','agent']]) $(id).addEventListener('change', () => { state[key] = $(id).value; remember(); update(); });
-$('showSource').addEventListener('click', () => { cancelGenerationReveal($('result')); state.view = 'source'; update(); draw(); });
+$('housePlanImageCount').addEventListener('change', () => {
+  const count = Number($('housePlanImageCount').value);
+  if (state.busy || state.pending || !imageCounts().includes(count)) return;
+  state.imageCount = count;
+  $('housePlanImageCountField').hidden = imageCounts().length === 1;
+  remember(); update();
+});
+$('showSource').addEventListener('click', () => { cancelResultReveal(); state.view = 'source'; update(); draw(); });
 $('showResult').addEventListener('click', () => { state.view = 'result'; update(); });
+$('housePlanReuse').addEventListener('click', action(reuseResult));
 $('generate').addEventListener('click', action(generate));
 $('refresh').addEventListener('click', action(() => state.pending ? poll() : loadConfig()));
-$('download').addEventListener('click', () => { if (!state.result) return; const a = document.createElement('a'); a.href = state.result.image.url; a.download = '户型平面布局.png'; document.body.append(a); a.click(); a.remove(); });
 async function start() {
   let saved; try { saved = JSON.parse(sessionStorage.getItem(SESSION) || 'null'); } catch { /* 损坏草稿不恢复。 */ }
   if (saved && typeof saved === 'object') {
     if (Number.isSafeInteger(saved.promptVersion) && saved.promptVersion > 0) state.promptVersion = saved.promptVersion;
     if (typeof saved.model === 'string') state.model = saved.model;
     if (typeof saved.agent === 'string') state.agent = saved.agent;
+    if (Number.isSafeInteger(saved.imageCount) && saved.imageCount >= 1 && saved.imageCount <= 4) state.imageCount = saved.imageCount;
     if (typeof saved.pending === 'string' && /^[\w-]{8,160}$/.test(saved.pending)) state.pending = saved.pending;
     if (typeof saved.jobId === 'string' && /^[\w-]{8,160}$/.test(saved.jobId)) {
       const revision = sourceRevision;

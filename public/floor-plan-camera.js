@@ -11,11 +11,11 @@ import { drawCameraAnnotation, drawCameraDepthHandle } from './floor-plan-camera
 import { bindModelMultiSelect } from './model-multi-select.js';
 import { bindFloorPlanCameraStyle } from './floor-plan-camera-style.js';
 import { bindGenerationSync } from './generation-sync.js?v=1';
-import { cancelGenerationReveal, revealGenerationImage } from './generation-feedback.js?v=3';
+import { cancelGenerationReveal, revealGenerationImage } from './generation-feedback.js?v=4';
 import { bindResultImageViewer } from './result-image-viewer.js?v=4';
 import { mountWorkspaceControls } from './ai-render-studio-host.js?v=4';
 import { bindCameraInputs, CAMERA_COMPLEXITY_LABELS as COMPLEXITY_LABELS, describeCameraResult, hasCameraResultImage, presentCameraSource, renderCameraResultCards,
-  showCameraVisibility, updateCameraPresentation } from './floor-plan-camera-presentation.js?v=7';
+  showCameraVisibility, updateCameraPresentation } from './floor-plan-camera-presentation.js?v=8';
 
 // --- 挂载后参数在父文档，机位画布继续保活在本页 ---
 const nodes = new Map([...document.querySelectorAll('[id]')].map(node => [node.id, node]));
@@ -24,7 +24,7 @@ if (mountWorkspaceControls('floorPlanCamera', $('settings'), $('actions'))) {
   $('sidebar').remove();
   document.body.classList.add('plan-camera-integrated');
 } else {
-  void import('./custom-select.js?v=9');
+  void import('./custom-select.js?v=11');
 }
 const SESSION = 'canvas-lab:floor-plan-camera:v1';
 const API = '/api/floor-plan-camera';

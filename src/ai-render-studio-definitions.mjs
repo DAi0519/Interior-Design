@@ -1,12 +1,13 @@
 /**
  * [INPUT]: 依赖共享打光原图格式、4096px/16MP真实解码边界
- * [OUTPUT]: 对外提供AI渲染台工作流版本、固定材质策略、四摄影风格及独立8MiB上传合同
+ * [OUTPUT]: 提供渲染台工作流版本、出图张数、固定材质策略、四摄影风格及8MiB上传合同
  * [POS]: src 的渲染台静态定义真源，供服务、配置和归档共用，不持有Prompt正文
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { RELIGHT_IMAGE_POLICY } from "../public/image-relight-geometry.js";
 
 export const AI_RENDER_STUDIO_WORKFLOW_VERSION = "2026-11-03.ai-render-studio.2";
+export const AI_RENDER_STUDIO_IMAGE_COUNTS = Object.freeze([1, 2, 3, 4]);
 export const AI_RENDER_STUDIO_IMAGE_POLICY = Object.freeze({ ...RELIGHT_IMAGE_POLICY,
   maxBytesPerImage: 8 * 1024 * 1024, maxTotalBytes: 8 * 1024 * 1024 });
 export const AI_RENDER_STUDIO_MATERIAL_MODES = Object.freeze([

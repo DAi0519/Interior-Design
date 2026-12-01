@@ -34,6 +34,11 @@ class Element {
   }
   get options() { return this.children; }
   append(...children) { this.children.push(...children); }
+  insertBefore(child, before) {
+    if (this.children.includes(child)) this.removeChild(child);
+    this.children.splice(before ? this.children.indexOf(before) : this.children.length, 0, child);
+  }
+  removeChild(child) { this.children.splice(this.children.indexOf(child), 1); }
   replaceChildren(...children) { this.children = children; }
   setAttribute() {}
   focus() {}

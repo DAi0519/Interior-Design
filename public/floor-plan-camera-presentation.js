@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖机位渲染状态、原生成资格校验、逐图任务回执和元数据、共享结果卡样式、图片预览和归档控制器
- * [OUTPUT]: 发布上传预览与会话状态，更新机位读数，提供共用生成阻断原因、批次共用摘要与逐图差异、逐图下载与归档操作
+ * [OUTPUT]: 发布上传预览与会话状态，更新机位读数，提供共用生成阻断原因、批次摘要与逐图差异、共享成片标题行和逐图下载归档
  * [POS]: public 的平面图机位呈现桥接，共用工作台和首页输入区的生成门槛
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -182,9 +182,14 @@ export function renderCameraResultCards(gallery, items, {
     bindImageViewer(media, image);
 
     const footer = element('footer', 'result-card-info plan-camera-result-info');
-    const heading = element('header', 'plan-camera-result-heading');
-    const actions = element('div', 'result-card-actions plan-camera-result-actions');
+    const heading = element('header', 'result-card-summary');
+    const actions = element('div', 'result-card-actions');
     const { summary, details, duration } = description;
+    const caption = element('div', 'result-card-title');
+    caption.append(title);
+    if (duration) caption.append(element('span', 'result-card-duration', duration));
+    heading.append(caption, actions);
+    footer.append(heading);
     let reuse;
     if (canReuse(model || result.model)) {
       reuse = element('button', 'result-download-button result-reuse-button');
@@ -197,7 +202,7 @@ export function renderCameraResultCards(gallery, items, {
 
     let archive;
     if (result.sync) {
-      const container = element('div', 'plan-camera-result-sync');
+      const container = element('div', 'result-card-sync');
       container.hidden = true;
       const status = element('span');
       status.setAttribute('role', 'status');
@@ -212,19 +217,13 @@ export function renderCameraResultCards(gallery, items, {
       archive = createSync({ container, status, link, retry });
     }
     if (multiple) {
-      const caption = element('div', 'plan-camera-result-caption');
-      caption.append(title);
-      if (duration) caption.append(element('span', 'plan-camera-result-duration', duration));
-      heading.append(caption, actions);
-      footer.append(heading);
-
       const differences = [...summary, ...details].filter(([name, value]) => value && !sharedLabels.has(name));
       if (differences.length || reuse) {
         const section = element('div', 'plan-camera-result-image-details');
-        const header = element('header', 'plan-camera-result-heading');
+        const header = element('header', 'result-card-summary');
         header.append(element('strong', '', label));
         if (reuse) {
-          const detailActions = element('div', 'result-card-actions plan-camera-result-actions');
+          const detailActions = element('div', 'result-card-actions');
           detailActions.append(reuse);
           header.append(detailActions);
         }
@@ -234,10 +233,9 @@ export function renderCameraResultCards(gallery, items, {
       }
     } else {
       if (reuse) actions.append(reuse);
-      heading.append(title, actions);
       const disclosure = element('details', 'result-card-details plan-camera-result-details');
       disclosure.append(element('summary', '', '生成详情'), renderFields(details));
-      footer.append(heading, renderFields([...summary, ['耗时', duration]]), disclosure);
+      footer.append(renderFields(summary), disclosure);
     }
     card.append(media, footer);
     return { card, image, archive, receipt: result.sync, reuse };

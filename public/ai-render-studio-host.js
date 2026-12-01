@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 依赖主工作台功能目录、配置/结果原节点，以及渲染台、户型布局、机位渲染、人物宠物和家具宣传图的同源工作区
- * [OUTPUT]: 提供共用保活画布、同源结果交接、原参数与 START 挂载，仅在切换展示时清理浮层
+ * [OUTPUT]: 提供共用保活画布、同源结果交接、原参数与 START 挂载，独立工作区接管时清除首帧标记
  * [POS]: public 的共享独立工作区边界，不向普通生成接口注册占位功能或提交请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { SCENE_CAST_MODE, SCENE_CAST_PAGE, SCENE_CAST_LABEL, SCENE_CAST_OPEN, SCENE_CAST_IMPORT } from "./scene-cast-handoff.js";
-import { FURNITURE_SHOWCASE_MODE, FURNITURE_SHOWCASE_LABEL } from "./furniture-showcase-config.js";
 import { bindFeatureCatalogFrame } from "./feature-catalog.js?v=10";
+import { FURNITURE_SHOWCASE_MODE, FURNITURE_SHOWCASE_LABEL } from "./furniture-showcase-config.js";
 
 const FEATURE_MODE = "aiRenderStudio";
 const FRAME_URL = "/ai-render-studio.html?embedded=1";
@@ -155,6 +155,7 @@ export function bindAiRenderStudioHost({ root = typeof document === "undefined" 
     }
     host.hidden = false;
     host.inert = false;
+    if (!embedded) doc.documentElement?.classList.remove("feature-workspace-pending", "feature-workspace-error");
     return true;
   }
   function sendScene() {

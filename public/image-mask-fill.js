@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖二次编辑目录、原图与编辑参考图、画笔/矩形/自由圈选、请求规则、当前工具状态及任务摘要
- * [OUTPUT]: 局部消除保留已选GPT模型和失权门禁，不强制回退2.5； 含GPT2.6 Sunburst/Flare独立模型身份； 对外提供三模型两模式与局部消除独立Prompt操作（默认GPT框选/精简消除指令/必选区域/独立草稿/旧后端阻断）、GPT参考模式换物品/换材质与可空补充指令、原指令和参考图可挂载到对话、三档输出/五质量默认1K/medium、实际尺寸摘要及飞书任务
+ * [OUTPUT]: 局部消除保留已选GPT模型和失权门禁，不强制回退2.5； 含GPT2.6 Sunburst/Flare独立模型身份； 对外提供三模型两模式与局部消除独立Prompt操作（默认GPT框选/精简消除指令/必选区域/独立草稿/旧后端阻断）、GPT参考模式换物品/换材质与可空补充指令、原指令和参考图可挂载到对话、三档输出/五质量默认1K/medium、实际尺寸摘要及飞书任务。冻结并恢复结果对应的编辑正文、参考图和标注。
  * [POS]: public 的区域编辑控制器，不持有上游地址或工作流正文；换模型保留三类独立历史，当前工具决定请求，权限失效及旧服务缺少对应选区能力时阻断原选择
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -272,6 +272,26 @@ export function bindImageMaskFill({ root, getSourceImage, onChange, onSourceChan
       renderSummary();
     },
     activate: renderSummary, renderSummary, currentItem, validate,
+    captureDraft: () => ({ modelKey: modelSelect.value, selectedMode, fillReferencePurpose,
+      prompt: prompt.value, expand: expand.value, inference: inference.value,
+      outputResolution: outputResolution.value, quality: quality.value,
+      drawing: drawing.captureDraft(), references: referenceUpload.images() }),
+    restoreDraft(draft) {
+      modelSelect.value = draft.modelKey;
+      selectMode(draft.selectedMode);
+      fillReferencePurpose = draft.fillReferencePurpose;
+      renderRadioButtons(purposeButtons, "maskReferencePurpose", fillReferencePurpose);
+      prompt.value = draft.prompt;
+      expand.value = draft.expand;
+      inference.value = draft.inference;
+      outputResolution.value = draft.outputResolution;
+      quality.value = draft.quality;
+      referenceUpload.restore(draft.references, { notify: false });
+      drawing.restoreDraft(draft.drawing);
+      for (const field of [modelSelect, outputResolution, quality]) field.dispatchEvent(new Event("change"));
+      prompt.dispatchEvent(new Event("input", { bubbles: true }));
+      renderSummary(); onChange();
+    },
     inputPolicy: () => MASK_FILL_IMAGE_POLICY,
     isAvailable: () => !validate(),
     availabilityReason: () => validate()?.message || "",

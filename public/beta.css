@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 product-navigation.css 的满视口共享外壳，workbench-colors.css 的表头高度与共享颜色，beta.html 的样本集、批量工作流、双阶段监控、共享动作及下拉控件
- * [OUTPUT]: 提供同一任务表头下的设置、样本与右侧进度三栏、各栏独立滚动、窄屏面板切换和跨列固定底栏
+ * [INPUT]: 依赖 product-navigation.css 的满视口共享外壳和工作台表头高度，workbench-colors.css 的共享颜色，beta.html 的样本集、批量工作流、双阶段监控、共享动作及下拉控件
+ * [OUTPUT]: 提供三栏工作区和窄屏切换、固定底栏、样本读取与搜索、异常样式及整批角色与参考图表单排版
  * [POS]: public 的批量跑图配置与任务监控视觉层，承接共享外壳分配的工作区并保持全部配置和监控动作可达
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -48,6 +48,15 @@ button { cursor: pointer; }
 .beta-output-controls #modelOptions.model-picker { width: 100%; }
 .beta-outpaint-hint, .beta-outpaint-availability, .beta-upscale-hint, .beta-upscale-availability { color: var(--muted); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
 .beta-outpaint-availability, .beta-upscale-availability { color: var(--danger); }
+#betaSceneCastFields[hidden], #betaSceneCastFields [hidden] { display: none !important; }
+.beta-scene-cast-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: end; }
+.beta-scene-cast-choices [data-trait="species"] { grid-column: 1 / -1; }
+.beta-scene-cast-pet { display: flex; align-items: center; gap: 6px; min-height: var(--beta-control-height); font-size: 12px; }
+.beta-scene-cast-pet input { flex: none; accent-color: var(--ink); }
+.beta-scene-cast-role { display: grid; gap: 8px; min-width: 0; }
+.beta-scene-cast-role h3 { margin: 0; font-size: 12px; }
+.beta-scene-cast-role .compact-upload { margin: 0; }
+.beta-scene-cast-error { color: var(--danger); }
 .visually-hidden {
   clip: rect(0 0 0 0);
   clip-path: inset(50%);
@@ -166,7 +175,22 @@ button { cursor: pointer; }
   width: 16px;
 }
 .beta-sample-scroll .beta-sample-search input { padding-inline-start: 34px; }
-.beta-sample-search-empty { margin: 12px 0; color: var(--muted); font-size: 12px; }
+.beta-sample-search-summary { margin: 0 0 12px; color: var(--small-ink); font-size: 12px; font-variant-numeric: tabular-nums; }
+.sample-set-read-state:not([hidden]) {
+  align-content: center;
+  background: var(--surface-control);
+  border-radius: 6px;
+  display: grid;
+  font-size: 13px;
+  gap: 6px;
+  justify-items: start;
+  min-block-size: 100px;
+  padding: 14px;
+}
+.sample-set-read-state p { margin: 0; overflow-wrap: anywhere; }
+.sample-set-read-detail { color: var(--muted); }
+.sample-set-read-state .quiet-button:not([hidden]) { min-block-size: var(--beta-control-height); }
+.sample-set-read-state .quiet-button[hidden] { display: none; }
 
 /* -------- 分区铺满配置列，字段按内容限宽 -------- */
 .beta-section,
@@ -467,8 +491,31 @@ button { cursor: pointer; }
 .reference-item div { min-width: 0; }
 .reference-item strong, .reference-item span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .reference-item strong { font-size: 12px; font-weight: 600; }
-.reference-item span { color: var(--small-ink); font-size: 11px; margin-top: 2px; }
+.reference-item span { color: var(--small-ink); font-size: 12px; font-variant-numeric: tabular-nums; margin-top: 2px; }
 .reference-item .reference-replace-hint { color: var(--muted); }
+.reference-name {
+  background: transparent;
+  border: 0;
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  inline-size: 100%;
+  line-height: 1.4;
+  overflow: hidden;
+  padding: 1px 0;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reference-name:enabled { cursor: pointer; }
+.reference-name:focus-visible { outline: 2px solid var(--small-ink); outline-offset: -2px; }
+.reference-name[aria-expanded="true"] { overflow-wrap: anywhere; white-space: normal; }
+@media (hover: hover) and (pointer: fine) {
+  .reference-name:enabled:hover { background: var(--surface-hover); }
+}
+@media (pointer: coarse) {
+  .reference-name:enabled { min-block-size: 44px; }
+}
 .reference-list.replace-enabled { grid-template-columns: 1fr; }
 .reference-list.replace-enabled .reference-item { cursor: copy; }
 .reference-list.dragging .reference-item { background: var(--surface-hover); border-color: var(--ink); box-shadow: 0 0 0 3px rgb(25 26 28 / 6%); }
@@ -634,9 +681,9 @@ button { cursor: pointer; }
 }
 .sync-progress-track span { background: var(--muted); }
 .monitor-message {
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.65;
+  color: var(--small-ink);
+  font-size: 13px;
+  line-height: 1.5;
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -648,16 +695,16 @@ button { cursor: pointer; }
   padding-top: 10px;
 }
 .monitor-warnings-heading { align-items: baseline; display: flex; gap: 8px; }
-.monitor-warnings-heading h3 { color: var(--small-ink); font-size: 11px; font-weight: 600; margin: 0; }
-.monitor-warnings-heading small { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.monitor-warnings-heading h3 { color: var(--small-ink); font-size: 13px; font-weight: 600; line-height: 1.4; margin: 0; }
+.monitor-warnings-heading small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .monitor-warnings-list { display: grid; }
 .monitor-warning { border-bottom: 1px solid var(--line); display: grid; gap: 4px; min-width: 0; padding: 10px 0; }
 .monitor-warning:first-child { padding-top: 0; }
 .monitor-warning:last-child { border-bottom: 0; padding-bottom: 0; }
-.monitor-warning strong { color: var(--danger); font-size: 11px; font-weight: 600; }
-.monitor-warning-label { color: var(--ink); font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
-.monitor-warning p { color: var(--muted); font-size: 11px; line-height: 1.65; margin: 0; overflow-wrap: anywhere; }
-.monitor-warning a { align-items: center; color: var(--ink); display: inline-flex; font-size: 11px; justify-self: start; min-height: var(--beta-control-height); text-underline-offset: 3px; }
+.monitor-warning strong { color: var(--danger); font-size: 13px; font-weight: 600; line-height: 1.4; }
+.monitor-warning-label { color: var(--muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.monitor-warning p { color: var(--small-ink); font-size: 13px; line-height: 1.5; margin: 0; overflow-wrap: anywhere; }
+.monitor-warning a { align-items: center; color: var(--ink); display: inline-flex; font-size: 12px; justify-self: start; min-height: var(--beta-control-height); text-decoration-thickness: 0.09em; text-underline-offset: 0.2em; }
 .monitor-warning a:hover { color: var(--danger); }
 .monitor-warning a:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .quiet-button.beta-monitor-open { display: none; gap: 6px; min-height: 44px; }

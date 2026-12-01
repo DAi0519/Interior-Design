@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖家具宣传图 HTTP 处理器、可检查的 OneAPI 替身和真实 PNG 字节
- * [OUTPUT]: 验证模型权限、画幅、预设与自定义三维取景、同机位透视导向图、摄影词、回执及重复提交幂等
+ * [INPUT]: 依赖家具宣传图 HTTP 处理器、可检查的 OneAPI 和飞书调度替身及真实 PNG 字节
+ * [OUTPUT]: 验证场景与画幅目录、照片与 GLB 取景、逐图回执及飞书附件、同步失败隔离和去重
  * [POS]: test 的家具宣传图离线验收，隔离真实计费请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -10,9 +10,12 @@ import { setTimeout } from "node:timers/promises";
 import test from "node:test";
 import sharp from "sharp";
 import { createFurnitureShowcaseApiHandler } from "../src/furniture-showcase-api.mjs";
+import { MODEL_CONFIGS } from "../src/model-config.mjs";
 
 const BANANA = { id: "gemini-nano-banana-2.1" };
 const GPT = { id: "gpt-image-2.6-sunburst" };
+const SEEDREAM_PRO = { id: "doubao-seedream-5.0-pro" };
+const ALL_RATIOS = ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "2:1", "21:9", "9:21", "1:4", "4:1", "1:8", "8:1"];
 const png = (width, height, background = "#395955") => sharp({ create: { width, height, channels: 3, background } }).png().toBuffer();
 const pngUrl = bytes => `data:image/png;base64,${bytes.toString("base64")}`;
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -21,10 +24,9 @@ const sourceImage = { dataUrl: pngUrl(captureBytes), name: "客厅椅.png", type
 const input = { sourceImage, sourceKind: "model", scene: "garden_courtyard", view: "front_right_45",
   viewHeight: "slight_top_down", front: 90, composition: "product", ratio: "4:5", lighting: "soft_daylight" };
 
-function harness({ models = [BANANA], generateImage, editImageAsync } = {}) {
-  const listModels = async () => models;
+function harness({ models = [BANANA], listModels = async () => models, generateImage, editImageAsync, scheduleGenerationSync } = {}) {
   const client = { listModels, generateImage, editImageAsync };
-  const api = createFurnitureShowcaseApiHandler({ getImageClient: () => client, getOneApiModels: listModels,
+  const api = createFurnitureShowcaseApiHandler({ getImageClient: () => client, getOneApiModels: listModels, scheduleGenerationSync,
     readJson: async request => request.body, sendJson(response, status, value) { Object.assign(response, { status, value }); } });
   async function request(method, path, body) {
     const response = {};
@@ -43,14 +45,103 @@ async function completed(request, jobId) {
   assert.fail("替身任务未在时限内完成");
 }
 
-test("能力目录按画幅提供已授权的 2K 模型", async () => {
+test("能力目录公布三个拍摄场景和默认影棚，按画幅提供已授权的 2K 模型", async () => {
   const { request } = harness({ models: [GPT] });
   const { value } = await request("GET", "/config");
   assert.equal(value.available, true);
   assert.equal(value.resolution, "2K");
   assert.equal(value.supportsFreeView, true);
-  assert.deepEqual(value.defaultModelByRatio, { "1:1": "gptImage26Sunburst", "4:5": null, "16:9": "gptImage26Sunburst" });
+  assert.equal(value.supportsImageCameraPose, true);
+  assert.deepEqual(value.imageCounts, [1, 2, 3, 4]);
+  assert.equal(value.defaultScene, "minimal_studio");
+  assert.deepEqual(value.scenes, [
+    { id: "minimal_studio", label: "极简影棚", group: "indoor", description: "极致纯粹光影" },
+    { id: "indoor_life", label: "室内生活", group: "indoor", description: "富有生活气息" },
+    { id: "natural_outdoors", label: "自然户外", group: "outdoor", description: "富有野趣跟休闲感" },
+  ]);
+  assert.deepEqual(value.ratios, ALL_RATIOS);
+  const gptRatios = ["1:1", "2:3", "3:2", "3:4", "4:3", "9:16", "16:9", "21:9", "9:21"];
+  assert.deepEqual(value.defaultModelByRatio, Object.fromEntries(ALL_RATIOS.map(ratio =>
+    [ratio, gptRatios.includes(ratio) ? "gptImage26Sunburst" : null])));
   assert.deepEqual(value.models.filter(item => item.available).map(item => item.id), [GPT.id]);
+});
+
+test("全量画幅沿用各模型 2K 能力，Seedream 5.0 Pro 按画幅优先并可回退", async () => {
+  const models = Object.values(MODEL_CONFIGS).map(({ id }) => ({ id }));
+  const { request } = harness({ models });
+  const { value } = await request("GET", "/config");
+  assert.equal(value.defaultModelKey, "seedream5Pro");
+  const seedreamRatios = ["1:1", "2:3", "3:2", "3:4", "4:3", "9:16", "16:9", "2:1", "21:9"];
+  for (const ratio of seedreamRatios) assert.equal(value.defaultModelByRatio[ratio], "seedream5Pro", ratio);
+  assert.equal(value.defaultModelByRatio["4:5"], "banana21");
+  assert.equal(value.defaultModelByRatio["1:8"], "banana21");
+  assert.equal(value.defaultModelByRatio["9:21"], "gptImage26Sunburst");
+  assert.deepEqual(value.models.find(({ key }) => key === "seedream5Pro").ratios, seedreamRatios);
+  for (const { key, ratios } of value.models) {
+    assert.deepEqual(ratios, ALL_RATIOS.filter(ratio => MODEL_CONFIGS[key].sizes[ratio]?.["2K"]), key);
+  }
+  assert.deepEqual(new Set(value.models.flatMap(({ ratios }) => ratios)), new Set(ALL_RATIOS));
+});
+
+test("宽幅 GLB 同画幅取景送模，支持默认 Seedream 5.0 Pro 和显式模型", async () => {
+  const [wideSource, wideGuide] = await Promise.all([png(1050, 450), png(525, 225)]);
+  const wideInput = { ...input, ratio: "21:9", sourceImage: { ...sourceImage, dataUrl: pngUrl(wideSource), size: wideSource.length },
+    perspective: { guideDataUrl: pngUrl(wideGuide), horizonY: 0.5, cameraHeightRatio: 1, dimensionsMeters: null, gridStepMeters: null } };
+  const sent = [];
+  const { request } = harness({ models: [BANANA, SEEDREAM_PRO], async generateImage(body) {
+    sent.push(body);
+    const [width, height] = body.size.split("x").map(Number);
+    return { images: [{ url: pngUrl(await png(width, height)) }] };
+  } });
+  const cases = [
+    ["furniture-wide-seedream", wideInput, SEEDREAM_PRO.id, "3136x1344"],
+    ["furniture-wide-banana", { ...wideInput, modelKey: "banana21" }, BANANA.id, "3168x1344"],
+  ];
+  for (const [jobId, jobInput, modelId, size] of cases) {
+    assert.equal((await request("POST", "/generate", { jobId, input: jobInput })).status, 202);
+    const job = await completed(request, jobId);
+    assert.equal(job.status, "success", job.error);
+    assert.equal(job.result.request.ratio, "21:9");
+    assert.equal(job.result.request.model, modelId);
+    assert.equal(job.result.request.size, size);
+    const requestBody = sent.at(-1);
+    assert.deepEqual(requestBody.images, [{ image_url: pngUrl(wideSource) }, { image_url: pngUrl(wideGuide) }]);
+    assert.deepEqual([requestBody.model, requestBody.size], [modelId, size]);
+    assert.doesNotMatch(requestBody.prompt, /21:9|(?:3136|3168)x1344|Output framing/);
+    assert.equal(job.result.upstream.metadata.prompt, requestBody.prompt);
+    assert.equal(job.result.upstream.metadata.submittedPromptSha256, hash(requestBody.prompt));
+  }
+  assert.equal(sent.length, 2);
+});
+
+test("省略场景固定走极简影棚，显式旧自动场景仍保留真实回执", async () => {
+  const output = pngUrl(await png(2048, 2048));
+  const sent = [];
+  const { request } = harness({ async generateImage(body) {
+    sent.push(body);
+    return { images: [{ url: output }] };
+  } });
+  const photo = { sourceKind: "image", sourceImage: { ...sourceImage, name: "户外椅.png" }, requirements: "保留户外椅的纹理" };
+  const studioId = "furniture-default-studio";
+  await request("POST", "/jobs", { jobId: studioId, input: photo });
+  const studio = await completed(request, studioId);
+  assert.equal(studio.status, "success", studio.error);
+  assert.equal(studio.result.request.scene, "minimal_studio");
+  assert.equal(studio.result.request.resolvedScene, "minimal_studio");
+  assert.match(sent[0].prompt, /^Setting:/m);
+  assert.match(sent[0].prompt, /无缝背景|seamless background/i);
+  assert.doesNotMatch(sent[0].prompt, /极简影棚|Setting type|Selected scene direction/);
+
+  const legacyId = "furniture-explicit-auto";
+  await request("POST", "/generate", { jobId: legacyId, input: { ...photo, scene: "auto" } });
+  const legacy = await completed(request, legacyId);
+  assert.equal(legacy.status, "success", legacy.error);
+  assert.equal(legacy.result.request.scene, "auto");
+  assert.equal(legacy.result.request.resolvedScene, "garden_courtyard");
+  assert.match(sent[1].prompt, /^Setting:/m);
+  assert.match(sent[1].prompt, /庭院|花园|courtyard|garden/i);
+  assert.doesNotMatch(sent[1].prompt, /庭院花园|garden_courtyard|Setting type|Selected scene direction/);
+  assert.deepEqual((await request("GET", `/jobs/${legacyId}`)).value.job.result, legacy.result);
 });
 
 test("冻结 GLB 取景原始 PNG 和角度，同一任务并发只发一次", async () => {
@@ -73,13 +164,17 @@ test("冻结 GLB 取景原始 PNG 和角度，同一任务并发只发一次", a
   assert.equal(sent.length, 1);
   assert.equal(sent[0].size, "1856x2304");
   assert.deepEqual(sent[0].images, [{ image_url: sourceImage.dataUrl }]);
-  assert.match(sent[0].prompt, /front_right_45 \/ slight_top_down/);
+  assert.doesNotMatch(sent[0].prompt, /front_right_45|slight_top_down|Confirmed input view|庭院花园|garden_courtyard|Setting type/);
   assert.match(sent[0].prompt, /Preserve exactly the apparent camera angle/);
-  assert.match(sent[0].prompt, /庭院花园/);
-  assert.match(sent[0].prompt, /Scene-specific photographic direction: Shoot in the softly shaded enclosure/);
-  assert.match(sent[0].prompt, /Explicit lighting override .*Use soft, diffused daylight/);
-  assert.match(sent[0].prompt, /single-product still-life hierarchy/);
+  assert.match(sent[0].prompt, /^Subject:.*\nCamera:.*\nSetting:.*\nLight:/ms);
+  assert.match(sent[0].prompt, /soft, diffused daylight/);
+  assert.equal(job.result.request.scene, "garden_courtyard");
+  assert.equal(job.result.request.resolvedScene, "garden_courtyard");
+  assert.equal(job.result.request.view, "front_right_45");
+  assert.equal(job.result.request.viewHeight, "slight_top_down");
   assert.equal(job.result.request.front, 90);
+  assert.equal(job.result.request.imageCount, 1);
+  assert.deepEqual(job.result.images, [{ url: pngUrl(outputBytes) }]);
   assert.equal(Object.hasOwn(job.result.request, "freeView"), false);
   assert.equal(job.result.request.reviewStatus, "needs_review");
   assert.deepEqual(job.result.comparisonImage, sourceImage);
@@ -87,6 +182,129 @@ test("冻结 GLB 取景原始 PNG 和角度，同一任务并发只发一次", a
   assert.equal(job.result.upstream.metadata.submittedSha256, hash(captureBytes));
   assert.equal(job.result.upstream.metadata.outputSha256, hash(outputBytes));
   assert.equal(api.hasActiveJobs(), false);
+});
+
+test("多张任务按张追踪和归档，最多两路并发，生图或同步失败各自隔离", { timeout: 5000 }, async () => {
+  const outputs = await Promise.all([
+    png(1856, 2304, "#303030"), png(512, 512), png(1856, 2304, "#707070"), png(1856, 2304, "#909090"),
+  ]);
+  const admission = Promise.withResolvers(), checking = Promise.withResolvers();
+  const started = outputs.map(() => Promise.withResolvers());
+  const gates = outputs.map(() => Promise.withResolvers());
+  const sent = [];
+  const archives = [];
+  let active = 0, peak = 0;
+  const { request, api } = harness({
+    scheduleGenerationSync(archive) {
+      archives.push(archive);
+      if (archive.workflow.imageIndex === 3) throw new Error("测试同步队列不可用");
+      return { generationId: archive.generationId, status: "pending" };
+    },
+    async listModels() { checking.resolve(); await admission.promise; return [BANANA]; },
+    async generateImage(body) {
+      const index = sent.length;
+      sent.push(body);
+      active += 1;
+      peak = Math.max(peak, active);
+      started[index].resolve();
+      await gates[index].promise;
+      active -= 1;
+      return { images: [{ url: pngUrl(outputs[index]) }], requestId: `mock-image-${index + 1}`, usageCost: { costUsd: index + 1 } };
+    },
+  });
+  const jobId = "furniture-four-images";
+  const batch = { ...input, imageCount: 4 };
+  const submitted = request("POST", "/generate", { jobId, input: batch });
+  const duplicate = request("POST", "/generate", { jobId, input: batch });
+  await checking.promise;
+  const { value: pending } = await request("GET", `/jobs/${jobId}`);
+  assert.equal(pending.job.total, 4);
+  assert.equal(pending.job.completed, 0);
+  assert.equal(api.hasActiveJobs(), true);
+  await assert.rejects(request("POST", "/generate", { jobId, input: { ...batch, imageCount: 3 } }), { statusCode: 409 });
+  admission.resolve();
+  assert.deepEqual((await Promise.all([submitted, duplicate])).map(response => response.status), [202, 202]);
+  await Promise.all(started.slice(0, 2).map(item => item.promise));
+  assert.equal(sent.length, 2);
+  gates[1].resolve();
+  await started[2].promise;
+  const { value: running } = await request("GET", `/jobs/${jobId}`);
+  assert.equal(running.job.completed, 1);
+  assert.equal(running.job.total, 4);
+  gates[2].resolve();
+  await started[3].promise;
+  gates[3].resolve();
+  gates[0].resolve();
+  const job = await completed(request, jobId);
+  assert.equal(peak, 2);
+  assert.equal(sent.length, 4);
+  assert.ok(sent.every(body => body.n === 1 && body.prompt === sent[0].prompt
+    && body.images[0].image_url === sourceImage.dataUrl));
+  assert.equal(job.status, "success", job.error);
+  assert.equal(job.completed, 4);
+  assert.equal(job.result.request.imageCount, 4);
+  assert.equal(job.result.request.syncMode, "lark");
+  assert.deepEqual(job.result.comparisonImage, sourceImage);
+  assert.deepEqual(job.result.images.map(({ index }) => index), [1, 3, 4]);
+  assert.deepEqual(job.result.images.map(({ upstream: receipt }) => [receipt.requestId, receipt.usageCost.costUsd, receipt.metadata.outputSha256]),
+    [0, 2, 3].map(index => [`mock-image-${index + 1}`, index + 1, hash(outputs[index])]));
+  assert.deepEqual(job.result.failures.map(({ index }) => index), [2]);
+  assert.match(job.result.failures[0].error, /512×512.*4:5/);
+  assert.equal(job.result.upstream.metadata.submittedSha256, hash(captureBytes));
+  assert.deepEqual(archives.map(archive => [archive.workflow.imageIndex, archive.resultImage.sha256]),
+    [0, 2, 3].map(index => [index + 1, hash(outputs[index])]));
+  assert.equal(new Set(archives.map(archive => archive.generationId)).size, 3);
+  assert.deepEqual(job.result.images.map(({ sync }) => sync.status), ["pending", "failed", "pending"]);
+  assert.equal(job.result.images[1].sync.error, "测试同步队列不可用");
+  assert.equal(job.result.images[2].sync.generationId, archives[2].generationId);
+  assert.deepEqual((await request("POST", "/generate", { jobId, input: batch })).value.job.result, job.result);
+  assert.equal(sent.length, 4);
+  assert.equal(archives.length, 3);
+});
+
+test("非法张数在读取模型前拒绝，全失败批次不会重复发送", async () => {
+  let reads = 0, calls = 0;
+  const { request } = harness({
+    async listModels() { reads += 1; return [BANANA]; },
+    async generateImage() { calls += 1; throw new Error("测试单图失败"); },
+  });
+  for (const [index, imageCount] of ["2", null, 0, 1.5, 5].entries()) {
+    await assert.rejects(request("POST", "/generate", { jobId: `furniture-count-invalid-${index}`, input: { ...input, imageCount } }), /1 至 4 张/);
+  }
+  assert.equal(reads, 0);
+  assert.equal(calls, 0);
+  const jobId = "furniture-two-failed-images";
+  const batch = { ...input, imageCount: 2 };
+  await request("POST", "/generate", { jobId, input: batch });
+  const job = await completed(request, jobId);
+  assert.equal(job.status, "failed");
+  assert.equal(job.completed, 2);
+  assert.equal(job.result, null);
+  assert.match(job.error, /测试单图失败/);
+  await request("POST", "/generate", { jobId, input: batch });
+  assert.equal(calls, 2);
+});
+
+test("9:21 照片的 GPT 多图接受模型原生 2K 尺寸，沿用异步编辑和独立回执", async () => {
+  const output = pngUrl(await png(864, 2016));
+  const photo = { sourceKind: "image", sourceImage, scene: "minimal_studio", modelKey: "gptImage26Sunburst", ratio: "9:21", imageCount: 2 };
+  const sent = [];
+  const { request } = harness({ models: [GPT], async editImageAsync(body, { onSubmitted }) {
+    sent.push(body);
+    const id = `gpt-background-${sent.length}`;
+    onSubmitted({ id, status: "queued" });
+    return { images: [{ url: output }], requestId: id, transport: "responses-background" };
+  } });
+  const jobId = "furniture-gpt-two-photos";
+  await request("POST", "/jobs", { jobId, input: photo });
+  const job = await completed(request, jobId);
+  assert.equal(job.status, "success", job.error);
+  assert.equal(job.result.request.ratio, "9:21");
+  assert.equal(job.result.request.size, "864x2016");
+  assert.deepEqual(sent.map(body => [body.n, body.size, body.quality]), [[1, "864x2016", "medium"], [1, "864x2016", "medium"]]);
+  for (const body of sent) assert.doesNotMatch(body.prompt, /9:21|864x2016|Output framing/);
+  assert.deepEqual(job.result.images.map(({ upstream }) => [upstream.requestId, upstream.transport]),
+    [["gpt-background-1", "responses-background"], ["gpt-background-2", "responses-background"]]);
 });
 
 test("自定义视角冻结实际 PNG、水平角和俯仰角，回查保留机位", async () => {
@@ -106,7 +324,7 @@ test("自定义视角冻结实际 PNG、水平角和俯仰角，回查保留机�
   const job = await completed(request, jobId);
   assert.equal(job.status, "success", job.error);
   assert.deepEqual(submitted.images, [{ image_url: sourceImage.dataUrl }]);
-  assert.match(submitted.prompt, /yaw -180\.0° relative to the calibrated product front, elevation 40\.0°/);
+  assert.doesNotMatch(submitted.prompt, /custom orbit|yaw -180|elevation 40|Confirmed input view/);
   assert.match(submitted.prompt, /Image 1 is the sole, authoritative identity AND camera-view reference/);
   assert.equal(job.result.request.view, "custom");
   assert.equal(job.result.request.viewHeight, null);
@@ -134,6 +352,54 @@ test("自定义机位仅接受 GLB 的有效角度，照片和预设角度不能
   ];
   for (const [index, [invalid, pattern]] of cases.entries()) {
     await assert.rejects(request("POST", "/generate", { jobId: `furniture-free-view-invalid-${index}`, input: invalid }), pattern);
+  }
+  assert.equal(calls, 0);
+});
+
+test("照片以原图为机位起点，单次生成按目标摄影机和景别布景并回查机位", async () => {
+  const outputBytes = await png(1856, 2304);
+  const cameraPose = { azimuth: 180, elevation: -30, distance: 100 };
+  const photo = { ...input, sourceKind: "image", view: "source", viewHeight: null, front: 0, cameraPose,
+    composition: "detail", detailTarget: "木腿连接处" };
+  const sent = [];
+  const { request } = harness({ async generateImage(body) {
+    sent.push(body);
+    return { images: [{ url: pngUrl(outputBytes) }] };
+  } });
+  const jobId = "furniture-photo-camera";
+  await request("POST", "/generate", { jobId, input: photo });
+  await assert.rejects(request("POST", "/generate", { jobId, input: { ...photo, cameraPose: { ...cameraPose, azimuth: 90 } } }),
+    { statusCode: 409 });
+  const job = await completed(request, jobId);
+  assert.equal(job.status, "success", job.error);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].images, [{ image_url: sourceImage.dataUrl }]);
+  assert.match(sent[0].prompt, /opposite side of the furniture \(180 degrees/);
+  assert.match(sent[0].prompt, /Lower the camera 30 degrees/);
+  assert.match(sent[0].prompt, /farther away for a wide shot/);
+  assert.match(sent[0].prompt, /readable within the requested framing if visible from the target camera: "木腿连接处"/);
+  assert.doesNotMatch(sent[0].prompt, /Preserve exactly the apparent camera angle|Frame the user-identified detail|intentional framing crop/);
+  assert.deepEqual(job.result.request.cameraPose, cameraPose);
+  assert.equal(job.result.request.perspective, null);
+  assert.deepEqual(job.result.comparisonImage, sourceImage);
+});
+
+test("照片机位校验共享角度和景别规则，GLB 不接收相对照片机位", async () => {
+  let calls = 0;
+  const { request } = harness({ generateImage() { calls += 1; } });
+  const photo = { ...input, sourceKind: "image", view: "source", viewHeight: null, front: 0 };
+  const cameraPose = { azimuth: 90, elevation: 0, distance: 50 };
+  const cases = [
+    [{ ...input, cameraPose }, /仅适用于上传的商品照片/],
+    [{ ...photo, cameraPose: null }, /照片相对机位/],
+    [{ ...photo, cameraPose: { ...cameraPose, extra: 0 } }, /未知字段/],
+    [{ ...photo, cameraPose: { ...cameraPose, azimuth: 361 } }, /azimuth/],
+    [{ ...photo, cameraPose: { ...cameraPose, elevation: -31 } }, /elevation/],
+    [{ ...photo, cameraPose: { ...cameraPose, elevation: 90.5 } }, /elevation/],
+    [{ ...photo, cameraPose: { ...cameraPose, distance: 25 } }, /景别/],
+  ];
+  for (const [index, [invalid, pattern]] of cases.entries()) {
+    await assert.rejects(request("POST", "/generate", { jobId: `furniture-photo-camera-invalid-${index}`, input: invalid }), pattern);
   }
   assert.equal(calls, 0);
 });
@@ -178,7 +444,7 @@ test("符合画幅但低于 2K 的结果不会通过商品图规格检查", asyn
   assert.match(job.error, /816×1020.*低于 2K/);
 });
 
-test("随场景使用实拍反推光影，泳池保留冷灰和近黑倒影且没有额外光影覆盖", async () => {
+test("旧泳池场景转换为可见环境描述，无显式光影时不附加覆盖", async () => {
   const outputBytes = await png(1856, 2304);
   let requestPrompt;
   const { request } = harness({ async generateImage(body) {
@@ -188,8 +454,9 @@ test("随场景使用实拍反推光影，泳池保留冷灰和近黑倒影且�
   const jobId = "furniture-photo-direction";
   await request("POST", "/generate", { jobId, input: { ...input, scene: "poolside", lighting: "scene_default" } });
   assert.equal((await completed(request, jobId)).status, "success");
-  assert.match(requestPrompt, /charcoal water, weathered silver-gray timber/);
-  assert.doesNotMatch(requestPrompt, /Explicit lighting override/);
+  assert.match(requestPrompt, /^Setting:/m);
+  assert.match(requestPrompt, /泳池|pool/i);
+  assert.doesNotMatch(requestPrompt, /泳池休闲区|Setting type|Explicit lighting override/);
 });
 
 test("GLB 透视图作为第二张原样送模，回执保留地平线和实际摄像机高度", async () => {
@@ -197,20 +464,36 @@ test("GLB 透视图作为第二张原样送模，回执保留地平线和实际�
   const outputBytes = await png(1856, 2304);
   const geometry = { horizonY: -0.03, cameraHeightRatio: 1.2, dimensionsMeters: { width: 0.74, height: 0.8, depth: 0.63 }, gridStepMeters: 0.5 };
   const perspective = { ...geometry, guideDataUrl: pngUrl(guideBytes) };
-  let submitted;
-  const { request } = harness({ async generateImage(body) { submitted = body; return { images: [{ url: pngUrl(outputBytes) }] }; } });
+  let submitted, archive;
+  const { request } = harness({
+    async generateImage(body) { submitted = body; return { images: [{ url: pngUrl(outputBytes) }] }; },
+    scheduleGenerationSync(value) { archive = value; return { generationId: value.generationId, status: "pending" }; },
+  });
   const jobId = "furniture-perspective-guide";
   await request("POST", "/generate", { jobId, input: { ...input, perspective } });
   const job = await completed(request, jobId);
   assert.equal(job.status, "success", job.error);
   assert.deepEqual(submitted.images, [{ image_url: sourceImage.dataUrl }, { image_url: perspective.guideDataUrl }]);
   assert.match(submitted.prompt, /Image 2 is a construction guide/);
-  assert.match(submitted.prompt, /3\.0% of frame height above the top/);
-  assert.match(submitted.prompt, /approximately 0\.96 m/);
-  assert.match(submitted.prompt, /A horizontal surface above the camera eye height cannot show its top face/);
+  assert.match(submitted.prompt, /ground|floor|horizon/i);
+  assert.doesNotMatch(submitted.prompt, /3\.0%|0\.96 m|0\.74 × 0\.8|grid square/);
   assert.deepEqual(job.result.perspective, perspective);
   assert.deepEqual(job.result.request.perspective, geometry);
   assert.equal(job.result.upstream.metadata.perspectiveGuideSha256, hash(guideBytes));
+  assert.equal(job.result.request.syncMode, "lark");
+  assert.deepEqual(job.result.images[0].sync, { generationId: archive.generationId, status: "pending" });
+  assert.equal(archive.workflow.jobId, jobId);
+  assert.equal(archive.workflow.feature, "furniture-showcase");
+  assert.equal(archive.workflow.imageIndex, 1);
+  assert.equal(archive.preview.referenceImageCount, 2);
+  assert.deepEqual(archive.workflow.referenceRoles, ["original-and-submitted", "perspective-guide"]);
+  assert.deepEqual(archive.referenceImages.map(item => [item.imageUrl, item.sha256]),
+    [[sourceImage.dataUrl, hash(captureBytes)], [perspective.guideDataUrl, hash(guideBytes)]]);
+  assert.equal(archive.finalPrompt, submitted.prompt);
+  assert.equal(archive.workflow.submittedPromptSha256, hash(submitted.prompt));
+  assert.equal(archive.resultImage.sha256, hash(outputBytes));
+  assert.doesNotMatch(JSON.stringify(job.result.upstream.metadata), /data:image/);
+  assert.doesNotMatch(JSON.stringify(archive.workflow), /data:image/);
 });
 
 test("照片不能伪装有 GLB 导向图，错误导向画幅和尺寸被挡在提交前", async () => {

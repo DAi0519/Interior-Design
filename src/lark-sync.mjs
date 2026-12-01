@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:fs/os/path/crypto/util、模型/空房/遮罩/打光归档真源、图片产物/尺寸/飞书 CLI、生图结果及原图/实际提交的引导图附件、已创建飞书 Base
- * [OUTPUT]: 提供可复用的飞书字段/记录/附件I/O和强回读供独立渲染台归档消费；原始/最终Prompt及真实尺寸同步；二次编辑新标签/字段写入及历史模型标签规范化，包含光影转换/质感增强功能标签准入，二次编辑与打光独立scope校验附件，字段/token/字节双回读后成功
+ * [OUTPUT]: 提供主工作台独立功能归档范围、可复用的飞书字段/记录/附件I/O和强回读供独立渲染台归档消费；原始/最终Prompt及真实尺寸同步；二次编辑新标签/字段写入及历史模型标签规范化，包含光影转换/质感增强功能标签准入，二次编辑与打光独立scope校验附件，字段/token/字节双回读后成功
  * [POS]: src 的飞书同步边界，将生成输入、模型选择与实际出图结果归档成一条 Base 记录
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -62,6 +62,23 @@ const FEATURE_LABELS = Object.freeze({
   "white-model-rendering": "白模渲染",
 });
 const REQUIRED_FEATURE_LABELS = Object.freeze(Object.values(FEATURE_LABELS).filter((label) => ![IMAGE_MASK_FILL_ARCHIVE_FEATURE_LABEL, IMAGE_RELIGHT_ARCHIVE_FEATURE_LABEL].includes(label)));
+export const WORKBENCH_ARCHIVE_ID_FIELD = "归档任务ID";
+const WORKBENCH_ARCHIVES = Object.freeze({
+  sceneCast: { feature: "scene-cast", label: "添加人物/宠物" },
+  furnitureShowcase: { feature: "furniture-showcase", label: "家具宣传图" },
+  roomRenovation: { feature: "room-renovation", label: "旧房改造" },
+});
+
+export function workbenchArchiveScope(workflow) {
+  const feature = workflow?.feature === "empty-room-design" && workflow.designScenario === "room-renovation"
+    ? "room-renovation" : workflow?.feature;
+  return Object.keys(WORKBENCH_ARCHIVES).find(scope => WORKBENCH_ARCHIVES[scope].feature === feature);
+}
+
+function workflowFeatureLabel(workflow) {
+  const scope = workbenchArchiveScope(workflow);
+  return scope ? WORKBENCH_ARCHIVES[scope].label : FEATURE_LABELS[workflow?.feature];
+}
 const REQUIRED_MODEL_LABELS = Object.freeze(
   [...new Set([...publicModelCatalog().map((model) => model.label), ...IMAGE_OUTPAINT_ARCHIVE_MODEL_LABELS, ...MULTI_ANGLE_ARCHIVE_MODEL_LABELS])],
 );
@@ -96,7 +113,7 @@ function furnitureSelectionText(selection) {
 
 function workflowRecordFields(workflow) {
   if (!workflow) return {};
-  const feature = FEATURE_LABELS[workflow.feature];
+  const feature = workflowFeatureLabel(workflow);
   const renderMode = RENDER_MODE_LABELS[workflow.renderMode];
   const roomType = normalizeEmptyRoomType(workflow.roomType);
   const roomTypeDetail = roomType === "其他"
@@ -146,7 +163,7 @@ export function buildRecordFields({
   };
 
   return {
-    "标题": titleFromPrompt(finalPrompt || FEATURE_LABELS[workflow?.feature] || ""),
+    "标题": titleFromPrompt(finalPrompt || workflowFeatureLabel(workflow) || ""),
     ...workflowRecordFields(workflow),
     ...multiAngleRecordFields(workflow),
     ...maskFillRecordFields(workflow),
@@ -217,7 +234,9 @@ export function assertLarkSyncSchema(
 
   const maskFill = scope === "imageMaskFill";
   const relight = scope === "imageRelight";
-  const requiredTypes = { ...REQUIRED_FIELD_TYPES, ...(maskFill ? IMAGE_MASK_FILL_ARCHIVE_FIELDS : {}) };
+  const workbench = Object.hasOwn(WORKBENCH_ARCHIVES, scope) ? WORKBENCH_ARCHIVES[scope] : null;
+  const requiredTypes = { ...REQUIRED_FIELD_TYPES, ...(maskFill ? IMAGE_MASK_FILL_ARCHIVE_FIELDS : {}),
+    ...(workbench ? { [WORKBENCH_ARCHIVE_ID_FIELD]: "text" } : {}) };
   for (const [name, type] of Object.entries(requiredTypes)) {
     const field = fieldsByName.get(name);
     if (!field) issues.push(`缺少“${name}”字段`);
@@ -228,7 +247,7 @@ export function assertLarkSyncSchema(
 
   const requiredOptions = new Map([
     ["Prompt融合", requiredAgentModelLabels],
-    ["功能", [...REQUIRED_FEATURE_LABELS, ...(maskFill ? [IMAGE_MASK_FILL_ARCHIVE_FEATURE_LABEL] : []), ...(relight ? [IMAGE_RELIGHT_ARCHIVE_FEATURE_LABEL] : [])]],
+    ["功能", [...REQUIRED_FEATURE_LABELS, ...(maskFill ? [IMAGE_MASK_FILL_ARCHIVE_FEATURE_LABEL] : []), ...(relight ? [IMAGE_RELIGHT_ARCHIVE_FEATURE_LABEL] : []), ...(workbench ? [workbench.label] : [])]],
     ["景别", Object.values(MULTI_ANGLE_FRAMING_LABELS)],
     ["状态", ["成功", "同步失败"]],
     ["生图模型", maskFill ? [...requiredModelLabels, IMAGE_MASK_FILL_ARCHIVE_MODEL_LABEL] : requiredModelLabels],
@@ -256,11 +275,8 @@ export function assertLarkSyncSchema(
     if (new Set(Object.values(attachmentFieldIds)).size !== Object.keys(attachmentFieldIds).length) issues.push("二次编辑附件列 ID 不能重复");
   }
 
-  for (const [name, fieldId] of [
-    ["参考图", config.referenceFieldId],
-    ["结果图", config.resultFieldId],
-    ["风格参考图", config.styleReferenceFieldId],
-  ]) {
+  const sharedAttachmentFieldIds = { "参考图": config.referenceFieldId, "结果图": config.resultFieldId, "风格参考图": config.styleReferenceFieldId };
+  for (const [name, fieldId] of Object.entries(sharedAttachmentFieldIds)) {
     const field = fields.find((entry) => entry.id === fieldId);
     if (!field) issues.push(`“${name}”附件字段 ID ${fieldId} 不存在`);
     else if (field.type !== "attachment") {
@@ -280,6 +296,7 @@ export function assertLarkSyncSchema(
     featureOptions: [...optionNames(fieldsByName.get("功能"))],
     modelOptions: [...optionNames(fieldsByName.get("生图模型"))],
     ...(maskFill ? { attachmentFieldIds } : {}),
+    ...(workbench ? { attachmentFieldIds: sharedAttachmentFieldIds } : {}),
   };
 }
 

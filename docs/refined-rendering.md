@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 依赖同一精模Prompt表三种完整资产、独立九卡、主Beta选择/冻结及Flux双图合同
+[INPUT]: 依赖同一精模Prompt表三种完整资产、独立共享光影卡片、主Beta选择/冻结及Flux双图合同
 [OUTPUT]: 对外提供精模统一Prompt来源、用户补充前置的三种执行拼接、可行光源与灯具点亮边界、图序与冻结归档、多选交互及历史验证界限
 [POS]: docs 的精模使用与执行合同；资产维护与发布流程见 refined-lighting-library.md
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md

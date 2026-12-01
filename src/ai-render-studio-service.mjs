@@ -12,7 +12,7 @@ import { executeRelightOneApi, buildRelightActionInstructions } from "./image-re
 import { RELIGHT_BLEND_MODES } from "../public/image-relight-presets.js";
 import { getAiRenderStudioPrompt, publicAiRenderStudioPromptConfig, parseAiRenderStudioPrompt,
   AI_RENDER_STUDIO_PROMPT_CODE, AI_RENDER_STUDIO_PROMPT_CONFIG } from "./ai-render-studio-prompt.mjs";
-import { AI_RENDER_STUDIO_WORKFLOW_VERSION, AI_RENDER_STUDIO_MATERIAL_MODES, AI_RENDER_STUDIO_RENDER_STYLES,
+import { AI_RENDER_STUDIO_WORKFLOW_VERSION, AI_RENDER_STUDIO_MATERIAL_MODES, AI_RENDER_STUDIO_RENDER_STYLES, AI_RENDER_STUDIO_IMAGE_COUNTS,
   AI_RENDER_STUDIO_IMAGE_POLICY } from "./ai-render-studio-definitions.mjs";
 export { AI_RENDER_STUDIO_WORKFLOW_VERSION, AI_RENDER_STUDIO_MATERIAL_MODES, AI_RENDER_STUDIO_RENDER_STYLES,
   AI_RENDER_STUDIO_IMAGE_POLICY } from "./ai-render-studio-definitions.mjs";
@@ -91,7 +91,8 @@ export async function readAiRenderStudioConfig({ getOneApiModels, forceRefresh =
     templates: [{ key: "custom", label: AI_RENDER_STUDIO_ORIGINAL_LIGHTING_LABEL, description: "沿用原光影，或选择光影氛围卡并按需手动控光" }],
     version: AI_RENDER_STUDIO_WORKFLOW_VERSION, defaultTemplateKey: "custom", defaultBlendMode: "balanced",
     defaultOriginalLights: { action: "keep" }, materialModes: AI_RENDER_STUDIO_MATERIAL_MODES,
-    defaultMaterialMode: "faithful", renderStyles: AI_RENDER_STUDIO_RENDER_STYLES, defaultRenderStyle: "photoreal", maxCount: 1 };
+    defaultMaterialMode: "faithful", renderStyles: AI_RENDER_STUDIO_RENDER_STYLES, defaultRenderStyle: "photoreal",
+    maxCount: 1, imageCounts: AI_RENDER_STUDIO_IMAGE_COUNTS };
 }
 
 export async function prepareAiRenderStudioInput(input = {}, { getPrompt = getAiRenderStudioPrompt, getOneApiModels,

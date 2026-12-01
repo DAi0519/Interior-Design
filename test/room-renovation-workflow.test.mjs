@@ -81,7 +81,7 @@ test("旧房独立Agent沿用单次设计，原图直入并归档实际Agent版�
   assert.equal(f.archives[0].workflow.renovationPromptVersion, undefined);
   for (const value of ["客厅", "沙发", "暖色调"]) assert.ok(f.prompts[0].userPrompt.includes(value));
   const fields = buildRecordFields({ ...f.archives[0], actualSize: "64x48" });
-  assert.equal(fields["功能"], "空房设计");
+  assert.equal(fields["功能"], "旧房改造");
   assert.equal(fields["尺寸"], "64x48");
   assert.equal(fields["最终 Prompt"], f.requests[0].prompt);
   assert.doesNotMatch(fields["标题"], /旧房改造.*(?:清空|设计)/);

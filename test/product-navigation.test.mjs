@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 node:test/assert、node:fs 与三页 HTML、共享侧栏 CSS/JS、静态资源模块、package.json 的字体与动效契约
- * [OUTPUT]: 验证三页导航首帧、首页路由首帧识别、同源 Inter 字形、横排双入口、当前态与键盘焦点以及移动抽屉
+ * [INPUT]: 依赖 node:test/assert、node:fs、node:vm 与三页 HTML、共享侧栏 CSS/JS、工作区首帧交接及 server.mjs、package.json 的字体与动效契约
+ * [OUTPUT]: 验证三页导航首帧、首页及全部功能深链的首帧识别、同源 Inter 字形、横排双入口、当前态与键盘焦点以及移动抽屉
  * [POS]: test 的跨工作台品牌字体护栏，不启动服务或访问外部网络
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import { readdir, readFile, stat } from "node:fs/promises";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 
 const fontHref = "/vendor/inter-variable-latin.woff2";
 
@@ -58,7 +59,7 @@ test("三页侧栏只提供生图测试和批量跑图，两页首帧标出当�
     assert.match(html, /id="productSidebarOpen"[^>]*aria-controls="productSidebarDialog"/);
     assert.match(html, /<dialog id="productSidebarDialog"/);
     assert.match(html, /product-navigation\.css\?v=32/);
-    assert.match(html, /<script src="\/product-navigation\.js\?v=14"(?: data-home-image-chat)?><\/script>\s*<\/head>/);
+    assert.match(html, /<script src="\/product-navigation\.js\?v=\d+"(?: data-home-image-chat)?><\/script>\s*<\/head>/);
     assert.equal(html.includes('data-home-image-chat></script>'), current.includes("/"));
     const footer = sidebar.match(/<footer class="product-sidebar-footer"[^>]*>[\s\S]*?<\/footer>/)?.[0] || "";
     const brand = sidebar.match(/<div class="product-sidebar-head">[\s\S]*?<\/div>/)?.[0] || "";
@@ -84,7 +85,6 @@ test("三页侧栏只提供生图测试和批量跑图，两页首帧标出当�
   assert.doesNotMatch(css, /\.product-switch-option[^\s,{]*:focus-visible::(?:before|after)/);
   assert.match(css, /@media \(max-width: 900px\)\s*{[\s\S]*grid-template-areas: "topbar" "content";/);
   assert.match(source, /window\.localStorage\.getItem\(storageKey\)[\s\S]*DOMContentLoaded/);
-  assert.match(source, /document\.currentScript\?\.hasAttribute\("data-home-image-chat"\) && !new URLSearchParams\(window\.location\.search\)\.get\("feature"\)[\s\S]*?html\.classList\.add\("image-chat-home"\)[\s\S]*?DOMContentLoaded/);
   assert.match(source, /dialog\.append\(sidebar\)[\s\S]*shell\.prepend\(sidebar\)/);
   assert.match(source, /dialog\.showModal\(\)/);
   assert.match(source, /dialog\.addEventListener\("close",[\s\S]*opener\.focus\(/);
@@ -93,6 +93,99 @@ test("三页侧栏只提供生图测试和批量跑图，两页首帧标出当�
   assert.match(source, /event\.repeat && \(event\.key === "Enter" \|\| event\.key === " "\)\) event\.preventDefault\(\)/);
   assert.match(source, /dialog\.addEventListener\("pointerdown",[\s\S]*backdropPress && onBackdrop\(event\)/);
   assert.doesNotMatch(source, /location\.assign|location\.replace/);
+});
+
+test("全部生图功能深链在 DOM 渲染前进入待初始化状态", async () => {
+  const [source, index] = await Promise.all([
+    readFile(new URL("../public/product-navigation.js", import.meta.url), "utf8"),
+    readFile(new URL("../public/index.html", import.meta.url), "utf8"),
+  ]);
+  const features = [...new Set(Array.from(index.matchAll(/data-feature-mode="([^"]+)"/g), match => match[1]))];
+  assert.ok(features.length > 0);
+  const routes = [
+    ["", true, ["image-chat-home"]],
+    ["?other=keep", true, ["image-chat-home"]],
+    ["?feature=", true, ["image-chat-home"]],
+    ...[...features, "unsupported"].map(feature => [`?feature=${feature}`, true, ["feature-workspace-pending"]]),
+    ["?feature=housePlanLayout", false, []],
+  ];
+  for (const [search, imageWorkbench, expected] of routes) {
+    const classes = new Set();
+    const document = {
+      currentScript: { hasAttribute: attribute => imageWorkbench && attribute === "data-home-image-chat" },
+      documentElement: { classList: {
+        add: name => classes.add(name),
+        toggle: (name, active) => active ? classes.add(name) : classes.delete(name),
+      } },
+      addEventListener() {},
+    };
+    const window = { location: { search }, localStorage: { getItem: () => null } };
+    runInNewContext(source, { document, window, URLSearchParams });
+    assert.deepEqual([...classes], expected, search);
+  }
+});
+
+test("功能首帧等候真实参数和结果接管，初始化失败后可见错误", async () => {
+  const [html, app, css] = await Promise.all([
+    readFile(new URL("../public/index.html", import.meta.url), "utf8"),
+    readFile(new URL("../public/app.js", import.meta.url), "utf8"),
+    readFile(new URL("../public/workspace-panel.css", import.meta.url), "utf8"),
+  ]);
+  assert.match(html, /<head>[\s\S]*?<link rel="stylesheet" href="\/workspace-panel\.css\?v=\d+"[^>]*>[\s\S]*?<script[^>]*data-home-image-chat><\/script>\s*<\/head>/);
+  const pendingRules = css.match(/[^{}]+\.feature-workspace-pending[^{}]*\{[^{}]*display:\s*none !important[^{}]*\}/g)?.join("\n") || "";
+  assert.match(pendingRules, /html:is\(\.feature-workspace-pending, \.feature-workspace-error\) #configurationPanel > :is\(\.control-panel-scroll, \.action-section\):not\(\.isolated-workspace-settings, \.isolated-workspace-actions\)/);
+  assert.match(pendingRules, /html\.feature-workspace-pending \.workspace > \.result-panel/);
+  assert.doesNotMatch(pendingRules, /productSidebar|workspace-mobile-actions/);
+  assert.match(app, /if \(!supported\.includes\(featureMode\)\) return;\s*document\.documentElement\.classList\.remove\("feature-workspace-pending", "feature-workspace-error"\);\s*aiRenderStudioHost\.hide/);
+  assert.match(app, /initialize\(\)\.catch\(\(error\) => \{[\s\S]*?generationResults\.showError\([^\n]+\);\s*document\.documentElement\.classList\.replace\("feature-workspace-pending", "feature-workspace-error"\);/);
+});
+
+test("启动先选择直链功能，配置到达时刷新用户当前所选功能", async () => {
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  const initialize = app.match(/^async function initialize\(\) \{[\s\S]*?^\}/m)?.[0];
+  assert.ok(initialize);
+  const modes = ["emptyRoom", "styleDna", "imageMaskFill", "whiteModel", "refinedModel"];
+  const featureModeButtons = modes.map((featureMode) => ({ dataset: { featureMode } }));
+  const noop = () => {};
+  const control = {
+    configure: noop, render: noop, setCapabilities: noop, setCatalog: noop,
+    setOptions: noop, setPolicy: noop, setReady: noop,
+  };
+  for (const [search, firstMode, home = false] of [
+    ["?feature=emptyRoom", "emptyRoom"],
+    ["?feature=styleDna", "styleDna"],
+    ["?feature=imageMaskFill", "imageMaskFill"],
+    ["?feature=unknown", "whiteModel"],
+    ["", "free", true],
+  ]) {
+    const calls = [];
+    const state = { featureMode: "whiteModel" };
+    const startup = Promise.withResolvers();
+    const boot = runInNewContext(`${initialize}\ninitialize()`, {
+      URLSearchParams,
+      window: { location: { search } },
+      elements: { featureModeButtons },
+      state,
+      selectFeatureMode(mode, options) {
+        calls.push([mode, Boolean(options?.home)]);
+        state.featureMode = mode;
+      },
+      generationTasks: { resume() { calls.push("resume"); } },
+      loadWorkbenchStartup() { calls.push("load"); return startup.promise; },
+      api: noop,
+      imageTools: { forMode: noop, relight: control, multiAngle: control, maskFill: control },
+      homeChat: control, panoramaLighting: control, whiteModelLighting: control,
+      effectBeautification: control, refinedModel: control, lightingTransfer: control,
+      imageUpscale: control, imageOutpaint: control, emptyRoomType: control, styleDnaChat: control,
+      referenceUpload: control, styleReferenceUpload: control, renderPromptAgentModels: noop,
+      loadConfiguration: noop, updatePromptCount: noop, setApiConnectionState: noop,
+    });
+    assert.deepEqual(calls, [[firstMode, home], "resume", "load"], search);
+    state.featureMode = "refinedModel";
+    startup.resolve([{ models: [] }, { connected: false }]);
+    await boot;
+    assert.deepEqual(calls.at(-1), ["refinedModel", false], search);
+  }
 });
 
 test("全局动效不补间布局属性并响应减少动态偏好", async () => {

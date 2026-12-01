@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖精模Prompt版本、光影预设三执行方式/上传直参控制器、公开模型能力/实时权限与上传策略
- * [OUTPUT]: 对外提供三种完整精模Prompt的版本分流、光影多选/刷新、selections光影×模式投影、双图来源查询与独立准入及Banana2.1默认/跨功能模型恢复
+ * [OUTPUT]: 对外提供三种完整精模Prompt的版本分流、光影多选/刷新、selections光影×模式投影、双图来源查询与独立准入及Banana2.1默认/跨功能模型恢复。恢复成片的光影设置、参考图和提示词版本。
  * [POS]: public 的主工作台精模组合控制器，将光影三模式选择与默认模型策略从 app.js 分离
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -69,6 +69,12 @@ export function bindRefinedModelControls({ elements, onChange, getPolicy, showTo
   updateCount();
   return {
     setPromptConfig: config => version.render(config),
+    restore({ refinedLighting, lightingReferenceImages, promptVersion }) {
+      controls.restore(refinedLighting, lightingReferenceImages);
+      syncPromptSource();
+      elements.refinedPromptVersionSelect.value = String(promptVersion ?? "");
+      elements.refinedPromptVersionSelect.dispatchEvent(new Event("change"));
+    },
     setLightingConfig(config) { lightingConfig = config || {}; controls.setAvailability(config); syncPromptSource(); },
     setModels: models => { controls.setModels(models); onChange(); },
     setPolicy: policy => controls.setPolicy(policy),

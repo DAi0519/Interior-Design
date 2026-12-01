@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖摄影机球DOM与俯仰滑杆范围、camera-sphere-scene绘制、RAF、localStorage及机位变更回调
- * [OUTPUT]: bindCameraSphere提供逐帧拖动、预设过渡、键盘微调、景别/机位读取；shortestCameraTurn提供最短方位弧
- * [POS]: public 共享摄影机球交互控制器，由主工作台和独立试跑复用，不上传图片或发起生成
+ * [INPUT]: 依赖可分文档挂载的摄影机球与设置、俯仰范围、camera-sphere-scene绘制、RAF与可选持久化
+ * [OUTPUT]: bindCameraSphere 提供拖动、预设过渡、键盘微调和机位读取/恢复；cameraSpherePoseLabel 返回机位摘要，shortestCameraTurn 返回最短方位弧
+ * [POS]: public 共享摄影机球交互控制器，由多角度、家具宣传图和独立试跑复用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { createCameraScene } from './camera-sphere-scene.js';
@@ -10,35 +10,47 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const wrap = value => (value % 360 + 360) % 360;
 export const shortestCameraTurn = (from, to) => (to - from + 540) % 360 - 180;
 const framingName = distance => distance === 0 ? '特写' : distance === 100 ? '远景' : '标准';
+const elevationName = elevation => elevation === 0 ? '平视' : `${elevation > 0 ? '俯视' : '仰视'} ${Math.abs(elevation)}°`;
+export const cameraSpherePoseLabel = ({ azimuth, elevation, distance }) =>
+  `水平 ${azimuth}° · ${elevationName(elevation)} · ${framingName(distance)}`;
 
-export function bindCameraSphere(root, { onChange = () => {}, storageKey = 'multi-angle-pose', light = false } = {}) {
-  const stage = root.querySelector('.cs-stage');
-  const azimuth = root.querySelector('#cs-azimuth'), elevation = root.querySelector('#cs-elevation');
+export function bindCameraSphere(root, {
+  stage = root.querySelector('.cs-stage'), onChange = () => {}, storageKey = 'multi-angle-pose', light = false,
+} = {}) {
+  const azimuth = root.querySelector('[data-cs-azimuth], #cs-azimuth');
+  const elevation = root.querySelector('[data-cs-elevation], #cs-elevation');
   const minElevation = Number(elevation.min), maxElevation = Number(elevation.max);
   const handle = stage.querySelector('.cs-camera-handle');
   const azOutput = root.querySelector('[data-az-value]'), elOutput = root.querySelector('[data-el-value]');
   const poseOutput = stage.querySelector('[data-pose-summary]');
   const scene = createCameraScene(stage, { light });
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  let state = { azimuth: 0, elevation: 0, distance: 50 };
+  const defaultPose = { azimuth: 0, elevation: 0, distance: 50 };
+  let state = { ...defaultPose };
   let displayed = { ...state }, drag = null, animation = null, frame = 0;
 
   function restore() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(storageKey));
-      if (saved && ['azimuth','elevation','distance'].every(key => Number.isInteger(saved[key]))) {
-        state = { azimuth: clamp(saved.azimuth,0,360), elevation: clamp(saved.elevation,minElevation,maxElevation), distance: saved.distance < 25 ? 0 : saved.distance > 75 ? 100 : 50 };
-      }
-    } catch { /* -------- 存储不可用时保持正面默认值 -------- */ }
+    if (!storageKey) return null;
+    try { return JSON.parse(localStorage.getItem(storageKey)); }
+    catch { return null; }
+  }
+  function setValue(pose) {
+    if (drag) releaseDrag();
+    const valid = pose && Object.keys(defaultPose).every(key => Number.isInteger(pose[key]));
+    state = valid ? {
+      azimuth: clamp(pose.azimuth, 0, 360),
+      elevation: clamp(pose.elevation, minElevation, maxElevation),
+      distance: pose.distance < 25 ? 0 : pose.distance > 75 ? 100 : 50,
+    } : { ...defaultPose };
     displayed = { ...state };
+    change();
   }
   function syncControls() {
     azimuth.value = state.azimuth; elevation.value = state.elevation;
     for (const input of [azimuth,elevation]) input.style.setProperty('--pct',`${(Number(input.value)-Number(input.min))/(Number(input.max)-Number(input.min))*100}%`);
     azOutput.value = `${state.azimuth}°`; elOutput.value = `${state.elevation}°`;
-    const vertical = state.elevation === 0 ? '平视' : `${state.elevation > 0 ? '俯视' : '仰视'} ${Math.abs(state.elevation)}°`;
-    if (poseOutput) poseOutput.textContent = `水平 ${state.azimuth}° · ${vertical} · ${framingName(state.distance)}`;
-    handle.setAttribute('aria-label',`拖动摄影机，或使用方向键调整机位；水平${state.azimuth}度，${vertical}，${framingName(state.distance)}`);
+    if (poseOutput) poseOutput.textContent = cameraSpherePoseLabel(state);
+    handle.setAttribute('aria-label',`拖动摄影机，或使用方向键调整机位；水平${state.azimuth}度，${elevationName(state.elevation)}，${framingName(state.distance)}`);
     for (const button of root.querySelectorAll('[data-distance]')) button.setAttribute('aria-pressed',String(Number(button.dataset.distance)===state.distance));
     for (const button of root.querySelectorAll('[data-preset]')) {
       const [a,e]=button.dataset.preset.split(',').map(Number);
@@ -64,7 +76,8 @@ export function bindCameraSphere(root, { onChange = () => {}, storageKey = 'mult
     animation = animate && !reducedMotion.matches ? { from: {...displayed}, start: performance.now() } : null;
     syncControls(); requestDraw();
     if (save) {
-      try { localStorage.setItem(storageKey,JSON.stringify(state)); } catch { /* -------- 无持久化权限不阻断编辑 -------- */ }
+      try { if (storageKey) localStorage.setItem(storageKey,JSON.stringify(state)); }
+      catch { /* -------- 无持久化权限不阻断编辑 -------- */ }
       onChange({...state});
     }
   }
@@ -82,7 +95,7 @@ export function bindCameraSphere(root, { onChange = () => {}, storageKey = 'mult
     if (!button) return;
     if (button.hasAttribute('data-distance')) state.distance=Number(button.dataset.distance);
     else if (button.dataset.preset) [state.azimuth,state.elevation]=button.dataset.preset.split(',').map(Number);
-    else if (button.hasAttribute('data-reset')) state={azimuth:0,elevation:0,distance:50};
+    else if (button.hasAttribute('data-reset')) state={...defaultPose};
     else if (button.dataset.nudge) nudge(button.dataset.nudge);
     else return;
     change({animate:true,save:true});
@@ -104,11 +117,14 @@ export function bindCameraSphere(root, { onChange = () => {}, storageKey = 'mult
     state.elevation=Math.round(clamp(drag.el-(event.clientY-drag.y)*.4,minElevation,maxElevation));
     change();
   });
-  function stop(event) {
-    if (!drag || (event && event.pointerId!==drag.id)) return;
+  function releaseDrag() {
     const id=drag.id;drag=null;
     stage.classList.remove('is-dragging');
     if(stage.hasPointerCapture(id))stage.releasePointerCapture(id);
+  }
+  function stop(event) {
+    if (!drag || event.pointerId!==drag.id) return;
+    releaseDrag();
     change({save:true});
   }
   for (const name of ['pointerup','pointercancel','lostpointercapture']) stage.addEventListener(name,stop);
@@ -133,6 +149,6 @@ export function bindCameraSphere(root, { onChange = () => {}, storageKey = 'mult
     if (!stage.clientWidth || !stage.clientHeight) { cancelAnimationFrame(frame);frame=0;animation=null;return; }
     requestDraw();
   }).observe(stage);
-  restore();change();
-  return { value:()=>({...state}), draw:requestDraw };
+  setValue(restore());
+  return { value:()=>({...state}), setValue, draw:requestDraw };
 }

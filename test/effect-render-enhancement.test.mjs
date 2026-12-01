@@ -74,7 +74,7 @@ test("全景图美化默认配置指向独立飞书表", () => {
 test("工作台提供效果图氛围转换与完整天气时段选项", async () => {
   const [html, app] = await Promise.all([
     readFile(new URL("../public/index.html", import.meta.url), "utf8"),
-    readFile(new URL("../public/app.js", import.meta.url), "utf8"),
+    readFile(new URL("../public/workbench-generation-draft.js", import.meta.url), "utf8"),
   ]);
   assert.match(html, /data-feature-mode="effectEnhancement"[^>]*>[\s\S]*?效果图氛围转换/);
   assert.match(html, /id="effectPromptAvailability"[^>]*>读取中/);

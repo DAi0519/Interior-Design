@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖后置KS目录/逐样本输入门禁与身份冻结、共享美化混合多选/精模光影模式、Beta功能目录与提供配置刷新和整批风格模板的平面图适配器、旧房设计配置/空房判定、Flux负向草稿、扩图/超分/多角度、持久配置、样本库/可切换三面板/预警/Run ID和API工具
- * [OUTPUT]: 选择任务后加载样本与草稿，原页连接中心刷新额度与权限；固定底栏提供执行与恢复，右侧进度按阶段展示
+ * [INPUT]: 依赖后置KS目录/逐样本输入门禁与身份冻结、共享美化混合多选/精模光影模式、Beta功能目录与提供整批风格模板的平面图适配器、旧房设计配置/空房判定、Flux负向草稿、扩图/超分/多角度、持久配置、样本库/可切换三面板/预警/Run ID和API工具
+ * [OUTPUT]: 选择任务后加载样本与草稿，提交按批共享的人物/宠物参考与补充要求；固定底栏提供执行、恢复与重试范围，右侧轮询生成和同步进度
  * [POS]: public 的批量跑图配置与任务监控编排器，把跨图像功能复用、按目标功能校验的样本资产交给 beta-sample-library，并把生成/同步/连接异常交给 beta-results；飞书保持结果真源
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -9,10 +9,10 @@ import { createBetaFloorPlanCameraConfiguration } from "./beta-floor-plan-camera
 import { isLightingReference } from "./refined-flux-reference.js";
 import { beautificationItemsForSelection, beautificationSettingsForSelection, generationItemsForSelection, panoramaItemsForSelection, panoramaLightingRequestSelection } from "./generation-task-request.js";
 import { generationFeatureUnavailableReason } from "./model-capabilities.js";
-import "./custom-select.js?v=9";
-import { DEFAULT_BETA_MODEL_KEY, readBetaPageState, readBetaTaskDraft } from "./beta-page-state.js?v=13";
-import { createBetaConfigurationPersistence } from "./beta-configuration.js?v=13";
-import { BETA_FEATURE_COPY as FEATURE_COPY, assertBetaImageSource, betaFeatureUnavailableReason, betaModelSelectable, betaPostUpscaleUnavailableReason, betaSizeOptions } from "./beta-model-rules.js?v=9";
+import "./custom-select.js?v=11";
+import { DEFAULT_BETA_MODEL_KEY, readBetaPageState, readBetaTaskDraft } from "./beta-page-state.js?v=14";
+import { createBetaConfigurationPersistence } from "./beta-configuration.js?v=14";
+import { BETA_FEATURE_COPY as FEATURE_COPY, assertBetaImageSource, betaFeatureUnavailableReason, betaModelSelectable, betaPostUpscaleUnavailableReason, betaSizeOptions } from "./beta-model-rules.js?v=10";
 import { mountBetaTaskDirectory } from "./beta-task-directory.js";
 import { bindBetaLayout } from "./beta-layout.js?v=7";
 import { bindBetaConnection, renderBetaPromptAgentModels } from "./beta-connection.js?v=2";
@@ -20,6 +20,7 @@ import { bindFluxNegativePrompt } from "./flux-negative-prompt.js";
 import { isEmptyRoomDesign } from "./room-renovation.js";
 import { createBetaOutpaintConfiguration } from "./beta-outpaint.js?v=1";
 import { createBetaMultiAngleConfiguration } from "./beta-multi-angle.js";
+import { createBetaSceneCastConfiguration } from "./beta-scene-cast.js";
 import { createBetaUpscaleConfiguration } from "./beta-upscale.js?v=3";
 import { createBetaDesignConfiguration } from "./beta-design-config.js";
 import { betaRefinedLightingRunSummary, createBetaRefinedRenderConfiguration } from "./beta-refined-render.js";
@@ -28,9 +29,10 @@ import { bindPanoramaLightingControls } from "./panorama-lighting-controls.js";
 import { bindEffectBeautificationControls } from "./effect-beautification-controls.js?v=2";
 import { bindModelMultiSelect } from "./model-multi-select.js?v=5";
 import { packBatchAssets } from "./beta-assets.js?v=2";
-import { bindImageDrop, readBetaImage as readImage, renderImagePreviews } from "./beta-upload.js";
-import { createBetaSampleLibrary } from "./beta-sample-library.js?v=12";
-import { fillBetaSelect as fillSelect, renderBetaMonitor } from "./beta-results.js?v=4";
+import { bindImageDrop, readBetaImage as readImage, renderBetaSingleReference } from "./beta-upload.js?v=2";
+import { createBetaSampleLibrary } from "./beta-sample-library.js?v=15";
+import { betaJobSummaryChanged, followBetaJob } from "./beta-job-monitor.js";
+import { betaRetryAction, fillBetaSelect as fillSelect, renderBetaMonitor } from "./beta-results.js?v=5";
 import { createBetaRunId, formatBetaTestTime } from "./beta-run-id.js?v=3";
 import { adaptGenerationInputForModel } from "./generation-batch.js";
 import { api } from "./workbench-utils.js";
@@ -41,6 +43,7 @@ const referenceDrafts = new Map();
 const elements = Object.fromEntries([
   "betaConnectionStatus", "featureModeList", "betaForm", "betaEmpty", "betaTaskTitle",
   "betaGenerationActions",
+  "betaSceneCastFields", "betaSceneCastPeople", "betaSceneCastPet", "betaSceneCastRoles", "betaSceneCastRoleTemplate",
   "commonPromptField", "commonPromptInput", "commonPromptLabel",
   "configStatus", "designFields", "effectFields", "effectTimeSelect", "effectBeautificationFields",
   "effectWeatherSelect", "emptyRoomFields", "freeSharedPromptField", "freeSharedPromptInput",
@@ -57,12 +60,13 @@ const elements = Object.fromEntries([
   "outpaintMultipleSelect", "outpaintAvailability", "outputSettingsHint", "taskSettingsSection",
   "upscaleFields", "upscaleWorkflowOptions", "upscaleResolutionField", "upscaleResolutionSelect", "upscaleResolutionNote", "upscaleAvailability",
   "panoramaFields",
-  "promptAgentVersionField", "promptAgentVersionSelect", "qualityField",
+  "promptAgentVersionField", "promptAgentVersionSelect", "qualityField", "qualityLabel",
   "qualitySelect", "ratioSelect", "refinedPromptField", "refinedPromptSelect", "refinedRenderFields",
   "renderModeSelect", "resolutionSelect", "roomTypeDetailField",
   "roomTypeDetailInput", "roomTypeSelect", "runButton", "runButtonLabel", "runHint",
   "runSummary", "newBatchButton", "sampleCount", "sampleList", "sampleSetCreatePanel",
-  "betaSampleScroll", "betaSampleSearch", "betaSampleSearchField", "betaSampleSearchEmpty",
+  "betaSampleScroll", "betaSampleSearch", "betaSampleSearchField", "betaSampleSearchSummary",
+  "sampleSetReadState", "sampleSetReadMessage", "sampleSetReadDetail", "sampleSetRetryRead",
   "sampleSetLibraryPanel", "sampleSetNameInput", "sampleSetSelect",
   "sampleSetSyncStatus",
   "saveSampleSetButton", "cancelSampleSetButton", "newSampleSetButton",
@@ -137,18 +141,20 @@ const sampleLibrary = createBetaSampleLibrary({
   api,
   elements,
   onChange: renderRunSummary,
-  onError: reportUploadError,
+  onError(error, { local = false } = {}) { if (!local) reportUploadError(error); },
   onSelectionChange(featureMode, sampleSetId) {
     state.sampleSetIds[featureMode] = sampleSetId;
     saveConfiguration();
   },
   readImage,
   validateSourceImage: assertBetaImageSource,
-  canSave: featureMode => featureMode === "free" ? state.betaConfig?.freeSharedPrompt === true
-    : featureMode !== "imageMultiAngle" || !betaFeatureUnavailableReason(featureMode, state.betaConfig),
+  canSave: featureMode => !["free", "imageMultiAngle", "sceneCast"].includes(featureMode) || !betaFeatureUnavailableReason(featureMode, state.betaConfig),
 });
 const housePlanConfiguration = createBetaHousePlanConfiguration({ getState: () => state, sampleLibrary, fillSelect,
   onChange() { if (state.featureMode === "housePlanLayout") renderModels(); }, onError: reportUploadError });
+const sceneCastConfiguration = createBetaSceneCastConfiguration({ elements, fillSelect, sourceImages: sampleLibrary.sourceImages,
+  initialState: readBetaTaskDraft(restoredPageState, "sceneCast").sceneCast,
+  onChange() { renderRunSummary(); saveConfiguration(); } });
 const floorPlanCameraConfiguration = createBetaFloorPlanCameraConfiguration({ getState: () => state, getModels: selectedModels,
   sampleLibrary, fillSelect, output: elements, onChange() { if (state.featureMode === "floorPlanCamera") renderModels(); }, onPromptChange: renderRunSummary, onError: reportUploadError });
 const designConfiguration = createBetaDesignConfiguration({ elements, fillSelect, getState: () => state, restoredPageState });
@@ -164,6 +170,7 @@ const configuration = createBetaConfigurationPersistence({
     refinedModelSelection: refinedModelSelection.snapshot(),
     multiAngle: multiAngleConfiguration.snapshot(),
     outpaint: outpaintConfiguration.snapshot(),
+    sceneCast: state.featureMode === "sceneCast" ? sceneCastConfiguration.snapshot() : undefined,
     upscale: upscaleConfiguration.snapshot(),
     stylesReady: Boolean(state.stylesConfig),
     designControls: designConfiguration.snapshot(),
@@ -188,6 +195,7 @@ function updateWorkflows(betaConfig) {
   outpaintConfiguration.configure(betaConfig.outpaint);
   upscaleConfiguration.configure(betaConfig.upscale);
   multiAngleConfiguration.configure(betaConfig.multiAngle);
+  sceneCastConfiguration.configure(betaConfig.sceneCast);
   elements.monitorBaseLink.href = betaConfig.baseUrl;
 }
 function selectedModels() {
@@ -207,7 +215,7 @@ function generationAccessIssue() {
   return state.modelAccessProblem || (denied ? `${denied.label} 当前 Key 不可用，请调整出图模型` : "");
 }
 function sampleCount() { return sampleLibrary.sampleCount(); }
-function postUpscaleIssue() { if (["housePlanLayout", "floorPlanCamera", "imageMultiAngle"].includes(state.featureMode)) return null; return betaPostUpscaleUnavailableReason({ featureMode: state.featureMode, models: selectedModels(), resolution: elements.resolutionSelect.value, sources: sampleLibrary.sourceDimensions(state.freeReference), refinedLighting: refinedRenderConfiguration.snapshot() }); }
+function postUpscaleIssue() { if (["housePlanLayout", "floorPlanCamera", "imageMultiAngle", "sceneCast"].includes(state.featureMode)) return null; return betaPostUpscaleUnavailableReason({ featureMode: state.featureMode, models: selectedModels(), resolution: elements.resolutionSelect.value, sources: sampleLibrary.sourceDimensions(state.freeReference), refinedLighting: refinedRenderConfiguration.snapshot() }); }
 function runCount() {
   return sampleCount() * selectedCandidates().length
     * (state.featureMode === "refinedModel" ? refinedRenderConfiguration.selections().length
@@ -221,18 +229,13 @@ function showStatus(message, { error = false, ready = false } = {}) {
   elements.betaConnectionStatus.classList.toggle("error", error);
 }
 function renderSingleReference(key, list, dropZone) {
-  const images = state[key] ? [state[key]] : [];
-  renderImagePreviews(list, images, {
-    onRemove: () => {
-      state[key] = null;
-      renderSingleReference(key, list, dropZone);
-      if (key === "styleReference") designConfiguration.referenceChanged();
-      renderRunSummary();
-      saveConfiguration();
-    },
-    replaceEnabled: images.length === 1,
-  });
-  dropZone.classList.toggle("hidden", images.length === 1);
+  renderBetaSingleReference({ list, dropZone, image: state[key], onRemove() {
+    state[key] = null;
+    renderSingleReference(key, list, dropZone);
+    if (key === "styleReference") designConfiguration.referenceChanged();
+    renderRunSummary();
+    saveConfiguration();
+  } });
 }
 function renderReferenceInputs() {
   renderSingleReference("styleReference", elements.styleReferenceList, elements.styleReferenceDropZone);
@@ -244,7 +247,8 @@ function renderRunSummary() {
   const { job, submitting } = state;
   const failed = job?.status === "failed";
   const running = job?.status === "running" || submitting;
-  const batchSummary = failed ? "仅重试失败项" : job ? `当前批次 · ${job.total} 张结果` : "";
+  const retry = failed ? betaRetryAction(job) : null;
+  const batchSummary = retry?.summary || (job ? `当前批次 · ${job.total} 张结果` : "");
   elements.betaGenerationActions.hidden = !state.featureMode && !running && !failed;
   elements.newBatchButton.hidden = !failed || submitting;
   elements.monitorBaseLink.hidden = !(Number(job?.stages?.synced ?? job?.completed) > 0 || job?.status === "success");
@@ -252,9 +256,9 @@ function renderRunSummary() {
   elements.runButton.setAttribute("aria-busy", String(running));
   elements.runButton.setAttribute("aria-label", running ? "批量运行中" : failed ? "仅重试当前批次的失败项" : "开始批量运行");
   elements.betaGenerationActions.classList.toggle("is-busy", running);
-  elements.runHint.textContent = failed ? "已成功结果保留" : "结果自动同步飞书";
+  elements.runHint.textContent = retry?.hint || "结果自动同步飞书";
   if (failed || !state.featureMode) {
-    elements.runButton.disabled = running || state.switchingTask || !job?.jobId || !state.taskDirectoryReady;
+    elements.runButton.disabled = running || state.switchingTask || !job?.jobId || !state.taskDirectoryReady || Boolean(retry?.disabled);
   }
   if (!state.featureMode) {
     elements.runSummary.textContent = batchSummary || "批次进度";
@@ -293,6 +297,7 @@ function renderRunSummary() {
   const sharedPromptReady = state.featureMode !== "free" || elements.freeSharedPromptInput.value.trim().length >= 3;
   const targetIssue = betaFeatureUnavailableReason(state.featureMode, state.betaConfig) || housePlanConfiguration.reason() || floorPlanCameraConfiguration.reason() || postUpscaleIssue()
     || (multiAngle ? multiAngleConfiguration.unavailableReason() : null)
+    || (state.featureMode === "sceneCast" ? sceneCastConfiguration.reason(selectedModels()) : null)
     || (["styleTransfer", "roomRenovation"].includes(state.featureMode) ? designConfiguration.unavailableReason() : null);
   const targetReady = !targetIssue;
   const lightingIssue = state.featureMode === "refinedModel" ? refinedRenderConfiguration.validation()
@@ -333,20 +338,30 @@ function renderModels({ permissionsOnly = false } = {}) {
   const keepDraft = state.keepModelDraft && state.selectedModelKeys.length > 0;
   if (!keepDraft && state.featureMode === "refinedModel") state.selectedModelKeys = refinedModelSelection.forFeature(state.featureMode, state.selectedModelKeys, state.catalog.models, state.modelAccessChecked ? [...state.modelAccess.values()] : undefined);
   if (["imageOutpaint", "imageUpscale", "imageMultiAngle"].includes(state.featureMode)) { renderOutputControls(); return; }
-  const runnable = state.catalog.models.filter((model) => (modelAvailable(model) || keepDraft && state.selectedModelKeys.includes(model.key)) && housePlanConfiguration.selectable(model) && floorPlanCameraConfiguration.selectable(model));
+  const runnable = state.catalog.models.filter((model) => (modelAvailable(model) || keepDraft && state.selectedModelKeys.includes(model.key)) && housePlanConfiguration.selectable(model) && floorPlanCameraConfiguration.selectable(model)
+    && (state.featureMode !== "sceneCast" || sceneCastConfiguration.candidate(model)));
   const selectable = runnable.filter((model) => betaModelSelectable(model, state.featureMode));
   if (!keepDraft) state.selectedModelKeys = state.selectedModelKeys.filter((key) => selectable.some((model) => model.key === key));
+  else if (state.featureMode === "sceneCast") state.selectedModelKeys = state.selectedModelKeys.filter(key => runnable.some(model => model.key === key));
   if (!state.selectedModelKeys.length && selectable[0] && state.featureMode !== "refinedModel") {
-    const defaultModel = selectable.find((model) => model.key === (state.featureMode === "housePlanLayout" ? "gptImage25Sunburst" : state.featureMode === "floorPlanCamera" ? "banana21" : DEFAULT_BETA_MODEL_KEY))
+    const defaultModel = selectable.find((model) => model.key === (state.featureMode === "housePlanLayout" ? "gptImage25Sunburst" : state.featureMode === "floorPlanCamera" ? "banana21"
+      : state.featureMode === "sceneCast" ? sceneCastConfiguration.defaultModelKey() : DEFAULT_BETA_MODEL_KEY))
       || selectable[0];
     state.selectedModelKeys = [defaultModel.key];
   }
   modelSelection.render(runnable, state.selectedModelKeys);
-  if (permissionsOnly && keepDraft) renderRunSummary();
+  if (permissionsOnly && keepDraft && state.featureMode !== "sceneCast") renderRunSummary();
   else renderOutputControls();
 }
 function renderOutputControls() {
   if (!state.featureMode) return;
+  elements.qualityLabel.textContent = "质量档";
+  if (state.featureMode === "sceneCast") {
+    sceneCastConfiguration.renderOutput(selectedModels());
+    elements.negativePromptField.classList.add("hidden");
+    renderRunSummary();
+    return;
+  }
   if (state.featureMode === "imageMultiAngle") { renderRunSummary(); return; }
   if (state.featureMode === "imageUpscale") { upscaleConfiguration.render(); renderRunSummary(); return; }
   if (state.featureMode === "imageOutpaint") {
@@ -393,6 +408,7 @@ function renderFeature() {
   elements.upscaleFields.classList.toggle("hidden", !upscale);
   elements.multiAngleFields.classList.toggle("hidden", !multiAngle);
   elements.multiAngleModelField.classList.toggle("hidden", !multiAngle);
+  sceneCastConfiguration.setVisible(state.featureMode === "sceneCast");
   elements.ordinaryOutputFields.classList.toggle("hidden", outpaint || upscale || multiAngle);
   elements.ordinaryOutputFields.classList.toggle("is-house-plan", state.featureMode === "housePlanLayout");
   elements.outputSettingsHint.textContent = state.featureMode === "housePlanLayout" ? "沿用户型布局默认参数 · 可多选模型对比" : multiAngle ? "同机位对比模型 · 长边最高 2K" : upscale ? "对比超分工作流 · 保持原图比例" : outpaint ? "对比不同扩图工作流 · 固定 2K" : "可多选全部可用模型";
@@ -428,13 +444,14 @@ function renderFeature() {
 }
 function currentCases() {
   return sampleLibrary.currentCases({
-    commonPrompt: state.featureMode === "free" ? elements.freeSharedPromptInput.value.trim() : ["imageOutpaint", "imageUpscale", "imageMultiAngle", "textureEnhancement"].includes(state.featureMode) ? "" : elements.commonPromptInput.value.trim(),
+    commonPrompt: state.featureMode === "free" ? elements.freeSharedPromptInput.value.trim() : ["imageOutpaint", "imageUpscale", "imageMultiAngle", "textureEnhancement", "sceneCast"].includes(state.featureMode) ? "" : elements.commonPromptInput.value.trim(),
     freeReference: state.freeReference });
 }
 function designSettings() { return designConfiguration.settings(); }
 function assertFeatureConfig() {
   const unavailableReason = generationAccessIssue() || betaFeatureUnavailableReason(state.featureMode, state.betaConfig) || housePlanConfiguration.reason() || floorPlanCameraConfiguration.reason() || postUpscaleIssue()
-    || (["housePlanLayout", "floorPlanCamera", "imageMultiAngle"].includes(state.featureMode) ? null : generationFeatureUnavailableReason(state.featureMode, state.catalog.generationFeatureModes, selectedModels()));
+    || (state.featureMode === "sceneCast" ? sceneCastConfiguration.reason(selectedModels()) : null)
+    || (["housePlanLayout", "floorPlanCamera", "imageMultiAngle", "sceneCast"].includes(state.featureMode) ? null : generationFeatureUnavailableReason(state.featureMode, state.catalog.generationFeatureModes, selectedModels()));
   if (unavailableReason) throw new Error(unavailableReason);
   sampleLibrary.assertRoomTypes();
   if (state.featureMode === "refinedModel") refinedRenderConfiguration.validate();
@@ -460,6 +477,7 @@ function buildItems(startedAt = new Date()) {
   if (state.featureMode === "imageOutpaint") return outpaintConfiguration.buildItems(cases, startedAt);
   if (state.featureMode === "imageUpscale") return upscaleConfiguration.buildItems(cases, startedAt);
   if (state.featureMode === "imageMultiAngle") return multiAngleConfiguration.buildItems(cases, startedAt);
+  if (state.featureMode === "sceneCast") return sceneCastConfiguration.buildItems(cases, selectedModels(), startedAt);
   const models = state.featureMode === "refinedModel"
     ? generationItemsForSelection(selectedModels(), 1, refinedRenderConfiguration.selections())
     : state.featureMode === "effectBeautification" ? beautificationItemsForSelection(selectedModels(), effectBeautificationControls.selections())
@@ -525,34 +543,24 @@ function buildItems(startedAt = new Date()) {
 }
 
 function renderJob(job) {
+  const summaryChanged = betaJobSummaryChanged(state.job, job);
   state.job = job;
   renderBetaMonitor(elements, job);
-  renderRunSummary();
+  if (summaryChanged) renderRunSummary();
   layout.updateProgress(job);
 }
 
-function delay(milliseconds) {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
-}
-
 async function followJob(jobId) {
-  let job;
-  do {
-    await delay(800);
-    try {
-      ({ job } = await api(`/api/beta/jobs/${encodeURIComponent(jobId)}`));
-    } catch (error) {
-      reportUploadError(error, { canRefresh: true });
-      return;
-    }
-    renderJob(job);
-  } while (job.status === "running");
-  return job;
+  try {
+    return await followBetaJob(api, jobId, renderJob);
+  } catch (error) {
+    reportUploadError(error, { canRefresh: true });
+  }
 }
 
 async function startBatch(previousJob = null) {
   if (previousJob?.status === "failed" && previousJob.jobId) {
-    const retryUnavailable = previousJob.featureMode === "imageMultiAngle"
+    const retryUnavailable = ["imageMultiAngle", "sceneCast"].includes(previousJob.featureMode)
       ? betaFeatureUnavailableReason(previousJob.featureMode, state.betaConfig)
       : generationFeatureUnavailableReason(previousJob.featureMode, state.catalog.generationFeatureModes, state.catalog.models);
     if (retryUnavailable) throw new Error(retryUnavailable);
@@ -577,6 +585,7 @@ async function startBatch(previousJob = null) {
       jobId,
       sampleSetId: sampleLibrary.activeSampleSetId(),
       ...(state.featureMode === "free" ? { sharedPrompt: elements.freeSharedPromptInput.value.trim() } : {}),
+      ...(state.featureMode === "sceneCast" ? { sceneCast: sceneCastConfiguration.payload() } : {}),
       testTime: formatBetaTestTime(startedAt),
     }),
     method: "POST",
@@ -691,7 +700,10 @@ function bindEvents() {
     elements.commonPromptInput,
     elements.negativePromptInput,
     elements.roomTypeDetailInput,
-  ]) input.addEventListener("input", saveConfiguration);
+  ]) input.addEventListener("input", () => {
+    if (state.featureMode === "sceneCast") renderRunSummary();
+    saveConfiguration();
+  });
   for (const select of [
     elements.effectTimeSelect,
     elements.effectWeatherSelect,
@@ -703,6 +715,7 @@ function bindEvents() {
     elements.styleSelect,
   ]) select.addEventListener("change", () => {
     if (select === elements.styleSelect) designConfiguration.render();
+    if (select === elements.resolutionSelect && state.featureMode === "sceneCast") renderOutputControls();
     renderRunSummary(); saveConfiguration();
   });
   elements.newBatchButton.addEventListener("click", () => {

@@ -12,13 +12,47 @@ import {
   createGenerationJobRegistry,
   runGenerationJobBatch,
 } from "../src/generation-jobs.mjs";
-import { createGenerationJobApiHandler } from "../src/generation-job-api.mjs";
+import { createGenerationJobApiHandler, supportedGenerationFeatureCapabilities } from "../src/generation-job-api.mjs";
 import { createGenerationService } from "../src/generation-service.mjs";
 import { publicModelCatalog } from "../src/model-config.mjs";
 
 async function nextTurn() {
   await new Promise((resolve) => setImmediate(resolve));
 }
+
+test("原生图片工具按同一份设置生成多张，按序保留成功和失败", async () => {
+  const registry = createGenerationJobRegistry();
+  const inputs = [];
+  const sharedInput = { referenceImages: [{ name: "chair.png", dataUrl: "source" }] };
+  const request = { featureMode: "imageUpscale", imageCount: 3, jobId: "generation-native-count-1",
+    batchId: "repeat", sharedInput, items: [{ key: "seedvr2", label: "超分", input: { resolution: "2X" } }] };
+  let response;
+  const handler = createGenerationJobApiHandler({ generationJobs: registry, readJson: async () => request,
+    sendJson(_raw, code, body) { response = { code, body }; }, generationService: {
+      async executeForMode(_mode, input) {
+        inputs.push(input);
+        if (input.batchIndex === 2) throw new Error("失效测试");
+        return { images: [{ url: `output-${input.batchIndex}` }] };
+      },
+    } });
+  assert.equal(supportedGenerationFeatureCapabilities().imageUpscale.multipleOutputs, true);
+  await handler({ method: "POST" }, {}, "/api/generation-jobs");
+  assert.equal(response.code, 202);
+  assert.equal(response.body.job.total, 3);
+  await nextTurn();
+  const job = registry.get(request.jobId);
+  assert.equal(job.completed, 3);
+  assert.deepEqual(job.result.outcomes.map(outcome => outcome.value?.images[0].url || outcome.reason.message),
+    ["output-1", "失效测试", "output-3"]);
+  assert.deepEqual(inputs.map(({ batchCount, batchIndex, batchId, referenceImages }) => [batchCount, batchIndex, batchId, referenceImages]),
+    [1, 2, 3].map(index => [3, index, "repeat", sharedInput.referenceImages]));
+  for (const invalid of [null, "3", 0, 5]) {
+    request.imageCount = invalid;
+    await handler({ method: "POST" }, {}, "/api/generation-jobs");
+    assert.equal(response.code, 400);
+  }
+  assert.equal(inputs.length, 3);
+});
 
 test("生成任务入队即忙碌，成功或失败完成后释放更新守卫", async () => {
   const registry = createGenerationJobRegistry();

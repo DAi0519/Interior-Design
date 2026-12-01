@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖room-renovation 的旧房/空房模式判定、房型/家具输入控制器、生图页面区块与当前功能
- * [OUTPUT]: 提供上传顺序和提示词说明，并按功能保留补充要求、房型与家具草稿，复用原校验和 Agent 配置
+ * [OUTPUT]: 提供上传顺序和提示词说明，并按功能保留补充要求、房型与家具草稿，复用原校验和 Agent 配置。恢复成片的房型和家具设置。
  * [POS]: public 的生成输入布局与空房输入组合层，保持主 app 编排器精简
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -28,6 +28,7 @@ export function bindDesignInputs({ root, onChange }) {
     byId("promptSection"), byId("modelSection")];
   return {
     ...type,
+    restore(fields) { type.restore(fields); furniture.restore(fields.furnitureSelection); },
     requestFields: () => ({ ...type.requestFields(), ...furniture.requestFields() }),
     setOptions(types, maxLength, catalog, otherMaxLength) {
       type.setOptions(types, maxLength);

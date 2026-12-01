@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 node:test/assert、node:fs 与浏览器生成动作模块、入口 HTML及版本化主题引用、动作/主题 CSS 和内嵌 Smiley Sans 字体资产
  * [OUTPUT]: 对外提供白模/空房首次单按钮、提示词复用双按钮、输入失效、自由生图隔离、START/RUNNING… 视觉文案、中文 aria-label/aria-busy、静态运行态、无图标展示字体、精密键帽反馈、含伸缩标题栏的桌面内嵌目录/独立滚动区与不遮挡配置的底部动作栏、窄屏自然流布局回归保障
- * [POS]: test 的生成动作状态与静态视觉合同测试，不创建 DOM 或发送真实请求
+ * [POS]: test 的生成动作状态、保焦与静态视觉合同测试，使用最小 DOM 替身
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFile, stat } from "node:fs/promises";
 import test from "node:test";
 
-import { generationActionState } from "../public/generation-actions.js";
+import { bindGenerationActions, generationActionState } from "../public/generation-actions.js";
 
 function state(overrides = {}) {
   return generationActionState({
@@ -66,26 +66,54 @@ test("生成期间主按钮显示 RUNNING 并保留中文忙碌语义", () => {
   });
 });
 
+test("运行中保留提交按钮的焦点与忙碌反馈，并拦截再次触发", (context) => {
+  function element() {
+    const attributes = new Map();
+    return Object.assign(new EventTarget(), {
+      classList: { toggle() {} },
+      setAttribute: (name, value) => attributes.set(name, value),
+      getAttribute: (name) => attributes.get(name),
+    });
+  }
+  const primary = Object.assign(element(), { querySelector: () => ({}) });
+  const secondary = element();
+  const nodes = { "#generationActions": element(), "#generateButton": primary, "#regeneratePromptButton": secondary };
+  const previousDocument = globalThis.document;
+  globalThis.document = { activeElement: primary, querySelector: (selector) => nodes[selector] };
+  context.after(() => { globalThis.document = previousDocument; });
+  let calls = 0;
+  const actions = bindGenerationActions({ getPromptIdentity: () => "current", onGenerate: () => { calls += 1; }, onRegenerate() {} });
+  actions.setBusy(true);
+  assert.equal(primary.disabled, false);
+  assert.equal(primary.getAttribute("aria-disabled"), "true");
+  assert.equal(secondary.disabled, true);
+  primary.dispatchEvent(new Event("click"));
+  assert.equal(calls, 0);
+  actions.setBusy(false);
+  primary.dispatchEvent(new Event("click"));
+  assert.equal(calls, 1);
+});
+
 test("主动作使用项目内嵌展示字体且不包含装饰图标", async () => {
   const [html, css, themeCss, actionsJs, font, license] = await Promise.all([
     readFile(new URL("../public/index.html", import.meta.url), "utf8"),
     readFile(new URL("../public/generation-actions.css", import.meta.url), "utf8"),
     readFile(new URL("../public/theme.css", import.meta.url), "utf8"),
     readFile(new URL("../public/generation-actions.js", import.meta.url), "utf8"),
-    stat(new URL("../public/smiley-sans-v2.0.1.woff2", import.meta.url)),
+    stat(new URL("../public/canvas-action-display.woff2", import.meta.url)),
     readFile(new URL("../public/smiley-sans-OFL-1.1.txt", import.meta.url), "utf8"),
   ]);
 
   const button = html.match(/<button id="generateButton"[\s\S]*?<\/button>/)?.[0] || "";
-  assert.match(html, /<link rel="preload" href="\/smiley-sans-v2\.0\.1\.woff2" as="font" type="font\/woff2" crossorigin \/>/);
+  assert.match(html, /<link rel="preload" href="\/canvas-action-display\.woff2" as="font" type="font\/woff2" crossorigin \/>/);
   assert.match(button, /aria-label="开始生成"/);
   assert.match(button, /<span class="button-label">\s*<span>START<\/span>/);
   assert.doesNotMatch(button, /<svg\b/);
   assert.match(css, /font-family: "Canvas Action Display"/);
-  assert.match(css, /src: url\("\/smiley-sans-v2\.0\.1\.woff2"\) format\("woff2"\)/);
+  assert.match(css, /src: url\("\/canvas-action-display\.woff2"\) format\("woff2"\)/);
   assert.match(css, /\.generation-actions \.generate-button \.button-label\s*{[^}]*font-size: 21px[^}]*letter-spacing: 0\.18em[^}]*text-indent: 0\.18em/s);
   assert.match(html, /<link rel="stylesheet" href="\/theme\.css\?v=\d+" \/>/);
-  assert.match(html, /\/generation-actions\.css\?v=17/);
+  assert.match(html, /\/generation-actions\.css\?v=19/);
   assert.match(css, /\.generation-actions \.generate-button \.button-label\s*{[^}]*transform: translateY\(-0\.5px\)/s);
   assert.match(actionsJs, /generateButton\.setAttribute\("aria-busy", String\(busy\)\)/);
   assert.match(actionsJs, /root\.classList\.toggle\("is-busy", busy\)/);
@@ -104,6 +132,6 @@ test("主动作使用项目内嵌展示字体且不包含装饰图标", async ()
   assert.match(themeCss, /\.control-panel\s*{[^}]*display: grid[^}]*grid-template-columns: 144px minmax\(0, 1fr\)[^}]*grid-template-rows: minmax\(0, 1fr\) auto[^}]*overflow: clip/s);
   assert.match(themeCss, /\.control-panel-scroll\s*{[^}]*min-height: 0[^}]*overflow-y: auto[^}]*overscroll-behavior-x: none[^}]*overscroll-behavior-y: none/s);
   assert.doesNotMatch(themeCss, /overscroll-behavior: contain/);
-  assert.ok(font.size > 1_000_000);
+  assert.ok(font.size > 0 && font.size < 10_000);
   assert.match(license, /SIL OPEN FONT LICENSE Version 1\.1/);
 });

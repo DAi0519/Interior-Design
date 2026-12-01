@@ -384,7 +384,7 @@ test("空房双模式与非 Agent 链路投影为可筛选业务字段", () => {
   assert.equal("Agent 编码" in refined, false);
 });
 
-test("旧房独立Agent通过既有文本编码和版本列归档，不扩展空房功能枚举", () => {
+test("旧房使用独立分组并继续归档实际 Agent 编码和版本", () => {
   assert.doesNotThrow(() => assertLarkSyncSchema({ data: { fields: validSyncSchemaFields() } }));
   for (const [renderMode, agentCode] of [["smart-default", "room-renovation-smart-default"], ["style-dna", "room-renovation-fusion"]]) {
     const workflow = {
@@ -393,7 +393,7 @@ test("旧房独立Agent通过既有文本编码和版本列归档，不扩展空
     };
     const fields = buildRecordFields({ actualSize: "1200x900", finalPrompt: "独立旧房Prompt", sourcePrompt: "重新设计家具",
       modelLabel: "GPT Image 2", preview: { outputFormat: "png" }, workflow });
-    assert.equal(fields["功能"], "空房设计");
+    assert.equal(fields["功能"], "旧房改造");
     assert.equal(fields["Agent 编码"], agentCode);
     assert.equal(fields["Agent 版本"], 1);
     assert.equal(fields["原始 Prompt"], "重新设计家具");

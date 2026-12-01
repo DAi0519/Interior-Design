@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖 Three.js、GLTFLoader、RoomEnvironment、本地图片解码、浏览器 WebGL2 和家具自由视角配置，接收内嵌资源 GLB 与预览视口尺寸
- * [OUTPUT]: 提供 FURNITURE_MODEL_MAX_BYTES 和 loadFurnitureModel，返回铺满视口的 WebGL 网格、取景 PNG、同机位透视引导及释放动作
- * [POS]: 家具宣传图的本地模型预览器，实时预览和商品 PNG 共用固定轨道半径
+ * [INPUT]: 依赖 Three.js、GLTFLoader、RoomEnvironment、本地图片解码、浏览器 WebGL2 和家具自由视角与画幅配置，接收内嵌资源 GLB 与预览视口尺寸
+ * [OUTPUT]: 提供 FURNITURE_MODEL_MAX_BYTES 和 loadFurnitureModel，返回 WebGL 网格、指定画幅的取景 PNG、同机位透视引导及释放动作
+ * [POS]: 家具宣传图的本地模型预览器，实时预览和商品 PNG 共用固定轨道半径，分别使用预览柔光和送图布光
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
@@ -11,7 +11,7 @@ import {
 } from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { FURNITURE_CUSTOM_VIEW, FURNITURE_ORBIT_PITCH } from "./furniture-showcase-config.js";
+import { FURNITURE_CUSTOM_VIEW, FURNITURE_ORBIT_PITCH, FURNITURE_RATIOS } from "./furniture-showcase-config.js?v=4";
 
 export const FURNITURE_MODEL_MAX_BYTES = 32 * 1024 * 1024;
 
@@ -26,16 +26,24 @@ const GUIDE_GRID_DIVISIONS = 20;
 const ANGLES = Object.freeze({ front: 0, front_left_45: -45, front_right_45: 45, left_side: -90, right_side: 90 });
 const HEIGHTS = Object.freeze({ eye_level: 0, slight_top_down: 18 });
 const CAMERA_ERROR = "模型的视角、朝向或画幅无效，请重新选择。";
-const FRAME_SIZES = Object.freeze({
-  "1:1": [[1024, 1024], [896, 896]],
-  "4:5": [[816, 1020], [712, 890]],
-  "16:9": [[1024, 576], [896, 504]],
-});
+const CAPTURE_LONG_EDGES = [1024, 896];
+const FRAME_SIZES = Object.freeze(Object.fromEntries(FURNITURE_RATIOS.map(ratio => {
+  const [width, height] = ratio.split(":").map(Number);
+  const longSide = Math.max(width, height);
+  // --- 使用偶数倍保留原画幅，透视导向图的两边可各减半 ---
+  const sizes = CAPTURE_LONG_EDGES.map(edge => {
+    const scale = 2 * Math.floor(edge / (2 * longSide));
+    return [width * scale, height * scale];
+  });
+  return [ratio, sizes];
+})));
 const BUFFER_DATA = /^data:application\/(?:octet-stream|gltf-buffer);base64,/i;
 const IMAGE_DATA = /^data:image\/(?:png|jpeg|webp|avif);base64,/i;
 const IMAGE_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/avif"]);
 const COMPRESSED_EXTENSIONS = ["KHR_draco_mesh_compression", "EXT_meshopt_compression", "KHR_texture_basisu"];
 const STUDIO_BACKGROUND = 0xeeedea;
+const CAPTURE_LIGHTING = Object.freeze({ environment: 0.7, hemisphere: 0.55, key: 1.25 });
+const PREVIEW_LIGHTING = Object.freeze({ environment: 0.5, hemisphere: 0.64, key: 0.72 });
 
 function parseGlbDocument(bytes) {
   try {
@@ -236,11 +244,11 @@ function prepareScene(model) {
   }
   modelGroup.scale.setScalar(scale);
   modelGroup.position.copy(center).multiplyScalar(-scale);
-  scene.add(modelGroup, new HemisphereLight(0xffffff, 0xc3c0b9, 0.55));
-  const key = new DirectionalLight(0xffffff, 1.25);
+  const hemisphere = new HemisphereLight(0xffffff, 0xc3c0b9, CAPTURE_LIGHTING.hemisphere);
+  const key = new DirectionalLight(0xffffff, CAPTURE_LIGHTING.key);
   key.position.set(-3, 5, 4);
-  scene.add(key);
-  return { scene, size, scale };
+  scene.add(modelGroup, hemisphere, key);
+  return { scene, size, scale, hemisphere, key };
 }
 
 function setupPreviewRenderer(scene) {
@@ -256,7 +264,7 @@ function setupPreviewRenderer(scene) {
     pmrem = new PMREMGenerator(renderer);
     const reflections = pmrem.fromScene(environment, 0.04);
     scene.environment = reflections.texture;
-    scene.environmentIntensity = 0.7;
+    scene.environmentIntensity = CAPTURE_LIGHTING.environment;
     return { renderer, reflections };
   } catch (cause) {
     renderer?.dispose();
@@ -397,8 +405,10 @@ export async function loadFurnitureModel(file) {
   let scene;
   let size;
   let scale;
+  let hemisphere;
+  let key;
   try {
-    ({ scene, size, scale } = prepareScene(gltf.scene));
+    ({ scene, size, scale, hemisphere, key } = prepareScene(gltf.scene));
     preview = setupPreviewRenderer(scene);
   } catch (error) {
     disposeScene(gltf.scenes, bitmaps);
@@ -437,12 +447,19 @@ export async function loadFurnitureModel(file) {
     renderer.render(scene, camera);
   }
 
+  function setLighting({ environment, hemisphere: fillIntensity, key: keyIntensity }) {
+    scene.environmentIntensity = environment;
+    hemisphere.intensity = fillIntensity;
+    key.intensity = keyIntensity;
+  }
+
   function captureFrame(options) {
     const view = readCamera(options);
     const sizes = FRAME_SIZES[view.ratio];
     const [[frameWidth, frameHeight]] = sizes;
     invalidatePreview();
     previewGrid.visible = false;
+    setLighting(CAPTURE_LIGHTING);
     aimCamera(camera, view, distances.get(view.ratio), frameWidth / frameHeight, CAPTURE_FOV);
     for (const [width, height] of sizes) {
       renderFrame(width, height);
@@ -465,6 +482,7 @@ export async function loadFurnitureModel(file) {
           && lastPreview.width === width && lastPreview.height === height && lastPreview.aspect === aspect) return;
       aimCamera(camera, view, distances.get(view.ratio), aspect, fov);
       previewGrid.visible = true;
+      setLighting(PREVIEW_LIGHTING);
       renderFrame(width, height);
       lastPreview = { ...view, width, height, aspect };
     },

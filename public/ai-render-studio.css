@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖工作台参数挂接槽、AI渲染台与人物宠物工作区的结果结构、共享下拉/光影/START视觉、生图反馈及精细控光画布
- * [OUTPUT]: 提供表单节奏、无外框嵌入结果面、首页模型图预览、控光画布及生成和归档布局
+ * [OUTPUT]: 提供表单、共享成片画廊外层及参数复用、逐图归档失败反馈
  * [POS]: public 的AI渲染台与人物宠物共享布局样式，独立页双栏，嵌入时沿用主工作台宽度和抽屉
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -53,7 +53,7 @@
 #aiRenderStudioActionsMount .studio-render-actions { border: 0; padding: 0; }
 #aiRenderStudioSettingsMount .studio-render-form { overflow: visible; }
 .studio-submit-note { color: var(--muted); font-size: 11px; line-height: 1.6; margin: 0 0 8px; }
-.studio-secondary, .studio-result-actions button, .studio-sync button, .studio-return-result { background: #f8f8f9; border: 1px solid var(--line-strong); border-radius: 6px; color: var(--text); font-size: 11px; min-height: 34px; padding: 5px 10px; }
+.studio-secondary, .studio-result-actions button, .studio-return-result { background: #f8f8f9; border: 1px solid var(--line-strong); border-radius: 6px; color: var(--text); font-size: 11px; min-height: 34px; padding: 5px 10px; }
 .studio-secondary { margin-top: 8px; width: 100%; }
 .studio-error { color: var(--danger); font-size: 11px; line-height: 1.65; margin: 8px 0; overflow-wrap: anywhere; }
 .studio-stage { display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; padding: 0; }
@@ -65,7 +65,8 @@
 .studio-stage-footer { border-top: 1px solid var(--line); flex: 0 0 auto; padding: 12px 20px; }
 .studio-page .relight-drawing-actions > button { font-size: 11px; }
 .studio-result-panel { align-content: center; display: grid; gap: 16px; min-height: 0; min-width: 0; }
-.studio-result-panel:has(.studio-result-frame:not([hidden])) { grid-template-rows: minmax(0, 1fr) auto auto auto; }
+.studio-result-panel:has(.studio-result-gallery.multiple:not([hidden])) { align-content: start; }
+.studio-result-gallery { height: auto; overflow: visible; }
 .studio-source-preview, .studio-conversation-empty { display: none; }
 .studio-conversation #studioEmptyState > :not(.studio-conversation-empty),
 .studio-conversation .studio-result-panel:has(.studio-source-preview:not([hidden])) #studioEmptyState {
@@ -82,24 +83,9 @@
   min-block-size: 0;
   object-fit: contain;
 }
-.studio-result-frame { align-items: center; display: grid; height: 100%; isolation: isolate; min-height: 0; overflow: hidden; position: relative; width: 100%; }
-.studio-result-frame > img { display: block; height: 100%; min-height: 0; object-fit: contain; object-position: center; width: 100%; }
-.studio-compare-overlay { height: 100%; inset: 0; pointer-events: none; position: absolute; width: 100%; }
-.studio-compare-overlay img { display: block; height: 100%; object-fit: contain; object-position: center; width: 100%; }
-.studio-compare-line { background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 25%); height: 100%; left: var(--compare-position, 50%); pointer-events: none; position: absolute; top: 0; width: 2px; }
-.studio-compare-label { background: rgb(32 32 36 / 76%); border-radius: 4px; color: #fff; font-size: 11px; padding: 5px 8px; position: absolute; top: 12px; }
-.studio-compare-label.original { left: 12px; }
-.studio-compare-label.rendered { right: 12px; }
-.studio-result-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 8px 16px; }
-.studio-result-meta { color: var(--muted); flex: 1; font-size: 11px; line-height: 1.6; }
-.studio-result-actions label { align-items: center; display: flex; font-size: 11px; gap: 6px; }
-.studio-result-actions input, .studio-compare-range { accent-color: var(--text); }
-.studio-compare-range { margin: 0; width: 100%; }
-.studio-sync { align-items: center; color: var(--muted); display: flex; flex-wrap: wrap; font-size: 11px; gap: 8px 12px; line-height: 1.6; }
-.studio-sync > span { flex: 1; min-width: 140px; overflow-wrap: anywhere; }
-.studio-sync a { align-items: center; color: var(--text); display: inline-flex; gap: 4px; min-height: 34px; text-decoration: none; }
-.studio-sync a:hover { text-decoration: underline; }
-.studio-sync svg { height: 12px; width: 12px; }
+.studio-result-actions { display: flex; justify-content: flex-end; }
+.studio-result-actions .studio-reuse-button { align-items: center; display: inline-flex; justify-content: center; padding: 5px; width: 34px; }
+.studio-reuse-button svg { height: 16px; width: 16px; }
 .studio-sync[data-status="failed"] > span { color: var(--danger); }
 .studio-job-state { align-content: center; inline-size: min(100%, 360px); padding: 36px 20px; }
 .studio-job-state h3 { font-size: 15px; font-weight: 500; margin: 0; }
@@ -123,9 +109,6 @@
   .studio-page:not(.studio-integrated, .scene-cast-integrated) .studio-stage { min-height: 420px; }
   .studio-page:not(.studio-integrated, .scene-cast-integrated) .studio-stage-content { flex: 1 0 300px; min-height: 300px; padding: 16px; }
   .studio-page:not(.studio-integrated, .scene-cast-integrated) .studio-stage-content:has(#studioResultPanel:not([hidden])) { flex: 0 0 auto; overflow: visible; }
-  .studio-page:not(.studio-integrated, .scene-cast-integrated) .studio-result-panel:has(.studio-result-frame:not([hidden])) { grid-template-rows: auto; }
-  .studio-page:not(.studio-integrated, .scene-cast-integrated) .studio-result-frame { height: auto; min-height: 170px; }
-  .studio-page:not(.studio-integrated, .scene-cast-integrated) .studio-result-frame > img { height: auto; }
   .studio-page:not(.studio-integrated, .scene-cast-integrated) .relight-preview { height: 340px; }
   .studio-icon-button, .studio-advanced-toggle, .studio-secondary, .studio-return-result { min-height: 44px; }
   .studio-page .relight-template-grid > button, .studio-page .relight-modes > button, .studio-page .relight-presets > button, .studio-page .relight-drawing-actions > button { min-height: 44px; }
