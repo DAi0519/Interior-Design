@@ -172,13 +172,15 @@ test("机位批次飞书准入失败不执行模型，成功槽位逐图且只�
   const original = "data:image/png;base64,b3JpZ2luYWw=", guide = "data:image/png;base64,Z3VpZGU=";
   const model = { key: "banana21", label: "Banana 2.1" };
   const agent = { key: "gemini3pro", label: "Gemini 3.1 Pro" };
-  const result = { action: "render", model, agent, compiledPrompt: "frozen prompt", durationMs: 3000,
+  const styleTemplate = { code: "Scandinavian@v3", name: "北欧风", version: 3, sha256: "b".repeat(64) };
+  const result = { action: "render", model, agent, styleTemplate, compiledPrompt: "frozen prompt", durationMs: 3000,
     image: { url: "data:image/png;base64,cmVzdWx0", type: "image/png", sha256: "a".repeat(64) } };
   const handler = createFloorPlanApiHandler({ generationJobs, featureMode: "floorPlanCamera", geometryEnabled: false,
     getClient: () => ({}), readJson: async request => request.body, sendJson: (response, status, payload) => Object.assign(response, { status, payload }),
-    prepareInput: async () => ({ action: "render", guide: { imageUrl: guide }, batch: { models: [{ model }] }, agent }),
-    verifyArchive: async ({ featureMode, modelLabels, agentLabels }) => {
+    prepareInput: async () => ({ action: "render", guide: { imageUrl: guide }, batch: { models: [{ model }] }, agent, styleTemplate }),
+    verifyArchive: async ({ featureMode, modelLabels, agentLabels, hasStyleTemplate }) => {
       assert.equal(featureMode, "floorPlanCamera"); assert.deepEqual(modelLabels, [model.label]); assert.deepEqual(agentLabels, [agent.label]);
+      assert.equal(hasStyleTemplate, true);
       if (!available) throw Object.assign(new Error("归档未就绪"), { statusCode: 409 });
     },
     scheduleArchive: input => { archived.push(input); return { generationId: input.archiveId, status: "pending" }; },
@@ -201,6 +203,7 @@ test("机位批次飞书准入失败不执行模型，成功槽位逐图且只�
   assert.deepEqual(archived.map(archive => archive.workflow.modelIndex), [1, 3]);
   assert.notEqual(archived[0].archiveId, archived[1].archiveId);
   assert.deepEqual(archived[0].referenceImages.map(image => image.imageUrl), [original, guide]);
+  assert.deepEqual(archived.map(archive => archive.workflow.styleTemplate), [styleTemplate, styleTemplate]);
   assert.equal(archived[0].workflow.receipts.agent.requestId, "shared-agent");
   const job = generationJobs.get(jobId);
   assert.equal(job.status, "success");

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖平面布局图片/几何识图服务、共享任务注册表及注入的机位墙线分析/送模预览、任务张数、OneAPI 连接/目录与JSON收发函数
- * [OUTPUT]: 提供布局 config/jobs、无模型调用的机位分析和预览、幂等提交与恢复、逐图归档准入和异步同步状态。私有原图和系统词不进入公开任务。
+ * [OUTPUT]: 提供布局 config/jobs、无模型调用的机位分析和预览、幂等提交与恢复、含所选风格字段的逐图归档准入和异步同步状态。私有原图和系统词不进入公开任务。
  * [POS]: src 的三个平面图出图入口与几何识别边界，不接管普通生图或重试收费任务。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -55,7 +55,8 @@ export function createFloorPlanApiHandler({ getClient, getModels, requireKey = n
       const prepared = await prepare(input, { getModels, getPrompt });
       if (verifyArchive && input.action !== "geometry") {
         const modelLabels = prepared.batch?.models.map(({ model }) => model.label) || [prepared.model.label];
-        await verifyArchive({ featureMode, modelLabels, agentLabels: prepared.agent ? [prepared.agent.label] : [] });
+        await verifyArchive({ featureMode, modelLabels, agentLabels: prepared.agent ? [prepared.agent.label] : [],
+          ...(prepared.styleTemplate ? { hasStyleTemplate: true } : {}) });
       }
       const assertConnection = () => {
         if (requireKey && keyDigest(requireKey()) !== connection) throw fail("OneAPI连接已变更，请刷新配置后新建布局任务", 409);

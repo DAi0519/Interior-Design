@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖对话嵌入的原工作区表单、共享下拉组件与光影区定位控制器
- * [OUTPUT]: 对话底栏提供可同步原表单的常用设置，涵盖家具宣传图视角、构图和画幅，光影面板可暂回原表单
+ * [OUTPUT]: 对话底栏提供可同步原表单的常用设置，含机位可搜索风格模板及家具宣传图视角、构图和画幅，光影面板可暂回原表单
  * [POS]: public 的对话参数快捷条，独立工作区参数由自身表单管理
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -16,7 +16,8 @@ const parametersByMode = {
     ["#model", "生图模型"],
   ]],
   floorPlanCamera: ["#floorPlanCameraSettingsMount", [
-    ["#camera-generationMode", "生成模式"], ["#camera-model", "生图模型", { picker: true }],
+    ["#camera-generationMode", "生成模式"], ["#camera-style", "风格模板", { picker: true, searchPlaceholder: "搜索风格名称" }],
+    ["#camera-model", "生图模型", { picker: true }],
     ["#camera-aspectRatio", "画幅"], ["#camera-resolution", "分辨率"], ["#camera-imageCount", "出图张数"],
   ]],
   sceneCast: ["#sceneCastSettingsMount", [
@@ -76,7 +77,7 @@ function isSelected(node) {
     : ["aria-checked", "aria-pressed", "aria-selected"].some(name => node.getAttribute(name) === "true");
 }
 
-export function bindWorkspaceQuickChoice(container, source, label, { picker = false, unit = "" } = {}) {
+export function bindWorkspaceQuickChoice(container, source, label, { picker = false, unit = "", searchPlaceholder } = {}) {
   const doc = source.ownerDocument;
   const win = doc.defaultView;
   const trigger = picker ? source.querySelector(".model-picker-trigger") : null;
@@ -88,7 +89,7 @@ export function bindWorkspaceQuickChoice(container, source, label, { picker = fa
   const options = () => isSelect ? [...source.options].filter(option => !option.hidden)
     : [...list.querySelectorAll(originalMenu ? ".model-picker-option" : "button")];
   const choice = bindChoiceSelect({
-    container, label, placeholder: label, searchable: multiple || source.dataset.searchable === "true", multiple,
+    container, label, placeholder: label, searchable: multiple || Boolean(searchPlaceholder) || source.dataset.searchable === "true", searchPlaceholder, multiple,
     presentOption: row => ({ label: row.label, selectable: !row.disabled }),
     toggleSelection: toggleModelSelection,
     toggleAll: toggleAvailableModels,

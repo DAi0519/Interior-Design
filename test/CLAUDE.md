@@ -15,11 +15,12 @@ panorama-lighting-slot.prompt.txt: 用户审阅的四部分光影槽正文测试
 floor-plan-camera-prompt.test.mjs: Agent最低v2门槛、v9新编码与旧版隔离、默认和冻结版本读取、正文上架/版本SHA/下架重复漂移阻断与公开目录脱敏
 floor-plan-camera-visibility.test.mjs: 双侧近墙的画幅与远端平面命中点、三角内首墙可见区填色、矩形外框包住三角及取消后只移除矩形、旧 C 标记、画外墙线与原色像素、单侧遮挡与缺失命中回退
 floor-plan-camera-frame.test.mjs: 旧裁切参数阻断与历史归档兼容、共用送模图与双阶段几何取景、画外排除及空场保真、结果和归档，v9照片左右方向映射、显式取景距离与外框的推理说明、双语取景顺序及裁切和画外排除送模、移除固定收尾段并保留双侧近墙提示、不确定项隔离、单对象包装和顶层六项恢复、截断与缺项零生图、v8兼容、v10自然正文和用户原文兼容、成片方位清理、空白和无法确认守卫、摄影段随视野换算焦距、v11用户要求只由Agent转成成图正文、原文归档及实际成图词同文
-floor-plan-camera-ui.test.mjs: 父工作台参数与 START 挂载、任务反馈和结果显现、单张机位图准入及历史恢复、推理模型和提示词直出、单模型及多模型批次、GET 恢复与逐图归档重试
+floor-plan-camera-ui.test.mjs: 父工作台参数与 START 挂载、任务反馈和结果显现、单张机位图准入及历史恢复、推理模型和提示词直出、风格模板提交与版本重选、单模型及多模型批次、GET 恢复与逐图归档重试
 floor-plan-camera-canvas-ui.test.mjs: 画幅几何、机位拖拽与键盘、墙线标注及遮挡回退、取景框与触屏握把调节、原图更换和相机参数准入，验证画布设置随请求冻结
-floor-plan-camera-ui-fixture.mjs: 独立/挂载内存DOM机位控制器及归档状态，提供图片、配置、机位标注与握把记录、显现回调、模型和同源HTTP替身
+floor-plan-camera-ui-fixture.mjs: 独立/挂载内存DOM机位控制器及归档状态，提供图片、配置、机位标注与握把记录、显现回调、模型和风格选项及同源HTTP替身
 floor-plan-camera-qwen-ui.test.mjs: 主工作台机位目录选择 Qwen Image Edit 2511、固定 16:9/1K、裁剪冻结及推理/直出请求
 floor-plan-camera-service.test.mjs: 十模型HTTP验证Agent与生图共用唯一标注图、图生图路由、Banana Pro新旧ID权限及1K实际请求尺寸、GPT图像工具complexity；两字段JSON、取景距离与取景框准入、墙线可见区像素、画外原色和摄影要求、资产准入、两阶段回执与幂等、同图同词单次推理与部分失败
+floor-plan-camera-style.test.mjs: 共享风格目录、默认与直出隔离、版本化风格冻结、单次视觉请求同附完整 Style DNA 和机位标注图、逐图生图与归档身份脱敏；内存风格库与 HTTP 替身
 floor-plan-camera-direct.test.mjs: 主工作台机位提示词直出的输入准入、取景距离及无框图送模、Qwen仅在注入时可用/独立ComfyUI请求/裁剪送模与归档回执、多模型批次与同文归档、费用和只读恢复
 beta-floor-plan-camera.test.mjs: Beta机位独立配置、高清底图逐像素回读与墙线、取景距离及外框随任务和归档快照回读、含Banana Pro的混合模型复用一次 GPT 6.1 Sol 推理并核对实际ID和归档标签、提示词直出原文与无推理准入、逐Run出图费用及双附件归档校验、失败和冻结快照恢复
 beta-house-plan.test.mjs: DeepSeek Flash+v4纯正文到GPT2.6及同文归档； GPT2.6双模型准入/身份、实际标注附件字节与原件保留； 布局标注/版本/权限漂移阻断、单次执行与费用、同步恢复及Store字段/附件模拟回读
@@ -29,8 +30,8 @@ floor-plan-geometry.test.mjs: 验证识图模型实际路由、撤权和版本�
 floor-plan-engine.test.mjs: 同源引擎加载、视图、保存、机位、无选中高亮框和资源边界回归
 floor-plan-spec.test.mjs: 单层户型与原文校验回归
 floor-plan-state.test.mjs: 本机方案保存与旧文件恢复回归
-floor-plan-archive.test.mjs: 归档Schema/逐图身份去重/缺失附件续传/字段和下载字节SHA
-floor-plan-api.test.mjs: 机位上传墙线与实际送模标注一致、仅开角回退与无出图归档副作用；图像任务幂等、恢复、失败费用、连接隔离、归档准入和逐图同步
+floor-plan-archive.test.mjs: 归档Schema/逐图身份去重/缺失附件续传/字段和下载字节SHA；机位风格列与模板身份写入和回读、字段或选项异常时不建档
+floor-plan-api.test.mjs: 机位上传墙线与实际送模标注一致、仅开角回退与无出图归档副作用；图像任务幂等、恢复、失败费用、连接隔离、机位模板字段准入和逐图同步
 floor-plan-service.test.mjs: Seedream 5.5布局身份/权限/1K2K与后续动作隔离； 大JPEG转PNG超限后自动压缩、保持尺寸及实际SHA； 显式文生图无参考字段/拒绝混入图片及默认图生图不变；GPT2.6双模型身份/权限与历史兼容； 布局四模型实际路由/默认参数/失权无降级、送模压缩SHA/原生格式与PNG交付、后续三动作及原机位60°上限、资产/费用离线合同
 floor-plan-prompt.test.mjs: 独立v2 JSON资产字段、完整文本/版本SHA、下架漂移阻断与脱敏目录合同
 floor-plan-ui.test.mjs: 内嵌表单16px与独立布局回归，真实页面脚本的选模、换源、生成反馈与新图显现、原任务恢复及未知提交只GET，归档能力门禁、切图隔离与重试仅同步；内存DOM/HTTP无收费

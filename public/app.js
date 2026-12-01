@@ -23,7 +23,7 @@ import { buildGenerationInput } from "./generation-input.js";
 import { bindGenerationActions } from "./generation-actions.js?v=2";
 import { bindGenerationResults } from "./generation-results.js?v=10";
 import { bindGenerationTaskController } from "./generation-task-controller.js?v=5";
-import { bindHomeComposerFeatures, bindHomeImageChat } from "./home-image-chat.js?v=50";
+import { bindHomeComposerFeatures, bindHomeImageChat } from "./home-image-chat.js?v=55";
 import { bindImageTools } from "./image-tools.js?v=7";
 import { beautificationItemsForSelection, buildGenerationJobRequest, generationItemsForSelection, generationLoadingCopy, panoramaItemsForSelection } from "./generation-task-request.js";
 import { createGenerationTask } from "./generation-task-state.js";

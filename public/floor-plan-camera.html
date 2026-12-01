@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 依赖共享刷新和画布图标、视图切换与生成动效样式、floor-plan-camera.css 的嵌入画布、工作台共享上传、模型多选与下拉适配、独立平面相机控制器
-[OUTPUT]: 提供可挂载的机位参数和START、首页可复用的原图上传与删除、共用工具条的取景控件与视图切换、空间推理/直出及逐图归档下载
+[OUTPUT]: 提供可挂载的机位参数和START、首页可复用的原图上传与删除、共用工具条的取景控件与视图切换、带可搜索风格模板的空间推理及直出、逐图归档下载
 [POS]: public 的AI渲染平面图相机独立页面，可嵌入同源工作台并保活
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -40,6 +40,7 @@
         <label class="plan-camera-field" for="camera-generationMode"><span>生成模式</span><select id="camera-generationMode" aria-label="生成模式" disabled><option value="agent" selected>空间推理</option><option value="direct" disabled>提示词直出</option></select></label>
         <label id="camera-directPromptField" class="plan-camera-field" for="camera-directPrompt" hidden><span>直出提示词 <small>必填</small></span><textarea id="camera-directPrompt" maxlength="4000" rows="5" placeholder="填写直接发送给生图模型的提示词。" required disabled></textarea></label>
         <label id="camera-agentModelField" class="plan-camera-field" for="camera-agentModel"><span>空间推理模型</span><select id="camera-agentModel" aria-label="空间推理模型" disabled><option value="">读取中…</option></select></label>
+        <div id="camera-styleField" class="plan-camera-field"><span>风格模板</span><div id="camera-style"></div></div>
         <div class="plan-camera-field">
           <span>生图模型 <small>可多选</small></span>
           <div id="camera-model"></div>
@@ -140,5 +141,5 @@
     </footer>
   </section>
 </main>
-<script type="module" src="/floor-plan-camera.js?v=43"></script>
+<script type="module" src="/floor-plan-camera.js?v=50"></script>
 </body></html>

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖平面图机位 HTML、浏览器控制器、共享归档状态和模型目录
- * [OUTPUT]: 提供运行机位控制器的独立及参数挂载 DOM、同源 API 替身、机位和模型数据及新图显现记录
+ * [OUTPUT]: 提供运行机位控制器的独立及参数挂载 DOM、同源 API 替身、机位、模型、风格选项及新图显现记录
  * [POS]: test 的平面图机位 UI 试验夹具，所有请求留在内存
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -8,11 +8,13 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import * as geometry from '../public/floor-plan-camera-geometry.js';
-import { bindCameraInputs, presentCameraSource, showCameraVisibility, updateCameraPresentation } from '../public/floor-plan-camera-presentation.js';
+import { bindCameraInputs, describeCameraResult, presentCameraSource, showCameraVisibility, updateCameraPresentation } from '../public/floor-plan-camera-presentation.js';
 import { toggleModelSelection } from '../public/model-multi-select.js';
+import { whiteModelRenderModeOptions } from '../public/white-model-render-mode.js';
 import { publicModelCatalog } from '../src/model-config.mjs';
 const [page, script] = await Promise.all(['html', 'js'].map(extension => readFile(new URL(`../public/floor-plan-camera.${extension}`, import.meta.url), 'utf8')));
 const generationSyncScript = await readFile(new URL('../public/generation-sync.js', import.meta.url), 'utf8');
+const cameraStyleScript = await readFile(new URL('../public/floor-plan-camera-style.js', import.meta.url), 'utf8');
 const SESSION = 'canvas-lab:floor-plan-camera:v1';
 const canvasBounds = { left: 10, top: 20, width: 600, height: 300 };
 const modelOption = key => {
@@ -57,6 +59,7 @@ async function fixture({ saved, respond = async () => ({ job: { status: 'failed'
     getAttribute(key) { return this.attributes.get(key) ?? null; }
     removeAttribute(key) { this.attributes.delete(key); delete this[key]; }
     addEventListener(name, callback) { this.listeners.set(name, [...(this.listeners.get(name) || []), callback]); }
+    dispatchEvent(event) { void this.fire(event.type); }
     async fire(name, values = {}) { for (const callback of this.listeners.get(name) || []) await callback({ preventDefault() {}, target: this, ...values }); }
     click() { if (this.tagName === 'a') downloads.push({ href: this.href, download: this.download }); else if (!this.disabled) void this.fire('click'); }
     focus() {} remove() { this.removed = true; } setPointerCapture() {} releasePointerCapture() {} hasPointerCapture() { return true; }
@@ -71,13 +74,14 @@ async function fixture({ saved, respond = async () => ({ job: { status: 'failed'
     node.value = attributes.match(/\bvalue="([^"]+)"/)?.[1] || ''; ids.set(id, node);
   }
   const picker = { keys: [], models: [] };
+  const stylePicker = { keys: [], options: [] };
   const byId = id => ids.get(`camera-${id}`) || ids.get(id);
   const node = id => byId(id) || byId('complexityField').children.flatMap(label => label.children).find(child => child.id === `camera-${id}`);
   const body = new Element('body');
   const mounting = [];
   const parent = { createElement: tag => new Element(tag) };
-  const context = vm.createContext({ ...geometry, bindCameraInputs, presentCameraSource, showCameraVisibility, updateCameraPresentation,
-    atob, cameraVisibility: wallAnalysis.visible ?? (() => null),
+  const context = vm.createContext({ ...geometry, bindCameraInputs, describeCameraResult, presentCameraSource, showCameraVisibility, updateCameraPresentation,
+    whiteModelRenderModeOptions, atob, cameraVisibility: wallAnalysis.visible ?? (() => null),
     drawCameraAnnotation: (_context, camera, width, height, visiblePolygon) => {
       drawing.push({ name: 'annotation', args: structuredClone([camera, width, height, visiblePolygon]) });
     },
@@ -86,7 +90,7 @@ async function fixture({ saved, respond = async () => ({ job: { status: 'failed'
     },
     document: { querySelectorAll: () => [...ids.values()], createElement: tag => new Element(tag), body },
     sessionStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
-    crypto: globalThis.crypto,
+    crypto: globalThis.crypto, Event,
     ResizeObserver: class { observe() {} }, URL,
     cancelGenerationReveal() {},
     revealGenerationImage(image) { reveals.push(image.src); },
@@ -102,6 +106,7 @@ async function fixture({ saved, respond = async () => ({ job: { status: 'failed'
       if (!embedded) return false;
       mounting.push([dock, settings.id, actions.id]);
       byId('model').ownerDocument = parent;
+      byId('style').ownerDocument = parent;
       byId('complexityField').ownerDocument = parent;
       return true;
     },
@@ -120,6 +125,20 @@ async function fixture({ saved, respond = async () => ({ job: { status: 'failed'
         setDisabled(value) { container.disabled = value; },
       };
     },
+    bindSearchableChoice({ container, onChange }) {
+      if (embedded) assert.equal(container.ownerDocument, parent, '先挂载参数再绑定风格模板');
+      stylePicker.choose = key => {
+        if (container.disabled || !stylePicker.options.some(option => option.key === key)) return;
+        stylePicker.keys = [key]; onChange([key]);
+      };
+      return {
+        render(options, keys) {
+          stylePicker.options = [...options];
+          stylePicker.keys = [...keys].filter(key => options.some(option => option.key === key));
+        },
+        setDisabled(value) { container.disabled = value; },
+      };
+    },
     api: async (path, options = {}) => {
       const call = { path, method: options.method || 'GET', body: options.body ? JSON.parse(options.body) : undefined }; calls.push(call);
       if (path.includes('/config?')) return structuredClone(typeof configuration === 'function' ? configuration() : configuration);
@@ -132,6 +151,7 @@ async function fixture({ saved, respond = async () => ({ job: { status: 'failed'
     },
   });
   await vm.runInContext(`(async () => {${generationSyncScript.replace('export function', 'function')}
+    ${cameraStyleScript.replace(/^import\s+[^;]+;\n/gm, '').replace('export function', 'function')}
     ${script.replace(/^import\s+[^;]+;\n/gm, '').replace(/void import\([^;]+\);/g, '')}})()`, context);
   async function settle() { for (let i = 0; i < 3; i++) await new Promise(resolve => setImmediate(resolve)); }
   const fire = async (id, event = 'click', values = {}) => { await node(id).fire(event, values); await settle(); };
@@ -140,6 +160,8 @@ async function fixture({ saved, respond = async () => ({ job: { status: 'failed'
     annotations: () => calls.filter(call => call.path.endsWith('/annotation')),
     posts: () => calls.filter(call => call.method === 'POST' && !call.path.endsWith('/annotation')), reads: () => calls.filter(call => call.path.includes('/jobs/')),
     click: id => fire(id),
+    styleOptions: () => stylePicker.options, styleSelection: () => stylePicker.keys[0],
+    chooseStyle: async key => { stylePicker.choose(key); await settle(); },
     toggleModel: async key => { picker.toggle(key); await settle(); },
     useModel: async key => {
       if (!picker.keys.includes(key)) picker.toggle(key);

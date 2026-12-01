@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖平面出图的冻结请求身份、参考图及实际结果，复用共享飞书字段、记录和附件接口
- * [OUTPUT]: 提供三类平面出图的归档准入、按结果身份续传、字段与附件下载 SHA 回读
+ * [OUTPUT]: 提供三类平面出图的归档准入、所选机位风格的专列验证、按结果身份续传、字段与附件下载 SHA 回读
  * [POS]: src 的平面出图归档边界，归档失败独立于图片生成
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -39,7 +39,7 @@ const conflict = (message) => Object.assign(new Error(message), { statusCode: 40
 const successFields = { "状态": "成功", "错误信息": null };
 
 export async function verifyFloorPlanArchiveSchema(
-  { featureMode, modelLabels = [], agentLabels = [] }, config = LARK_SYNC_CONFIG, { run = runLarkCli } = {},
+  { featureMode, modelLabels = [], agentLabels = [], hasStyleTemplate = false }, config = LARK_SYNC_CONFIG, { run = runLarkCli } = {},
 ) {
   if (!Object.hasOwn(FLOOR_PLAN_ARCHIVE_LABELS, featureMode)) throw conflict("未知的平面出图归档功能");
   const body = await run(config, ["base", "+field-list", "--as", "user", "--base-token", config.baseToken,
@@ -47,7 +47,8 @@ export async function verifyFloorPlanArchiveSchema(
   const fields = body?.data?.fields;
   if (body?.ok !== true || !Array.isArray(fields) || body.data.has_more) throw conflict("平面出图生成记录字段读取不完整");
   const byName = new Map(fields.map((field) => [field.name, field]));
-  for (const [name, type] of Object.entries(FIELD_TYPES)) {
+  const fieldTypes = hasStyleTemplate ? { ...FIELD_TYPES, "设计方式": "select", "风格选择": "text" } : FIELD_TYPES;
+  for (const [name, type] of Object.entries(fieldTypes)) {
     if (byName.get(name)?.type !== type || fields.filter((field) => field.name === name).length !== 1) {
       throw conflict(`平面出图生成记录字段“${name}”缺失、重复或类型不符`);
     }
@@ -55,6 +56,7 @@ export async function verifyFloorPlanArchiveSchema(
   for (const [name, required] of Object.entries({
     "功能": [FLOOR_PLAN_ARCHIVE_LABELS[featureMode]], "生图模型": modelLabels,
     "Prompt融合": agentLabels, "状态": ["成功", "同步失败"],
+    ...(hasStyleTemplate ? { "设计方式": ["平台风格"] } : {}),
   })) {
     const options = new Set(byName.get(name).options?.map(({ name: option }) => option));
     const missing = required.filter((option) => !options.has(option));
@@ -129,6 +131,7 @@ export async function syncFloorPlanToLark(input, config = LARK_SYNC_CONFIG, { ru
     const manifest = Object.fromEntries(Object.entries(attachments)
       .map(([name, images]) => [name, images.map(({ identity }) => identity)]));
     const { attachmentFieldIds } = await verifyFloorPlanArchiveSchema({ featureMode, modelLabels: [modelLabel],
+      hasStyleTemplate: Boolean(input.workflow?.styleTemplate),
       agentLabels: input.workflow?.agentModelLabel ? [input.workflow.agentModelLabel] : [] }, config, { run });
     const fields = {
       ...buildRecordFields({ ...input, actualSize: `${result.identity.width}x${result.identity.height}`,

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖平面图机位 UI 夹具运行页面控制器与归档状态
- * [OUTPUT]: 验证参数挂载与 START、任务反馈与结果、推理和直出选模、失败恢复与逐图归档
+ * [OUTPUT]: 验证参数挂载与 START、任务反馈与结果、推理和直出选模、风格模板、失败恢复与逐图归档
  * [POS]: test 的平面图机位前端回归，不访问模型、飞书或网络
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -33,6 +33,7 @@ test('嵌入时参数及START挂入原容器，生成状态与画布任务共用
   assert.equal(f.node('generateLabel').textContent, 'START');
   await f.click('generate');
   assert.equal(f.posts().length, 1);
+  assert.equal('styleCode' in f.posts()[0].body, false, '智能默认不提交风格模板');
   assert.equal(settings.getAttribute('data-camera-busy'), 'true');
   assert.equal(settings.getAttribute('data-camera-pending'), 'true');
   assert.equal(f.node('generateLabel').textContent, 'RUNNING…');
@@ -50,6 +51,48 @@ test('嵌入时参数及START挂入原容器，生成状态与画布任务共用
   assert.equal(f.node('generationActions').classList.contains('is-busy'), false);
   assert.equal(f.node('generationFeedback').hidden, true);
   assert.equal(f.node('sourceView').hidden, false);
+});
+
+test('空间推理复用最新已上架的风格模板，直出隐藏模板且不提交', async () => {
+  const nordic = { code: 'nordic@v3', familyCode: 'nordic', name: '北欧风', version: 3, published: true, validDna: true };
+  const styles = [nordic, { ...nordic, code: 'nordic@v2', version: 2 },
+    { ...nordic, code: 'nordic@v4', version: 4, published: false }];
+  const f = await fixture({ embedded: true, configuration: { ...config, styles, generationModes: ['agent', 'direct'] } });
+  assert.deepEqual(f.styleOptions().map(option => option.label), ['智能默认', '北欧风 · v3']);
+  assert.equal(f.styleSelection(), '');
+  await f.chooseStyle(nordic.code);
+  assert.equal(JSON.parse(f.storage.get(SESSION)).styleCode, nordic.code);
+  await f.upload(source('户型')); await f.click('placeCenter');
+  await f.input('generationMode', 'direct', 'change');
+  assert.equal(f.node('styleField').hidden, true);
+  await f.input('directPrompt', '直出原文'); await f.click('generate');
+  assert.equal('styleCode' in f.posts()[0].body, false);
+  await f.input('generationMode', 'agent', 'change');
+  assert.equal(f.node('styleField').hidden, false);
+  assert.equal(f.styleSelection(), nordic.code);
+  await f.click('generate');
+  assert.equal(f.posts()[1].body.styleCode, nordic.code);
+  assert.equal(f.posts()[1].body.referenceImage.name, '户型.png');
+});
+
+test('恢复的风格模板失效后须重选，可返回智能默认', async () => {
+  const styleCode = 'nordic@v3';
+  const style = { code: styleCode, familyCode: 'nordic', name: '北欧风', version: 3, published: true, validDna: true };
+  let styles = [style];
+  const f = await fixture({ saved: { styleCode }, configuration: () => ({ ...config, styles }) });
+  assert.equal(f.styleSelection(), styleCode);
+  await f.upload(source('户型')); await f.click('placeCenter');
+  const latest = { ...style, code: 'nordic@v4', version: 4 };
+  styles = [latest, style]; await f.click('refresh');
+  assert.equal(f.styleSelection(), styleCode, '历史版本仍在架时保留原选项');
+  assert.equal(f.node('generate').disabled, false);
+  styles = [latest]; await f.click('refresh');
+  assert.match(f.node('settings').getAttribute('data-camera-blocked'), /所选风格模板已不可用/);
+  await f.click('generate'); assert.equal(f.posts().length, 0);
+  await f.chooseStyle('');
+  assert.equal(f.node('error').hidden, true);
+  await f.click('generate');
+  assert.equal('styleCode' in f.posts()[0].body, false);
 });
 
 test('提交响应未知保留原任务，检查及会话恢复只GET不再POST', async () => {
@@ -193,9 +236,10 @@ test('混合结果按模型和张次展示，可切换下载，刷新只读取�
   const camera = { x: .5, y: .5, heading: 90, fov: 60, height: 1.5 };
   const banana = { key: 'banana21', id: 'gemini-nano-banana-2.1', label: 'Banana 2.1' };
   const gpt = { key: 'gptImage25Sunburst', id: 'gpt-image-2.5-sunburst', label: 'GPT Image 2.5 Sunburst' };
+  const styleTemplate = { code: 'nordic@v3', name: '北欧风', version: 3 };
   const success = (model, index, name) => {
     const base = rendered(camera);
-    return { model, index, status: 'success', error: null, result: { ...base, model, image: { ...base.image, url: source(name).dataUrl } } };
+    return { model, index, status: 'success', error: null, result: { ...base, model, styleTemplate, image: { ...base.image, url: source(name).dataUrl } } };
   };
   const failure = { model: gpt, index: 1, status: 'failed', result: null, error: '<b>该张生成失败</b>' };
   const result = { action: 'render', viewSummary: '前方一扇窗，近处右墙。', scenePrompt: 'A window in the far wall.',
@@ -232,7 +276,7 @@ test('混合结果按模型和张次展示，可切换下载，刷新只读取�
   assert.equal(bananaSecond.attributes.get('aria-pressed'), 'true');
   assert.equal(f.node('result').src, source('Banana 第二张').dataUrl);
   assert.deepEqual(f.reveals, [source('GPT 第二张').dataUrl]);
-  assert.match(f.node('resultMeta').textContent, /Banana 2\.1.*朝向 90°/);
+  assert.match(f.node('resultMeta').textContent, /Banana 2\.1.*风格：北欧风 · v3.*朝向 90°/);
   assert.equal(f.node('viewSummary').textContent, result.viewSummary);
   assert.equal(f.node('scenePrompt').textContent, result.scenePrompt);
   await f.click('download');

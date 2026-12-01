@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖独立飞书空间推理Agent、视觉模型目录/版本化输出、平面图解码、OneAPI与主工作台专用Qwen 2511适配器、共享批任务及机位射线求交、遮挡和标注绘制
- * [OUTPUT]: 提供墙线分析、矩形裁剪与送模预览、裁图坐标换算、空间推理与原文直出、按模型路由的同图同词批量生图、Beta复用、逐图回执和历史兼容
+ * [INPUT]: 依赖独立飞书空间推理Agent、共享上架Style DNA风格库、视觉模型目录/版本化输出、平面图解码、OneAPI与主工作台专用Qwen 2511适配器、共享批任务及机位标注
+ * [OUTPUT]: 提供墙线分析、矩形裁剪与送模预览、裁图坐标换算、可融入风格模板的空间推理与原文直出、同图同词批量生图、Beta复用、逐图回执和历史兼容
  * [POS]: src 的平面图摄影独立服务，复用floor-plan-api任务隔离，不执行几何重建或自动重试
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -12,6 +12,7 @@ import { publicModelCatalog, normalizeImageComplexity } from './model-config.mjs
 import { FLOOR_PLAN_CAMERA_QWEN } from './floor-plan-camera-qwen.mjs';
 import { decodeImageDataUrl, fitImageDataUrlForRequest } from './image-artifact.mjs';
 import { getFloorPlanCameraPrompt, floorPlanCameraPromptCode, FLOOR_PLAN_CAMERA_PROMPT_MIN_VERSION } from './floor-plan-camera-prompt.mjs';
+import { getPublishedStyle } from './style-library.mjs';
 import { agentModelOrThrow, checkAgentModelAvailability } from './agent-model-config.mjs';
 import { prependDesignUserRequirements } from './design-prompt-output.mjs';
 import { FREEFORM_FRAME_PROMPT_MIN_VERSION, parseFloorPlanCameraOutput, STRUCTURED_FRAME_PROMPT_MIN_VERSION } from './floor-plan-camera-output.mjs';
@@ -163,11 +164,12 @@ function assertPromptIdentity({ promptVersion, promptSha256 }) {
     || !/^[a-f0-9]{64}$/.test(promptSha256 || '')) throw fail('请刷新平面图摄影Prompt配置');
 }
 
-export async function readFloorPlanCameraConfig({ getModels, getPrompt = getFloorPlanCameraPrompt,
-  includeAgentPrompt = true, qwenClient } = {}) {
-  const [modelResult, assetResult, qwenResult] = await Promise.allSettled([
+export async function readFloorPlanCameraConfig({ getModels, getPrompt = getFloorPlanCameraPrompt, getStyles,
+  includeAgentPrompt = true, qwenClient, forceRefresh = false } = {}) {
+  const [modelResult, assetResult, qwenResult, styleResult] = await Promise.allSettled([
     modelOptions(getModels), includeAgentPrompt ? getPrompt({ forceRefresh: true }) : null,
     qwenClient ? qwenModelOption(qwenClient) : null,
+    getStyles ? Promise.resolve().then(() => getStyles({ forceRefresh })) : null,
   ]);
   const { models: oneApiModels, agentModels } = modelResult.status === 'fulfilled' ? modelResult.value : { models: [], agentModels: [] };
   const models = qwenResult.value ? [...oneApiModels, qwenResult.value] : oneApiModels;
@@ -182,6 +184,7 @@ export async function readFloorPlanCameraConfig({ getModels, getPrompt = getFloo
     generationModes: GENERATION_MODES, models, defaultModel: FLOOR_PLAN_MODEL_KEY, agentModels,
     defaultAgentModel: (agentModels.find(model => model.key === 'gemini3pro' && model.selectable) || agentModels.find(model => model.selectable))?.key || null,
     imagePolicy: FLOOR_PLAN_IMAGE_POLICY, prompt,
+    ...(getStyles ? { styles: Array.isArray(styleResult.value) ? styleResult.value : [] } : {}),
     cameraDefaults: FLOOR_PLAN_CAMERA_DEFAULTS, cameraLimits: FLOOR_PLAN_CAMERA_LIMITS,
     resolutions: RESOLUTIONS, aspectRatios: ASPECT_RATIOS, defaultResolution: '2K', defaultAspectRatio: '16:9',
     input: { ...CAMERA_REFERENCE },
@@ -282,8 +285,20 @@ export async function previewFloorPlanCameraInput(input) {
   return prepareSubmittedGuide(reference, camera, { markCameraWithLetter: input.promptVersion < BLUE_DOT_PROMPT_MIN_VERSION });
 }
 
-export async function prepareFloorPlanCameraInput(input, { getModels, getPrompt = getFloorPlanCameraPrompt, qwenClient } = {}) {
-  const allowed = ['action', 'workflowVersion', 'generationMode', 'referenceImage', 'modelKey', 'agentModelKey', 'camera', 'resolution', 'aspectRatio', 'complexity', 'userRequirements', 'promptVersion', 'promptSha256', 'modelSelections', 'imageCount'];
+async function freezeStyleTemplate(code, getStyle) {
+  let style;
+  try { style = await getStyle(code, { forceRefresh: true }); }
+  catch { throw fail('所选风格模板不可用，请刷新配置后重新选择', 409); }
+  if (style?.code !== code || !style.published || !style.validDna || !style.styleDna?.style_dna) {
+    throw fail('所选风格模板不可用，请刷新配置后重新选择', 409);
+  }
+  const dnaJson = JSON.stringify(style.styleDna);
+  return { identity: { code, name: style.name, version: style.version, sha256: hash(dnaJson) }, dnaJson };
+}
+
+export async function prepareFloorPlanCameraInput(input, { getModels, getPrompt = getFloorPlanCameraPrompt,
+  getStyle = getPublishedStyle, qwenClient } = {}) {
+  const allowed = ['action', 'workflowVersion', 'generationMode', 'referenceImage', 'modelKey', 'agentModelKey', 'camera', 'resolution', 'aspectRatio', 'complexity', 'userRequirements', 'promptVersion', 'promptSha256', 'modelSelections', 'imageCount', 'styleCode'];
   if (!input || typeof input !== 'object' || Array.isArray(input) || input.action !== 'render'
     || Object.keys(input).some(key => !allowed.includes(key))) throw fail('平面图摄影请求字段无效');
   const batch = Object.hasOwn(input, 'modelSelections') || Object.hasOwn(input, 'imageCount');
@@ -295,7 +310,9 @@ export async function prepareFloorPlanCameraInput(input, { getModels, getPrompt 
   }
   const selections = readSelections(input, batch);
   const camera = validateFloorPlanCamera(input.camera);
+  const hasStyle = Object.hasOwn(input, 'styleCode');
   if (direct) {
+    if (hasStyle) throw fail('风格模板适用于空间推理模式');
     if (['agentModelKey', 'promptVersion', 'promptSha256'].some(key => Object.hasOwn(input, key))) throw fail('提示词直出不需要空间推理配置');
   } else {
     try { agentModelOrThrow(input.agentModelKey, 'floorPlanCamera'); }
@@ -314,6 +331,10 @@ export async function prepareFloorPlanCameraInput(input, { getModels, getPrompt 
     || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(userRequirements)) throw fail(`${direct ? '提示词' : '摄影要求'}最多4000字且不能包含控制字符`);
   if (direct && !userRequirements.trim()) throw fail('请输入直出提示词');
   if (!direct) assertPromptIdentity(input);
+  if (hasStyle && (typeof input.styleCode !== 'string' || input.styleCode.trim() !== input.styleCode
+    || !/^.+@v[1-9]\d*$/.test(input.styleCode) || /[\u0000-\u001f\u007f]/.test(input.styleCode))) {
+    throw fail('请选择带版本的风格模板');
+  }
   const { models, agent } = await assertModels(selections.map(({ key }) => key), direct ? null : input.agentModelKey, getModels, qwenClient);
   const preparedModels = models.map((model, index) => {
     assertModelSettings(model, resolution, aspectRatio);
@@ -322,6 +343,7 @@ export async function prepareFloorPlanCameraInput(input, { getModels, getPrompt 
   });
   const reference = await normalizeFloorPlanReferenceImage(input.referenceImage);
   const prompt = direct ? null : checkAsset(await getPrompt({ version: input.promptVersion, expectedSha256: input.promptSha256, forceRefresh: true }), input.promptVersion, input.promptSha256);
+  const styleTemplate = hasStyle ? await freezeStyleTemplate(input.styleCode, getStyle) : null;
   const guide = await prepareSubmittedGuide(reference, camera, prompt ? {
     includeBilateralOpening: prompt.version >= BILATERAL_OCCLUSION_PROMPT_MIN_VERSION,
     markCameraWithLetter: prompt.version < BLUE_DOT_PROMPT_MIN_VERSION,
@@ -330,6 +352,7 @@ export async function prepareFloorPlanCameraInput(input, { getModels, getPrompt 
   const source = { ...originalSource, normalizedSha256 };
   return { action: 'render', workflowVersion: input.workflowVersion, camera,
     resolution, aspectRatio, userRequirements, source, guide,
+    ...(styleTemplate ? { styleTemplate } : {}),
     ...(direct ? { generationMode } : { agentModelKey: input.agentModelKey, agent, prompt }),
     ...(batch ? { batch: { models: preparedModels, imageCount: input.imageCount } } : preparedModels[0]) };
 }
@@ -338,6 +361,7 @@ const PLAN_DIRECTIONS = ['图上', '图右上', '图右', '图右下', '图下',
 const planDirection = degrees => PLAN_DIRECTIONS[Math.round(degrees / 45) % PLAN_DIRECTIONS.length];
 const FRAME_DIRECTIONS_ONLY = '图纸方位只用于内部换算。最终取景正文中的位置一律以成片为基准，用画面左侧、右侧、左前方、右前方、正前方、近景、中景或远景。只写“床头靠画面左前方的墙”，不要写“图右侧（画面左前方）”，也不要附图纸方位、东南西北、坐标或机位朝向。';
 const USER_REQUIREMENTS_RULE = '按图核实用户补充的空间信息，将已确认可见的内容换算成成片方位。图纸和冻结机位优先，保持墙体、开口、家具布置和取景。把适用的材质、风格和光线要求融入已确认可见的场景，保留明确的颜色、材质和光线细节。';
+const STYLE_TEMPLATE_RULE = '先用机位标注图确定真实布局、可见物体和取景，再把风格模板的配色、材质、表面质感和光线融入成图提示词。优先级为图纸与机位的空间事实、用户明确要求、风格模板。模板中的房型、物件清单、构图和镜头参数不能改写图纸或机位，也不能凭空增加家具、装饰或开口。保持既有输出格式。';
 
 function submittedPlanPoint(point, crop) {
   if (!crop) return point;
@@ -395,7 +419,10 @@ export function buildFloorPlanCameraAgentInput(input) {
     user_requirements: input.userRequirements,
     ...(input.prompt?.version >= AGENT_USER_REQUIREMENTS_MIN_VERSION ? { user_requirements_rule: USER_REQUIREMENTS_RULE } : {}),
   } : {};
-  return JSON.stringify({ ...requirements, camera });
+  const template = input.styleTemplate;
+  const style = template ? { style_template: { ...JSON.parse(template.dnaJson), code: template.identity.code,
+    name: template.identity.name, version: template.identity.version }, style_template_rule: STYLE_TEMPLATE_RULE } : {};
+  return JSON.stringify({ ...requirements, camera, ...style });
 }
 
 // --- 两阶段共用冻结复核；Agent收费结束后再次验证再进入图片调用 ---
@@ -571,7 +598,8 @@ export async function executeFloorPlanCamera(input, { client, qwenClient, getMod
       const { viewSummary, scenePrompt, compiledPrompt, agentReceipt: analysisReceipt } = await reuseAnalysis(
         () => analyzeFloorPlanCameraView(input, { client, asset, agent, onProgress, assertConnection }));
       agentReceipt = analysisReceipt;
-      promptOutput = { agent, viewSummary, scenePrompt, compiledPrompt, prompt: identity(asset) };
+      promptOutput = { agent, viewSummary, scenePrompt, compiledPrompt, prompt: identity(asset),
+        ...(input.styleTemplate ? { styleTemplate: input.styleTemplate.identity } : {}) };
       await validatePrepared(input, getModels, getPrompt, qwenClient);
     }
     phase = 'image';

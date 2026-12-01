@@ -30,6 +30,8 @@ AI 渲染的参数与 START 统一使用主工作台共享栏位。AI 渲染台�
 
 平面图机位空间推理的功能目录额外提供 GPT 6.1 Sol、GPT 6.2 Sol 和 GPT 6.2 Astra。主工作台和 Beta 复用同一图片输入、Key 权限与冻结复核。主生成记录和 Beta 跑图明细的「Prompt融合」按实际模型名称归档。见[机位文档](docs/floor-plan-camera.md)。
 
+主工作台的平面图机位「空间推理」提供可搜索的共享风格模板。所选上架 Style DNA 随机位标注图一起进入分析，飞书逐图记录模板的设计方式、风格名称和版本及正文摘要。见[机位风格合同](docs/floor-plan-camera.md)。
+
 选中态视觉法则：填色选中态统一纯黑底白字或白图标，其他选中态可用勾选或字重；禁止下划线、高亮边框、加粗外框、发光描边或环形阴影。全项目及新增界面遵守 DESIGN.md 的选中与焦点约束，键盘焦点使用可辨识的底色或图标反馈，不添加下划线。
 
 2026-11-10 Banana Pro 接入。共享生图目录以 `bananaPro` 提供 Banana Pro，OneAPI 新请求使用 `gemini-3-pro-image-preview`。按[网关尺寸表](https://oneapi.qunhequnhe.com/help/image-generation#gemini-sizes)提供十种画幅的 1K、2K、4K。主工作台与 Beta 平面图机位渲染沿用共享目录、模型权限检查和所选模型的画幅交集。历史 Banana Pro 记录保留原始模型 ID。Beta 明细追加模型选项并回读；主生成记录沿用原标签。固定 A1 同图同词一次交付 1376×768，OneAPI 回执 ¥1.00，不含空间推理，2K/4K未实测。见[机位文档](docs/floor-plan-camera.md)。
@@ -135,7 +137,7 @@ outputs/ - 忽略的最终评测、测试集与真实原件；重要报告入口
 package.json - 固定 Node 版本、OneAPI 专用 undici 连接、Inter Variable 字体、Pannellum 360° 浏览器、sharp 请求图片压缩、lark-cli 依赖审批，以及启动、飞书初始化、测试和源码发布脚本
 package-lock.json - 固定运营安装依赖树与 lark-cli/Pannellum 版本
 launcher.mjs - Windows/macOS 共享一键启动器，校验 Node 与端口、Windows 通过 node.exe 运行 npm 入口、按 lock 摘要安装依赖、引导飞书 CLI 初始化、向服务注入项目内 CLI 路径并打开浏览器
-server.mjs - 复用http-response统一响应写入；平面机位渲染独立路由/无模型调用的送模预览/忙碌守卫、Beta机位适配与多角度共享模型目录/执行客户端；独立AI渲染台任务/同步路由及忙碌守卫、单页同源嵌入安全头、运行进程全景多光影能力目录、Main/Beta注入独立R5_4全景客户端，含精模光影库同源版本化预览的本地 HTTP 服务、共享版本更新检测/受信安装 API、固定版本 Inter Variable/Pannellum 浏览器资产、可选持久化密钥会话、当前 OneAPI Key 额度查询、飞书 Setup、后台及旧直接生成 API 的 Schema 409 准入、Beta 三表 Schema 与提示词模型当前 Key 权限前置准入、单图样本上传/样本 ID 入队/按需轻量预览、生成结果下载、双 Provider 单模型多张/多模型生成、独立风格转换配置与双 Agent 连接校验、独立图片工具配置与共享扩图动态能力准入、精模Flux单双图上下文路由、ComfyUI 图片超分、Flux/Qwen/Sunburst三引擎扩图与二次编辑独立客户端、精模/白模/Style DNA、Beta跑图独立新 Base/Flux与Qwen专用扩图客户端及Sunburst复用归档，与 Benchmark API 路由入口；主工作台平面图机位入口注入独立Qwen 2511 ComfyUI客户端
+server.mjs - 复用http-response统一响应写入；平面机位渲染独立路由/共享风格目录/无模型调用的送模预览/忙碌守卫、Beta机位适配与多角度共享模型目录/执行客户端；独立AI渲染台任务/同步路由及忙碌守卫、单页同源嵌入安全头、运行进程全景多光影能力目录、Main/Beta注入独立R5_4全景客户端，含精模光影库同源版本化预览的本地 HTTP 服务、共享版本更新检测/受信安装 API、固定版本 Inter Variable/Pannellum 浏览器资产、可选持久化密钥会话、当前 OneAPI Key 额度查询、飞书 Setup、后台及旧直接生成 API 的 Schema 409 准入、Beta 三表 Schema 与提示词模型当前 Key 权限前置准入、单图样本上传/样本 ID 入队/按需轻量预览、生成结果下载、双 Provider 单模型多张/多模型生成、独立风格转换配置与双 Agent 连接校验、独立图片工具配置与共享扩图动态能力准入、精模Flux单双图上下文路由、ComfyUI 图片超分、Flux/Qwen/Sunburst三引擎扩图与二次编辑独立客户端、精模/白模/Style DNA、Beta跑图独立新 Base/Flux与Qwen专用扩图客户端及Sunburst复用归档，与 Benchmark API 路由入口；主工作台平面图机位入口注入独立Qwen 2511 ComfyUI客户端
 start-macos.command - macOS Finder 双击入口，检查 Node 24 后委托 launcher.mjs
 start-windows.cmd - Windows Explorer 双击入口，检查 Node 24 后委托 launcher.mjs
 benchmark-runner.mjs - 独立单变量横评命令行入口，默认只读汇总多候选 Agent/Style/融合模型且仅在显式 --execute 后调用模型并写回 Base

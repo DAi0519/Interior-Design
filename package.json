@@ -1,13 +1,12 @@
 {
   "name": "canvas-lab",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "private": true,
   "type": "module",
   "description": "公司图像模型的本地运营与测试工作台",
   "releaseNotes": [
-    "添加人物/宠物支持逐人设置、可选角色参考图，以及 GPT Image、Banana 和 Seedream 多模型对照。",
-    "修复首页人宠合成等待区折叠。进度、结果和失败提示在对话中显示，同行参数文字共用基线。",
-    "平面图机位参数与视图切换共用一条工具栏，宽画布下与左侧参数表头齐平。桌面角度读数更紧凑，仍可直接编辑。"
+    "平面图机位渲染的空间推理新增可搜索风格模板。所选模板与机位标注图一起进入分析，配色、材质和光线融入成图提示词。",
+    "机位成片同步飞书时，按图写入设计方式、风格名称及版本，并保留模板编码和 SHA-256。"
   ],
   "scripts": {
     "benchmark": "node --env-file-if-exists=.env.local benchmark-runner.mjs",

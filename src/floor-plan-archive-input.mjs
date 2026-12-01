@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 平面出图任务的原图、实际送模图、最终提示词、逐图结果和回执。
- * [OUTPUT]: 户型布局标注图优先保留原件，生成逐图稳定归档身份，投影含机位直出模式及历史裁切设置的飞书记录，并串行安排同步。
+ * [OUTPUT]: 户型布局标注图优先保留原件，生成逐图稳定归档身份，投影含机位直出模式、风格模板的设计方式与版本及历史裁切设置的飞书记录，并串行安排同步。
  * [POS]: 三个平面图出图入口与飞书归档之间的私有边界，亦用于有原始证据的补录。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -33,6 +33,7 @@ export function floorPlanArchiveInput({ featureMode, jobId, result, sourceImage,
   const sameInput = source.sha256 === submitted.sha256;
   const archiveId = `floor-plan-${hash(JSON.stringify([featureMode, jobId, result.model.key, slot]))}`;
   const sourcePrompt = result.userRequirements || '';
+  const { styleTemplate } = result;
   const submittedRole = actual.generationMode === 'text-to-image' ? 'agent-camera-annotated-plan'
     : featureMode === 'floorPlanCamera' ? 'camera-annotated-plan' : 'submitted';
   const transport = result.transport || actual.transport || (result.action === 'camera' ? 'images-edits'
@@ -49,6 +50,7 @@ export function floorPlanArchiveInput({ featureMode, jobId, result, sourceImage,
     workflow: {
       jobId, imageIndex, total, modelIndex: slot, featureMode, action: result.action, workflowVersion: result.workflowVersion,
       ...(result.generationMode === 'direct' ? { generationMode: result.generationMode } : {}),
+      ...(styleTemplate ? { styleTemplate, renderMode: 'style-dna', styleName: styleTemplate.name, styleVersion: styleTemplate.version } : {}),
       modelKey: result.model.key, modelId: result.model.id, agentModelKey: result.agent?.key, agentModelId: result.agent?.id,
       agentModelLabel: result.agent?.label, agentCode: result.agent ? result.prompt?.code : undefined,
       agentVersion: result.agent ? result.prompt?.version : undefined,

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖同源参数挂载、共享上传DOM/文件/下拉、墙线分析与机位几何、批次合同、生成动效及记录同步
- * [OUTPUT]: 提供共享参数栏与START、原图上传与清除、首页状态桥接、机位标注和送模预览、直出/推理及结果恢复与同步
+ * [INPUT]: 依赖同源参数挂载、共享上传DOM/文件/下拉、机位风格模板适配、墙线分析与机位几何、批次合同、生成动效及记录同步
+ * [OUTPUT]: 提供共享参数栏与START、原图上传与清除、首页状态桥接、机位标注和送模预览、直出及带可选风格模板的推理、结果恢复与同步
  * [POS]: public 的平面图相机工作区控制器；编辑草稿与已生成机位独立，不自动重新收费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -9,10 +9,11 @@ import { clamp, normalizeHeading, imagePoint, headingToPoint, cameraGuide, camer
 import { cameraVisibility } from './floor-plan-camera-visibility.js?v=3';
 import { drawCameraAnnotation, drawCameraDepthHandle } from './floor-plan-camera-annotation.js?v=14';
 import { bindModelMultiSelect } from './model-multi-select.js';
+import { bindFloorPlanCameraStyle } from './floor-plan-camera-style.js';
 import { bindGenerationSync } from './generation-sync.js?v=1';
 import { cancelGenerationReveal, revealGenerationImage } from './generation-feedback.js?v=3';
 import { mountWorkspaceControls } from './ai-render-studio-host.js?v=4';
-import { bindCameraInputs, presentCameraSource, showCameraVisibility, updateCameraPresentation } from './floor-plan-camera-presentation.js?v=2';
+import { bindCameraInputs, describeCameraResult, presentCameraSource, showCameraVisibility, updateCameraPresentation } from './floor-plan-camera-presentation.js?v=6';
 
 // --- 挂载后参数在父文档，机位画布继续保活在本页 ---
 const nodes = new Map([...document.querySelectorAll('[id]')].map(node => [node.id, node]));
@@ -33,7 +34,7 @@ const HANDLE_INTENT_THRESHOLD_PX = 5;
 const complexityControls = new Map();
 const state = { config: null, source: null, bitmap: null, walls: null, camera: null, drag: null, uploading: false,
   busy: false, restoring: false, cameraError: '', operationError: '', pending: null, result: null, resultIndex: null, resultStatus: '', jobId: null,
-  models: null, imageCount: 1, generationMode: 'agent', agentModel: '', resolution: '2K', aspectRatio: '16:9', complexities: {}, showFrame: true, cropToView: false, previewBusy: false, view: 'source' };
+  models: null, imageCount: 1, generationMode: 'agent', agentModel: '', styleCode: '', resolution: '2K', aspectRatio: '16:9', complexities: {}, showFrame: true, cropToView: false, previewBusy: false, view: 'source' };
 let previewRequest = 0, freshGenerationJob = null;
 const { cameraAt, cameraInputs, updateFocalLength } = bindCameraInputs($, state);
 const generating = () => state.busy && Boolean(state.pending);
@@ -62,6 +63,11 @@ const modelPicker = bindModelMultiSelect({ container: $('model'),
     if (notice && !selectionIssue()) status(notice);
   },
   onMessage: status });
+const stylePicker = bindFloorPlanCameraStyle($('style'), code => {
+  if (locked() || directMode()) return;
+  if (state.operationError === stylePicker.issue(state.styleCode)) state.operationError = '';
+  state.styleCode = code; stylePicker.render(state.config.styles, code); remember(); update(); cameraStatus();
+});
 function renderError() {
   $('error').textContent = [state.cameraError, state.operationError].filter(Boolean).join('；');
   $('error').hidden = !$('error').textContent;
@@ -89,7 +95,7 @@ function cameraStatus() {
 function remember() {
   // --- 图片留在原任务中，只保存任务身份与普通设置 ---
   try { sessionStorage.setItem(SESSION, JSON.stringify({ pending: state.pending, jobId: state.jobId, models: state.models, imageCount: state.imageCount,
-    generationMode: state.generationMode, agentModel: state.agentModel, resolution: state.resolution, showFrame: state.showFrame, cropToView: state.cropToView,
+    generationMode: state.generationMode, agentModel: state.agentModel, styleCode: state.styleCode, resolution: state.resolution, showFrame: state.showFrame, cropToView: state.cropToView,
     aspectRatio: state.aspectRatio, complexities: state.complexities, requirements: $('requirements').value, directPrompt: $('directPrompt').value })); }
   catch { status('会话存储不可用，请及时下载图片'); }
 }
@@ -109,7 +115,7 @@ function generationModeIssue() {
     return config.models?.some(model => model.available) ? '' : '没有可用的生图模型';
   }
   if (!config.available) return config.reason || '平面图相机当前不可用';
-  return agentAvailable(selectedAgent()) ? '' : selectedAgent()?.reason || '所选空间推理模型不可用，请重新选择';
+  return agentAvailable(selectedAgent()) ? stylePicker.issue(state.styleCode) : selectedAgent()?.reason || '所选空间推理模型不可用，请重新选择';
 }
 function supportsOutput(model, ratio, resolution) {
   return Boolean(model.sizes?.[ratio]?.[resolution]);
@@ -180,6 +186,8 @@ function update() {
   $('generationMode').disabled = locked() || !state.config;
   $('agentModelField').hidden = direct;
   $('agentModel').disabled = locked() || !state.config || direct;
+  $('styleField').hidden = direct;
+  stylePicker.setDisabled(locked() || !state.config || direct);
   $('directPromptField').hidden = !direct;
   $('directPrompt').disabled = locked() || !direct;
   $('requirementsField').hidden = direct;
@@ -412,7 +420,7 @@ async function loadConfig() {
       state.config.available = false;
       state.config.reason ||= '空间推理提示词配置不可用，请刷新配置';
     }
-    renderGenerationModes(); renderModels(); renderAgentModels(); renderImageCounts();
+    renderGenerationModes(); renderModels(); renderAgentModels(); renderImageCounts(); stylePicker.render(state.config.styles, state.styleCode);
     const issue = generationModeIssue();
     if (issue) throw new Error(issue);
     if (!state.pending) cameraStatus();
@@ -443,21 +451,9 @@ function showResultImage(result, index = null, batch = result) {
   $('scenePrompt').textContent = typeof prompt === 'string' ? prompt : '';
   $('scenePromptDetails').hidden = !$('scenePrompt').textContent.trim();
   $('scenePromptDetails').open = false;
-  if (!result) { $('resultMeta').textContent = ''; return; }
-  const camera = result.camera;
-  const focalLength = result.actual?.fullFrameEquivalentFocalLengthMm;
-  const visibility = result.actual?.visibilityMode;
-  let generationLabel = null;
-  if (result.actual?.generationMode === 'text-to-image') generationLabel = '文生图';
-  else if (result.actual?.generationMode === 'image-to-image' && result.actual.referenceImageRole === CAMERA_REFERENCE_ROLE) generationLabel = '机位图参考';
-  $('resultMeta').textContent = [result.source?.fileName || '平面图', `${result.image.width} × ${result.image.height}`, result.model?.label,
-    direct ? '提示词直出' : result.agent?.label ? `空间推理：${result.agent.label}` : null,
-    generationLabel,
-    COMPLEXITY_LABELS[result.requestedComplexity] ? `生图思考强度：${COMPLEXITY_LABELS[result.requestedComplexity]}（已请求）` : null,
-    camera ? `机位 ${Math.round(camera.x * 100)}%, ${Math.round(camera.y * 100)}% · 朝向 ${Math.round(camera.heading)}° · 视野 ${camera.fov}°` : '已生成机位',
-    Number.isFinite(focalLength) && focalLength > 0 ? `等效 ${focalLength} mm` : null,
-    Number.isFinite(result.foregroundCrop) ? `前景裁切 ${result.foregroundCrop}%` : null,
-    visibility === 'estimated-wall-occlusion' ? '机位图含墙体遮挡估算' : visibility === 'angle-only' ? '机位图仅示镜头开角' : null].filter(Boolean).join(' · ');
+  $('resultMeta').textContent = result ? describeCameraResult(result, {
+    direct, complexityLabel: COMPLEXITY_LABELS[result.requestedComplexity], referenceRole: CAMERA_REFERENCE_ROLE,
+  }) : '';
 }
 function renderResultGroups(items, first, batch) {
   const groupNodes = new Map();
@@ -554,6 +550,7 @@ async function generate() {
   if (!state.resolution || !state.aspectRatio) throw new Error('请选择分辨率和画幅');
   const mode = directMode() ? { generationMode: 'direct' } : {
     agentModelKey: state.agentModel, promptVersion: state.config.prompt.version, promptSha256: state.config.prompt.sha256,
+    ...(state.styleCode ? { styleCode: state.styleCode } : {}),
   };
   state.pending = freshGenerationJob = crypto.randomUUID(); state.busy = true;
   remember(); status('正在提交图片任务…'); update();
@@ -772,7 +769,7 @@ async function start() {
     state.showFrame = saved.showFrame !== false;
     state.cropToView = saved.cropToView === true;
     if (saved.generationMode === 'direct') state.generationMode = 'direct';
-    for (const id of ['agentModel','resolution','aspectRatio']) if (typeof saved[id] === 'string') state[id] = saved[id];
+    for (const id of ['agentModel','styleCode','resolution','aspectRatio']) if (typeof saved[id] === 'string') state[id] = saved[id];
     if (Array.isArray(saved.models)) state.models = [...new Set(saved.models.filter(key => typeof key === 'string' && key))];
     else if (typeof saved.model === 'string' && saved.model) state.models = [saved.model];
     if (Number.isSafeInteger(saved.imageCount) && saved.imageCount >= 1 && saved.imageCount <= 4) state.imageCount = saved.imageCount;

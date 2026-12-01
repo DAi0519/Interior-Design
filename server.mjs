@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖http-response的统一响应写入；依赖floor-plan-camera-service的机位墙线分析、裁剪送模预览、渲染与任务张数计算；依赖beta-house-plan的主服务适配；依赖floor-plan-api的独立识图/任务、floor-plan-retired-route的旧入口拦截、ai-render-studio-api的生成/同步、scene-cast-api的模特任务与http-security的同源嵌入策略，以及独立精模光影基础目录、光影库同源预览/精模Flux双图与R5_4全景专用客户端、GPT打光Prompt/强制刷新与Flux/Qwen/Sunburst遮罩服务、ComfyUI/OneAPI目录、HTTP/静态文件、更新/安装、本机设置、飞书Schema及日常/Beta/Benchmark工作流
  * [OUTPUT]: 提供家具宣传图任务、飞书摄影导演 Prompt 与同源 Three.js 模块、户型平面布局与平面图机位出图、送模预览与逐图飞书归档；拦截已下架的设计实验室旧页面与API；组合主工作台、AI渲染台、AI模特、Beta跑图、模型评测、更新、连接、额度与下载接口。
- * [POS]: 项目根 HTTP 组合入口，隔离浏览器、本机凭据、OneAPI、ComfyUI 超分与生图、新旧飞书 Base 及三套工作台边界；仅向主工作台机位任务注入 Qwen 生图
+ * [POS]: 项目根 HTTP 组合入口，隔离浏览器、本机凭据、OneAPI、ComfyUI 超分与生图、新旧飞书 Base 及三套工作台边界；向主工作台机位配置注入共享风格目录与 Qwen 生图
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { createServer } from "node:http";
@@ -325,7 +325,7 @@ const handleHousePlanApi = createFloorPlanApiHandler({ ...floorPlanArchiveRuntim
   geometryEnabled: false, readConfig: readHousePlanConfig, prepareInput: prepareHousePlanInput, execute: executeHousePlan });
 const handleFloorPlanCameraApi = createFloorPlanApiHandler({ ...floorPlanArchiveRuntime, prefix: "/api/floor-plan-camera", featureMode: "floorPlanCamera",
   geometryEnabled: false, getTaskTotal: floorPlanCameraTaskTotal,
-  readConfig: options => readFloorPlanCameraConfig({ ...options, qwenClient: floorPlanCameraQwenClient }),
+  readConfig: options => readFloorPlanCameraConfig({ ...options, getStyles: listPublicStyles, qwenClient: floorPlanCameraQwenClient }),
   analyzeAnnotation: analyzeFloorPlanCameraAnnotation, previewInput: previewFloorPlanCameraInput,
   prepareInput: (input, options) => prepareFloorPlanCameraInput(input, { ...options, qwenClient: floorPlanCameraQwenClient }),
   execute: (input, options) => executeFloorPlanCamera(input, { ...options, qwenClient: floorPlanCameraQwenClient }) });

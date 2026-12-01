@@ -8,7 +8,7 @@ design-prompt-output.mjs: 户型布局复用正文校验； 空房/旧房自由J
 floor-plan-camera-prompt.mjs: 独立飞书机位Agent正文，旧版floor-plan-camera-agent与v9起floor-plan-camera-frame-agent分流、上架版本/SHA冻结与脱敏目录，无跨表或本地回退
 floor-plan-camera-output.mjs: 版本化Agent输出校验，v2–v8双字段兼容，v9双语取景与完整对象恢复，v10自然语言正文用成片方位，清理双重标注、阻断未换算图纸方位，兼容旧结构，4000字摘要展示上限、空白与UNRESOLVABLE_VIEW阻断
 floor-plan-camera-qwen.mjs: 主工作台机位渲染的 Qwen Image Edit 2511 ComfyUI 适配器；单张机位图、40步CFG4原生1280×720 PNG、只读节点与权重准入、真实任务回执
-floor-plan-camera-service.mjs: .9空间推理与主工作台/Beta原文直出、直出独立生图准入且无Agent资产和调用，单次Agent和逐图并发（上限2），模型多选、每模型1–4张/共12张、逐图回执与部分失败；.8单图兼容。上传时的墙线分析与任务共用正向尺寸和墙线提取，可按需回传同一正向底图，v8蓝点标注图复用于推理与唯一生图参考；默认显示取景矩形、冻结可选外框和原图短边0.05–1.5倍的取景距离，显式调整时向Agent说明远边与取景距离，仅有框时说明矩形，未裁剪机位图保留画外原色，可选cropToView按无限射线与原图交集的外接矩形裁边/留边，矩形内两侧上下文保留原色，以view-rays-bounds记录新语义并转换Agent机位与远端坐标，preview复用实际合成和压缩且不调用模型，实际输入/裁剪元数据同图归档，v7起双侧强遮挡时向Agent附画幅和平面边界，按冻结水平视野换算等效焦距；v9机位朝向换算照片左右，v10图纸方位仅供Agent内部推理，v9按开角与首墙排除画外内容并保留空场，v9双语编译且省略通用固定收尾、v10起自由正文与佳能R1摄影段同文送模和归档，保留8192输出预算与取景失败诊断；v11把用户空间补充和适用风格交Agent融合，原文独立归档；v6–v10保留原文拼接，v2–v5保留历史编译；双模型/资产/工作流冻结复核、视野摘要/独立画面词与同图SHA、两阶段费用诊断、九模型尺寸/质量及GPT2.6可选complexity；主工作台可注入楚雄Qwen 2511原生1280×720单图生图，复用当前机位图与逐图归档
+floor-plan-camera-service.mjs: .9空间推理支持与标注图同次提交已冻结的上架Style DNA，主/Beta支持原文直出、直出独立生图准入且无Agent资产和调用，单次Agent和逐图并发（上限2），模型多选、每模型1–4张/共12张、逐图回执与部分失败；.8单图兼容。上传时的墙线分析与任务共用正向尺寸和墙线提取，可按需回传同一正向底图，v8蓝点标注图复用于推理与唯一生图参考；默认显示取景矩形、冻结可选外框和原图短边0.05–1.5倍的取景距离，显式调整时向Agent说明远边与取景距离，仅有框时说明矩形，未裁剪机位图保留画外原色，可选cropToView按无限射线与原图交集的外接矩形裁边/留边，矩形内两侧上下文保留原色，以view-rays-bounds记录新语义并转换Agent机位与远端坐标，preview复用实际合成和压缩且不调用模型，实际输入/裁剪元数据同图归档，v7起双侧强遮挡时向Agent附画幅和平面边界，按冻结水平视野换算等效焦距；v9机位朝向换算照片左右，v10图纸方位仅供Agent内部推理，v9按开角与首墙排除画外内容并保留空场，v9双语编译且省略通用固定收尾、v10起自由正文与佳能R1摄影段同文送模和归档，保留8192输出预算与取景失败诊断；v11把用户空间补充和适用风格交Agent融合，原文独立归档；v6–v10保留原文拼接，v2–v5保留历史编译；双模型/资产/工作流冻结复核、视野摘要/独立画面词与同图SHA、两阶段费用诊断、九模型尺寸/质量及GPT2.6可选complexity；主工作台可注入楚雄Qwen 2511原生1280×720单图生图，复用当前机位图与逐图归档
 beta-floor-plan-camera.mjs: Beta机位独立配置、同次回传原件正向底图和墙线、可选取景距离及外框的冻结、批次固定原文直出、推理资产与模型准入、同机位单次推理共享、实际送模与逐图费用归档
 beta-floor-plan-camera-archive.mjs: Beta机位快照、取景距离与外框回读、直出原文SHA与Agent身份分路、实际Prompt和姿态、送模和结果双附件摘要及费用核验
 beta-image-tools.mjs: Beta扩图/超分/多角度的目录与样本准入，冻结多角度模型、质量、机位和镜头版本并防止再次提交状态不明的Run
@@ -24,10 +24,10 @@ furniture-showcase-service.mjs: 家具宣传图 2K 模型准入、真实机位�
 furniture-showcase-api.mjs: 家具宣传图 config/generate/jobs 路由及飞书 Prompt 和模型准入，同 ID 幂等、分阶段进度、回读成片与忙碌守卫
 furniture-showcase-director.mjs: 视觉推理目录默认 DeepSeek，按任务冻结飞书 Prompt、严格解析单条导演提示词并记录来源和摘要
 furniture-showcase-prompt.mjs: 飞书「产品图prompt」读取摄影导演上架版本，核验唯一版本和正文摘要，返回运行时提示词及公开身份
-floor-plan-api.mjs: 户型布局及机位独立 config/jobs，机位专用无模型调用的annotation/preview、归档能力准入、成功槽位异步归档与失败恢复、连接隔离及更新忙碌守卫
+floor-plan-api.mjs: 户型布局及机位独立 config/jobs，机位专用无模型调用的annotation/preview、含所选风格的归档字段准入、成功槽位异步归档与失败恢复、连接隔离及更新忙碌守卫
 floor-plan-retired-route.mjs: 设计实验室旧页面、资源与 API 返回 410，旧功能书签回到工作台并保留其他查询参数
-floor-plan-archive-input.mjs: 户型布局标注图优先并保留原件； 逐图稳定归档ID、原图/实际送模图及Prompt SHA校验、结果/机位/直出模式/历史裁切元数据/逐图回执投影和串行同步
-floor-plan-archive.mjs: 三个平面图出图功能标签和飞书Schema、按归档ID查重与附件续传、字段和下载字节校验
+floor-plan-archive-input.mjs: 户型布局标注图优先并保留原件； 逐图稳定归档ID、原图/实际送模图及Prompt SHA校验、结果/机位/直出模式/模板的设计方式、名称、版本及摘要/历史裁切元数据/逐图回执投影和串行同步
+floor-plan-archive.mjs: 三个平面图出图功能标签和飞书Schema、所选机位风格的专列和选项准入、按归档ID查重与附件续传、字段和下载字节校验
 floor-plan-service.mjs: Seedream 5.5 布局白名单/独立尺寸与权限准入；共享参考图Base64预算常量； 超预算PNG自动请求压缩及实际送模格式/尺寸/SHA； 导出显式文生图/默认图生图、可选complexity/多参考图/指定画幅及按请求像素限制解码的图片执行原语；GPT2.6双模型身份/权限与历史兼容；布局四模型可选/默认参数与真实路由、后续Sunburst三动作保留（机位预览限-30°至60°），单图/Prompt/所选权限复核、PNG交付与原生格式/实际尺寸/费用回执
 floor-plan-prompt.mjs: 独立飞书设计实验室v2 JSON三动作资产严格解析、上架版本/SHA冻结与脱敏目录，缺失不回退
 image-upscale-capabilities.mjs: 独立/嵌入KS共享的节点接口/模型枚举纯验证和15分钟执行/5分钟排队常量，无网络或工作流构建
