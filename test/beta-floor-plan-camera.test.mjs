@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖Beta跑图、机位主服务、真实PNG样本和OneAPI/飞书替身
- * [OUTPUT]: 验证高清编辑底图与墙线回读、GPT 6.1 Sol 同机位推理复用与提示词直出、取景距离和取景框开关、实际送模词和标注、逐图费用与归档回读、失败恢复
+ * [OUTPUT]: 验证底图和墙线、空间推理与直出、风格模板冻结和重试、实际送模词和标注、逐图费用与归档回读
  * [POS]: test 的Beta平面图机位跨层回归
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -13,6 +13,7 @@ import { createBetaApiHandler, createBetaRunnerService } from '../src/beta-runne
 import { createBetaFloorPlanCameraService, normalizeBetaFloorPlanCameraInput } from '../src/beta-floor-plan-camera.mjs';
 import { restoreFloorPlanCameraArchiveSnapshot, verifyFloorPlanCameraArchive } from '../src/beta-floor-plan-camera-archive.mjs';
 import { FLOOR_PLAN_CAMERA_WORKFLOW } from '../src/floor-plan-camera-service.mjs';
+import { createGenerationJobRegistry } from '../src/generation-jobs.mjs';
 import { decodeImageDataUrl } from '../src/image-artifact.mjs';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -28,6 +29,12 @@ const agentResponse = JSON.stringify({
     midground: null, background: { zh: '空白墙', en: 'An empty wall.' }, crop: null, excluded: null },
   image_prompt: 'Natural architectural photography.',
 });
+const publicStyle = { code: 'Scandinavian@v3', familyCode: 'Scandinavian', name: '北欧风', version: 3, published: true, validDna: true };
+const styleDna = { style_dna: { overall_style: 'NORDIC_TEMPLATE_BODY', palette: ['birch', 'warm white'] } };
+const selectStyle = body => {
+  for (const { input } of body.items) input.styleCode = publicStyle.code;
+  return body;
+};
 
 async function image(width = 96, height = 64) {
   const bytes = await sharp({ create: { width, height, channels: 3, background: '#eee' } }).png().toBuffer();
@@ -47,7 +54,7 @@ function batch(keys = modelKeys, directPrompt) {
 }
 
 async function setup({ agent = () => agentResponse, getModels = () => models, getPrompt = () => asset,
-  beforeImage = () => {}, beforeSync = () => {}, sourceImage } = {}) {
+  getStyle, getStyles = async () => [], jobs, recoverRun, beforeImage = () => {}, beforeSync = () => {}, sourceImage } = {}) {
   const source = sourceImage ?? await image();
   const preparedImage = await image(1536, 864);
   const bananaProImage = await image(1376, 768);
@@ -59,6 +66,7 @@ async function setup({ agent = () => agentResponse, getModels = () => models, ge
     return { requestId: `image-${events.images.length}`, images: [{ url: output.dataUrl }], usageCost: { costUsd: .02 } };
   };
   const cameraService = createBetaFloorPlanCameraService({
+    getStyle, getStyles,
     getModels: async () => getModels(), getPrompt: async () => {
       events.promptReads += 1;
       return getPrompt();
@@ -68,9 +76,10 @@ async function setup({ agent = () => agentResponse, getModels = () => models, ge
       return { text: agent(), requestId: `agent-${events.agents.length}`, usageCost: { costUsd: .01 } };
     }, generateImage: render, editImageAsync: render }),
   });
-  const service = createBetaRunnerService({ floorPlanCameraService: cameraService, generationService: {},
+  const service = createBetaRunnerService({ floorPlanCameraService: cameraService, generationService: {}, jobs,
     baseStore: {
       config: {},
+      recoverRun,
       async verifySchema(options) { events.schemas.push(options); },
       async getSampleSet() { return { status: '可用', recordId: 'rec-set', samples: [{ sampleId: 'SAMPLE-plan', recordId: 'rec-sample', image: source }] }; },
       async resolveSample(setId, sampleId, options) {
@@ -140,8 +149,106 @@ test('同一样本机位的三次出图只用 GPT 6.1 Sol 分析一次，每张�
   assert.ok(workflows.every(workflow => workflow.receipts.agent.requestId === 'agent-1'));
   assert.ok(workflows.every(workflow => workflow.actual.referenceImageSha256 === events.starts[0].input.floorPlanCameraSubmittedSha256));
   assert.ok(workflows.every(workflow => workflow.camera.guideDepth === .35 && workflow.actual.camera.guideDepth === .35));
+  assert.ok(workflows.every(workflow => workflow.styleTemplate === undefined));
   assert.deepEqual(workflows.map(workflow => workflow.betaCostUsd).sort(), [.02, .02, .03]);
   assert.equal(workflows.filter(workflow => workflow.agentCostAttributed).length, 1);
+});
+
+test('机位批次一次冻结风格、跨模型共用分析，并逐图同步风格与冻结身份', async () => {
+  const currentStyle = { ...publicStyle, styleDna: structuredClone(styleDna) };
+  const identity = { code: publicStyle.code, name: publicStyle.name, version: 3, sha256: hash(JSON.stringify(styleDna)) };
+  let reads = 0;
+  const { service, events, source } = await setup({
+    getStyles: async () => [publicStyle],
+    getStyle: async code => { assert.equal(code, publicStyle.code); reads++; return currentStyle; },
+  });
+  const catalog = await service.getFloorPlanCameraConfig();
+  assert.deepEqual(catalog.styles, [publicStyle]);
+  assert.doesNotMatch(JSON.stringify(catalog), /NORDIC_TEMPLATE_BODY/);
+  const body = selectStyle(batch());
+  await service.start(body);
+  currentStyle.styleDna.style_dna.palette.push('removed after admission');
+  const job = await done(service, body.jobId);
+  assert.equal(job.status, 'success', job.error);
+  assert.deepEqual(job.result.styleTemplate, identity);
+  assert.doesNotMatch(JSON.stringify(job), /NORDIC_TEMPLATE_BODY/);
+  assert.equal(reads, 1);
+  assert.equal(events.agents.length, 1);
+  assert.equal(events.images.length, 3);
+  const { imageUrl, userPrompt } = events.agents[0];
+  assert.notEqual(imageUrl, source.dataUrl);
+  assert.deepEqual(JSON.parse(userPrompt).style_template.style_dna, styleDna.style_dna);
+  assert.ok(events.images.every(request => request.images[0].image_url === imageUrl && request.images.length === 1));
+  assert.ok(events.images.every(request => !request.prompt.includes('NORDIC_TEMPLATE_BODY')));
+  for (const { recordId, result } of events.synced) {
+    const item = events.starts.find(start => start.runId === recordId);
+    const archived = buildBetaRunFields({ ...body, item });
+    const snapshot = JSON.parse(archived['配置快照']);
+    assert.equal(JSON.parse(archived['场景参数']).styleCode, publicStyle.code);
+    assert.equal(snapshot.styleCode, publicStyle.code);
+    assert.deepEqual(snapshot.floorPlanCameraStyleTemplate, identity);
+    const fields = { ...result.sync.archiveFields, 尺寸: `${result.images[0].width}x${result.images[0].height}` };
+    assert.equal(fields['设计方式'], '平台风格');
+    assert.equal(fields['风格选择'], '北欧风 · v3');
+    assert.deepEqual(JSON.parse(fields['生成参数']).workflow.styleTemplate, identity);
+    assert.doesNotMatch(JSON.stringify({ snapshot, fields }), /NORDIC_TEMPLATE_BODY/);
+    const restored = restoreFloorPlanCameraArchiveSnapshot({ styleCode: publicStyle.code }, archived['配置快照']);
+    assert.deepEqual(restored.floorPlanCameraStyleTemplate, identity);
+    assert.throws(() => restoreFloorPlanCameraArchiveSnapshot({ styleCode: publicStyle.code,
+      floorPlanCameraStyleTemplate: { ...identity, sha256: 'a'.repeat(64) } }, archived['配置快照']), /风格模板/);
+    assert.doesNotThrow(() => verifyFloorPlanCameraArchive(fields, snapshot));
+    assert.throws(() => verifyFloorPlanCameraArchive({ ...fields, '风格选择': '北欧风 · v2' }, snapshot), /风格字段/);
+  }
+});
+
+test('机位批次拒绝直出风格、混用模板、无版本和下架模板，零建档、分析或生图', async () => {
+  const { service, events } = await setup({ getStyle: async () => ({ ...publicStyle, styleDna, published: false }) });
+  assert.throws(() => service.start(selectStyle(batch(['banana21'], '直出原文'))), /空间推理/);
+  const invalid = selectStyle(batch(['banana21']));
+  invalid.items[0].input.styleCode = publicStyle.familyCode;
+  assert.throws(() => service.start(invalid), /带版本/);
+  const mixed = selectStyle(batch(['banana21', 'bananaPro']));
+  mixed.items[1].input.styleCode = 'minimalist@v2';
+  await assert.rejects(service.start(mixed), /同一风格模板/);
+  await assert.rejects(service.start(selectStyle(batch(['banana21']))), /模板不可用/);
+  assert.deepEqual([events.starts, events.agents, events.images], [[], [], []]);
+});
+
+test('机位已冻结风格支持同任务重试，冷重试仅允许同身份正文', async () => {
+  const jobs = createGenerationJobRegistry();
+  const currentStyle = { ...publicStyle, styleDna: structuredClone(styleDna) };
+  let failed = false;
+  let reads = 0;
+  const getStyle = async () => { reads++; return currentStyle; };
+  const original = await setup({ jobs, getStyle, beforeImage() {
+    if (!failed) { failed = true; throw new Error('failed upstream'); }
+  } });
+  const body = selectStyle(batch(['banana21']));
+  await original.service.start(body);
+  assert.equal((await done(original.service, body.jobId)).status, 'failed');
+  currentStyle.styleDna.style_dna.palette.push('changed');
+  const cold = await setup({ jobs, getStyle, recoverRun: async () => null });
+  assert.throws(() => cold.service.start({ ...batch(['banana21']), jobId: 'beta-camera-cold-other-style', retryOfJobId: body.jobId }), /与原任务不一致/);
+  const coldRetryId = 'beta-camera-cold-same-style';
+  await cold.service.start({ ...body, jobId: coldRetryId, retryOfJobId: body.jobId });
+  assert.equal((await done(cold.service, coldRetryId)).status, 'failed');
+  assert.equal(reads, 2);
+  assert.deepEqual([cold.events.starts, cold.events.agents, cold.events.images], [[], [], []]);
+
+  const warmRetryId = 'beta-camera-warm-held-style';
+  await original.service.retry(body.jobId, { jobId: warmRetryId });
+  assert.equal((await done(original.service, warmRetryId)).status, 'success');
+  assert.equal(reads, 2);
+  assert.equal(original.events.agents.length, 1);
+  assert.equal(original.events.images.length, 2);
+  assert.deepEqual(original.events.images[0].images, original.events.images[1].images);
+  currentStyle.styleDna = structuredClone(styleDna);
+  const restoredRetryId = 'beta-camera-cold-frozen-style';
+  await cold.service.start({ ...body, jobId: restoredRetryId, retryOfJobId: coldRetryId });
+  assert.equal((await done(cold.service, restoredRetryId)).status, 'success');
+  assert.equal(reads, 3);
+  assert.equal(cold.events.agents.length, 1);
+  assert.deepEqual(JSON.parse(cold.events.agents[0].userPrompt).style_template.style_dna, styleDna.style_dna);
 });
 
 test('Beta 机位直出保留原词、只向生图模型发送同一标注图并按单图费用归档', async () => {

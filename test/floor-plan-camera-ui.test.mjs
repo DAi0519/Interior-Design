@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖平面图机位 UI 夹具运行页面控制器与归档状态
- * [OUTPUT]: 验证参数挂载与 START、任务反馈与结果、推理和直出选模、风格模板、失败恢复与逐图归档
+ * [OUTPUT]: 验证参数挂载与 START、任务反馈、多图公共摘要和逐图差异、视图底部提示、推理和直出选模及风格模板、失败恢复、逐图下载、成片参数复用与归档
  * [POS]: test 的平面图机位前端回归，不访问模型、飞书或网络
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -115,7 +115,13 @@ test('提交响应未知保留原任务，检查及会话恢复只GET不再POST'
   assert.equal(restored.node('generate').disabled, true, '恢复结果不伪造原平面图或新机位');
   assert.equal(restored.node('settings').getAttribute('data-camera-source'), 'empty');
   assert.equal(restored.node('settings').getAttribute('data-camera-canvas'), 'ready');
-  await restored.click('download'); assert.equal(restored.downloads[0].href, rendered(camera).image.url);
+  assert.equal(restored.node('download'), undefined);
+  assert.equal(restored.node('resultBatchSummary').hidden, true);
+  assert.equal(restored.node('resultBatchDetails').hidden, true);
+  assert.equal(restored.resultField('图像规格'), '2048 × 1152 · PNG');
+  assert.equal(restored.resultField('朝向'), '0°');
+  const download = restored.findCardContent(restored.resultCards()[0], node => node.tagName === 'a');
+  download.click(); assert.equal(restored.downloads[0].href, rendered(camera).image.url);
 });
 
 test('取景格式失败结束进度提示，保留原设置并允许手动重试', async () => {
@@ -232,23 +238,61 @@ test('张数乘模型数预告本批总数，超过上限不提交，合法批�
   assert.equal(saved.imageCount, 3);
 });
 
-test('混合结果按模型和张次展示，可切换下载，刷新只读取原批次', async () => {
+test('四张同规格成片的公共信息只显示一次，逐张保留耗时和飞书记录', async () => {
+  const model = { key: 'gptImage26Sunburst', label: 'GPT Image 2.6 Sunburst' };
+  const picture = { ...rendered({ x: .5, y: .5, heading: 0, fov: 60 }), agent: { label: 'Gemini 3.1 Pro' },
+    styleTemplate: { name: '现代简约', version: 3 } };
+  const recordUrl = 'https://example.feishu.cn/base/camera';
+  const items = [1, 2, 3, 4].map(index => ({ model, index, status: 'success', result: {
+    ...picture, durationMs: (45 + index) * 1000,
+    sync: { status: 'success', generationId: `camera-shared-${index}`, recordUrl: `${recordUrl}?record=${index}` },
+  } }));
+  const f = await fixture({ saved: { jobId: 'camera-shared-four' },
+    respond: async () => ({ job: { status: 'success', result: { action: 'render', items } } }) });
+  const summary = f.node('resultBatchSummary');
+  assert.equal(summary.hidden, false);
+  assert.deepEqual(summary.children.map(field => field.children.map(item => item.textContent)), [
+    ['图像规格', '2048 × 1152 · PNG'], ['空间推理', 'Gemini 3.1 Pro'], ['风格', '现代简约 · v3'],
+  ]);
+  const cards = f.resultCards();
+  assert.equal(cards.length, 4);
+  for (const [index, card] of cards.entries()) {
+    assert.equal(f.findCardContent(card, node => node.tagName === 'strong').textContent, `${model.label} · 第 ${index + 1} 张`);
+    assert.equal(f.findCardContent(card, node => node.className === 'plan-camera-result-duration').textContent, `${46 + index}.0 秒`);
+    assert.equal(f.findCardContent(card, node => node.className === 'result-record-link').href, `${recordUrl}?record=${index + 1}`);
+    assert.equal(f.findCardContent(card, node => node.tagName === 'dt' && ['图像规格', '空间推理', '风格'].includes(node.textContent)), undefined);
+    assert.equal(f.findCardContent(card, node => node.tagName === 'details'), undefined);
+  }
+  assert.equal(f.node('resultBatchDetails').hidden, false);
+  assert.equal(f.node('resultBatchDetails').open, false);
+  assert.equal(f.resultField('朝向', f.node('resultBatchDetailsContent')), '0°');
+  assert.equal(f.resultField('图像规格', f.node('resultBatchDetailsContent')), undefined);
+  assert.equal(f.posts().length, 0);
+});
+
+test('混合结果顺序展示，支持逐图下载和复用，刷新只读取原批次', async () => {
   const camera = { x: .5, y: .5, heading: 90, fov: 60, height: 1.5 };
   const banana = { key: 'banana21', id: 'gemini-nano-banana-2.1', label: 'Banana 2.1' };
   const gpt = { key: 'gptImage25Sunburst', id: 'gpt-image-2.5-sunburst', label: 'GPT Image 2.5 Sunburst' };
   const styleTemplate = { code: 'nordic@v3', name: '北欧风', version: 3 };
-  const success = (model, index, name) => {
+  const success = (model, index, name, overrides = {}) => {
     const base = rendered(camera);
-    return { model, index, status: 'success', error: null, result: { ...base, model, styleTemplate, image: { ...base.image, url: source(name).dataUrl } } };
+    const image = { ...base.image, url: source(name).dataUrl, ...overrides.image };
+    return { model, index, status: 'success', error: null, result: { ...base, model, styleTemplate,
+      agent: { label: 'Gemini 3.1 Pro' }, durationMs: 46201, ...overrides, image } };
   };
   const failure = { model: gpt, index: 1, status: 'failed', result: null, error: '<b>该张生成失败</b>' };
   const result = { action: 'render', viewSummary: '前方一扇窗，近处右墙。', scenePrompt: 'A window in the far wall.',
-    items: [failure, success(gpt, 2, 'GPT 第二张'), success(banana, 1, 'Banana 第一张'), success(banana, 2, 'Banana 第二张')] };
+    items: [failure, success(gpt, 2, 'GPT 第二张'), success(banana, 1, 'Banana 第一张'),
+      success(banana, 2, 'Banana 第二张', { image: { width: 1920, height: 1080 }, agent: null })] };
   let completed = false;
-  const configuration = { ...config, models: ['gptImage25Sunburst', 'banana21'].map(modelOption) };
+  const configuration = { ...config, models: ['gptImage25Sunburst', 'banana21'].map(modelOption),
+    styles: [{ ...styleTemplate, published: true, validDna: true }] };
   const f = await fixture({ configuration, respond: async call => call.method === 'POST' || !completed
     ? { job: { status: 'running', completed: 2, total: 4 } } : { job: { status: 'success', result } } });
   await f.upload(source('户型')); await f.click('placeCenter'); await f.input('heading', 90);
+  await f.input('requirements', '原任务空间要求');
+  await f.chooseStyle(styleTemplate.code);
   await f.toggleModel(banana.key); await f.input('imageCount', '2', 'change'); await f.click('generate');
   assert.equal(f.posts().length, 1); assert.match(f.node('status').textContent, /2\/4 张/);
   const saved = JSON.parse(f.storage.get(SESSION)); assert.equal(saved.pending, f.posts()[0].body.jobId);
@@ -256,54 +300,111 @@ test('混合结果按模型和张次展示，可切换下载，刷新只读取�
   assert.equal(restored.posts().length, 0);
   assert.deepEqual(restored.reads().map(({ path }) => path), [`/api/floor-plan-camera/jobs/${saved.pending}`]);
   assert.equal(restored.node('generate').disabled, true, '只恢复批次结果，原图仍需重新上传');
+  assert.ok(restored.resultCards().every(card => !restored.findCardContent(card, node => node.title === '复用参数')), '刷新后无生成时原素材不显示复用');
   assert.equal(restored.node('imageCount').value, '2');
   assert.deepEqual(restored.models(), [gpt.key, banana.key]);
   assert.deepEqual(restored.reveals, []);
   completed = true; await f.nextPoll();
   assert.match(f.node('status').textContent, /成功 3\/4 张，失败 1 张/);
-  assert.equal(f.node('resultGroups').hidden, false);
-  const [gptGroup, bananaGroup] = f.node('resultGroups').children;
-  assert.deepEqual([gptGroup, bananaGroup].map(group => group.children[0].textContent), [gpt.label, banana.label]);
-  const [failed, gptSecond] = gptGroup.children[1].children;
-  assert.equal(failed.tagName, 'div'); assert.equal(failed.children[1].textContent, failure.error);
-  assert.equal(gptSecond.attributes.get('aria-pressed'), 'true');
-  assert.equal(f.node('result').src, source('GPT 第二张').dataUrl);
+  const [failed, gptSecondCard, bananaFirstCard, bananaSecondCard] = f.resultCards();
+  const label = card => f.findCardContent(card, item => item.tagName === 'strong').textContent;
+  assert.deepEqual(f.resultCards().map(label), [`${gpt.label} · 第 1 张`, `${gpt.label} · 第 2 张`, `${banana.label} · 第 1 张`, `${banana.label} · 第 2 张`]);
+  assert.equal(failed.classList.contains('failed'), true);
+  assert.equal(f.findCardContent(failed, item => item.tagName === 'p').textContent, failure.error);
+  assert.equal(f.findCardContent(failed, item => item.tagName === 'a'), undefined);
+  assert.equal(f.node('resultGallery').classList.contains('multiple'), true);
+  const photos = [gptSecondCard, bananaFirstCard, bananaSecondCard].map(card => card.children[0].children[0]);
+  assert.deepEqual(f.imageViewers.map(({ image }) => image), photos);
   assert.equal(f.node('generationFeedback').hidden, true);
-  assert.deepEqual(f.reveals, [f.node('result').src]);
-  const bananaSecond = bananaGroup.children[1].children[1];
-  await bananaSecond.fire('click');
-  assert.equal(gptSecond.attributes.get('aria-pressed'), 'false');
-  assert.equal(bananaSecond.attributes.get('aria-pressed'), 'true');
-  assert.equal(f.node('result').src, source('Banana 第二张').dataUrl);
-  assert.deepEqual(f.reveals, [source('GPT 第二张').dataUrl]);
-  assert.match(f.node('resultMeta').textContent, /Banana 2\.1.*风格：北欧风 · v3.*朝向 90°/);
-  assert.equal(f.node('viewSummary').textContent, result.viewSummary);
-  assert.equal(f.node('scenePrompt').textContent, result.scenePrompt);
-  await f.click('download');
+  assert.deepEqual(f.reveals, photos.map(image => image.src));
+  const bananaMedia = bananaSecondCard.children[0];
+  const [, bananaDownload] = bananaMedia.children;
+  assert.equal(bananaDownload.tagName, 'a');
+  assert.equal(bananaDownload.className, 'result-image-download');
+  assert.match(bananaMedia.className, /result-image-download-surface/);
+  assert.equal(bananaDownload.children[0].children[0].getAttribute('href'), '/icons/workbench.svg?v=2#download');
+  assert.equal(bananaDownload.attributes.get('aria-label'), '下载 Banana 2.1 · 第 2 张 生成结果');
+  bananaDownload.click();
+  assert.deepEqual(f.resultCards(), [failed, gptSecondCard, bananaFirstCard, bananaSecondCard], '下载不更新画廊');
   assert.equal(f.downloads[0].href, source('Banana 第二张').dataUrl);
   assert.match(f.downloads[0].download, /Banana 2\.1-2\.png$/);
+  const summary = f.node('resultBatchSummary');
+  assert.equal(summary.hidden, false);
+  assert.equal(f.resultField('风格', summary), '北欧风 · v3');
+  assert.equal(f.resultField('空间推理', summary), undefined);
+  assert.equal(f.resultField('图像规格', summary), undefined);
+  assert.equal(f.findCardContent(bananaSecondCard, node => node.className === 'plan-camera-result-duration').textContent, '46.2 秒');
+  assert.equal(f.resultField('图像规格', bananaSecondCard), undefined);
+  assert.equal(f.node('resultBatchDetails').open, false);
+  const details = f.node('resultBatchDetailsContent');
+  assert.equal(f.resultField('朝向', details), '90°');
+  assert.equal(f.resultField('平面原图', details), '原户型.png');
+  const imageDetails = card => f.findCardContent(details, node => node.className === 'plan-camera-result-image-details'
+    && f.findCardContent(node, item => item.textContent === label(card)));
+  const bananaFirstDetails = imageDetails(bananaFirstCard);
+  const bananaSecondDetails = imageDetails(bananaSecondCard);
+  assert.ok(bananaFirstDetails);
+  assert.ok(bananaSecondDetails);
+  assert.equal(f.resultField('图像规格', bananaFirstDetails), '2048 × 1152 · PNG');
+  assert.equal(f.resultField('图像规格', bananaSecondDetails), '1920 × 1080 · PNG');
+  assert.equal(f.resultField('空间推理', bananaFirstDetails), 'Gemini 3.1 Pro');
+  assert.equal(f.resultField('空间推理', bananaSecondDetails), undefined);
+  assert.equal(imageDetails(failed), undefined);
+  assert.equal(f.node('viewSummary').textContent, result.viewSummary);
+  assert.equal(f.node('scenePrompt').textContent, result.scenePrompt);
+  gptSecondCard.children[0].children[1].click();
+  assert.equal(f.downloads[1].href, source('GPT 第二张').dataUrl);
   assert.equal(f.posts().length, 1);
+
+  await f.upload(source('替换的新户型')); await f.click('placeCenter'); await f.input('heading', 210);
+  await f.input('requirements', '新草稿要求'); await f.input('imageCount', '1', 'change');
+  await f.chooseStyle('');
+  await f.click('showResult');
+  const reuse = f.findCardContent(bananaSecondDetails, node => node.title === '复用参数');
+  assert.equal(reuse.disabled, false);
+  await reuse.fire('click'); await f.settle();
+  assert.equal(f.node('sourceView').hidden, false);
+  assert.equal(f.node('sourceThumbnail').src, source('户型').dataUrl);
+  assert.equal(f.node('heading').value, '90');
+  assert.equal(f.node('requirements').value, '原任务空间要求');
+  assert.equal(f.styleSelection(), styleTemplate.code);
+  assert.equal(f.node('imageCount').value, '2');
+  assert.deepEqual(f.models(), [banana.key], '复用所选成片的实际生图模型');
+  assert.equal(f.posts().length, 1, '复用不提交生成');
+  assert.equal(f.annotations().length, 2, '复用已有原图和墙线');
+  assert.equal(f.node('showResult').disabled, false, '仍可返回已生成的成片');
+  await f.click('generate');
+  const [{ body: original }, { body: reused }] = f.posts();
+  assert.notEqual(reused.jobId, original.jobId);
+  assert.deepEqual(reused, { ...original, jobId: reused.jobId, modelSelections: [{ key: banana.key }] });
 });
 
 test('整批出图失败保留失败卡片与推理内容，隐藏下载入口', async () => {
   const model = { key: 'banana21', label: 'Banana 2.1' };
   const result = { action: 'render', viewSummary: '右侧是近墙。', items: [
     { model, index: 1, status: 'failed', result: null, error: '图片服务超时' },
+    { model, index: 2, status: 'failed', result: null, error: '模型暂不可用' },
   ] };
   const f = await fixture({ saved: { pending: 'batch-failure-1' }, respond: async () => ({ job: { status: 'success', result } }) });
-  assert.match(f.node('status').textContent, /成功 0\/1 张，失败 1 张/);
-  assert.equal(f.node('resultView').hidden, false); assert.equal(f.node('resultGroups').hidden, false);
-  assert.equal(f.node('resultImageDetails').hidden, true); assert.equal(f.node('download').hidden, true);
-  assert.equal(f.node('resultSync').hidden, true);
+  assert.match(f.node('status').textContent, /成功 0\/2 张，失败 2 张/);
+  assert.equal(f.node('resultView').hidden, false);
+  assert.equal(f.resultCards().length, 2);
+  for (const failure of f.resultCards()) {
+    assert.equal(failure.classList.contains('failed'), true);
+    assert.equal(f.findCardContent(failure, node => node.tagName === 'img' || node.tagName === 'a' || node.tagName === 'button'), undefined);
+  }
+  assert.equal(f.node('resultBatchSummary').hidden, true);
+  assert.equal(f.node('resultBatchDetails').hidden, true);
   assert.equal(f.node('viewSummary').textContent, result.viewSummary);
-  await f.click('download'); assert.equal(f.downloads.length, 0);
+  assert.equal(f.downloads.length, 0);
   assert.equal(f.posts().length, 0); assert.equal(f.reads().length, 1);
 });
 
-test('恢复批次按当前图片查飞书记录，切图取消旧轮询，失败仅重试该张归档', async () => {
+test('恢复批次独立查每张图片的飞书记录，失败仅重试该张归档', async () => {
   const model = { key: 'banana21', label: 'Banana 2.1' };
   const first = { generationId: 'camera-first', status: 'pending' };
   const second = { generationId: 'camera-second', status: 'failed', error: '归档暂时失败' };
+  const firstSuccess = { ...first, status: 'success', recordUrl: 'https://example.feishu.cn/base/camera?record=first' };
   const success = { ...second, status: 'success', recordUrl: 'https://example.feishu.cn/base/camera?record=second' };
   const result = { action: 'render', items: [first, second].map((sync, index) => {
     const picture = rendered({ x: .5, y: .5, heading: 0, fov: 60 });
@@ -312,22 +413,35 @@ test('恢复批次按当前图片查飞书记录，切图取消旧轮询，失�
   }) };
   const f = await fixture({ saved: { jobId: 'camera-archive-batch' }, respond: async ({ path, method }) => {
     if (path === '/api/floor-plan-camera/jobs/camera-archive-batch') return { job: { status: 'success', result } };
+    if (path === '/api/sync-jobs/camera-first') return { sync: firstSuccess };
     if (method === 'POST' && path === '/api/sync-jobs/camera-second/retry') return { sync: { ...second, status: 'pending', error: null } };
     if (path === '/api/sync-jobs/camera-second') return { sync: success };
     assert.fail(`意外请求 ${method} ${path}`);
   } });
-  assert.equal(f.node('resultSync').hidden, false);
-  assert.match(f.node('resultSyncStatus').textContent, /正在同步/);
-  const [, secondImage] = f.node('resultGroups').children[0].children[1].children;
-  await secondImage.fire('click');
-  assert.match(f.node('resultSyncStatus').textContent, /同步失败/);
-  assert.equal(f.node('resultSyncRetry').hidden, false);
-  await f.click('resultSyncRetry'); await f.nextPoll();
-  assert.match(f.node('resultSyncStatus').textContent, /已同步/);
-  assert.equal(f.node('resultSyncLink').href, success.recordUrl);
-  assert.equal(f.node('result').src, source('camera-second').dataUrl);
+  const [firstCard, secondCard] = f.resultCards();
+  const archive = card => f.findCardContent(card, node => node.className === 'plan-camera-result-sync');
+  const [firstStatus, firstLink, firstRetry] = archive(firstCard).children;
+  const [secondStatus, secondLink, secondRetry] = archive(secondCard).children;
+  assert.match(firstStatus.textContent, /正在同步/);
+  assert.match(secondStatus.textContent, /同步失败/);
+  assert.equal(firstRetry.hidden, true);
+  assert.equal(secondRetry.hidden, false);
+  await secondRetry.fire('click'); await f.settle();
+  await f.nextPoll(); await f.nextPoll();
+  assert.match(firstStatus.textContent, /已同步/);
+  assert.match(secondStatus.textContent, /已同步/);
+  assert.equal(firstLink.href, firstSuccess.recordUrl);
+  assert.equal(secondLink.href, success.recordUrl);
+  assert.equal(secondCard.children[0].children[0].src, source('camera-second').dataUrl);
+  assert.equal(f.node('canvasFooter').hidden, true);
+  await f.click('showSource');
+  assert.equal(f.node('canvasFooter').hidden, false);
+  assert.notEqual(f.node('drawingHint').textContent, '');
+  await f.click('showResult');
+  assert.equal(f.node('canvasFooter').hidden, true);
+  assert.equal(secondLink.href, success.recordUrl);
   assert.deepEqual(f.calls.filter(call => call.path.includes('/sync-jobs/')).map(({ path, method }) => [method, path]), [
-    ['POST', '/api/sync-jobs/camera-second/retry'], ['GET', '/api/sync-jobs/camera-second'],
+    ['POST', '/api/sync-jobs/camera-second/retry'], ['GET', '/api/sync-jobs/camera-first'], ['GET', '/api/sync-jobs/camera-second'],
   ]);
   assert.equal(f.posts().length, 1);
 });
@@ -401,9 +515,9 @@ test('三档思考强度原样提交且锁定，结果记录生成时选择', as
     await f.input('complexity-gptImage26Sunburst', '', 'change');
     assert.equal(JSON.parse(f.storage.get(SESSION)).complexities.gptImage26Sunburst, complexity, '锁定时不改保存参数');
     completed = true; await f.nextPoll();
-    assert.match(f.node('resultMeta').textContent, new RegExp(`思考强度：${{ low: '低', medium: '中', high: '高' }[complexity]}（已请求）`));
+    assert.equal(f.resultField('生图思考强度'), `${{ low: '低', medium: '中', high: '高' }[complexity]}（已请求）`);
     await f.input('complexity-gptImage26Sunburst', '', 'change');
-    assert.match(f.node('resultMeta').textContent, /思考强度：.*（已请求）/); assert.equal(f.posts().length, 1);
+    assert.match(f.resultField('生图思考强度'), /（已请求）/); assert.equal(f.posts().length, 1);
   }
 });
 
@@ -511,8 +625,9 @@ test('提示词直出脱离推理配置，保留提示词原文、机位、批�
   assert.equal(restored.node('scenePromptTitle').textContent, '最终提示词');
   assert.equal(restored.node('scenePrompt').textContent, prompt);
   assert.equal(restored.node('viewSummarySection').hidden, true);
-  assert.match(restored.node('resultMeta').textContent, /提示词直出/);
-  assert.doesNotMatch(restored.node('resultMeta').textContent, /旧推理模型/);
+  assert.equal(restored.resultField('生成模式'), '提示词直出');
+  assert.equal(restored.resultField('空间推理'), undefined);
+  assert.equal(restored.resultField('风格'), undefined);
 });
 
 test('旧进程阻断已保存的直出模式，明确切回空间推理后才能提交', async () => {
@@ -557,7 +672,7 @@ test('单张机位图参考门禁阻断不匹配的服务配置，旧结果不�
   assert.equal(f.posts()[0].body.promptVersion, 9);
   assert.equal(f.node('scenePrompt').textContent, '');
   assert.equal(f.node('viewSummarySection').hidden, true); assert.equal(f.node('viewSummary').textContent, '');
-  assert.doesNotMatch(f.node('resultMeta').textContent, /文生图|机位图参考|墙体遮挡估算|仅示镜头开角/);
+  assert.equal(f.resultField('参考方式'), undefined); assert.equal(f.resultField('可见范围'), undefined);
 });
 
 test('旧文生图结果替换新结果时清除摘要，恢复时保留文生图标识', async () => {
@@ -571,12 +686,12 @@ test('旧文生图结果替换新结果时清除摘要，恢复时保留文生�
       : oldResult } };
   } });
   await f.upload(source('户型')); await f.click('placeCenter'); await f.click('generate');
-  assert.equal(f.node('viewSummarySection').hidden, false); assert.match(f.node('resultMeta').textContent, /机位图参考/);
+  assert.equal(f.node('viewSummarySection').hidden, false); assert.equal(f.resultField('参考方式'), '机位图参考');
   await f.click('generate');
   assert.equal(f.node('viewSummarySection').hidden, true); assert.equal(f.node('viewSummary').textContent, '');
-  assert.match(f.node('resultMeta').textContent, /文生图/); assert.doesNotMatch(f.node('resultMeta').textContent, /机位图参考/);
+  assert.equal(f.resultField('参考方式'), '文生图');
   const restored = await fixture({ saved: JSON.parse(f.storage.get(SESSION)), respond: async () => ({ job: { status: 'success', result: oldResult } }) });
   assert.equal(restored.posts().length, 0); assert.equal(restored.reads().length, 1);
   assert.equal(restored.node('viewSummarySection').hidden, true);
-  assert.match(restored.node('resultMeta').textContent, /文生图/); assert.doesNotMatch(restored.node('resultMeta').textContent, /机位图参考/);
+  assert.equal(restored.resultField('参考方式'), '文生图');
 });

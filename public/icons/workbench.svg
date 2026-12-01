@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 依赖工作台 CSS 提供的当前文字颜色和线条样式
-  [OUTPUT]: 提供工作台导航、连接及画布构图、标注、机位和结果的线框符号
+  [OUTPUT]: 提供工作台导航、连接、画布视图、逐图下载与成片参数复用的线框符号
   [POS]: public/icons 的侧栏和画布操作图标
   [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -33,6 +33,13 @@
   </symbol>
   <symbol id="result" viewBox="0 0 20 20">
     <path d="M13 15H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v4M6.5 12l2.5-3 2 2 1.6-1.6m.4 4.2 1.3 1.4 2.7-3" />
+  </symbol>
+  <symbol id="reuse" viewBox="0 0 20 20">
+    <rect x="7" y="7" width="9" height="9" rx="1.5" />
+    <path d="M4 12V5.5A1.5 1.5 0 0 1 5.5 4H12" />
+  </symbol>
+  <symbol id="download" viewBox="0 0 20 20">
+    <path d="M10 3v9m-3-3 3 3 3-3M4 13v3a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-3" />
   </symbol>
   <symbol id="layout" viewBox="0 0 20 20">
     <rect x="3.5" y="4" width="13" height="12" rx="1" />

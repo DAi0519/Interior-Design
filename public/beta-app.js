@@ -1,11 +1,11 @@
 /**
- * [INPUT]: 依赖后置KS目录/逐样本输入门禁与身份冻结、共享美化混合多选/精模光影模式、Beta功能目录与提供配置刷新反馈的平面图适配器、旧房设计配置/空房判定、Flux负向草稿、扩图/超分/多角度、持久配置、样本库/可切换三面板/预警/Run ID和API工具
+ * [INPUT]: 依赖后置KS目录/逐样本输入门禁与身份冻结、共享美化混合多选/精模光影模式、Beta功能目录与提供配置刷新和整批风格模板的平面图适配器、旧房设计配置/空房判定、Flux负向草稿、扩图/超分/多角度、持久配置、样本库/可切换三面板/预警/Run ID和API工具
  * [OUTPUT]: 选择任务后加载样本与草稿，原页连接中心刷新额度与权限；固定底栏提供执行与恢复，右侧进度按阶段展示
  * [POS]: public 的批量跑图配置与任务监控编排器，把跨图像功能复用、按目标功能校验的样本资产交给 beta-sample-library，并把生成/同步/连接异常交给 beta-results；飞书保持结果真源
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { createBetaHousePlanConfiguration } from "./beta-house-plan.js?v=4";
-import { createBetaFloorPlanCameraConfiguration } from "./beta-floor-plan-camera.js?v=13";
+import { createBetaFloorPlanCameraConfiguration } from "./beta-floor-plan-camera.js?v=14";
 import { isLightingReference } from "./refined-flux-reference.js";
 import { beautificationItemsForSelection, beautificationSettingsForSelection, generationItemsForSelection, panoramaItemsForSelection, panoramaLightingRequestSelection } from "./generation-task-request.js";
 import { generationFeatureUnavailableReason } from "./model-capabilities.js";

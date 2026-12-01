@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 Beta 样本 ID、工作台机位配置与正向底图/墙线分析、共享画布几何/标注及本机存储
- * [OUTPUT]: 提供同位刷新、忙碌和配置错误反馈；提供高清底图上的逐样本机位标注、可选取景框与视野深度拖动、空间推理或整批原词直出、输出档位和样本×模型×张数 Run
+ * [INPUT]: 依赖 Beta 样本 ID、机位配置与上架风格目录、正向底图/墙线分析、共享画布几何/标注及本机存储
+ * [OUTPUT]: 提供配置刷新、逐样本机位与取景范围、整批风格模板与空间推理或原词直出、输出档位和样本×模型×张数 Run
  * [POS]: public 的 Beta 平面图机位适配器，标注共用主工作台，运行交给 Beta 批次与飞书同步
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -10,6 +10,7 @@ import { CAMERA_FOV_LIMITS, CAMERA_GUIDE_DEPTH_LIMITS, cameraGuide, cameraGuideD
 import { drawCameraAnnotation, drawCameraDepthHandle } from './floor-plan-camera-annotation.js?v=14';
 import { cameraVisibility } from './floor-plan-camera-visibility.js?v=3';
 import { api, readFileAsInput } from './workbench-utils.js';
+import { SMART_DEFAULT_RENDER_MODE } from './white-model-render-mode.js';
 
 const FEATURE = 'floorPlanCamera';
 const STORAGE_KEY = 'canvas-lab:beta-floor-plan-camera:v1';
@@ -58,6 +59,7 @@ export function createBetaFloorPlanCameraConfiguration({ getState, getModels, sa
   const stored = readDraft();
   const draft = { agent: typeof stored.agent === 'string' ? stored.agent : '', imageCount: Number(stored.imageCount) || 1,
     complexity: typeof stored.complexity === 'string' ? stored.complexity : '', cameras: { ...stored.cameras },
+    styleCode: typeof stored.styleCode === 'string' ? stored.styleCode : '',
     mode: stored.mode === 'direct' ? 'direct' : 'agent',
     directPrompt: typeof stored.directPrompt === 'string' ? stored.directPrompt.slice(0, DIRECT_PROMPT_LIMIT) : '' };
   let config, loading = false, opening = false;
@@ -73,6 +75,7 @@ export function createBetaFloorPlanCameraConfiguration({ getState, getModels, sa
   const modeReady = () => direct() ? supportsDirect() && availableModels().length > 0 : Boolean(config?.available);
   const modelConfig = key => availableModels().find(model => model.key === key);
   const selectableAgents = () => (config?.agentModels || []).filter(agent => agent.selectable);
+  const availableStyles = () => (config?.styles || []).filter(style => style.published && style.validDna);
   const imageCount = () => config?.batch?.imageCounts?.includes(draft.imageCount) ? draft.imageCount : 1;
   const save = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(draft));
 
@@ -97,6 +100,7 @@ export function createBetaFloorPlanCameraConfiguration({ getState, getModels, sa
     });
     $('betaCameraMode').disabled = !config || loading || running();
     $('betaCameraAgent').disabled = direct() || loading || running();
+    $('betaCameraStyle').disabled = !config || direct() || loading || running();
     $('betaCameraDirectPrompt').disabled = !direct() || running();
     $('betaCameraCount').disabled = loading || running();
     $('betaCameraComplexity').disabled = running();
@@ -119,6 +123,7 @@ export function createBetaFloorPlanCameraConfiguration({ getState, getModels, sa
     ], draft.mode);
     $('betaCameraMode').value = draft.mode;
     $('betaCameraAgentField').classList.toggle('hidden', direct());
+    $('betaCameraStyleField').classList.toggle('hidden', direct());
     $('betaCameraDirectPromptField').classList.toggle('hidden', !direct());
     $('betaCameraDirectPrompt').value = draft.directPrompt;
     output.commonPromptField.classList.toggle('hidden', direct());
@@ -128,6 +133,12 @@ export function createBetaFloorPlanCameraConfiguration({ getState, getModels, sa
     if (draft.agent && !agents.some(agent => agent.value === draft.agent)) agents.push({ value: draft.agent, label: `${draft.agent}（不可用）`, disabled: true });
     fillSelect($('betaCameraAgent'), agents, draft.agent);
     if (draft.agent) $('betaCameraAgent').value = draft.agent;
+    const styles = availableStyles().map(({ code, name, version }) => ({ value: code, label: `${name} · v${version}` }));
+    const missingStyle = draft.styleCode && !styles.some(style => style.value === draft.styleCode);
+    if (missingStyle) styles.push({ value: draft.styleCode, label: `${draft.styleCode}（不可用）` });
+    const styleSelect = $('betaCameraStyle');
+    fillSelect(styleSelect, [{ value: SMART_DEFAULT_RENDER_MODE, label: '智能默认' }, ...styles], draft.styleCode || SMART_DEFAULT_RENDER_MODE);
+    if (missingStyle) styleSelect.options[styleSelect.options.length - 1].disabled = true;
     fillSelect($('betaCameraCount'), (config?.batch?.imageCounts || []).map(value => ({ value, label: `${value} 张` })), imageCount());
     decorateSamples();
   }
@@ -177,6 +188,7 @@ export function createBetaFloorPlanCameraConfiguration({ getState, getModels, sa
     } else {
       if (!config?.available || !config.prompt?.sha256) return config?.reason || '请刷新平面图机位配置';
       if (!selectableAgents().some(agent => agent.key === draft.agent)) return '请选择当前可用的空间推理模型';
+      if (draft.styleCode && !availableStyles().some(style => style.code === draft.styleCode)) return '所选风格模板已不可用，请重新选择';
     }
     const poses = sampleLibrary.sourceImages().map(image => selectedPose(image.sampleId));
     if (poses.some(pose => !pose)) return '请为每张平面图设置机位';
@@ -323,6 +335,11 @@ export function createBetaFloorPlanCameraConfiguration({ getState, getModels, sa
     draft.directPrompt = event.target.value;
     save(); onPromptChange();
   });
+  $('betaCameraStyle').addEventListener('change', event => {
+    if (!active() || event.target.disabled) return;
+    draft.styleCode = event.target.value === SMART_DEFAULT_RENDER_MODE ? '' : event.target.value;
+    save(); render(); onChange();
+  });
   for (const [id, key, read] of [['betaCameraAgent', 'agent', String], ['betaCameraCount', 'imageCount', Number], ['betaCameraComplexity', 'complexity', String]]) {
     $(id).addEventListener('change', event => { draft[key] = read(event.target.value); save(); onChange(); });
   }
@@ -333,7 +350,8 @@ export function createBetaFloorPlanCameraConfiguration({ getState, getModels, sa
       if (!cases.length || !models.length) throw new Error('请选择平面图样本和出图模型');
       const count = imageCount();
       const generation = direct() ? { floorPlanCameraGenerationMode: 'direct', prompt: draft.directPrompt }
-        : { promptAgentModelKey: draft.agent, promptVersion: config.prompt.version, floorPlanCameraPromptSha256: config.prompt.sha256 };
+        : { promptAgentModelKey: draft.agent, promptVersion: config.prompt.version, floorPlanCameraPromptSha256: config.prompt.sha256,
+          ...(draft.styleCode ? { styleCode: draft.styleCode } : {}) };
       return cases.flatMap((sample, i) => models.flatMap((model, j) => Array.from({ length: count }, (_, k) => {
         const { x, y, heading, fov, guideDepth, showFrame } = selectedPose(sample.caseId);
         const camera = { x, y, heading, fov, height: config.cameraDefaults.height };

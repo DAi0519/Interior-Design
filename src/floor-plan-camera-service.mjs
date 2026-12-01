@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖独立飞书空间推理Agent、共享上架Style DNA风格库、视觉模型目录/版本化输出、平面图解码、OneAPI与主工作台专用Qwen 2511适配器、共享批任务及机位标注
- * [OUTPUT]: 提供墙线分析、矩形裁剪与送模预览、裁图坐标换算、可融入风格模板的空间推理与原文直出、同图同词批量生图、Beta复用、逐图回执和历史兼容
+ * [OUTPUT]: 提供墙线分析、送模预览、风格模板校验和冻结、空间推理与原文直出、同图同词批量生图、Beta复用、逐图回执和历史兼容
  * [POS]: src 的平面图摄影独立服务，复用floor-plan-api任务隔离，不执行几何重建或自动重试
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -285,7 +285,14 @@ export async function previewFloorPlanCameraInput(input) {
   return prepareSubmittedGuide(reference, camera, { markCameraWithLetter: input.promptVersion < BLUE_DOT_PROMPT_MIN_VERSION });
 }
 
-async function freezeStyleTemplate(code, getStyle) {
+export function validateFloorPlanCameraStyleCode(code) {
+  if (typeof code !== 'string' || code.trim() !== code || !/^.+@v[1-9]\d*$/.test(code) || /[\u0000-\u001f\u007f]/.test(code)) {
+    throw fail('请选择带版本的风格模板');
+  }
+  return code;
+}
+
+export async function freezeFloorPlanCameraStyleTemplate(code, getStyle = getPublishedStyle) {
   let style;
   try { style = await getStyle(code, { forceRefresh: true }); }
   catch { throw fail('所选风格模板不可用，请刷新配置后重新选择', 409); }
@@ -297,7 +304,7 @@ async function freezeStyleTemplate(code, getStyle) {
 }
 
 export async function prepareFloorPlanCameraInput(input, { getModels, getPrompt = getFloorPlanCameraPrompt,
-  getStyle = getPublishedStyle, qwenClient } = {}) {
+  getStyle = getPublishedStyle, frozenStyleTemplate, qwenClient } = {}) {
   const allowed = ['action', 'workflowVersion', 'generationMode', 'referenceImage', 'modelKey', 'agentModelKey', 'camera', 'resolution', 'aspectRatio', 'complexity', 'userRequirements', 'promptVersion', 'promptSha256', 'modelSelections', 'imageCount', 'styleCode'];
   if (!input || typeof input !== 'object' || Array.isArray(input) || input.action !== 'render'
     || Object.keys(input).some(key => !allowed.includes(key))) throw fail('平面图摄影请求字段无效');
@@ -331,10 +338,7 @@ export async function prepareFloorPlanCameraInput(input, { getModels, getPrompt 
     || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(userRequirements)) throw fail(`${direct ? '提示词' : '摄影要求'}最多4000字且不能包含控制字符`);
   if (direct && !userRequirements.trim()) throw fail('请输入直出提示词');
   if (!direct) assertPromptIdentity(input);
-  if (hasStyle && (typeof input.styleCode !== 'string' || input.styleCode.trim() !== input.styleCode
-    || !/^.+@v[1-9]\d*$/.test(input.styleCode) || /[\u0000-\u001f\u007f]/.test(input.styleCode))) {
-    throw fail('请选择带版本的风格模板');
-  }
+  if (hasStyle) validateFloorPlanCameraStyleCode(input.styleCode);
   const { models, agent } = await assertModels(selections.map(({ key }) => key), direct ? null : input.agentModelKey, getModels, qwenClient);
   const preparedModels = models.map((model, index) => {
     assertModelSettings(model, resolution, aspectRatio);
@@ -343,7 +347,8 @@ export async function prepareFloorPlanCameraInput(input, { getModels, getPrompt 
   });
   const reference = await normalizeFloorPlanReferenceImage(input.referenceImage);
   const prompt = direct ? null : checkAsset(await getPrompt({ version: input.promptVersion, expectedSha256: input.promptSha256, forceRefresh: true }), input.promptVersion, input.promptSha256);
-  const styleTemplate = hasStyle ? await freezeStyleTemplate(input.styleCode, getStyle) : null;
+  if (frozenStyleTemplate && frozenStyleTemplate.identity.code !== input.styleCode) throw fail('机位风格模板与冻结版本不一致', 409);
+  const styleTemplate = hasStyle ? frozenStyleTemplate ?? await freezeFloorPlanCameraStyleTemplate(input.styleCode, getStyle) : null;
   const guide = await prepareSubmittedGuide(reference, camera, prompt ? {
     includeBilateralOpening: prompt.version >= BILATERAL_OCCLUSION_PROMPT_MIN_VERSION,
     markCameraWithLetter: prompt.version < BLUE_DOT_PROMPT_MIN_VERSION,

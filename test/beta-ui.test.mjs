@@ -319,10 +319,10 @@ test("批量跑图任务目录、并排工作台与任务进度", async () => {
   assert.match(html, /custom-select\.css\?v=14/);
   assert.match(html, /generation-actions\.css\?v=17/);
   assert.match(html, /beta\.css\?v=56/);
-  assert.match(html, /beta-app\.js\?v=75/);
+  assert.match(html, /beta-app\.js\?v=76/);
   assert.match(html, /<select id="betaCameraMode"[^>]*aria-label="机位生成模式"/);
   assert.match(html, /<textarea id="betaCameraDirectPrompt"[^>]*maxlength="4000"[^>]*aria-required="true"/);
-  assert.match(source, /createBetaFloorPlanCameraConfiguration[^\n]+"\.\/beta-floor-plan-camera\.js\?v=13"/);
+  assert.match(source, /createBetaFloorPlanCameraConfiguration[^\n]+"\.\/beta-floor-plan-camera\.js\?v=14"/);
   assert.match(html, /<input id="betaCameraShowFrame" type="checkbox" checked disabled[^>]*> 显示取景框/);
   assert.match(html, /id="multiAngleTopDownButton"[^>]*>正俯视/);
   assert.match(html, /id="multiAngleElevation"[^>]*min="-30" max="90"/);

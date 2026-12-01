@@ -1,13 +1,17 @@
 /**
- * [INPUT]: 依赖平面图机位主服务、OneAPI连接与Beta样本冻结输入
- * [OUTPUT]: 提供Beta机位编辑底图及墙线分析、模式配置与准入、批次原文直出、同机位推理复用、实际送模图及逐图回执归档投影
+ * [INPUT]: 依赖平面图机位主服务、共享风格库、机位归档字段、OneAPI连接与Beta样本冻结输入
+ * [OUTPUT]: 提供Beta机位底图与墙线、模式和风格准入、批次风格冻结与恢复、同机位同风格推理复用及逐图归档
  * [POS]: src 的Beta与平面图机位适配层，复用主工作台标注、Agent和生图
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { analyzeFloorPlanCameraAnnotation, executeFloorPlanCamera, FLOOR_PLAN_CAMERA_DEFAULTS, FLOOR_PLAN_CAMERA_WORKFLOW,
-  prepareFloorPlanCameraInput, readFloorPlanCameraConfig, validateFloorPlanCamera } from './floor-plan-camera-service.mjs';
+  freezeFloorPlanCameraStyleTemplate, prepareFloorPlanCameraInput, readFloorPlanCameraConfig, validateFloorPlanCamera,
+  validateFloorPlanCameraStyleCode } from './floor-plan-camera-service.mjs';
+import { floorPlanCameraStyleArchiveFields } from './beta-floor-plan-camera-archive.mjs';
 import { decodeImageDataUrl } from './image-artifact.mjs';
+import { listPublicStyles } from './style-library.mjs';
 
 const sha256 = value => createHash('sha256').update(value).digest('hex');
 const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode, retryable: false });
@@ -20,6 +24,9 @@ export function normalizeBetaFloorPlanCameraInput(input) {
   const mode = input.floorPlanCameraGenerationMode === undefined ? 'agent' : input.floorPlanCameraGenerationMode;
   if (!generationModes.includes(mode)) throw fail('请选择有效的机位生成模式');
   const direct = mode === 'direct';
+  const hasStyle = Object.hasOwn(input, 'styleCode');
+  if (direct && hasStyle) throw fail('风格模板适用于空间推理模式');
+  const styleCode = hasStyle ? validateFloorPlanCameraStyleCode(input.styleCode) : undefined;
   if (input.floorPlanCameraWorkflowVersion !== FLOOR_PLAN_CAMERA_WORKFLOW || (!direct && (!Number.isSafeInteger(input.promptVersion)
     || input.promptVersion < 2 || !/^[a-f0-9]{64}$/.test(input.floorPlanCameraPromptSha256 || '')))) {
     throw fail('请刷新平面图机位Prompt配置');
@@ -39,15 +46,22 @@ export function normalizeBetaFloorPlanCameraInput(input) {
       promptAgentModelKey: input.promptAgentModelKey, promptVersion: input.promptVersion,
       floorPlanCameraPromptSha256: input.floorPlanCameraPromptSha256,
     }),
+    ...(styleCode ? { styleCode } : {}),
     floorPlanCameraWorkflowVersion: FLOOR_PLAN_CAMERA_WORKFLOW,
     resolution: input.resolution ?? '2K', aspectRatio: input.aspectRatio ?? '16:9', outputFormat: 'png',
     referenceImages: input.referenceImages || [], ...(input.complexity != null ? { complexity: input.complexity } : {}) };
 }
 
+export function restoreBetaFloorPlanCameraBatchStyle(items, identity) {
+  if (items.some(({ input }) => input.styleCode !== identity?.code)) throw fail('机位批次风格模板与原任务不一致', 409);
+  if (identity) for (const { input } of items) input.floorPlanCameraStyleTemplate = identity;
+}
+
 function analysisKey(item) {
   const input = item.input;
   return JSON.stringify([item.sampleId || item.caseId, input.camera, input.prompt, input.promptAgentModelKey,
-    input.floorPlanCameraWorkflowVersion, input.promptVersion, input.floorPlanCameraPromptSha256, input.resolution, input.aspectRatio]);
+    input.floorPlanCameraWorkflowVersion, input.promptVersion, input.floorPlanCameraPromptSha256, input.resolution, input.aspectRatio,
+    input.styleCode, input.floorPlanCameraStyleTemplate?.sha256]);
 }
 
 export function floorPlanCameraArchiveItem(item, prepared) {
@@ -77,15 +91,16 @@ function betaCameraResult(result, analysis) {
     upstream: { metadata: { costUsd: betaCostUsd } }, sync: { archiveFields: {
       '最终 Prompt': result.compiledPrompt,
       ...(direct ? {} : { 'Prompt融合': result.agent.label, 'Agent 编码': result.prompt.code, 'Agent 版本': result.prompt.version }),
+      ...floorPlanCameraStyleArchiveFields(result.styleTemplate),
       '生成参数': JSON.stringify({ workflow, referenceImageCount: 1 }),
     } } };
 }
 
-export function createBetaFloorPlanCameraService({ getModels, getClient, getPrompt, requireKey } = {}) {
+export function createBetaFloorPlanCameraService({ getModels, getClient, getPrompt, getStyle, getStyles = listPublicStyles, requireKey } = {}) {
   const deps = { getModels, ...(getPrompt ? { getPrompt } : {}) };
   return {
     async config() {
-      return { ...await readFloorPlanCameraConfig(deps), betaGenerationModes: generationModes };
+      return { ...await readFloorPlanCameraConfig({ ...deps, getStyles, forceRefresh: true }), betaGenerationModes: generationModes };
     },
     analyzeAnnotation: referenceImage => analyzeFloorPlanCameraAnnotation({ referenceImage }, { includeImage: true }),
     createAnalysisCache(previous) {
@@ -96,6 +111,7 @@ export function createBetaFloorPlanCameraService({ getModels, getClient, getProm
       const direct = first.floorPlanCameraGenerationMode === 'direct';
       if (batch.items.some(({ input }) => (input.floorPlanCameraGenerationMode === 'direct') !== direct
         || (direct && input.prompt !== first.prompt))) throw fail('同一批机位直出需使用同一个生成模式和提示词');
+      if (batch.items.some(({ input }) => input.styleCode !== first.styleCode)) throw fail('同一批机位空间推理需使用同一风格模板');
       const config = await readFloorPlanCameraConfig({ ...deps, includeAgentPrompt: !direct });
       if (!config.available) throw fail(config.reason || '平面图机位配置不可用');
       const groups = new Map();
@@ -118,15 +134,28 @@ export function createBetaFloorPlanCameraService({ getModels, getClient, getProm
         group.counts.set(input.modelKey, count);
         groups.set(key, group);
       }
+      if (first.styleCode) {
+        const frozen = batch.items[0].cameraStyleTemplate ?? await freezeFloorPlanCameraStyleTemplate(first.styleCode, getStyle);
+        for (const item of batch.items) {
+          if (item.input.floorPlanCameraStyleTemplate && !isDeepStrictEqual(item.input.floorPlanCameraStyleTemplate, frozen.identity)) {
+            throw fail('机位风格模板已变化，请新建批次', 409);
+          }
+          item.cameraStyleTemplate = frozen;
+          item.input.floorPlanCameraStyleTemplate = frozen.identity;
+        }
+      }
     },
-    async prepare(input) {
+    async prepare(input, frozen) {
       if (input.referenceImages?.length !== 1) throw fail('每个机位样本需要一张户型原图');
       const mode = input.floorPlanCameraGenerationMode === 'direct' ? { generationMode: 'direct' } : {
         agentModelKey: input.promptAgentModelKey, promptVersion: input.promptVersion, promptSha256: input.floorPlanCameraPromptSha256,
       };
+      const style = input.styleCode ? frozen ?? await freezeFloorPlanCameraStyleTemplate(input.styleCode, getStyle) : undefined;
+      if (style && !isDeepStrictEqual(input.floorPlanCameraStyleTemplate, style.identity)) throw fail('机位风格模板已变化，请新建批次', 409);
       return prepareFloorPlanCameraInput({ action: 'render', workflowVersion: input.floorPlanCameraWorkflowVersion,
         referenceImage: input.referenceImages[0], camera: input.camera, modelKey: input.modelKey, ...mode, userRequirements: input.prompt,
-        resolution: input.resolution, aspectRatio: input.aspectRatio, ...(input.complexity != null ? { complexity: input.complexity } : {}) }, deps);
+        ...(style ? { styleCode: input.styleCode } : {}), resolution: input.resolution, aspectRatio: input.aspectRatio,
+        ...(input.complexity != null ? { complexity: input.complexity } : {}) }, { ...deps, frozenStyleTemplate: style });
     },
     async execute(item, prepared, cache) {
       const key = analysisKey(item);

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖同源参数挂载、共享上传DOM/文件/下拉、机位风格模板适配、墙线分析与机位几何、批次合同、生成动效及记录同步
- * [OUTPUT]: 提供共享参数栏与START、原图上传与清除、首页状态桥接、机位标注和送模预览、直出及带可选风格模板的推理、结果恢复与同步
+ * [INPUT]: 依赖同源参数挂载、共享上传DOM/文件/下拉、机位风格模板适配、墙线分析与机位几何、批次合同、结果卡、大图预览、生成动效及逐图同步
+ * [OUTPUT]: 提供共享参数与START、原图和机位、直出及带可选风格模板的推理、有序结果画廊、批次和逐图信息、逐图下载、归档及参数复用；底部提示随视图切换
  * [POS]: public 的平面图相机工作区控制器；编辑草稿与已生成机位独立，不自动重新收费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -12,8 +12,10 @@ import { bindModelMultiSelect } from './model-multi-select.js';
 import { bindFloorPlanCameraStyle } from './floor-plan-camera-style.js';
 import { bindGenerationSync } from './generation-sync.js?v=1';
 import { cancelGenerationReveal, revealGenerationImage } from './generation-feedback.js?v=3';
+import { bindResultImageViewer } from './result-image-viewer.js?v=4';
 import { mountWorkspaceControls } from './ai-render-studio-host.js?v=4';
-import { bindCameraInputs, describeCameraResult, presentCameraSource, showCameraVisibility, updateCameraPresentation } from './floor-plan-camera-presentation.js?v=6';
+import { bindCameraInputs, CAMERA_COMPLEXITY_LABELS as COMPLEXITY_LABELS, describeCameraResult, hasCameraResultImage, presentCameraSource, renderCameraResultCards,
+  showCameraVisibility, updateCameraPresentation } from './floor-plan-camera-presentation.js?v=7';
 
 // --- 挂载后参数在父文档，机位画布继续保活在本页 ---
 const nodes = new Map([...document.querySelectorAll('[id]')].map(node => [node.id, node]));
@@ -27,15 +29,15 @@ if (mountWorkspaceControls('floorPlanCamera', $('settings'), $('actions'))) {
 const SESSION = 'canvas-lab:floor-plan-camera:v1';
 const API = '/api/floor-plan-camera';
 const CAMERA_REFERENCE_ROLE = 'camera-annotated-plan';
-const COMPLEXITY_LABELS = { low: '低', medium: '中', high: '高' };
 const { min: FOV_MIN, max: FOV_MAX } = CAMERA_FOV_LIMITS;
 const AIM_HANDLE_PX = 76;
 const HANDLE_INTENT_THRESHOLD_PX = 5;
 const complexityControls = new Map();
-const state = { config: null, source: null, bitmap: null, walls: null, camera: null, drag: null, uploading: false,
-  busy: false, restoring: false, cameraError: '', operationError: '', pending: null, result: null, resultIndex: null, resultStatus: '', jobId: null,
+const state = { config: null, source: null, sourceFile: null, bitmap: null, walls: null, camera: null, drag: null, uploading: false,
+  busy: false, restoring: false, cameraError: '', operationError: '', pending: null, resultStatus: '', jobId: null,
   models: null, imageCount: 1, generationMode: 'agent', agentModel: '', styleCode: '', resolution: '2K', aspectRatio: '16:9', complexities: {}, showFrame: true, cropToView: false, previewBusy: false, view: 'source' };
-let previewRequest = 0, freshGenerationJob = null;
+let previewRequest = 0, pendingDraft = null, resultDraft = null;
+let resultCards = [];
 const { cameraAt, cameraInputs, updateFocalLength } = bindCameraInputs($, state);
 const generating = () => state.busy && Boolean(state.pending);
 function status(text) {
@@ -50,8 +52,7 @@ const supportsGuideDepth = () => Array.isArray(state.config?.cameraLimits?.guide
 const supportsFrameToggle = () => state.config?.cameraLimits?.showFrame === true;
 const supportsViewCrop = () => state.config?.cameraLimits?.cropToView === true;
 const cameraWithFrame = () => state.showFrame ? state.camera : { ...state.camera, showFrame: false };
-const resultSync = bindGenerationSync({ api, container: $('resultSync'),
-  status: $('resultSyncStatus'), link: $('resultSyncLink'), retry: $('resultSyncRetry') });
+const imageViewer = bindResultImageViewer();
 const modelPicker = bindModelMultiSelect({ container: $('model'),
   presentOption: model => ({ label: model.label, reason: model.available ? '' : '不可用',
     selectable: model.available || Boolean(state.models?.includes(model.key)) }),
@@ -177,8 +178,7 @@ function update() {
   const loading = generating();
   $('generationFeedback').hidden = !loading;
   $('status').hidden = loading || !$('status').textContent;
-  $('canvasFooter').hidden = loading;
-  if (loading || state.view !== 'result') cancelGenerationReveal($('result'));
+  $('canvasFooter').hidden = loading || state.view === 'result';
   for (const id of ['emptyUpload','sourceInput','removeSource','resolution','aspectRatio','imageCount']) $(id).disabled = locked();
   const sourceCount = `${state.source ? 1 : 0} / 1`;
   if ($('sourceCount').textContent !== sourceCount) $('sourceCount').textContent = sourceCount;
@@ -222,17 +222,20 @@ function update() {
   $('refresh').disabled = state.busy || state.uploading || state.restoring;
   $('refreshLabel').textContent = state.pending ? '检查现有任务' : '刷新配置';
   $('refresh').setAttribute('aria-label', state.pending ? '检查现有任务' : '刷新机位渲染配置');
-  $('showResult').disabled = !state.resultStatus; $('download').hidden = !state.result || state.view !== 'result';
+  $('showResult').disabled = !state.resultStatus;
   $('showInputPreview').disabled = locked() || editing || !state.source || !validCamera() || Boolean(state.cameraError)
     || !supportsViewCrop() || (state.previewBusy && state.view === 'preview');
-  if (!editing) $('viewActions').hidden = loading || ($('showResult').disabled && $('showInputPreview').disabled
-    && $('download').hidden && state.view !== 'preview');
+  if (!editing) $('viewActions').hidden = loading || ($('showResult').disabled && $('showInputPreview').disabled && state.view !== 'preview');
   $('sourceView').hidden = loading || !state.source || state.view !== 'source';
   $('inputPreviewView').hidden = loading || state.view !== 'preview';
   $('inputPreviewView').setAttribute('aria-busy', String(state.previewBusy));
   $('empty').hidden = loading || Boolean(state.source) || state.view === 'result';
   $('resultView').hidden = loading || !state.resultStatus || state.view !== 'result';
-  resultSync.show(state.view === 'result' ? state.result?.sync : null);
+  for (const { image, archive, receipt, reuse } of resultCards) {
+    if (image && $('resultView').hidden) cancelGenerationReveal(image);
+    archive?.show($('resultView').hidden ? null : receipt);
+    if (reuse) reuse.disabled = locked();
+  }
   const showVisibilityLegend = !loading && state.view === 'source' && validCamera();
   $('visibilityLegend').hidden = !showVisibilityLegend;
   $('frameKey').hidden = !state.showFrame;
@@ -241,8 +244,7 @@ function update() {
   $('showResult').setAttribute('aria-selected', String(state.view === 'result'));
   $('showInputPreview').setAttribute('aria-selected', String(state.view === 'preview'));
   const depthHint = state.showFrame ? ' · 拖远边或短柄调远近' : ' · 拖三角远边的短柄调远近';
-  $('drawingHint').textContent = state.view === 'result' ? '结果对应生成时的平面图和机位'
-    : state.view === 'preview' ? '预览为当前机位实际送模图；返回摆放相机可继续调整'
+  $('drawingHint').textContent = state.view === 'preview' ? '预览为当前机位实际送模图；返回摆放相机可继续调整'
     : locked() ? '正在处理当前任务，机位已锁定'
     : !state.source ? '上传后，点击房间内放置相机' : !state.camera ? '点一下放置相机，按住拖动可同时定朝向'
     : `拖蓝点移动 · 白圆柄调朝向和开角 · 菱形调开角${supportsGuideDepth() ? depthHint : ''}`;
@@ -296,13 +298,13 @@ async function selectSource(file) {
     const source = await readFileAsInput(file);
     const walls = await readWalls(source, bitmap);
     // --- 两项读取都成功后才切换来源，失败保留原图及原机位 ---
-    setSource({ source, bitmap, walls }); bitmap = null;
+    setSource({ source, sourceFile: file, bitmap, walls }); bitmap = null;
   } finally { bitmap?.close(); state.uploading = false; update(); draw(); }
 }
-function setSource({ source = null, bitmap = null, walls = null } = {}) {
+function setSource({ source = null, sourceFile = null, bitmap = null, walls = null } = {}) {
   const pointerId = state.drag?.pointerId;
   state.bitmap?.close();
-  Object.assign(state, { source, bitmap, walls, camera: null, drag: null, previewBusy: false });
+  Object.assign(state, { source, sourceFile, bitmap, walls, camera: null, drag: null, previewBusy: false });
   if (pointerId != null && canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
   if (source || state.view === 'preview') state.view = 'source';
   ++previewRequest;
@@ -434,80 +436,68 @@ async function loadConfig() {
   }
   finally { update(); draw(); }
 }
-function hasResultImage(result) {
-  return Boolean(result?.image?.url && result.image.width && result.image.height);
-}
-function showResultImage(result, index = null, batch = result) {
-  state.result = result; state.resultIndex = index;
-  $('resultImageDetails').hidden = !result;
-  cancelGenerationReveal($('result'));
-  if (result) $('result').src = result.image.url;
-  else $('result').removeAttribute('src');
-  const direct = batch?.generationMode === 'direct';
-  $('viewSummary').textContent = !direct && typeof batch?.viewSummary === 'string' ? batch.viewSummary : '';
+function showBatchNotes(batch, first, direct) {
+  $('viewSummary').textContent = !direct && typeof batch.viewSummary === 'string' ? batch.viewSummary : '';
   $('viewSummarySection').hidden = !$('viewSummary').textContent.trim();
+  $('viewSummarySection').open = false;
   $('scenePromptTitle').textContent = direct ? '最终提示词' : '画面提示词';
-  const prompt = direct ? result?.compiledPrompt ?? batch?.compiledPrompt : batch?.scenePrompt;
+  const prompt = direct ? batch.compiledPrompt ?? first?.result.compiledPrompt : batch.scenePrompt;
   $('scenePrompt').textContent = typeof prompt === 'string' ? prompt : '';
   $('scenePromptDetails').hidden = !$('scenePrompt').textContent.trim();
   $('scenePromptDetails').open = false;
-  $('resultMeta').textContent = result ? describeCameraResult(result, {
-    direct, complexityLabel: COMPLEXITY_LABELS[result.requestedComplexity], referenceRole: CAMERA_REFERENCE_ROLE,
-  }) : '';
 }
-function renderResultGroups(items, first, batch) {
-  const groupNodes = new Map();
-  let activeButton;
-  for (const item of items) {
-    const label = item.model?.label || '生图模型';
-    const key = item.model?.key || label;
-    if (!groupNodes.has(key)) {
-      const group = document.createElement('section'), heading = document.createElement('h3'), slots = document.createElement('div');
-      group.className = 'plan-camera-result-group';
-      heading.textContent = label;
-      slots.className = 'plan-camera-result-slots';
-      group.append(heading, slots);
-      groupNodes.set(key, { group, slots });
+function reusableResultModel(resultModel) {
+  if (!resultDraft?.sourceFile) return null;
+  const models = resultDraft.request.modelSelections;
+  const key = resultModel?.key || (models.length === 1 ? models[0].key : null);
+  return models.find(model => model.key === key);
+}
+async function reuseResult(resultModel) {
+  const model = reusableResultModel(resultModel);
+  if (!model || locked() || state.view !== 'result') return;
+  const { request, sourceFile, walls, agentModel, requirements, directPrompt } = resultDraft;
+  const { showFrame = true, cropToView = false, height: _height, ...camera } = request.camera;
+  state.uploading = true;
+  update();
+  try {
+    const bitmap = await createImageBitmap(sourceFile);
+    setSource({ source: request.referenceImage, sourceFile, bitmap, walls });
+    Object.assign(state, { camera, showFrame, cropToView, agentModel,
+      generationMode: request.generationMode || 'agent', styleCode: request.generationMode === 'direct' ? state.styleCode : request.styleCode || '', models: [model.key],
+      resolution: request.resolution, aspectRatio: request.aspectRatio, imageCount: request.imageCount,
+      complexities: { ...state.complexities, [model.key]: model.complexity || '' } });
+    for (const [id, value] of [['requirements', requirements], ['directPrompt', directPrompt]]) {
+      const field = $(id);
+      field.value = value;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
     }
-    const success = item.status === 'success' && hasResultImage(item.result);
-    const slot = document.createElement(success ? 'button' : 'div');
-    const caption = document.createElement('span');
-    slot.className = 'plan-camera-result-slot';
-    caption.textContent = `第 ${item.index} 张${success ? '' : ' · 失败'}`;
-    if (success) {
-      const thumbnail = document.createElement('img');
-      thumbnail.alt = ''; thumbnail.loading = 'lazy'; thumbnail.decoding = 'async'; thumbnail.src = item.result.image.url;
-      slot.type = 'button'; slot.setAttribute('aria-label', `${label} 第 ${item.index} 张`);
-      slot.setAttribute('aria-pressed', String(item === first));
-      if (item === first) activeButton = slot;
-      slot.append(thumbnail, caption);
-      slot.addEventListener('click', () => {
-        activeButton?.setAttribute('aria-pressed', 'false');
-        slot.setAttribute('aria-pressed', 'true'); activeButton = slot;
-        showResultImage(item.result, item.index, batch); update();
-      });
-    } else {
-      const reason = document.createElement('small');
-      reason.textContent = item.error || '未返回完整图片';
-      slot.append(caption, reason);
-    }
-    groupNodes.get(key).slots.append(slot);
-  }
-  $('resultGroups').replaceChildren(...[...groupNodes.values()].map(({ group }) => group));
-  $('resultGroups').hidden = !items.length;
+    cameraInputs(); validateCameraInputs();
+    renderGenerationModes(); renderAgentModels(); renderModels(); renderImageCounts(); stylePicker.render(state.config.styles, state.styleCode);
+    remember(); cameraStatus();
+  } finally { state.uploading = false; update(); draw(); }
+  $('showSource').focus({ preventScroll: true });
 }
 function acceptResult(result, jobId) {
   const items = Array.isArray(result?.items) ? result.items : null;
-  if (result?.action !== 'render' || (items ? !items.length : !hasResultImage(result))) throw new Error('原任务未返回完整结果，请保留任务编号检查');
-  const successful = items?.filter(item => item.status === 'success' && hasResultImage(item.result));
-  const first = successful?.[0];
-  const failures = items ? items.length - successful.length : 0;
-  renderResultGroups(items && (items.length > 1 || failures) ? items : [], first, result);
-  showResultImage(items ? first?.result || null : result, first?.index, result);
-  if (freshGenerationJob === jobId) {
-    freshGenerationJob = null;
-    if (state.result) revealGenerationImage($('result'));
+  if (result?.action !== 'render' || (items ? !items.length : !hasCameraResultImage(result))) throw new Error('原任务未返回完整结果，请保留任务编号检查');
+  const outcomes = items || [{ status: 'success', result }];
+  const successful = outcomes.filter(item => item.status === 'success' && hasCameraResultImage(item.result));
+  const failures = outcomes.length - successful.length;
+  const direct = result.generationMode === 'direct';
+  for (const { image, archive } of resultCards) {
+    if (image) cancelGenerationReveal(image);
+    archive?.show(null);
   }
+  resultDraft = pendingDraft?.request.jobId === jobId ? pendingDraft : null;
+  showBatchNotes(result, successful[0], direct);
+  resultCards = renderCameraResultCards($('resultGallery'), outcomes, {
+    batchSummary: $('resultBatchSummary'), batchDetails: $('resultBatchDetails'), batchDetailsContent: $('resultBatchDetailsContent'),
+    describe: picture => describeCameraResult(picture, { direct, referenceRole: CAMERA_REFERENCE_ROLE }), bindImageViewer: imageViewer.bind,
+    createSync: elements => bindGenerationSync({ api, ...elements }),
+    canReuse: reusableResultModel, onReuse: action(reuseResult),
+    onImageError: () => showError(new Error('结果图片读取失败，请检查现有任务；不会自动重新生成')),
+  });
+  if (resultDraft) for (const { image } of resultCards) if (image) revealGenerationImage(image);
   state.jobId = jobId; state.view = 'result';
   state.resultStatus = items
     ? `批次完成，成功 ${successful.length}/${items.length} 张${failures ? `，失败 ${failures} 张` : ''}`
@@ -543,7 +533,10 @@ async function poll() {
     if (error.statusCode === 404) { state.pending = null; remember(); status('原任务已过期或服务已重启，未重新提交'); }
     else if (state.pending) status('任务状态尚未确认，请点击“检查现有任务”');
     throw error;
-  } finally { state.busy = false; update(); }
+  } finally {
+    if (!state.pending) pendingDraft = null;
+    state.busy = false; update();
+  }
 }
 async function generate() {
   if ($('generate').disabled) return;
@@ -552,19 +545,19 @@ async function generate() {
     agentModelKey: state.agentModel, promptVersion: state.config.prompt.version, promptSha256: state.config.prompt.sha256,
     ...(state.styleCode ? { styleCode: state.styleCode } : {}),
   };
-  state.pending = freshGenerationJob = crypto.randomUUID(); state.busy = true;
+  state.pending = crypto.randomUUID(); state.busy = true;
+  const request = { jobId: state.pending, action: 'render', workflowVersion: state.config.workflowVersion, ...cameraGuideRequest(), ...mode,
+    resolution: state.resolution, aspectRatio: state.aspectRatio, modelSelections: state.models.map(key => {
+      const complexity = complexityOf(key);
+      return complexity ? { key, complexity } : { key };
+    }), imageCount: state.imageCount, userRequirements: $(directMode() ? 'directPrompt' : 'requirements').value };
+  pendingDraft = { request, sourceFile: state.sourceFile, walls: state.walls, agentModel: state.agentModel,
+    requirements: $('requirements').value, directPrompt: $('directPrompt').value };
   remember(); status('正在提交图片任务…'); update();
   try {
-    await api(`${API}/jobs`, { method: 'POST', body: JSON.stringify({ jobId: state.pending, action: 'render', workflowVersion: state.config.workflowVersion, ...cameraGuideRequest(), ...mode,
-      resolution: state.resolution, aspectRatio: state.aspectRatio,
-      modelSelections: state.models.map(key => {
-        const complexity = complexityOf(key);
-        return complexity ? { key, complexity } : { key };
-      }),
-      imageCount: state.imageCount,
-      userRequirements: $(directMode() ? 'directPrompt' : 'requirements').value }) });
+    await api(`${API}/jobs`, { method: 'POST', body: JSON.stringify(request) });
   } catch (error) {
-    if ([400,401,403,404,409,413,415,422,429].includes(error.statusCode)) { state.pending = null; remember(); }
+    if ([400,401,403,404,409,413,415,422,429].includes(error.statusCode)) { state.pending = pendingDraft = null; remember(); }
     state.busy = false;
     status(state.pending ? '提交状态未知，请检查现有任务；不会重复提交' : '请求未接受，请检查输入或刷新配置'); update(); throw error;
   }
@@ -753,15 +746,6 @@ $('showResult').addEventListener('click', () => { if (!state.resultStatus) retur
 $('showInputPreview').addEventListener('click', action(previewInput));
 $('generate').addEventListener('click', action(generate));
 $('refresh').addEventListener('click', action(() => state.pending ? poll() : loadConfig()));
-$('download').addEventListener('click', () => {
-  if (!state.result) return;
-  const a = document.createElement('a');
-  const model = (state.result.model?.label || '室内效果').replace(/[\\/:*?"<>|]/g, '-');
-  a.href = state.result.image.url;
-  a.download = state.resultIndex ? `平面图相机-${model}-${state.resultIndex}.png` : '平面图相机-室内效果.png';
-  document.body.append(a); a.click(); a.remove();
-});
-$('result').addEventListener('error', () => { if (state.result) showError(new Error('结果图片读取失败，请检查现有任务；不会自动重新生成')); });
 new ResizeObserver(draw).observe(canvas);
 async function start() {
   let saved; try { saved = JSON.parse(sessionStorage.getItem(SESSION) || 'null'); } catch { /* 损坏草稿不恢复。 */ }

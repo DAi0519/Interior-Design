@@ -1,12 +1,11 @@
 /**
  * [INPUT]: 依赖户型布局与平面图机位适配器及实际标注图归档投影、任务批处理、generation-service、美化/精模及全景光影版本/SHA冻结、普通Flux后置超分身份/尺寸规划、Beta图片工具能力与真实原图校验、风格转换/旧房独立Agent版本、模型2:1矩阵与用户词长度、三表Schema/资产Store及参考图/全景/房型/Agent准入
- * [OUTPUT]: 对外提供Beta样本集、原图和墙线读取、自由生图整批共享提示词、功能准入、配置和飞书全景规则ID/版本/SHA冻结、两路并发及逐图归档。机位共享一次已确认推理，各模型独立成图。多角度冻结机位且只提交一次，复用同步失败的原结果并按原工作流约束恢复旧批次。
+ * [OUTPUT]: 对外提供Beta样本集、原图和墙线读取、自由生图整批共享提示词、功能准入、配置和飞书全景规则ID/版本/SHA冻结、两路并发及逐图归档。机位冻结整批风格并按同机位同风格共享推理，各模型独立成图。多角度冻结机位且只提交一次，复用同步失败的原结果并按原工作流约束恢复旧批次。
  * [POS]: src 的 批量跑图应用服务，隔离整批队列总数与正式生成服务单次批次语义，同机位共享分析，分别记录模型生成和飞书回读进度
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-
 import { normalizeBetaHousePlanInput, housePlanArchiveItem } from "./beta-house-plan.mjs";
-import { normalizeBetaFloorPlanCameraInput, floorPlanCameraArchiveItem } from "./beta-floor-plan-camera.mjs";
+import { normalizeBetaFloorPlanCameraInput, floorPlanCameraArchiveItem, restoreBetaFloorPlanCameraBatchStyle } from "./beta-floor-plan-camera.mjs";
 import { normalizeEmptyRoomType, normalizeEmptyRoomTypeDetail, EMPTY_ROOM_TYPE_DETAIL_MAX_LENGTH } from "./empty-room-type.mjs";
 import { normalizeBetaSampleImage, singleSharedImages } from "./beta-sample-store.mjs";
 import { REFERENCE_IMAGE_POLICY } from "./reference-image.mjs";
@@ -428,8 +427,9 @@ export function createBetaRunnerService({
     }));
     const publicResults = () => states.filter((state) => state.synced).map((state) => state.publicResult)
       .sort((left, right) => left.index - right.index);
+    const styleTemplate = batch.featureMode === "floorPlanCamera" ? batch.items[0].input.floorPlanCameraStyleTemplate : undefined;
     const snapshot = () => ({ batchId: batch.batchId, results: publicResults(), warnings: warnings(),
-      ...(batch.retryOfJobId ? { retryOfJobId: batch.retryOfJobId } : {}) });
+      ...(batch.retryOfJobId ? { retryOfJobId: batch.retryOfJobId } : {}), ...(styleTemplate ? { styleTemplate } : {}) });
     const accepted = jobs.enqueue(batch.jobId, {
       featureMode: batch.featureMode,
       stages: { generated: count("generated"), synced: count("synced") },
@@ -494,7 +494,7 @@ export function createBetaRunnerService({
                   if (imageTools.handles(batch.featureMode)) await imageTools.validateItem(batch, currentItem);
                   if (currentItem.input.postUpscaleWorkflowKey) createGenerationRequest(currentItem.input);
                   const housePlan = batch.featureMode === "housePlanLayout" ? await housePlanService.prepare(currentItem.input) : null;
-                  const camera = cameraAnalysis ? await floorPlanCameraService.prepare(currentItem.input) : null;
+                  const camera = cameraAnalysis ? await floorPlanCameraService.prepare(currentItem.input, currentItem.cameraStyleTemplate) : null;
                   const archiveItem = camera ? floorPlanCameraArchiveItem(currentItem, camera)
                     : housePlan ? housePlanArchiveItem(currentItem, housePlan) : currentItem;
                   state.stage = "archive";
@@ -695,6 +695,7 @@ export function createBetaRunnerService({
         throw inputError("重试批次与原任务不一致");
       }
       if (previousJob.total !== batch.items.length) throw inputError("重试必须保留原批次全部 Run");
+      if (batch.featureMode === "floorPlanCamera") restoreBetaFloorPlanCameraBatchStyle(batch.items, previousJob.result?.styleTemplate);
       const successful = new Map((previousJob.result?.results || []).map((result) => [result.index, result]));
       const states = batch.items.map((item, index) => {
         const result = successful.get(index);

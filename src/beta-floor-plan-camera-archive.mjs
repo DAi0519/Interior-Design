@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖主机位服务的实际标注、推理和成图回执，Beta 冻结机位与飞书附件字节
- * [OUTPUT]: 提供机位归档快照、直出原文摘要、原图与实际送模身份、两种模式回执及附件 SHA 验证
+ * [INPUT]: 依赖主机位服务的实际标注、推理和成图回执，Beta 冻结机位与风格身份、飞书附件字节
+ * [OUTPUT]: 提供机位归档快照、风格字段和回读、直出原文摘要、送模身份、模式回执及附件 SHA 验证
  * [POS]: src 的 Beta 平面图机位归档合同，不负责生成或飞书读写
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -20,6 +20,14 @@ const validCost = value => Number.isFinite(value) && value >= 0;
 const empty = value => value == null || value === "" || (Array.isArray(value) && value.length === 0);
 const receipt = value => value && (value.requestId === null || typeof value.requestId === "string")
   && value.usageCost && typeof value.usageCost === "object" && !Array.isArray(value.usageCost);
+const matchingStyleIdentity = (identity, code) => identity?.code === code && typeof code === "string"
+  && typeof identity.name === "string" && Boolean(identity.name.trim())
+  && Number.isSafeInteger(identity.version) && identity.version > 0 && code.endsWith(`@v${identity.version}`)
+  && validSha(identity.sha256);
+
+export function floorPlanCameraStyleArchiveFields(styleTemplate) {
+  return styleTemplate ? { "设计方式": "平台风格", "风格选择": `${styleTemplate.name} · v${styleTemplate.version}` } : {};
+}
 
 export function floorPlanCameraArchiveSnapshot(input) {
   if (input.featureMode !== "floorPlanCamera") return {};
@@ -31,6 +39,7 @@ export function floorPlanCameraArchiveSnapshot(input) {
       floorPlanCameraGenerationMode: "direct",
       floorPlanCameraDirectPromptSha256: digest(input.prompt),
     } : {}),
+    ...(input.styleCode ? { styleCode: input.styleCode, floorPlanCameraStyleTemplate: input.floorPlanCameraStyleTemplate } : {}),
     aspectRatio: input.aspectRatio,
     complexity: input.complexity,
     ...Object.fromEntries(shaFields.filter(key => input[key] !== undefined).map(key => [key, input[key]])),
@@ -39,6 +48,10 @@ export function floorPlanCameraArchiveSnapshot(input) {
 
 export function assertFloorPlanCameraArchiveInput(input) {
   const [image] = input.referenceImages || [];
+  if (input.styleCode && (input.floorPlanCameraGenerationMode === "direct"
+    || !matchingStyleIdentity(input.floorPlanCameraStyleTemplate, input.styleCode))) {
+    throw betaBaseContractError("平面图机位归档需要空间推理的冻结风格模板身份");
+  }
   if (input.referenceImages?.length !== 1 || input.styleReferenceImages?.length || input.lightingReferenceImages?.length
     || !shaFields.every(key => validSha(input[key]))) {
     throw betaBaseContractError("平面图机位归档需要唯一实际送模标注图和原图及标注摘要");
@@ -58,7 +71,13 @@ export function restoreFloorPlanCameraArchiveSnapshot(snapshot, stored) {
   if (!shaFields.every(key => validSha(actual?.[key]) && (snapshot[key] === undefined || snapshot[key] === actual[key]))) {
     throw betaBaseContractError("已有平面图机位结果缺少原图及实际送模摘要");
   }
-  return { ...snapshot, ...Object.fromEntries(shaFields.map(key => [key, actual[key]])) };
+  const identity = actual.floorPlanCameraStyleTemplate;
+  if (snapshot.styleCode !== actual.styleCode || (snapshot.styleCode
+    ? !matchingStyleIdentity(identity, snapshot.styleCode)
+      || snapshot.floorPlanCameraStyleTemplate && !isDeepStrictEqual(snapshot.floorPlanCameraStyleTemplate, identity)
+    : identity != null)) throw betaBaseContractError("已有平面图机位结果的风格模板与冻结配置不一致");
+  return { ...snapshot, ...Object.fromEntries(shaFields.map(key => [key, actual[key]])),
+    ...(identity ? { floorPlanCameraStyleTemplate: identity } : {}) };
 }
 
 export function verifyFloorPlanCameraArchive(fields, snapshot, { imageBytes, submittedBytes, completion } = {}) {
@@ -97,6 +116,13 @@ export function verifyFloorPlanCameraArchive(fields, snapshot, { imageBytes, sub
     || (Array.isArray(agentLabel) ? agentLabel.length !== 1 || agentLabel[0] !== result.agent.label : agentLabel !== result.agent.label)
     || !receipt(result.receipts?.agent)) {
     throw betaBaseContractError("平面图机位实际Prompt或推理回执与冻结配置不一致");
+  }
+  const style = snapshot.floorPlanCameraStyleTemplate;
+  if (snapshot.styleCode ? direct || !matchingStyleIdentity(style, snapshot.styleCode)
+    || !isDeepStrictEqual(result.styleTemplate, style)
+    || Object.entries(floorPlanCameraStyleArchiveFields(style)).some(([name, value]) => fields[name] !== value)
+    : style != null || result.styleTemplate != null || !empty(fields["设计方式"]) || !empty(fields["风格选择"])) {
+    throw betaBaseContractError("平面图机位实际风格模板或飞书风格字段与冻结配置不一致");
   }
   if (parameters.referenceImageCount !== 1 || actual.referenceImageCount !== 1
     || actual.referenceImageRole !== "camera-annotated-plan" || actual.generationMode !== "image-to-image"

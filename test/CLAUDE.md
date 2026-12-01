@@ -15,14 +15,15 @@ panorama-lighting-slot.prompt.txt: 用户审阅的四部分光影槽正文测试
 floor-plan-camera-prompt.test.mjs: Agent最低v2门槛、v9新编码与旧版隔离、默认和冻结版本读取、正文上架/版本SHA/下架重复漂移阻断与公开目录脱敏
 floor-plan-camera-visibility.test.mjs: 双侧近墙的画幅与远端平面命中点、三角内首墙可见区填色、矩形外框包住三角及取消后只移除矩形、旧 C 标记、画外墙线与原色像素、单侧遮挡与缺失命中回退
 floor-plan-camera-frame.test.mjs: 旧裁切参数阻断与历史归档兼容、共用送模图与双阶段几何取景、画外排除及空场保真、结果和归档，v9照片左右方向映射、显式取景距离与外框的推理说明、双语取景顺序及裁切和画外排除送模、移除固定收尾段并保留双侧近墙提示、不确定项隔离、单对象包装和顶层六项恢复、截断与缺项零生图、v8兼容、v10自然正文和用户原文兼容、成片方位清理、空白和无法确认守卫、摄影段随视野换算焦距、v11用户要求只由Agent转成成图正文、原文归档及实际成图词同文
-floor-plan-camera-ui.test.mjs: 父工作台参数与 START 挂载、任务反馈和结果显现、单张机位图准入及历史恢复、推理模型和提示词直出、风格模板提交与版本重选、单模型及多模型批次、GET 恢复与逐图归档重试
+floor-plan-camera-ui.test.mjs: 父工作台参数与 START 挂载、任务反馈、单张机位图准入和历史恢复、推理和直出、风格选择随推理提交与失效重选、按回执顺序展示成功与失败卡、多图公共信息去重和逐图差异可展开、结果视图收起底部提示、GET 恢复和独立逐图归档重试。逐图下载不改变画廊，成片参数可复用。
 floor-plan-camera-canvas-ui.test.mjs: 画幅几何、机位拖拽与键盘、墙线标注及遮挡回退、取景框与触屏握把调节、原图更换和相机参数准入，验证画布设置随请求冻结
-floor-plan-camera-ui-fixture.mjs: 独立/挂载内存DOM机位控制器及归档状态，提供图片、配置、机位标注与握把记录、显现回调、模型和风格选项及同源HTTP替身
+floor-plan-camera-ui-fixture.mjs: 独立/挂载内存DOM机位控制器及归档状态，提供图片、配置、机位标注与握把记录、显现回调、模型与风格下拉和同源HTTP替身，运行真实画廊构建并记录大图绑定和逐图下载。
 floor-plan-camera-qwen-ui.test.mjs: 主工作台机位目录选择 Qwen Image Edit 2511、固定 16:9/1K、裁剪冻结及推理/直出请求
 floor-plan-camera-service.test.mjs: 十模型HTTP验证Agent与生图共用唯一标注图、图生图路由、Banana Pro新旧ID权限及1K实际请求尺寸、GPT图像工具complexity；两字段JSON、取景距离与取景框准入、墙线可见区像素、画外原色和摄影要求、资产准入、两阶段回执与幂等、同图同词单次推理与部分失败
 floor-plan-camera-style.test.mjs: 共享风格目录、默认与直出隔离、版本化风格冻结、单次视觉请求同附完整 Style DNA 和机位标注图、逐图生图与归档身份脱敏；内存风格库与 HTTP 替身
 floor-plan-camera-direct.test.mjs: 主工作台机位提示词直出的输入准入、取景距离及无框图送模、Qwen仅在注入时可用/独立ComfyUI请求/裁剪送模与归档回执、多模型批次与同文归档、费用和只读恢复
-beta-floor-plan-camera.test.mjs: Beta机位独立配置、高清底图逐像素回读与墙线、取景距离及外框随任务和归档快照回读、含Banana Pro的混合模型复用一次 GPT 6.1 Sol 推理并核对实际ID和归档标签、提示词直出原文与无推理准入、逐Run出图费用及双附件归档校验、失败和冻结快照恢复
+beta-floor-plan-camera.test.mjs: Beta机位独立配置、高清底图逐像素回读与墙线、取景距离及外框随任务和归档快照回读、含Banana Pro的混合模型复用一次 GPT 6.1 Sol 推理并核对实际ID和归档标签、提示词直出原文与无推理准入、逐Run出图费用及双附件归档校验、失败和冻结快照恢复、风格冻结、逐图飞书归档和冷恢复。
+beta-floor-plan-camera-style-ui.test.mjs: 可搜索风格模板草稿恢复、整批选择、下架阻断、智能默认和直出省略模板
 beta-house-plan.test.mjs: DeepSeek Flash+v4纯正文到GPT2.6及同文归档； GPT2.6双模型准入/身份、实际标注附件字节与原件保留； 布局标注/版本/权限漂移阻断、单次执行与费用、同步恢复及Store字段/附件模拟回读
 house-plan.test.mjs: 纯文本/旧JSON兼容及未知设计字段保留、可选展示字段、Agent与生图指令隔离； 空/损坏/识图失败/截断零生图； 标注像素/颜色/安全转义及同图归档； 默认模型、Prompt版本/SHA与权限、费用回执及API隔离
 room-design-prompt-output.test.mjs: 共享design-prompt-output抽取后空房/旧房自由JSON与纯文本、三种风格输入及双Provider、原文前置/同文归档、缓存隔离和主动重算、空/损坏零出图、32000上限与白模/风格转换校验隔离；全部内存替身

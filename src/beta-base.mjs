@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖机位/多角度/户型布局归档合同、Beta附件操作、只读CLI连接重试、三表Schema及各功能归档合同
- * [OUTPUT]: 提供独立功能的冻结配置、实际指令/生成参数和附件回读，以及样本原图、机位结果校验和飞书全景规则ID/版本/SHA及已有成品旧合同/执行图恢复
+ * [OUTPUT]: 提供独立功能的冻结配置、实际指令/生成参数和附件回读，以及样本原图、机位结果及风格字段校验、飞书全景规则ID/版本/SHA及已有成品旧合同/执行图恢复
  * [POS]: src 的 批量跑图独立持久化边界，以样本集→样本→跑图明细组织资产，以测试时间分组隔离各批结果，并以飞书成功状态和结果附件回读共同裁决完成态
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -643,7 +643,8 @@ export function createBetaBaseStore({
       delete frozen["错误信息"];
       delete frozen["Prompt / 工作流版本"];
       const fieldsToRead = [...new Set([...Object.keys(frozen), "状态", "错误信息", "结果图", "输入图", "风格参考图",
-        "生成参数", "最终 Prompt", "尺寸", "时延（ms）", "费用（USD）", "Prompt融合", "Agent 编码", "Agent 版本", "Prompt / 工作流版本"])];
+        "生成参数", "最终 Prompt", "尺寸", "时延（ms）", "费用（USD）", "Prompt融合", "Agent 编码", "Agent 版本", "Prompt / 工作流版本",
+        ...(featureMode === "floorPlanCamera" && item.input.styleCode ? ["设计方式", "风格选择"] : [])])];
       const archived = await getRecord(run, config, config.tableId, candidate.recordId, fieldsToRead);
       const fields = archived?.fields || {};
       if (featureMode === "floorPlanCamera") {

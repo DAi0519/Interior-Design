@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 依赖共享工作台侧栏和功能目录、beta-layout.js 的窄屏面板与底部进度状态，以及原样本和批量配置
-  [OUTPUT]: 提供任务目录、同一表头下独立滚动的设置、样本与右侧任务进度、窄屏三面板切换、原页连接中心及跨列固定批次操作栏
+  [OUTPUT]: 提供任务目录、同一表头下独立滚动的设置、样本与右侧任务进度及机位整批风格选择、窄屏三面板切换、原页连接中心及跨列固定批次操作栏
   [POS]: public 的独立批量跑图配置与任务监控页，负责样本、生成设置、进度和异常预警可见性；飞书仍是结果真源，不承载 Style DNA 反推或 AI 评分
   [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -147,6 +147,7 @@
                       </div>
                       <label class="field"><span>生成模式</span><select id="betaCameraMode" aria-label="机位生成模式"></select></label>
                       <label id="betaCameraAgentField" class="field"><span>空间推理模型</span><select id="betaCameraAgent" aria-label="空间推理模型"></select></label>
+                      <label id="betaCameraStyleField" class="field"><span>风格模板</span><select id="betaCameraStyle" data-searchable="true" aria-label="风格模板" data-search-placeholder="搜索风格名称"></select></label>
                       <label id="betaCameraDirectPromptField" class="field hidden">
                         <span>整批提示词</span>
                         <textarea id="betaCameraDirectPrompt" rows="5" maxlength="4000" aria-required="true" placeholder="填写一条提示词，应用到整批机位图。"></textarea>
@@ -384,7 +385,7 @@
     </div>
 
     <script type="module" src="/app-update.js?v=5"></script>
-    <script type="module" src="/beta-app.js?v=75"></script>
+    <script type="module" src="/beta-app.js?v=76"></script>
     <script type="module" src="/feature-catalog.js?v=10"></script>
     <dialog id="featureCatalogDialog" class="feature-catalog-dialog" aria-labelledby="featureCatalogTitle">
       <header class="feature-catalog-header">

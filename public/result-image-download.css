@@ -1,0 +1,93 @@
+/*
+ * [INPUT]: 依赖结果图的独立预览与下载控件，以及 workbench.svg 的下载图标
+ * [OUTPUT]: 对外提供生成图右上角的小型下载键、独立触屏命中区以及悬停与键盘焦点
+ * [POS]: public 的共用逐图下载样式，由结果画廊及各专用画布使用
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+
+.result-image-download-surface {
+  position: relative;
+}
+
+.result-image-download-surface > .result-image-download {
+  --download-inset: 6px;
+  --download-hit-size: 44px;
+  --download-key-size: 24px;
+  --download-icon-size: 14px;
+  background: transparent;
+  border: 0;
+  box-sizing: border-box;
+  color: #28282c;
+  cursor: pointer;
+  display: block;
+  height: var(--download-hit-size);
+  inset: var(--download-inset) var(--download-inset) auto auto;
+  padding: 0;
+  position: absolute;
+  text-decoration: none;
+  width: var(--download-hit-size);
+  z-index: 4;
+}
+
+.result-image-download-surface > .result-image-download[hidden] {
+  display: none;
+}
+
+.result-image-download::before {
+  background: rgb(255 255 255 / 94%);
+  border: 1px solid rgb(32 32 36 / 14%);
+  border-radius: 5px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 16%);
+  box-sizing: border-box;
+  content: "";
+  height: var(--download-key-size);
+  inset: 0 0 auto auto;
+  pointer-events: none;
+  position: absolute;
+  width: var(--download-key-size);
+}
+
+.result-image-download > svg {
+  --download-icon-inset: calc((var(--download-key-size) - var(--download-icon-size)) / 2);
+  fill: none;
+  height: var(--download-icon-size);
+  inset: var(--download-icon-inset) var(--download-icon-inset) auto auto;
+  pointer-events: none;
+  position: absolute;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+  width: var(--download-icon-size);
+}
+
+.result-image-download:hover::before {
+  background: #f1f1f3;
+}
+
+.result-image-download-surface > .result-image-download:focus-visible {
+  outline: none;
+}
+
+.result-image-download:focus-visible::before {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+
+.result-image-download-surface > .result-image-download[aria-busy="true"] {
+  cursor: progress;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .result-image-download-surface > .result-image-download {
+    --download-hit-size: 24px;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .result-image-download-surface:hover > .result-image-download,
+  .result-image-download-surface > .result-image-download:focus-visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
