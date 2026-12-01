@@ -8,7 +8,7 @@
 - `package.json`：只定义 `release:check`、`release:pack`、`release:publish` 三个命令入口。
 - `scripts/release-check.mjs`：发布准入，检查 Git/package/lock、源码契约、疑似密钥、测试与生产依赖审计。
 - `scripts/release-pack.mjs`：先调用准入门，再用白名单 Git 快照完成真实 `npm ci`、启动冒烟并生成 ZIP、SHA-256 和 manifest。
-- `scripts/release-publish.mjs`：先调用打包器，再创建 GitHub 草稿 Release，核对提交与全部附件摘要，最后转正式并清理本地制品。
+- `scripts/release-publish.mjs`：打包并创建 GitHub 草稿 Release，校验全部附件，转正式后核对版本标签和主线，再回收当次临时分支与本地制品。
 - `scripts/release-files.mjs`：定义进入运行包的文件白名单、版本格式和制品名称。
 
 调用关系固定为 `release:publish → release:pack → release:check`；任一内层步骤失败，外层立即停止。
@@ -52,7 +52,7 @@ Agent对话仍位于独立分支，未纳入本版主支。发布包排除本机
 
 ## 一次发布
 
-1. 在独立 worktree/功能分支完成修改和验收。
+1. 在独立 worktree 完成修改和验收。使用当次临时发布分支时，分支名为 `codex/canvas-lab-v<version>` 或 `codex/canvas-lab-agent-v<version>`。
 2. 更新版本号，并核对 `package.json` 的 `releaseNotes` 只描述本次版本，再提交全部改动：
 
    ```bash
@@ -63,7 +63,7 @@ Agent对话仍位于独立分支，未纳入本版主支。发布包排除本机
    git commit -m "Release v$(node -p \"require('./package.json').version\")"
    ```
 
-3. 从干净提交执行自动发布命令：
+3. 将发布提交合入远端 `main`，然后从干净的发布工作树运行：
 
    ```bash
    npm run release:publish
@@ -71,8 +71,19 @@ Agent对话仍位于独立分支，未纳入本版主支。发布包排除本机
 
 该命令要求本机已安装并登录 GitHub CLI。它会先完整执行 `release:pack`，再创建草稿
 GitHub Release，逐项核对目标提交、附件名称、大小与 SHA-256；全部通过后才转为正式
-Release，并删除 `dist/` 中本次生成的三个本地制品。上传或校验失败时保留本地文件，
-且不会把未验证的草稿转为正式发布。
+Release。脚本再次核对正式 Release 和全部附件，确认 `origin` 的版本标签指向发布提交，
+且该提交已进入远端 `main` 后，再回收当前版本的临时发布分支。远端分支必须仍指向发布提交，
+删除时同时检查其提交未变化。本地工作树切换到同一提交的 detached HEAD，保留目录和已有文件。
+从 `main`、普通功能分支或 detached HEAD 发布时跳过分支清理。
+
+收尾完成后删除 `dist/` 中本次生成的三个制品。上传或校验失败时保留这些文件。
+正式发布已核验但临时分支清理未完成时，命令会分别报告两个状态并保留本地制品。
+排除阻塞原因后，从原发布工作树运行以下命令，重核正式版本及三个制品并继续清理。
+工作树已经分离时，脚本会查找唯一指向该提交的当次临时分支：
+
+```bash
+npm run release:publish -- --cleanup-branch
+```
 
 产物写入被 Git 忽略的 `dist/`：
 

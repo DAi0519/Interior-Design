@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 release-pack、release-files、app-version 展示标签、Git/GitHub CLI、package.json 与 dist 发布物
- * [OUTPUT]: 对外提供版本占用检查、带版本亮点的 Release 文案、制品校验及打包/上传/转正式/本地清理编排
+ * [OUTPUT]: 对外提供版本占用检查、带版本亮点的 Release 文案、制品校验及打包、发布、临时分支清理编排
  * [POS]: scripts 的对外发布边界，在本地发布准入之上增加显式且可验证的 GitHub 写操作
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -116,6 +116,80 @@ export function verifyRemoteRelease({
   return release.url;
 }
 
+function isReleaseBranch(branch, tag) {
+  return branch === `codex/canvas-lab-${tag}` || branch === `codex/canvas-lab-agent-${tag}`;
+}
+
+async function assertBranchWorktreeUse(run, branchRef, allowedCount = 0) {
+  const worktrees = await run("git", ["worktree", "list", "--porcelain", "-z"]);
+  const checkouts = worktrees.stdout.split("\0").filter((line) => line === `branch ${branchRef}`);
+  if (checkouts.length > allowedCount) {
+    throw new Error(`分支仍在其他工作树中使用：${branchRef}`);
+  }
+}
+
+export async function cleanupReleaseBranch({ branch, commit, tag, allowDetached = false }, run = execute) {
+  if (!isReleaseBranch(branch, tag)) return false;
+
+  const branchRef = `refs/heads/${branch}`;
+  const tagRef = `refs/tags/${tag}`;
+  const peeledTagRef = `${tagRef}^{}`;
+  const mainRef = "refs/heads/main";
+  await run("git", ["fetch", "--no-tags", "--no-write-fetch-head", "origin", mainRef]);
+  const remote = await run("git", ["ls-remote", "origin", mainRef, branchRef, tagRef, peeledTagRef]);
+  const refs = new Map(remote.stdout.trim().split("\n").filter(Boolean).map((line) => {
+    const [sha, ref] = line.split("\t");
+    return [ref, sha];
+  }));
+  if ((refs.get(peeledTagRef) ?? refs.get(tagRef)) !== commit) {
+    throw new Error(`${tag} 的远端标签未指向发布提交`);
+  }
+  if (!refs.has(mainRef)) throw new Error("远端 main 不存在");
+  if (refs.has(branchRef) && refs.get(branchRef) !== commit) {
+    throw new Error(`远端分支 ${branch} 已指向别的提交`);
+  }
+
+  const merged = await run("git", ["merge-base", "--is-ancestor", commit, refs.get(mainRef)], { allowFailure: true });
+  if (merged.code === 1) throw new Error("发布提交尚未合入远端 main");
+  if (merged.code !== 0) throw new Error(`无法核对远端 main：${merged.stderr.trim()}`);
+
+  const current = await run("git", ["branch", "--show-current"]);
+  const currentBranch = current.stdout.trim();
+  const head = await run("git", ["rev-parse", "HEAD"]);
+  const branchHead = await run("git", ["rev-parse", "--verify", branchRef]);
+  const status = await run("git", ["status", "--porcelain", "--untracked-files=all"]);
+  const detachedRetry = allowDetached && currentBranch === "";
+  if ((!detachedRetry && currentBranch !== branch) ||
+      head.stdout.trim() !== commit || branchHead.stdout.trim() !== commit || status.stdout.trim()) {
+    throw new Error(`当前工作树已变化，请检查 ${branch} 和未提交文件`);
+  }
+  await assertBranchWorktreeUse(run, branchRef, detachedRetry ? 0 : 1);
+
+  if (refs.has(branchRef)) {
+    const fetchUrl = await run("git", ["remote", "get-url", "origin"]);
+    const pushUrls = await run("git", ["remote", "get-url", "--push", "--all", "origin"]);
+    if (fetchUrl.stdout.trim() !== pushUrls.stdout.trim()) {
+      throw new Error("origin 的读取与推送地址不同，无法确认要清理同一个远端");
+    }
+    await run("git", ["push", `--force-with-lease=${branchRef}:${commit}`, "origin", `:${branchRef}`]);
+  }
+  if (!detachedRetry) {
+    const latest = await run("git", ["symbolic-ref", "HEAD"]);
+    const latestHead = await run("git", ["rev-parse", "HEAD"]);
+    if (latest.stdout.trim() !== branchRef || latestHead.stdout.trim() !== commit) {
+      throw new Error(`当前工作树已离开发布分支或发布提交：${branch}`);
+    }
+    await run("git", ["switch", "--detach"]);
+    if ((await run("git", ["rev-parse", "HEAD"])).stdout.trim() !== commit) {
+      throw new Error(`工作树在分离前已离开发布提交：${branch}`);
+    }
+  }
+  await assertBranchWorktreeUse(run, branchRef);
+  await run("git", ["update-ref", "--no-deref", "-d", branchRef, commit]);
+  await run("git", ["config", "--remove-section", `branch.${branch}`], { allowFailure: true });
+  return true;
+}
+
 async function describeArtifact(path) {
   const [bytes, info] = await Promise.all([readFile(path), stat(path)]);
   return {
@@ -165,19 +239,34 @@ async function assertPublishPrerequisites(tag) {
   });
 }
 
-async function publishRelease() {
+async function publishRelease({ cleanupOnly = false } = {}) {
   const packageInfo = parseJson(
     "package.json",
     await readFile(join(projectRoot, "package.json"), "utf8"),
   );
   const names = releaseArtifactNames(packageInfo.name, packageInfo.version);
   const tag = `v${packageInfo.version}`;
-  await assertPublishPrerequisites(tag);
-
-  process.stdout.write(`\n→ 打包并验证 ${tag}\n`);
-  await execute(process.execPath, ["scripts/release-pack.mjs"], { inherit: true });
-
+  let branch = (await execute("git", ["branch", "--show-current"])).stdout.trim();
   const commit = (await execute("git", ["rev-parse", "HEAD"])).stdout.trim();
+  if (cleanupOnly) {
+    if (!branch) {
+      const matches = await execute("git", [
+        "branch", "--format=%(refname:short)", "--points-at", commit, "--list",
+        `codex/canvas-lab-${tag}`, `codex/canvas-lab-agent-${tag}`,
+      ]);
+      const candidates = matches.stdout.trim().split("\n");
+      if (candidates.length === 1) [branch] = candidates;
+    }
+    if (!isReleaseBranch(branch, tag)) throw new Error(`请切回 ${tag} 的临时发布分支再清理`);
+  } else {
+    await assertPublishPrerequisites(tag);
+    process.stdout.write(`\n→ 打包并验证 ${tag}\n`);
+    await execute(process.execPath, ["scripts/release-pack.mjs"], { inherit: true });
+    if ((await execute("git", ["rev-parse", "HEAD"])).stdout.trim() !== commit) {
+      throw new Error("打包期间 HEAD 已变化，请从固定提交重新打包");
+    }
+  }
+
   const dist = join(projectRoot, "dist");
   const artifacts = await Promise.all([
     describeArtifact(join(dist, names.archive)),
@@ -185,26 +274,28 @@ async function publishRelease() {
     describeArtifact(join(dist, names.manifest)),
   ]);
 
-  process.stdout.write(`\n→ 上传 ${tag} 草稿 Release\n`);
-  await execute("gh", [
-    "release",
-    "create",
-    tag,
-    ...artifacts.map((artifact) => artifact.path),
-    "--draft",
-    "--target",
-    commit,
-    "--title",
-    `Canvas Lab ${formatAppVersion(tag)}`,
-    "--notes",
-    buildReleaseNotes({ highlights: packageInfo.releaseNotes, names, tag }),
-  ], { inherit: true });
+  if (!cleanupOnly) {
+    process.stdout.write(`\n→ 上传 ${tag} 草稿 Release\n`);
+    await execute("gh", [
+      "release",
+      "create",
+      tag,
+      ...artifacts.map((artifact) => artifact.path),
+      "--draft",
+      "--target",
+      commit,
+      "--title",
+      `Canvas Lab ${formatAppVersion(tag)}`,
+      "--notes",
+      buildReleaseNotes({ highlights: packageInfo.releaseNotes, names, tag }),
+    ], { inherit: true });
 
-  const draft = await readRelease(tag);
-  verifyRemoteRelease({ artifacts, commit, expectedDraft: true, release: draft, tag });
-  process.stdout.write("✓ 草稿附件名称、大小与 SHA-256 均通过远端校验\n");
+    const draft = await readRelease(tag);
+    verifyRemoteRelease({ artifacts, commit, expectedDraft: true, release: draft, tag });
+    process.stdout.write("✓ 草稿附件名称、大小与 SHA-256 均通过远端校验\n");
 
-  await execute("gh", ["release", "edit", tag, "--draft=false"]);
+    await execute("gh", ["release", "edit", tag, "--draft=false"]);
+  }
   const published = await readRelease(tag);
   const releaseUrl = verifyRemoteRelease({
     artifacts,
@@ -214,19 +305,39 @@ async function publishRelease() {
     tag,
   });
 
-  for (const artifact of artifacts) await rm(artifact.path);
-  process.stdout.write([
-    "✓ GitHub Release 已正式发布并删除本地制品",
-    `  ${releaseUrl}`,
-    "",
-  ].join("\n"));
+  process.stdout.write(`✓ GitHub Release 已正式发布，附件已校验\n  ${releaseUrl}\n`);
+  try {
+    if (await cleanupReleaseBranch({ branch, commit, tag, allowDetached: cleanupOnly })) {
+      process.stdout.write(`✓ 已回收临时发布分支 ${branch}\n`);
+    }
+  } catch (error) {
+    process.stderr.write(`\n临时发布分支清理未完成：${error.message}\n处理后在原发布工作树执行 npm run release:publish -- --cleanup-branch。\n`);
+    process.exitCode = 1;
+    return;
+  }
+
+  try {
+    for (const artifact of artifacts) await rm(artifact.path, { force: true });
+    process.stdout.write("✓ 已删除本地发布制品\n");
+  } catch (error) {
+    process.stderr.write(`\n本地发布制品清理未完成：${error.message}\n请检查 dist/ 中本次发布剩余的制品。\n`);
+    process.exitCode = 1;
+  }
 }
 
 const invokedDirectly = process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (invokedDirectly) {
-  publishRelease().catch((error) => {
-    process.stderr.write(`\n发布上传失败：${error.message}\n`);
+  const args = process.argv.slice(2);
+  const cleanupOnly = args.length === 1 && args[0] === "--cleanup-branch";
+  if (args.length > 0 && !cleanupOnly) {
+    process.stderr.write("用法：npm run release:publish [-- --cleanup-branch]\n");
     process.exitCode = 1;
-  });
+  } else {
+    publishRelease({ cleanupOnly }).catch((error) => {
+      const operation = cleanupOnly ? "发布收尾失败" : "发布上传失败";
+      process.stderr.write(`\n${operation}：${error.message}\n`);
+      process.exitCode = 1;
+    });
+  }
 }
