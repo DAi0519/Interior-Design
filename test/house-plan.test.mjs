@@ -57,6 +57,7 @@ test('同一带标注图实际送入Agent、生图及主工作台归档，原图
       assert.ok(request.prompt.includes(plan.layout_prompt)); assert.ok(!request.prompt.includes(asset.prompt)); assert.equal(request.images[0].image_url,prepared.imageUrl); assert.equal(request.n,1);
       const [w,h]=request.size.split('x').map(Number); const bytes=await image(w,h); return {images:[{url:`data:image/png;base64,${bytes.toString('base64')}`}],requestId:'image-id',usageCost:{costUsd:.02}}; }};
   const result=await executeHousePlan(prepared,{client,getModels,getPrompt,onCompiledPrompt:value=>{compiledPrompt=value;}}); assert.deepEqual(calls,['agent','image']);
+  assert.equal(result.compiledPrompt, compiledPrompt);
   assert.equal(result.featureMode,'housePlanLayout'); assert.equal(result.receipts.agent.requestId,'agent-id'); assert.equal(result.receipts.image.requestId,'image-id'); assert.deepEqual(JSON.parse(result.plan.layout_prompt),plan);
   const archive=floorPlanArchiveInput({featureMode:'housePlanLayout',jobId:'annotated-test',result,
     sourceImage:original.referenceImage,submittedImageUrl:prepared.imageUrl,

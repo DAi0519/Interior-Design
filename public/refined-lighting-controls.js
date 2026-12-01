@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 icons/refresh.svg 的共享刷新符号；依赖统一精模Prompt可用性/双图身份、多光影及预设执行能力/版本化预览、精模Flux双图能力及共享参考图上传、图标与图片策略
- * [OUTPUT]: 提供随光影标题排列的刷新入口；对外提供共享图卡/稳定预览、纯词仅卡片身份与旧规则草稿清理、双图Prompt身份、同网格无图选项/混合选择摘要、失效阻断和上传互斥。恢复冻结的光影设置和已验证参考图。
+ * [OUTPUT]: 提供独立参考图、光影选择与渲染方式分区及随光影标题排列的刷新入口；对外提供共享图卡/稳定预览、纯词仅卡片身份与旧规则草稿清理、双图Prompt身份、同网格无图选项/混合选择摘要、失效阻断和上传互斥。恢复冻结的光影设置和已验证参考图。
  * [POS]: public 的白模可选纯词/精模光影共享选择层，卡图由服务端读取、上传图直接参考，无选中高亮框或说明段，不持有Prompt正文或密钥
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -190,15 +190,15 @@ export function bindRefinedLightingControls({ root, onChange = () => {}, storage
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
       </button>
       <div data-lighting-grid class="refined-lighting-grid" role="group" aria-label="光影预设" hidden></div>
-      <div data-lighting-execution-field class="refined-lighting-execution-field" hidden>
-        <h3>渲染方式</h3>
-        <div class="refined-lighting-executions" role="group" aria-label="渲染方式">
-          <button type="button" class="feature-choice-option refined-lighting-execution-choice" role="radio" data-lighting-execution="prompt-only" aria-checked="true">仅提示词<span class="refined-lighting-execution-check" aria-hidden="true"></span></button>
-          <button type="button" class="feature-choice-option refined-lighting-execution-choice" role="radio" data-lighting-execution="prompt-and-reference" aria-checked="false">参考图迁移<span class="refined-lighting-execution-check" aria-hidden="true"></span></button>
-          <button type="button" class="feature-choice-option refined-lighting-execution-choice" role="radio" data-lighting-execution="prompt-with-reference" aria-checked="false">氛围词＋参考图<span class="refined-lighting-execution-check" aria-hidden="true"></span></button>
-        </div>
-      </div>
       <p data-lighting-error class="refined-render-error" role="status" hidden></p>
+    </section>
+    <section class="refined-lighting-section" data-lighting-execution-field aria-label="渲染方式" hidden>
+      <div class="section-heading"><h2>渲染方式</h2></div>
+      <div class="refined-lighting-executions" role="group" aria-label="渲染方式">
+        <button type="button" class="feature-choice-option refined-lighting-execution-choice" role="radio" data-lighting-execution="prompt-only" aria-checked="true">仅提示词<span class="refined-lighting-execution-check" aria-hidden="true"></span></button>
+        <button type="button" class="feature-choice-option refined-lighting-execution-choice" role="radio" data-lighting-execution="prompt-and-reference" aria-checked="false">参考图迁移<span class="refined-lighting-execution-check" aria-hidden="true"></span></button>
+        <button type="button" class="feature-choice-option refined-lighting-execution-choice" role="radio" data-lighting-execution="prompt-with-reference" aria-checked="false">氛围词＋参考图<span class="refined-lighting-execution-check" aria-hidden="true"></span></button>
+      </div>
     </section>`;
   const by = selector => root.querySelector(selector);
   if (optionalPreset) {

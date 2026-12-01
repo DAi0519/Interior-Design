@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖独立渲染台Prompt/归档Schema、共享氛围卡片、打光原图与typed几何、单次Sunburst及异步归档
- * [OUTPUT]: 含GPT2.6 Sunburst/Flare独立模型身份； 对外提供真实卡片目录/正文冻结重验、用户原文和typed控光前置的四风格单次编译、私有回执及已有结果归档工厂
+ * [OUTPUT]: 含GPT2.6 Sunburst/Flare独立模型身份； 对外提供真实卡片目录/正文冻结重验、用户原文和typed控光前置的四风格单次编译、私有回执及已有结果归档工厂，成功结果含实际送模提示词
  * [POS]: src 的AI渲染台应用服务，不串行调用精模；生成失败不自动重试，归档失败保留原生结果
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -179,7 +179,7 @@ export async function executeAiRenderStudio(prepared, { imageClient, getOneApiMo
     version: AI_RENDER_STUDIO_WORKFLOW_VERSION, workflowVersion: AI_RENDER_STUDIO_WORKFLOW_VERSION,
     promptCode: identity.code, promptVersion: identity.version, promptSha256: identity.sha256, promptSource: identity.source,
     submittedPromptSha256: digest(prompt), lightingPlanSha256: digest(JSON.stringify(lightingPlan)), syncMode };
-  const publicResult = { ...result, request: { ...result.request, feature: "ai-render-studio", materialMode, renderStyle, lightingPreset, syncMode },
+  const publicResult = { ...result, finalPrompt: prompt, request: { ...result.request, feature: "ai-render-studio", materialMode, renderStyle, lightingPreset, syncMode },
     upstream: { ...result.upstream, metadata },
     workflow: { key: "ai-render-studio", label: "AI渲染台", version: AI_RENDER_STUDIO_WORKFLOW_VERSION } };
   if (!scheduleSync) return publicResult;

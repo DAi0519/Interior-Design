@@ -64,7 +64,8 @@ test("平台风格通过独立风格转换 Agent 与指定版本融合，复用�
   assert.equal(calls.sync[0].workflow.batchCount, 2);
   assert.equal(calls.sync[0].sourcePrompt, "采用温暖木色");
   assert.equal(JSON.stringify(result).includes("server-only"), false);
-  assert.equal(JSON.stringify(result).includes(agentOutput.generation_requirement), false);
+  assert.equal(result.finalPrompt, calls.sync[0].finalPrompt);
+  assert.ok(result.finalPrompt.includes(agentOutput.generation_requirement));
 });
 
 test("参考图只进入风格转换参考图 Agent，不读取风格库且最终出图只接收空间主图", async () => {

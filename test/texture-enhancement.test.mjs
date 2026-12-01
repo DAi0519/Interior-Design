@@ -90,7 +90,8 @@ test("质感增强逐字使用指定正文，忽略页面词/环境/六预设及
     assert.equal(fields["原始 Prompt"], "");
     assert.equal("Prompt融合" in fields, false);
     assert.equal(result.prompt.code, "texture-render-enhancement");
-    assert.doesNotMatch(JSON.stringify(result), /在保持原有空间结构|客户端/);
+    assert.equal(result.finalPrompt, TEXTURE_ENHANCEMENT_PROMPT.prompt);
+    assert.doesNotMatch(JSON.stringify({ ...result, finalPrompt: undefined }), /在保持原有空间结构|客户端/);
   }
 });
 

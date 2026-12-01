@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖精模常显图卡控制器、实际模型目录与请求投影，以及内存DOM/上传替身
- * [OUTPUT]: 验证纯词仅卡片身份/旧规则草稿迁移、共享小勾/名称/光影数量、失效阻断/预览复用、光影×方式分流和上传互斥
+ * [OUTPUT]: 验证光影选择与渲染方式独立分区、纯词身份、共享小勾、失效阻断、光影×方式分流和上传互斥
  * [POS]: test 的精模光影库浏览器合同验证，不访问飞书或调用图像模型
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -351,7 +351,13 @@ test("图卡默认收在选择入口，栏内三列展开，选后以缩略图�
   assert.equal(f.node("[data-lighting-selected-preview]").hidden, false);
   assert.match(f.node("[data-lighting-selected-preview]").src, /id=preset-soft&version=2&sha256=b{64}$/);
   assert.equal(f.node("[data-lighting-input]").disabled, false, "选预设后仍允许上传替换来源");
-  assert.match(f.root.innerHTML, /data-lighting-grid[^>]*hidden><\/div>\s*<div data-lighting-execution-field/, "渲染方式位于折叠面板外");
+  const sections = f.root.innerHTML.match(/<section\b[^>]*>[\s\S]*?<\/section>/g) || [];
+  assert.equal(sections.length, 3);
+  const [referenceSection, presetSection, executionSection] = sections;
+  assert.match(referenceSection, /<section[^>]*data-lighting-reference/);
+  assert.match(presetSection, /<section[^>]*data-lighting-preset-section[\s\S]*data-lighting-grid[\s\S]*<p data-lighting-error[^>]*><\/p>\s*<\/section>$/);
+  assert.doesNotMatch(presetSection, /data-lighting-execution-field/);
+  assert.match(executionSection, /<section[^>]*data-lighting-execution-field[^>]*aria-label="渲染方式"[^>]*hidden[\s\S]*class="section-heading"[\s\S]*<h2>渲染方式<\/h2>/);
   const refresh = fixture(null, { withConfigRefresh: true });
   assert.match(refresh.root.innerHTML, /data-config-refresh/);
   assert.doesNotMatch(f.root.innerHTML, /data-config-refresh/, "Beta无全局刷新处理器时不渲染死按钮");

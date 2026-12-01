@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 ai-render-studio.css 的无外框嵌入结果面、工作台参数、共享上传、下拉、START及生图反馈样式
- * [OUTPUT]: 提供逐角色控件、人数宠物与年龄性别的同行文字基线、两行两列的出图设置、模型多选菜单、共享结果区内距和合成回执排版
+ * [OUTPUT]: 参数分区继承共享距离与分隔线； 提供逐角色控件、人数宠物与年龄性别的同行文字基线、两行两列的出图设置、模型多选菜单、共享结果区内距和原渲染参数排版
  * [POS]: public 的人物宠物合成局部样式，主工作台负责参数伸缩、抽屉和START停靠
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -12,9 +12,9 @@
   overflow: visible;
   overscroll-behavior: auto;
 }
-.scene-cast-settings > .panel-section { padding-block: 12px; }
 .scene-cast-source .reference-drop-zone small { font-size: 9px; }
 .scene-cast-fields { display: grid; gap: 12px; min-width: 0; }
+.scene-cast-fields > .section-heading { margin-block-end: 0; }
 .scene-cast-roles { display: grid; gap: 12px; min-inline-size: 0; }
 .scene-cast-settings textarea {
   box-sizing: border-box;
@@ -146,12 +146,6 @@
 .scene-cast-progress p:not(.generation-feedback-text) { color: var(--muted); font-size: 12px; line-height: 1.8; margin: 0; overflow-wrap: anywhere; }
 .scene-cast-results { padding: 16px; }
 .scene-cast-results > .error-state { margin: auto; }
-.scene-cast-details.result-card-details > dl { gap: 6px; margin-block-end: 0; }
-.scene-cast-details.result-card-details > dl > div {
-  align-items: baseline;
-  column-gap: 12px;
-  grid-template-columns: min(7em, 35%) minmax(0, 1fr);
-}
 .scene-cast-result-status { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
 .scene-cast-actions .studio-error, .scene-cast-settings .studio-error { color: var(--danger); font-size: 11px; line-height: 1.65; margin: 8px 0; overflow-wrap: anywhere; }
 .scene-cast-actions .studio-secondary { margin-top: 8px; width: 100%; }

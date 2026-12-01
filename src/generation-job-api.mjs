@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖美化六档规范化/白模纯词/光影转换/精模及全景光影版本SHA准备、独立超分双噪声合同、GPT打光/多光源准入、生成服务、任务注册表、Flux后置超分身份及尺寸规划、模型目录、Schema与JSON读写
- * [OUTPUT]: 含GPT2.6 Sunburst/Flare独立模型身份； 对外提供独立超分双噪声入队前400准入及数值冻结、Flux4K/6K后置超分身份冻结与Agent/收费前尺寸准入、局部消除操作冻结、运行进程功能及美化/全景多光影能力目录、各组合限额、打光正文/飞书全景规则身份冻结和任务入队/查询。图片工具同一配置可生成 1–4 张，保留逐张结果与归档身份。
+ * [OUTPUT]: 提供可按任务查询的历史精模归档恢复、独立超分数值冻结、GPT2.6 Sunburst/Flare 模型身份、Flux 后置超分准入、局部消除和打光身份、全景与美化多光影能力与任务入队/查询。图片工具同一配置可生成 1–4 张，保留逐张结果与归档身份。
  * [POS]: src 的日常生图 HTTP 适配层，从 server.mjs 抽离以给 Beta跑图独立 API 留出根入口边界，并作为前台提交到飞书同步的后端准入门
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -73,12 +73,33 @@ export function createGenerationJobApiHandler({
   prepareWhiteModelLighting = prepareWhiteModelLightingInput,
   prepareEffectBeautificationLighting = prepareEffectBeautificationLightingInput,
   prepareLightingTransfer = prepareLightingTransferInput,
+  recoverRefined = null,
   getImageOutpaintConfig = async () => publicImageOutpaintConfig(),
   readJson,
   sendJson,
   verifySyncContract = async () => {},
 }) {
+  const recoveries = new WeakMap();
   return async function handleGenerationJobApi(request, response, pathname) {
+    const recoveryRoute = /^\/api\/generation-jobs\/(generation-[A-Za-z0-9-]{12,80})\/recovery$/.exec(pathname);
+    if (request.method === "GET" && recoveryRoute) {
+      const job = generationJobs.get(recoveryRoute[1]);
+      if (!recoverRefined || job?.featureMode !== "refinedModel" || job.status !== "success" || !job.result?.outcomes?.length) {
+        sendJson(response, 404, { error: "暂无可恢复的精模结果" });
+        return true;
+      }
+      let pending = recoveries.get(job.result);
+      if (!pending) {
+        pending = Promise.resolve().then(() => recoverRefined(job.result.outcomes));
+        recoveries.set(job.result, pending);
+      }
+      const recovery = await pending.catch(() => null);
+      if (!recovery?.source || recovery.entries.length < job.result.outcomes.filter(outcome => outcome.status === "fulfilled").length) {
+        recoveries.delete(job.result);
+      }
+      sendJson(response, 200, { recovery });
+      return true;
+    }
     if (request.method === "GET" && pathname.startsWith("/api/generation-jobs/")) {
       const jobId = decodeURIComponent(pathname.slice("/api/generation-jobs/".length));
       const job = generationJobs.get(jobId);

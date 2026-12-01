@@ -232,5 +232,9 @@ test("真实API生成后同步失败可单独重试，GET映射最新同步状�
   assert.equal(handler.hasActiveJobs(), false);
   assert.equal(fixture.calls.length, 1);
   assert.equal(lark.records.size, 1);
-  assert.doesNotMatch(JSON.stringify(success), /PRIVATE_|compiledPrompt|snapshot|finalPrompt/);
+  const { finalPrompt, ...publicResult } = success.result;
+  assert.equal(finalPrompt, fixture.calls[0].prompt);
+  assert.equal(failed.result.finalPrompt, finalPrompt);
+  assert.equal([...lark.records.values()][0]["最终 Prompt"], finalPrompt);
+  assert.doesNotMatch(JSON.stringify({ ...success, result: publicResult }), /PRIVATE_|compiledPrompt|snapshot|finalPrompt/);
 });

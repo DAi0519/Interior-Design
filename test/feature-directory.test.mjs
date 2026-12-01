@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、node:fs 与生图工作台入口/主题 CSS、共享画布控件样式
- * [OUTPUT]: 验证静态首页首帧、默认折叠目录、底栏、生成记录入口约定、功能参数草稿、原生画布退场、查找与参数栏、无标题带结果和反推画布
+ * [OUTPUT]: 验证静态首页、默认目录、底栏、生成记录、参数草稿、精模分区、画布退场与参数栏展开箭头
  * [POS]: test 的生图工作台信息架构回归测试，不创建 DOM 或发送请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -74,7 +74,11 @@ test("功能目录与参数分别滚动，收起侧栏时保留查找入口，�
   const grip = panelCss.match(/^\.workspace-panel-grip\s*\{([^}]+)\}/m)?.[1] || "";
   assert.match(grip, /\binline-size: 2px;/);
   assert.doesNotMatch(grip, /\bborder|box-shadow/);
-  assert.equal((html.match(/aria-controls="configurationPanel"/g) || []).length, 1);
+  const restore = html.match(/<button id="workspacePanelRestore"[^>]*>[\s\S]*?<\/button>/)?.[0] || "";
+  assert.match(restore, /type="button"/);
+  assert.match(restore, /aria-label="展开参数"/);
+  assert.match(restore, /aria-controls="configurationPanel" hidden/);
+  assert.match(restore, />\s*<svg[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/svg>\s*<\/button>/);
   assert.doesNotMatch(html, /workspaceParametersToggle|workspace-parameters-toggle/);
   const mobileLauncher = html.match(/<button id="workspacePanelOpen"[^>]*>[\s\S]*?<\/button>/)?.[0] || "";
   assert.match(mobileLauncher, /<span class="workspace-panel-launcher-label">参数配置<\/span>/);
@@ -105,16 +109,31 @@ test("目录文字保持可读尺寸并与品牌共用内容内距", async () =>
 });
 
 test("主标题、参数内容和底部动作都使用同一个侧边距", async () => {
-  const [panel, responsive, refined, host] = await Promise.all([
-    "workspace-panel.css", "workspace-panel-responsive.css", "refined-lighting-controls.css", "ai-render-studio-host.css",
+  const [panel, responsive, sections, base] = await Promise.all([
+    "workspace-panel.css", "workspace-panel-responsive.css", "parameter-section.css", "styles.css",
   ].map((file) => readFile(new URL(`../public/${file}`, import.meta.url), "utf8")));
   assert.match(panel, /--workspace-parameter-inset: 16px;/);
   assert.match(panel, /\.workbench-shell > \.workspace-topbar\s*\{\s*padding-inline-start: var\(--workspace-parameter-inset\);/);
   assert.match(panel, /#configurationPanel > \.workspace-panel-header\s*\{[^}]*padding-inline: var\(--workspace-parameter-inset\);/);
   assert.match(panel, /#configurationPanel > \.action-section\s*\{[^}]*padding: 12px var\(--workspace-parameter-inset\);/);
   assert.doesNotMatch(responsive, /\.panel-section\s*\{[^}]*padding-inline:/);
-  assert.match(refined, /#refinedRenderSection > \.refined-lighting-section\s*\{[^}]*var\(--workspace-parameter-inset,/);
-  assert.match(host, /#housePlanSettingsMount > \.house-plan-settings-scroll > section,[^{]*\{[^}]*var\(--workspace-parameter-inset,/);
+  assert.match(base, /@import url\("\/parameter-section\.css\?v=\d+"\);/);
+  assert.match(sections, /:where\(\.panel-section, \.panel-section-group > section\)\s*\{[^}]*padding-inline: var\(--parameter-section-inset, var\(--workspace-parameter-inset, 16px\)\);/);
+});
+
+test("精模光影、补充要求和 Prompt 分区独立，首页把单独的补充要求移至对话", async () => {
+  const [html, params] = await Promise.all(["index.html", "home-image-chat-parameters.js"].map(file =>
+    readFile(new URL(`../public/${file}`, import.meta.url), "utf8")));
+  const sections = [...html.matchAll(/<section id="(refinedRenderSection|refinedSupplementSection|refinedPromptSection)"[^>]*>[\s\S]*?<\/section>/g)];
+  assert.deepEqual(sections.map(([, id]) => id), ["refinedRenderSection", "refinedSupplementSection", "refinedPromptSection"]);
+  const [[lighting], [supplement], [prompt]] = sections;
+  assert.match(lighting, /class="[^"]*\bpanel-section-group\b/);
+  assert.match(supplement, /class="[^"]*\bpanel-section\b[^"]*"[^>]*>[\s\S]*补充要求[\s\S]*id="refinedPromptCount"[\s\S]*<textarea id="refinedPromptInput"/);
+  assert.match(supplement, /\bdata-parameter-prompt\b/);
+  assert.doesNotMatch(supplement, /refinedPromptVersionSelect|refreshRefinedPromptButton/);
+  assert.match(prompt, /class="[^"]*\bpanel-section\b[^"]*"[^>]*>[\s\S]*精模 Prompt[\s\S]*id="refreshRefinedPromptButton"[\s\S]*id="refinedPromptAvailability"[\s\S]*id="refinedPromptVersionSelect"[\s\S]*id="refinedPromptNote"/);
+  assert.doesNotMatch(prompt, /refinedPromptInput|补充要求/);
+  assert.match(params, /closest\("\[data-parameter-prompt\]"\)/);
 });
 
 test("生成与风格反推右侧直接进入内容，保留底部新对话和发送", async () => {

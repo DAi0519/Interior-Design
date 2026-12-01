@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 AI 渲染台页面脚本和图片准入、共享光影和反馈、带画布节点查找的内存 DOM 与 HTTP/存储/时钟替身
- * [OUTPUT]: 验证光影、风格、控光、单次提交、批次卡片的冻结原图和共享信息行、逐图下载与归档，以及参数复用和只读恢复
+ * [INPUT]: 依赖 AI 渲染台页面脚本、成片面板和图片准入、共享光影和反馈、带画布节点查找的内存 DOM 与 HTTP/存储/时钟替身
+ * [OUTPUT]: 验证光影、风格、控光、单次提交、逐图全部参数与实际提示词、无批次规格底栏、冻结原图、逐图下载、归档和复用恢复
  * [POS]: test 的AI渲染台用户交互回归，运行实际页面脚本，不访问浏览器、网络、付费模型或飞书
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -8,8 +8,10 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
-import { RELIGHT_IMAGE_POLICY, RELIGHT_MODEL_KEY, relightImageIssue } from "../public/image-relight-geometry.js";
+import { RELIGHT_ACTIONS, RELIGHT_IMAGE_POLICY, RELIGHT_MODEL_KEY, RELIGHT_MODES, RELIGHT_ORIGINAL_LIGHT_ACTIONS, RELIGHT_TYPES, relightImageIssue } from "../public/image-relight-geometry.js";
+import { RELIGHT_BLEND_MODES } from "../public/image-relight-presets.js";
 import { comparisonMedia } from "../public/generation-results.js";
+import { createImageResultCard, resultOutputSpecs, showResultGallery, submittedImagePrompt } from "../public/result-receipt.js";
 
 const [page, script] = await Promise.all([
   readFile(new URL("../public/ai-render-studio.html", import.meta.url), "utf8"),
@@ -45,16 +47,28 @@ async function fixture(respond, { savedJobId, configuration = config } = {}) {
         } };
     }
     get ownerDocument() { return document; }
+    get nextElementSibling() {
+      const siblings = this.parentElement?.children;
+      return siblings?.[siblings.indexOf(this) + 1] ?? null;
+    }
     set src(value) { this.imageUrl = value; this.srcWrites += 1; }
     get src() { return this.imageUrl; }
     set innerHTML(value) { this.children = []; this.append(...parse(value)); }
     append(...nodes) { this.children.push(...nodes); for (const node of nodes) node.parentElement = this; }
     replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
     prepend(...nodes) { this.children.unshift(...nodes); for (const node of nodes) node.parentElement = this; }
+    after(node) {
+      const parent = this.parentElement;
+      if (!parent) return;
+      node.remove();
+      parent.children.splice(parent.children.indexOf(this) + 1, 0, node);
+      node.parentElement = parent;
+    }
     setAttribute(name, value) { this.attributes.set(name, String(value)); }
     removeAttribute(name) { this.attributes.delete(name); if (name === "src") this.imageUrl = undefined; }
     querySelector(selector) {
       if (selector.startsWith("#")) return ids.get(selector.slice(1));
+      if (selector === ".result-receipt") return childWithClass(this, "result-receipt") || null;
       if (!this.queries.has(selector)) this.queries.set(selector, new Node());
       return this.queries.get(selector);
     }
@@ -68,7 +82,11 @@ async function fixture(respond, { savedJobId, configuration = config } = {}) {
     }
     dispatchEvent(event) { void this.fire(event.type); }
     click() { if (this.tagName === "a") downloads.push({ href: this.href, download: this.download }); }
-    remove() { if (this.parentElement) this.parentElement.children = this.parentElement.children.filter(child => child !== this); }
+    remove() {
+      if (!this.parentElement) return;
+      this.parentElement.children = this.parentElement.children.filter(child => child !== this);
+      this.parentElement = null;
+    }
     focus() {}
   }
   function parse(html) {
@@ -93,11 +111,13 @@ async function fixture(respond, { savedJobId, configuration = config } = {}) {
   }
   parse(page);
   const document = { body: new Node("body"), hidden: false, createElement: tag => new Node(tag),
+    createElementNS: (_namespace, tag) => new Node(tag),
     getElementById: id => ids.get(id), querySelectorAll: selector => selector === "[id]" ? [...ids.values()] : selector === "[data-render-style]" ? styles : [],
     querySelector: selector => styles.find(node => node.dataset.renderStyle === selector.match(/data-render-style="([^"]+)"/)?.[1]),
     addEventListener() {} };
   const context = vm.createContext({ document, location: { href: "http://localhost/ai-render-studio.html?embedded=1", search: "?embedded=1", origin: "http://localhost" },
-    URL, URLSearchParams, Event, RELIGHT_IMAGE_POLICY, RELIGHT_MODEL_KEY, relightImageIssue,
+    URL, URLSearchParams, Event, RELIGHT_ACTIONS, RELIGHT_IMAGE_POLICY, RELIGHT_MODEL_KEY, RELIGHT_MODES,
+    RELIGHT_ORIGINAL_LIGHT_ACTIONS, RELIGHT_TYPES, RELIGHT_BLEND_MODES, relightImageIssue,
     window: { addEventListener(name, callback) { windowEvents.set(name, callback); } },
     sessionStorage: { getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) },
     crypto: { randomUUID: () => `00000000-0000-4000-8000-${String(++uuidSequence).padStart(12, "0")}` },
@@ -122,7 +142,7 @@ async function fixture(respond, { savedJobId, configuration = config } = {}) {
         });
       } };
     },
-    comparisonMedia,
+    comparisonMedia, createImageResultCard, resultOutputSpecs, showResultGallery, submittedImagePrompt,
     bindRefinedLightingControls({ onChange }) {
       let selection = { mode: "unselected" };
       selectLighting = value => { selection = value; onChange(); };
@@ -162,6 +182,7 @@ const archiveRetry = (card) => childWithClass(card, "studio-sync").children[2];
 
 test("批次部分成功逐张展示、下载及归档，复用返回控光不提交", async () => {
   const first = { ...output, durationMs: 46200, request: { ...output.request, model: "GPT Image 2.5 Sunburst" },
+    finalPrompt: "最终实际送模词\n  保留行首空格",
     sync: { status: "success", recordUrl: "https://example.feishu.cn/base/first" } };
   const third = { ...output, images: [{ url: "data:image/png;base64,dGhpcmQ=" }], sync: { status: "failed", error: "附件待补传" } };
   let jobId;
@@ -195,7 +216,19 @@ test("批次部分成功逐张展示、下载及归档，复用返回控光不�
   assert.equal(identity.children[0].textContent, "GPT Image 2.5 Sunburst · 第 1 张");
   assert.equal(identity.children[1].textContent, "46.2 秒");
   assert.equal(childWithClass(thirdCard, "result-card-duration"), undefined);
-  assert.match(childWithClass(firstCard, "result-card-meta").textContent, /1024 × 592 · PNG/);
+  assert.equal(gallery.children.length, 3);
+  assert.ok(!gallery.nextElementSibling?.classList.contains("result-specs-dock"));
+  assert.equal(childWithClass(gallery, "result-batch-meta"), undefined);
+  for (const card of [firstCard, thirdCard]) {
+    const details = childWithClass(card, "result-receipt-details");
+    assert.match(details.children[0].textContent, /^全部参数/);
+    const rows = childWithClass(details, "result-receipt-parameters").children;
+    const params = Object.fromEntries(rows.flatMap((row, index) => row.tagName === "dt" ? [[row.textContent, rows[index + 1].textContent]] : []));
+    assert.equal(params.成图尺寸, "1024 × 592");
+    assert.equal(params.格式, "PNG");
+  }
+  assert.equal(childWithClass(firstCard, "result-final-prompt").textContent, first.finalPrompt);
+  assert.equal(childWithClass(thirdCard, "result-final-prompt"), undefined);
   const archive = childWithClass(actions, "result-card-sync");
   assert.equal(archive.children[1].textContent, "飞书记录");
   assert.equal(archive.children[1].href, first.sync.recordUrl);
@@ -218,8 +251,9 @@ test("批次部分成功逐张展示、下载及归档，复用返回控光不�
   f.node("studioRenderStyle").value = "soft";
   await f.node("studioRenderStyle").fire("change");
   f.node("studioPrompt").value = "新要求";
-  assert.equal(f.node("studioResultActions").hidden, false);
-  await f.node("studioReuse").fire("click");
+  const reuse = childWithClass(thirdCard, "result-reuse-button");
+  assert.equal(reuse.disabled, false);
+  await reuse.fire("click");
   assert.equal(f.node("studioSourceThumbnail").src, source.dataUrl);
   assert.equal(f.node("studioPreviewPanel").hidden, false);
   assert.equal(f.node("studioImageCount").value, "3");
@@ -306,8 +340,10 @@ test("图已生成仍继续GET同步pending到success，不重新提交生成或
   assert.equal([...f.timers.values()].filter(timer => timer.delay === 1800).length, 0);
 });
 
-test("大图对比使用本次任务冻结的原图，刷新恢复时仍可打开单张结果", async () => {
-  const f = await fixture(async call => ({ job: { jobId: call.body.jobId, status: "success", result: output } }));
+test("大图对比使用冻结原图，恢复后仍可预览和查看原任务参数", async () => {
+  const captured = { ...output, request: { ...output.request, lightingPreset: null, originalLights: { action: "darken", amount: 0.4 } },
+    upstream: { metadata: { lightCount: 1, lights: [{ action: "brighten", type: "point", mode: "lightOnly", kelvin: 4100 }] } } };
+  const f = await fixture(async call => ({ job: { jobId: call.body.jobId, status: "success", result: captured } }));
   await f.upload(); await f.submit();
   const card = studioCard(f);
   await childWithClass(card, "result-compare-button").fire("click");
@@ -319,11 +355,21 @@ test("大图对比使用本次任务冻结的原图，刷新恢复时仍可打�
   assert.ok(opened.comparison.media.classList.contains("comparison-active"));
 
   const savedJobId = f.posts()[0].body.jobId;
-  const restored = await fixture(async () => ({ job: { jobId: savedJobId, status: "success", result: output } }), { savedJobId });
+  const restored = await fixture(async () => ({ job: { jobId: savedJobId, status: "success", result: captured } }), { savedJobId });
   await restored.settle();
   await cardImage(studioCard(restored)).fire("click");
   assert.equal(restored.viewerPreviews[0].src, output.images[0].url);
   assert.equal(restored.viewerPreviews[0].comparison, null);
+  const receipt = studioCard(restored);
+  assert.equal(childWithClass(receipt, "result-receipt-details").children[0].textContent, "全部参数");
+  const rows = childWithClass(receipt, "result-receipt-parameters").children;
+  const params = Object.fromEntries(rows.flatMap((row, index) => row.tagName === "dt" ? [[row.textContent, rows[index + 1].textContent]] : []));
+  assert.equal(params.渲染风格, "写实摄影");
+  assert.equal(params.光影, "原光影");
+  assert.equal(params.整体减弱幅度, "40%");
+  assert.equal(params["标注 1"], "新增光源 · 点光源 · 只调整光照 · 色温 4100 K");
+  assert.equal(params.模型原图, undefined, "无原图的历史任务不补当前草稿的文件名");
+  assert.equal(childWithClass(receipt, "result-final-prompt"), undefined);
   assert.equal(restored.posts().length, 0);
 });
 

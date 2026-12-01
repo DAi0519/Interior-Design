@@ -1,10 +1,9 @@
 /**
  * [INPUT]: 依赖工作台银灰/选择控件令牌、共享摄影机球结构、绘制位置与多角度对话画布面板
- * [OUTPUT]: 提供多角度与家具图片的共享机位编辑、触屏微调，以及多角度首页画布自适应与输出读数
+ * [OUTPUT]: 镜头设置标题和内距继承共享参数分区； 提供多角度与家具图片的共享机位编辑、触屏微调，以及多角度首页画布自适应与输出读数
  * [POS]: public 的银灰摄影机球样式，作用于 AI 编辑多角度和 AI 渲染家具宣传图的图片取景
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-#imageMultiAngleSection { padding-top:16px; }
 :is(#imageMultiAngleSection, #imageMultiAngleWorkspace, #furniturePhotoCamera, #furniturePhotoViewport) {
   --camera-border: #d9dade;
   --camera-muted: #6b6d74;
@@ -12,7 +11,6 @@
 }
 :is(#imageMultiAngleSection, #imageMultiAngleWorkspace, #furniturePhotoCamera, #furniturePhotoViewport) button { font:inherit; color:var(--text); cursor:pointer; }
 :is(#imageMultiAngleSection, #imageMultiAngleWorkspace, #furniturePhotoCamera, #furniturePhotoViewport) svg { flex:none; vertical-align:middle; pointer-events:none; }
-:is(#imageMultiAngleSection, #furniturePhotoCamera) .section-heading { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
 :is(#imageMultiAngleSection, #furniturePhotoCamera) .cs-reset { display:inline-flex; align-items:center; gap:5px; border:0; background:transparent; padding:4px 0 4px 8px; color:var(--camera-muted); font-size:12px; }
 :is(#imageMultiAngleSection, #furniturePhotoCamera) .cs-reset svg { width:13px; height:13px; }
 :is(#imageMultiAngleSection, #furniturePhotoCamera) .cs-label { margin-bottom:8px; color:var(--text); font-size:12px; font-weight:500; }

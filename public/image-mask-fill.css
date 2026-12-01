@@ -1,17 +1,15 @@
 /**
  * [INPUT]: 依赖二次编辑语义控件、共享workspace主画布组合层与工作台银灰令牌
- * [OUTPUT]: 对外提供分组20px/组内8px节奏、模型/方式/输出质量表单、物品/材质参考用途、参考图、选择与按压反馈、大画布及触屏画笔/蓝色定位轮廓样式
+ * [OUTPUT]: 对外提供编辑设置、参考用途、参考图、指令、出图与遮罩分区，以及选择与按压反馈、大画布和触屏画笔样式
  * [POS]: public 的二次编辑视觉层，复用共享控件和黑白选中态
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-.mask-fill-settings { display: grid; gap: 20px; min-width: 0; }
-.mask-fill-settings > .section-heading { margin-bottom: 0; }
+.mask-fill-settings { min-width: 0; }
 .mask-fill-settings .field { display: grid; gap: 8px; min-width: 0; }
 .mask-fill-settings .field > span { margin: 0; }
-.mask-fill-mode-field, .mask-fill-prompt-block { display: grid; gap: 8px; min-width: 0; }
-.mask-fill-field-label { color: var(--muted); font-size: 10px; font-weight: 600; }
-.mask-fill-settings .compact-config-note { margin: 0; }
+.mask-fill-mode-field { display: grid; gap: 8px; min-width: 0; margin-block-start: 12px; }
+.mask-fill-field-label { color: var(--muted); font-size: 12px; font-weight: 500; }
 .mask-fill-settings .field-grid { gap: 12px; }
 .mask-fill-parameters:has([data-mask-tier-field][hidden]) { grid-template-columns: 1fr; }
 .mask-fill-settings [hidden] { display: none; }
@@ -37,13 +35,9 @@
     background: var(--graphite);
   }
 }
-.mask-fill-instruction { display: grid; gap: 8px; font-size: 12px; font-weight: 600; }
+.mask-fill-instruction { display: grid; gap: var(--parameter-section-heading-gap, 12px); font-size: var(--parameter-section-heading-size, 13px); font-weight: 600; }
 .mask-fill-instruction textarea { font-weight: 400; min-height: 128px; }
 .mask-fill-parameters input { width: 100%; min-height: 38px; }
-[data-mask-reference-section] h3 { font-size: 12px; font-weight: 600; margin: 0; }
-[data-mask-reference-section] .reference-drop-zone { display: grid; gap: 6px; grid-template-columns: 1fr; padding: 15px 10px; font-size: 12px; text-align: center; }
-[data-mask-reference-section] .reference-drop-zone:focus-within { outline: 2px solid var(--brand-key-focus, #6d6e75); outline-offset: 2px; }
-[data-mask-reference-section] small { color: var(--muted); font-size: 11px; }
 .mask-fill-preview { align-items: center; container-type: size; display: grid; flex: 1; height: 100%; justify-items: center; min-height: 0; width: 100%; }
 .mask-fill-empty { color: var(--muted); font-size: 13px; line-height: 1.7; max-width: 28ch; text-align: center; }
 .mask-fill-frame {
@@ -51,6 +45,7 @@
   width: min(100cqw, calc(100cqh * var(--mask-ratio, 1)));
 }
 .mask-fill-frame[hidden], .mask-fill-empty[hidden], [data-mask-reference-section][hidden] { display: none; }
+#homeImageChat .home-image-chat-tools > [data-mask-reference-section] [data-mask-reference-drop] svg { display: none; }
 .mask-fill-frame img { display: block; height: 100%; object-fit: fill; pointer-events: none; width: 100%; }
 .mask-fill-frame canvas { cursor: crosshair; height: 100%; left: 0; opacity: .66; position: absolute; top: 0; touch-action: none; user-select: none; width: 100%; }
 .mask-fill-frame canvas.box-selection { opacity: 1; }

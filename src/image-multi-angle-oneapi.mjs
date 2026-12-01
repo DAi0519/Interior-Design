@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖模型尺寸目录、共享英文镜头语义/版本、图片读取、sharp与注入的OneAPI客户端
- * [OUTPUT]: 提供Banana 2.1、Seedream 5.0 Pro/5.5与GPT Sunburst/Flare多角度候选、质量档位校验及保留实际档位/费用/真实尺寸的长边2K结果
+ * [OUTPUT]: 提供Banana 2.1、Seedream 5.0 Pro/5.5与GPT Sunburst/Flare多角度候选、质量档位校验及保留实际档位/费用/真实尺寸的长边2K结果，成功结果含实际送模提示词
  * [POS]: src 的多角度三方适配层，与Qwen工作流并列，复用OneAPI请求封装
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -54,6 +54,7 @@ export async function executeOneApiMultiAngle({ model, pose, inferenceBytes, pla
   const outputResized = Math.max(native.width, native.height) > 2048;
   return {
     durationMs: Date.now() - startedAt,
+    finalPrompt: request.prompt,
     images: [{ url: `data:image/png;base64,${data.toString("base64")}` }],
     request: { model: model.id, outputFormat: "png", referenceImageCount: 1, resolution: "2K-max",
       ...(quality ? { quality } : {}),

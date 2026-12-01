@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖主工作台独立参数列、共享参数边距、移动抽屉规则和保活iframe宿主
- * [OUTPUT]: 提供独立画布、参数与 START 布局，停靠期间隐藏通用控件，嵌入页加载完成后显示画布
+ * [OUTPUT]: 停靠后的参数分区沿用共享布局令牌； 提供独立画布、参数与 START 布局，停靠期间隐藏通用控件，嵌入页加载完成后显示画布
  * [POS]: public 的主工作台宿主布局覆盖层，不改变独立AI渲染台页面内部样式
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -18,14 +18,6 @@ body.is-ai-render-studio:not(.is-docked-workspace) #workspacePanelResize { displ
 .isolated-workspace-actions { grid-column: 1; grid-row: 3; min-width: 0; }
 :is(.isolated-workspace-settings, .isolated-workspace-actions)[hidden],
 :is(.isolated-workspace-settings, .isolated-workspace-actions) [hidden] { display: none !important; }
-
-/* -------- 子工具的专属分区复用主栏边距，已停靠动作只由外层留白 -------- */
-#aiRenderStudioSettingsMount > .studio-render-form > .panel-section:not(.reference-source-section),
-#floorPlanCameraSettingsMount .plan-camera-section,
-#housePlanSettingsMount > .house-plan-settings-scroll > section,
-#housePlanActionsMount > .house-plan-actions {
-  padding-inline: var(--workspace-parameter-inset, 16px);
-}
 
 #configurationPanel > .isolated-workspace-actions.action-section > footer {
   border: 0;

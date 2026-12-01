@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖平面图机位 HTML、浏览器控制器、共享归档状态和模型目录
- * [OUTPUT]: 提供机位控制器的独立及参数挂载 DOM、同源 API 替身、机位与模型数据、风格选择、真实画廊卡片及字段查找、预览绑定与逐图下载记录
+ * [OUTPUT]: 提供机位控制器的独立及参数挂载 DOM、同源 API 替身、机位与模型数据、风格选择、共享画廊与逐图提示词和规格查询、预览绑定与逐图下载记录
  * [POS]: test 的平面图机位 UI 试验夹具，所有请求留在内存
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import * as geometry from '../public/floor-plan-camera-geometry.js';
-import { bindCameraInputs, CAMERA_COMPLEXITY_LABELS as COMPLEXITY_LABELS, describeCameraResult, hasCameraResultImage, presentCameraSource, renderCameraResultCards,
+import { bindCameraInputs, CAMERA_COMPLEXITY_LABELS as COMPLEXITY_LABELS, hasCameraResultImage, presentCameraSource, renderCameraResultCards,
   showCameraVisibility, updateCameraPresentation } from '../public/floor-plan-camera-presentation.js';
 import { toggleModelSelection } from '../public/model-multi-select.js';
 import { whiteModelRenderModeOptions } from '../public/white-model-render-mode.js';
@@ -52,6 +52,7 @@ async function fixture({ saved, respond = async () => ({ job: { status: 'failed'
     }
     append(...nodes) { this.children.push(...nodes); }
     replaceChildren(...nodes) { this.children = nodes; }
+    querySelector(selector) { return this.children.map(child => findCardContent(child, node => node.className?.split(' ').includes(selector.slice(1)))).find(Boolean) ?? null; }
     get value() { return this.tagName === 'select' ? this.children.find(item => item.selected)?.value || '' : this._value; }
     set value(value) { this._value = String(value); if (this.tagName === 'select') this.children.forEach(item => { item.selected = item.value === this._value; }); }
     get options() { return this.children; }
@@ -77,13 +78,12 @@ async function fixture({ saved, respond = async () => ({ job: { status: 'failed'
   const picker = { keys: [], models: [] };
   const stylePicker = { keys: [], options: [] };
   const byId = id => ids.get(`camera-${id}`) || ids.get(id);
-  const resultCards = () => byId('resultGallery').children;
+  const resultCards = () => byId('resultGallery').children.filter(child => child.tagName === 'article');
   const findCardContent = (card, predicate) => card && (predicate(card) ? card : card.children.map(child => findCardContent(child, predicate)).find(Boolean));
   const result = test => findCardContent(resultCards().find(card => !card.classList.contains('failed')), test);
-  const resultField = (label, card) => {
-    const matches = node => node.children[0]?.tagName === 'dt' && node.children[0].textContent === label;
-    return (card ? findCardContent(card, matches) : result(matches))?.children[1].textContent;
-  };
+  const resultDetails = card => findCardContent(card ?? resultCards().find(card => !card.classList.contains('failed')), node => node.tagName === 'details');
+  const resultPrompt = card => findCardContent(resultDetails(card), node => node.tagName === 'pre')?.textContent;
+  const resultSpecs = card => findCardContent(card ?? resultCards()[0], node => node.className?.split(' ').includes('result-receipt-specs'))?.textContent;
   const node = id => id === 'result' ? result(node => node.tagName === 'img')
     : byId(id) || byId('complexityField').children.flatMap(label => label.children).find(child => child.id === `camera-${id}`);
   const body = new Element('body');
@@ -92,7 +92,7 @@ async function fixture({ saved, respond = async () => ({ job: { status: 'failed'
   const document = { querySelectorAll: () => [...ids.values()], createElement: tag => new Element(tag),
     createElementNS: (_namespace, tag) => new Element(tag), body };
   byId('resultGallery').ownerDocument = document;
-  const context = vm.createContext({ ...geometry, bindCameraInputs, COMPLEXITY_LABELS, describeCameraResult, hasCameraResultImage, whiteModelRenderModeOptions,
+  const context = vm.createContext({ ...geometry, bindCameraInputs, COMPLEXITY_LABELS, hasCameraResultImage, whiteModelRenderModeOptions,
     presentCameraSource, renderCameraResultCards, showCameraVisibility, updateCameraPresentation,
     bindResultImageViewer: () => ({ bind: (media, image) => imageViewers.push({ media, image }) }),
     atob, cameraVisibility: wallAnalysis.visible ?? (() => null),
@@ -170,7 +170,7 @@ async function fixture({ saved, respond = async () => ({ job: { status: 'failed'
   async function settle() { for (let i = 0; i < 3; i++) await new Promise(resolve => setImmediate(resolve)); }
   const fire = async (id, event = 'click', values = {}) => { await node(id).fire(event, values); await settle(); };
   await settle();
-  return { node, calls, storage, downloads, drawing, mounting, body, reveals, imageViewers, resultCards, findCardContent, resultField, settle, models: () => picker.keys,
+  return { node, calls, storage, downloads, drawing, mounting, body, reveals, imageViewers, resultCards, findCardContent, resultDetails, resultPrompt, resultSpecs, settle, models: () => picker.keys,
     styleOptions: () => stylePicker.options, styleSelection: () => stylePicker.keys[0],
     annotations: () => calls.filter(call => call.path.endsWith('/annotation')),
     posts: () => calls.filter(call => call.method === 'POST' && !call.path.endsWith('/annotation')), reads: () => calls.filter(call => call.path.includes('/jobs/')),

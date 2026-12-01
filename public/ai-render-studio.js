@@ -1,19 +1,21 @@
 /**
- * [INPUT]: 依赖工作台参数挂接、共享光影/下拉/打光控件、生图反馈与大图查看器及独立生成/飞书同步接口
- * [OUTPUT]: 提供光影、风格与精细控光，在共享成片信息行展示实际模型、耗时、逐图归档和右侧对比，并支持任务恢复和参数复用
+ * [INPUT]: 依赖工作台参数挂接、共享光影和打光标签、共享成片卡片和画廊、大图查看器及独立生成与归档接口
+ * [OUTPUT]: 提供光影、风格和精细控光，逐图显示全部参数、实际送模词、规格及同步状态，支持任务恢复和参数复用
  * [POS]: public 的独立AI渲染台浏览器编排层，仅保存任务ID，不持有模型密钥或运营Prompt正文
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { bindImageRelight } from "./image-relight.js";
 import { bindRefinedLightingControls } from "./refined-lighting-controls.js";
-import { RELIGHT_MODEL_KEY, RELIGHT_IMAGE_POLICY, relightImageIssue } from "./image-relight-geometry.js";
+import { RELIGHT_ACTIONS, RELIGHT_MODEL_KEY, RELIGHT_IMAGE_POLICY, RELIGHT_MODES, RELIGHT_ORIGINAL_LIGHT_ACTIONS, RELIGHT_TYPES, relightImageIssue } from "./image-relight-geometry.js";
+import { RELIGHT_BLEND_MODES } from "./image-relight-presets.js";
 import { api, formatBytes, readFileAsInput } from "./workbench-utils.js";
 import { readImageDimensions } from "./image-ratio.js";
 import { mountWorkspaceControls } from "./ai-render-studio-host.js?v=4";
 import { cancelGenerationReveal, revealGenerationImage } from "./generation-feedback.js?v=4";
-import { comparisonMedia } from "./generation-results.js?v=12";
+import { comparisonMedia } from "./generation-results.js?v=15";
 import { bindResultImageViewer } from "./result-image-viewer.js?v=4";
+import { createImageResultCard, resultOutputSpecs, showResultGallery, submittedImagePrompt } from "./result-receipt.js";
 
 const nodes = new Map([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
 const by = id => nodes.get(id) || document.getElementById(id);
@@ -70,7 +72,6 @@ stage.innerHTML = `
         <p class="studio-conversation-empty">上传模型图开始渲染</p>
       </div>
       <div id="studioJobState" class="studio-job-state generation-feedback" role="status" aria-live="polite" hidden><h3 id="studioJobTitle"></h3><p id="studioJobMessage"></p><div id="studioJobPlaceholder" class="generation-feedback-preview" aria-hidden="true" hidden></div></div>
-      <div id="studioResultActions" class="studio-result-actions" hidden><button id="studioReuse" class="studio-reuse-button" type="button" aria-label="复用参数" title="复用参数" disabled><svg aria-hidden="true"><use href="/icons/workbench.svg#reuse"></use></svg></button></div>
       <div id="studioResultFrame" class="result-gallery studio-result-gallery" role="group" aria-label="渲染结果" hidden></div>
     </div>
   </div>
@@ -158,8 +159,9 @@ function render() {
   if (sourcePreview.hidden && sourcePreview.src) sourcePreview.removeAttribute("src");
   else if (!sourcePreview.hidden && sourcePreview.src !== source.dataUrl) sourcePreview.src = source.dataUrl;
   const busy = generating || uploadPending;
-  by("studioResultActions").hidden = !resultDraft || by("studioResultFrame").hidden;
-  by("studioReuse").disabled = busy || !supportsDraftPrompt(resultDraft);
+  for (const { reuse } of resultCards.values()) {
+    if (reuse) reuse.disabled = busy || !supportsDraftPrompt(resultDraft);
+  }
   const showProgress = generating && resume.hidden;
   by("studioJobTitle").hidden = generating;
   by("studioJobMessage").classList.toggle("generation-feedback-text", showProgress);
@@ -254,7 +256,7 @@ function restorePreviousResult() {
   if (!resultJob) return;
   job = resultJob;
   saveJobId(resultJob.jobId);
-  showResultGallery();
+  showStudioResultGallery();
   setTab("result");
   renderSync();
   if (hasPendingSync()) pollTimer = setTimeout(queryJob, 1800);
@@ -303,7 +305,7 @@ function applyJob(next) {
       comparisonSource = resultDraft?.source.dataUrl ?? null;
     }
     resultJob = next;
-    if (!sameJob) { renderResultCards(outcomes, shouldReveal); showResultGallery(); setTab("result"); }
+    if (!sameJob) { renderResultCards(outcomes, shouldReveal); showStudioResultGallery(); setTab("result"); }
     syncReadError = ""; renderSync();
     if (hasPendingSync()) pollTimer = setTimeout(queryJob, 1800);
   } else if (next.status === "failed" || next.status === "error") {
@@ -338,8 +340,8 @@ generate.addEventListener("click", async () => {
   } catch (error) { pausePolling(error); await queryJob(); }
 });
 resume.addEventListener("click", () => { if (!savedJobId) return; resume.hidden = true; void queryJob(); });
-by("studioReuse").addEventListener("click", () => {
-  if (by("studioReuse").disabled || !supportsDraftPrompt(resultDraft)) return;
+function reuseStudioResult() {
+  if (generating || uploadPending || !supportsDraftPrompt(resultDraft)) return;
   source = resultDraft.source; renderSource();
   renderStyle = resultDraft.input.renderStyle;
   const style = by("studioRenderStyle"); style.value = renderStyle; style.dispatchEvent(new Event("change"));
@@ -348,18 +350,18 @@ by("studioReuse").addEventListener("click", () => {
   relight.restore(resultDraft.input); lighting.restore(resultDraft.lighting);
   showError("studioUploadError"); showError("studioRequestError");
   setTab("preview");
-});
+}
 by("studioImageCount").addEventListener("change", render);
 
 // --- 批次直接显示各张结果，后续轮询只更新对应的归档回执 ---
 const imageViewer = bindResultImageViewer();
 function clearResult() {
   by("studioEmptyState").hidden = Boolean(job); by("studioJobState").hidden = !job;
-  by("studioResultFrame").hidden = true; by("studioResultActions").hidden = true;
+  by("studioResultFrame").hidden = true;
   for (const { image } of resultCards.values()) cancelGenerationReveal(image);
   syncReadError = ""; syncRetry = null;
 }
-function showResultGallery() {
+function showStudioResultGallery() {
   by("studioEmptyState").hidden = true;
   by("studioJobState").hidden = true;
   by("studioResultFrame").hidden = false;
@@ -368,7 +370,7 @@ function showResultError(message) {
   generating = false; by("studioJobTitle").textContent = "未取得可展示的结果";
   by("studioJobMessage").textContent = message;
   by("studioEmptyState").hidden = true; by("studioJobState").hidden = false;
-  by("studioResultFrame").hidden = true; by("studioResultActions").hidden = true;
+  by("studioResultFrame").hidden = true;
   showError("studioRequestError", message);
 }
 function safeResultUrl(value) {
@@ -382,15 +384,42 @@ function studioOutcomes(result) {
   return entries.map(outcome => ({ ...outcome,
     url: outcome.status === "fulfilled" ? safeResultUrl(outcome.value?.images?.[0]?.url) : null }));
 }
-function studioResultMeta(value) {
-  const { actualOutputWidth, actualOutputHeight } = value.upstream?.metadata || {};
-  const size = actualOutputWidth && actualOutputHeight ? `${actualOutputWidth} × ${actualOutputHeight}`
-    : value.request?.size?.replace("x", " × ");
-  const styleKey = value.request?.renderStyle || value.upstream?.metadata?.renderStyle;
-  const style = config?.renderStyles?.find(item => item.key === styleKey)?.label || "写实摄影";
-  const preset = value.request?.lightingPreset;
-  const lightingName = preset?.name || (Object.hasOwn(value.request || {}, "lightingPreset") ? "原光影" : "");
-  return [size, value.request?.outputFormat?.toUpperCase() || "PNG", lightingName, style].filter(Boolean).join(" · ");
+function studioLightParameters(lights) {
+  if (!Array.isArray(lights)) return [];
+  return lights.map((light, index) => [`标注 ${index + 1}`, [
+    RELIGHT_ACTIONS.find(item => item.key === light?.action)?.label,
+    RELIGHT_TYPES.find(item => item.key === light?.type)?.label,
+    RELIGHT_MODES.find(item => item.key === light?.mode)?.label,
+    Number.isFinite(light?.kelvin) ? `色温 ${light.kelvin} K` : undefined,
+    Number.isFinite(light?.intensity) ? `相对亮度 ${light.intensity}` : undefined,
+    light?.softness === "soft" ? "柔和" : light?.softness === "hard" ? "硬朗" : undefined,
+    Number.isFinite(light?.amount) ? `减弱 ${Math.round(light.amount * 100)}%` : undefined,
+    light?.fixture,
+  ].filter(Boolean).join(" · ")]);
+}
+function studioResultParameters(value, specs) {
+  const request = value.request || {};
+  const metadata = value.upstream?.metadata || {};
+  const styleKey = request.renderStyle ?? metadata.renderStyle;
+  const style = config?.renderStyles?.find(item => item.key === styleKey)?.label ?? styleKey;
+  const preset = Object.hasOwn(request, "lightingPreset") ? request.lightingPreset : metadata.lightingPreset;
+  const light = request.originalLights ?? metadata.originalLights;
+  const originalLights = RELIGHT_ORIGINAL_LIGHT_ACTIONS.find(item => item.key === light?.action)?.label;
+  const blend = request.blendMode ?? metadata.blendMode;
+  const requestedSize = /^\s*(\d+)\s*[x×]\s*(\d+)\s*$/i.exec(metadata.requestedSize || request.size || "")?.slice(1).join(" × ");
+  return [
+    ["模型原图", resultDraft?.source?.name], ["渲染风格", style],
+    ["材质", request.materialMode === "faithful" ? "保留原材质" : request.materialMode],
+    ["光影", preset === null ? "原光影" : preset?.name], ["光影版本", preset?.version],
+    ["原有灯光", originalLights], ["整体减弱幅度", light?.action === "darken" && Number.isFinite(light.amount) ? `${Math.round(light.amount * 100)}%` : undefined],
+    ["调整幅度", RELIGHT_BLEND_MODES.find(item => item.key === blend)?.label ?? blend],
+    ["标注光源", request.lightCount ?? metadata.lightCount],
+    ...studioLightParameters(metadata.lights),
+    ["参考图数量", request.referenceImageCount ?? metadata.referenceImageCount],
+    ["请求尺寸", requestedSize !== specs.size ? requestedSize : undefined],
+    ["出图张数", resultJob?.result?.imageCount], ["提示词版本", metadata.promptVersion],
+    ["补充要求", resultDraft?.input?.prompt],
+  ];
 }
 function resultElement(tag, className, text) {
   const element = document.createElement(tag);
@@ -401,23 +430,21 @@ function resultElement(tag, className, text) {
 function renderResultCards(outcomes, reveal) {
   const gallery = by("studioResultFrame");
   resultCards.clear();
-  gallery.replaceChildren(...outcomes.map(({ index, value, url, reason }) => {
+  const cards = outcomes.map(({ index, value, url, reason }) => {
     const label = index === null ? "渲染结果" : `第 ${index + 1} 张`;
-    const model = config?.models?.find(item => item.key === value?.request?.modelKey)?.label || value?.request?.model;
+    const model = config?.models?.find(item => item.key === value?.request?.modelKey)?.label || value?.request?.model || value?.request?.modelKey;
     const title = url && model ? (index === null ? model : `${model} · ${label}`) : label;
-    const card = resultElement("article", "result-card");
-    const heading = resultElement("strong", null, title);
     if (!url) {
-      card.className = "result-card failed";
+      const card = resultElement("article", "result-card failed");
       const copy = resultElement("div");
-      copy.append(heading, resultElement("p", null, reason?.message || "未读取到成图"));
+      copy.append(resultElement("strong", null, title), resultElement("p", null, reason?.message || "未读取到成图"));
       card.append(resultElement("div", "result-card-error", "!"), copy);
       return card;
     }
     const image = resultElement("img");
     image.alt = `AI渲染台${label}`;
     const original = comparisonSource ? { dataUrl: comparisonSource } : null;
-    const { media, toggle } = comparisonMedia(image, original, label);
+    const { media, toggle } = comparisonMedia(image, original, label, false, true);
     media.classList.add("result-image-download-surface");
     imageViewer.bind(media, image, { renderComparison: toggle && (preview => comparisonMedia(
       preview, original, label, media.classList.contains("comparison-active"),
@@ -427,13 +454,6 @@ function renderResultCards(outcomes, reveal) {
     download.innerHTML = DOWNLOAD_ICON;
     download.addEventListener("click", () => downloadResult(url, index));
     media.append(download);
-    const info = resultElement("footer", "result-card-info");
-    const summary = resultElement("div", "result-card-summary");
-    const identity = resultElement("div", "result-card-title");
-    identity.append(heading);
-    if (Number.isFinite(value.durationMs)) {
-      identity.append(resultElement("span", "result-card-duration", `${(value.durationMs / 1000).toFixed(1)} 秒`));
-    }
     const actions = resultElement("div", "result-card-actions");
     const sync = resultElement("div", "result-card-sync studio-sync");
     const status = resultElement("span", "studio-sync-status");
@@ -445,15 +465,26 @@ function renderResultCards(outcomes, reveal) {
     sync.append(status, link, retry);
     actions.append(sync);
     if (toggle) actions.append(toggle);
-    summary.append(identity, actions);
-    info.append(summary, resultElement("p", "result-card-meta", studioResultMeta(value)));
+    const reuse = resultDraft ? resultElement("button", "result-download-button result-reuse-button") : null;
+    if (reuse) {
+      reuse.type = "button";
+      reuse.title = "复用参数";
+      reuse.setAttribute("aria-label", `复用${label}的参数`);
+      reuse.innerHTML = '<svg aria-hidden="true"><use href="/icons/workbench.svg?v=3#reuse"></use></svg>';
+      reuse.addEventListener("click", reuseStudioResult);
+      actions.append(reuse);
+    }
+    const duration = Number.isFinite(value.durationMs) ? `${(value.durationMs / 1000).toFixed(1)} 秒` : "";
+    const specs = resultOutputSpecs(value);
+    const card = createImageResultCard(document, { media, title, modelLabel: model ?? null, duration, actions,
+      prompt: submittedImagePrompt(value), specs, parameters: studioResultParameters(value, specs) });
+    const info = card.querySelector(".result-receipt");
     image.addEventListener("error", () => info.append(resultElement("p", "studio-error", "结果图片读取失败，可关闭后重试查看。")));
     image.src = url;
-    card.append(media, info);
-    resultCards.set(index, { image, sync, status, link, retry });
+    resultCards.set(index, { image, sync, status, link, retry, reuse });
     return card;
-  }));
-  gallery.classList.toggle("multiple", outcomes.length > 1);
+  });
+  showResultGallery(gallery, cards);
   if (reveal) for (const { image } of resultCards.values()) revealGenerationImage(image);
 }
 
@@ -479,6 +510,7 @@ function renderSync() {
     if (status.textContent !== message) status.textContent = message;
     const href = safeRecordUrl(sync?.recordUrl);
     link.hidden = !href; if (href) link.href = href; else link.removeAttribute("href");
+    container.classList.toggle("has-record", Boolean(href) && sync?.status === "success");
     retry.hidden = !savedJobId || !readError && sync?.status !== "failed" && !retrying;
     retry.disabled = Boolean(syncRetry);
     retry.textContent = retrying ? "同步中" : readError ? "检查飞书同步" : "仅重试飞书同步";

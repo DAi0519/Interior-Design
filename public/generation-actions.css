@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖无图标生成动作结构、Canvas Action Display 展示字形子集、generation-actions.js 状态与全局主题令牌
- * [OUTPUT]: 对外提供内嵌 Smiley Sans 字体的盒橙 START 键帽和静态 RUNNING 文案样式、提示词可复用后的 65/35 主次双按钮、761px 起与配置滚动区分离的底部动作栏、窄屏自然流布局，以及焦点、悬停和按压反馈，兼容通过 aria-disabled 保焦的忙碌态
+ * [OUTPUT]: 末尾规格分区沿用动作栏边界，后有分区时保留细线； 对外提供内嵌 Smiley Sans 字体的盒橙 START 键帽和静态 RUNNING 文案样式、提示词可复用后的 65/35 主次双按钮、761px 起与配置滚动区分离的底部动作栏、窄屏自然流布局，以及焦点、悬停和按压反馈，兼容通过 aria-disabled 保焦的忙碌态
  * [POS]: public 的生成动作视觉层，与 styles.css/theme.css 的通用主按钮规则分责
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -25,8 +25,8 @@
   width: 100%;
 }
 
-.panel-section[aria-labelledby="parameterTitle"] {
-  border-bottom: 0;
+.panel-section[aria-labelledby="parameterTitle"]:not(:has(~ :is(.panel-section, .panel-section-group):not([hidden], .hidden))) {
+  border-block-end: 0;
 }
 
 .action-section.generation-control {

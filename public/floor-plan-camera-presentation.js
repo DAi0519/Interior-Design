@@ -1,10 +1,11 @@
 /**
- * [INPUT]: 依赖机位渲染状态、原生成资格校验、逐图任务回执和元数据、共享结果卡样式、图片预览和归档控制器
- * [OUTPUT]: 发布上传预览与会话状态，更新机位读数，提供共用生成阻断原因、批次摘要与逐图差异、共享成片标题行和逐图下载归档
+ * [INPUT]: 依赖机位渲染状态、原生成资格校验、逐图任务回执、共享成图卡片与画廊、图片预览和归档控制器
+ * [OUTPUT]: 发布上传预览和机位读数，提供生成阻断原因及含机位、推理、风格和完整提示词的逐图卡片，支持下载、归档和复用
  * [POS]: public 的平面图机位呈现桥接，共用工作台和首页输入区的生成门槛
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { CAMERA_DEFAULT_FOV, CAMERA_FOV_LIMITS, equivalentFocalLengthMm } from './floor-plan-camera-geometry.js?v=12';
+import { createImageResultCard, resultOutputSpecs, showResultGallery, submittedImagePrompt } from './result-receipt.js';
 
 export const CAMERA_COMPLEXITY_LABELS = { low: '低', medium: '中', high: '高' };
 
@@ -80,31 +81,6 @@ export function hasCameraResultImage(result) {
   return Boolean(result?.image?.url && result.image.width && result.image.height);
 }
 
-export function describeCameraResult(result, { direct, referenceRole }) {
-  const { camera, styleTemplate, agent, durationMs } = result;
-  const focalLength = result.actual?.fullFrameEquivalentFocalLengthMm;
-  const visibility = result.actual?.visibilityMode;
-  let referenceLabel, styleLabel;
-  if (result.actual?.generationMode === 'text-to-image') referenceLabel = '文生图';
-  else if (result.actual?.generationMode === 'image-to-image' && result.actual.referenceImageRole === referenceRole) referenceLabel = '机位图参考';
-  if (styleTemplate?.name) styleLabel = `${styleTemplate.name} · v${styleTemplate.version}`;
-  else if (!direct && agent?.label) styleLabel = '智能默认';
-  const complexity = CAMERA_COMPLEXITY_LABELS[result.requestedComplexity];
-  return { summary: [
-    ['图像规格', `${result.image.width} × ${result.image.height} · PNG`],
-    direct ? ['生成模式', '提示词直出'] : ['空间推理', agent?.label],
-    ['风格', styleLabel],
-  ], duration: Number.isFinite(durationMs) ? `${(durationMs / 1000).toFixed(1)} 秒` : null, details: [
-    ['平面原图', result.source?.fileName || '平面图'], ['参考方式', referenceLabel],
-    ['机位', camera ? `${Math.round(camera.x * 100)}%, ${Math.round(camera.y * 100)}%` : '已生成机位'],
-    ['朝向', camera && `${Math.round(camera.heading)}°`], ['水平视野', camera && `${camera.fov}°`],
-    ['等效焦距', Number.isFinite(focalLength) && focalLength > 0 ? `${focalLength} mm` : null],
-    ['生图思考强度', complexity && `${complexity}（已请求）`],
-    ['前景裁切', Number.isFinite(result.foregroundCrop) ? `${result.foregroundCrop}%` : null],
-    ['可见范围', visibility === 'estimated-wall-occlusion' ? '墙体遮挡估算' : visibility === 'angle-only' ? '镜头开角' : null],
-  ] };
-}
-
 function cameraResultIcon(doc, name) {
   const icon = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
   icon.setAttribute('aria-hidden', 'true');
@@ -114,14 +90,41 @@ function cameraResultIcon(doc, name) {
   return icon;
 }
 
-function sharedCameraFields(fieldLists) {
-  const [first = [], ...others] = fieldLists;
-  return first.filter(([label, value]) => value && others.every(fields =>
-    fields.some(([otherLabel, otherValue]) => otherLabel === label && otherValue === value)));
+function cameraResultParameters(result, batch, specs, prompt) {
+  const { actual = {} } = result;
+  const camera = result.camera || actual.camera || batch.camera;
+  const agent = result.agent || batch.agent;
+  const style = result.styleTemplate || batch.styleTemplate;
+  const direct = (result.generationMode || batch.generationMode) === 'direct';
+  const requestedSize = /^\s*(\d+)\s*[x×]\s*(\d+)\s*$/i.exec(actual.requestedSize || result.request?.size || '')?.slice(1).join(' × ');
+  const angle = value => Number.isFinite(value) ? `${Math.round(value)}°` : undefined;
+  const option = value => typeof value === 'boolean' ? (value ? '开启' : '关闭') : undefined;
+  const reference = actual.referenceImageRole === 'camera-annotated-plan' ? '机位图参考'
+    : actual.generationMode === 'text-to-image' ? '文生图' : undefined;
+  const visibility = { 'estimated-wall-occlusion': '墙体遮挡估算', 'angle-only': '镜头开角' }[actual.visibilityMode];
+  const requirements = result.userRequirements ?? batch.userRequirements;
+  return [
+    ['平面原图', result.source?.fileName || batch.source?.fileName],
+    ['生成模式', direct ? '提示词直出' : agent && '空间推理'],
+    ['空间推理', agent?.label], ['风格', style?.name ?? (!direct && agent?.label ? '智能默认' : undefined)],
+    ['风格版本', style?.version], ['参考方式', reference],
+    ['机位', Number.isFinite(camera?.x) && Number.isFinite(camera?.y) ? `${Math.round(camera.x * 100)}%, ${Math.round(camera.y * 100)}%` : undefined],
+    ['朝向', angle(camera?.heading)], ['水平视野', angle(camera?.fov)],
+    ['相机高度', Number.isFinite(camera?.height) ? `${camera.height} m` : undefined],
+    ['等效焦距', Number.isFinite(actual.fullFrameEquivalentFocalLengthMm) ? `${actual.fullFrameEquivalentFocalLengthMm} mm` : undefined],
+    ['取景深度（平面图短边）', Number.isFinite(camera?.guideDepth) ? `${Math.round(camera.guideDepth * 100)}%` : undefined],
+    ['取景外框', option(camera?.showFrame)], ['按机位裁切', option(camera?.cropToView)],
+    ['前景裁切', Number.isFinite(result.foregroundCrop) ? `${result.foregroundCrop}%` : undefined],
+    ['可见范围', visibility], ['生图思考强度', CAMERA_COMPLEXITY_LABELS[result.requestedComplexity]],
+    ['请求尺寸', requestedSize !== specs.size ? requestedSize : undefined],
+    ['出图张数', batch.imageCount], ['提示词版本', result.prompt?.version ?? batch.prompt?.version],
+    ['空间要求', requirements !== prompt ? requirements : undefined],
+    ['模型理解的镜头内容', result.viewSummary ?? batch.viewSummary],
+  ];
 }
 
 export function renderCameraResultCards(gallery, items, {
-  batchSummary, batchDetails, batchDetailsContent, describe, bindImageViewer, createSync, canReuse, onReuse, onImageError,
+  batchResult = {}, bindImageViewer, createSync, canReuse, onReuse, onImageError,
 }) {
   const doc = gallery.ownerDocument;
   const element = (tag, className, text) => {
@@ -130,38 +133,16 @@ export function renderCameraResultCards(gallery, items, {
     if (text) node.textContent = text;
     return node;
   };
-  function renderFields(fields, list = element('dl', 'plan-camera-result-fields')) {
-    const nodes = [];
-    for (const [label, value] of fields) {
-      if (!value) continue;
-      const item = element('div');
-      item.append(element('dt', '', label), element('dd', '', value));
-      nodes.push(item);
-    }
-    list.replaceChildren(...nodes);
-    return list;
-  }
-
-  const multiple = items.length > 1;
-  const descriptions = items.map(({ status, result }) =>
-    status === 'success' && hasCameraResultImage(result) ? describe(result) : null);
-  const successful = descriptions.filter(Boolean);
-  const sharedSummary = multiple ? sharedCameraFields(successful.map(({ summary }) => summary)) : [];
-  const sharedDetails = multiple ? sharedCameraFields(successful.map(({ details }) => details)) : [];
-  const sharedLabels = new Set([...sharedSummary, ...sharedDetails].map(([label]) => label));
-  const detailSections = sharedDetails.length ? [renderFields(sharedDetails)] : [];
-
-  const cards = items.map((item, position) => {
+  const cards = items.map(item => {
     const { model, result, index } = item;
-    const modelLabel = model?.label || result?.model?.label || '室内效果';
-    const label = index ? `${modelLabel} · 第 ${index} 张` : modelLabel;
-    const card = element('article', 'result-card');
-    const title = element('strong', '', label);
-    const description = descriptions[position];
-    if (!description) {
+    const modelLabel = model?.label || result?.model?.label || result?.model?.id || null;
+    const title = modelLabel || '室内效果';
+    const label = index ? `${title} · 第 ${index} 张` : title;
+    if (item.status !== 'success' || !hasCameraResultImage(result)) {
+      const card = element('article', 'result-card');
       card.classList.add('failed');
       const copy = element('div');
-      copy.append(title, element('p', '', item.error || '未返回完整图片'));
+      copy.append(element('strong', '', label), element('p', '', item.error || '未返回完整图片'));
       card.append(element('div', 'result-card-error', '!'), copy);
       return { card };
     }
@@ -172,7 +153,7 @@ export function renderCameraResultCards(gallery, items, {
     image.addEventListener('error', onImageError);
     image.src = result.image.url;
     const download = element('a', 'result-image-download');
-    const safeModel = modelLabel.replace(/[\\/:*?"<>|]/g, '-');
+    const safeModel = title.replace(/[\\/:*?"<>|]/g, '-');
     download.href = result.image.url;
     download.download = index ? `平面图相机-${safeModel}-${index}.png` : '平面图相机-室内效果.png';
     download.title = '下载图片';
@@ -181,15 +162,7 @@ export function renderCameraResultCards(gallery, items, {
     media.append(image, download);
     bindImageViewer(media, image);
 
-    const footer = element('footer', 'result-card-info plan-camera-result-info');
-    const heading = element('header', 'result-card-summary');
     const actions = element('div', 'result-card-actions');
-    const { summary, details, duration } = description;
-    const caption = element('div', 'result-card-title');
-    caption.append(title);
-    if (duration) caption.append(element('span', 'result-card-duration', duration));
-    heading.append(caption, actions);
-    footer.append(heading);
     let reuse;
     if (canReuse(model || result.model)) {
       reuse = element('button', 'result-download-button result-reuse-button');
@@ -216,36 +189,14 @@ export function renderCameraResultCards(gallery, items, {
       actions.append(container);
       archive = createSync({ container, status, link, retry });
     }
-    if (multiple) {
-      const differences = [...summary, ...details].filter(([name, value]) => value && !sharedLabels.has(name));
-      if (differences.length || reuse) {
-        const section = element('div', 'plan-camera-result-image-details');
-        const header = element('header', 'result-card-summary');
-        header.append(element('strong', '', label));
-        if (reuse) {
-          const detailActions = element('div', 'result-card-actions');
-          detailActions.append(reuse);
-          header.append(detailActions);
-        }
-        section.append(header);
-        if (differences.length) section.append(renderFields(differences));
-        detailSections.push(section);
-      }
-    } else {
-      if (reuse) actions.append(reuse);
-      const disclosure = element('details', 'result-card-details plan-camera-result-details');
-      disclosure.append(element('summary', '', '生成详情'), renderFields(details));
-      footer.append(renderFields(summary), disclosure);
-    }
-    card.append(media, footer);
+    if (reuse) actions.append(reuse);
+    const prompt = submittedImagePrompt(result) ?? submittedImagePrompt(batchResult);
+    const duration = Number.isFinite(result.durationMs) ? `${(result.durationMs / 1000).toFixed(1)} 秒` : null;
+    const specs = resultOutputSpecs(result);
+    const card = createImageResultCard(doc, { media, title: label, modelLabel, duration, actions, prompt, specs,
+      parameters: cameraResultParameters(result, batchResult, specs, prompt) });
     return { card, image, archive, receipt: result.sync, reuse };
   });
-  gallery.replaceChildren(...cards.map(({ card }) => card));
-  gallery.classList.toggle('multiple', multiple);
-  renderFields(sharedSummary, batchSummary);
-  batchSummary.hidden = !sharedSummary.length;
-  batchDetailsContent.replaceChildren(...detailSections);
-  batchDetails.hidden = !detailSections.length;
-  batchDetails.open = false;
+  showResultGallery(gallery, cards.map(({ card }) => card));
   return cards;
 }

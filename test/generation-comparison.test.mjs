@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 generation-results、任务控制器、带版本入口的生成编排器与结果视觉源码
- * [OUTPUT]: 验证结果区、对比、解码后直接显示、标题行与共用摘要、飞书回执与复用顺序、逐图同步重试及图面下载
+ * [INPUT]: 依赖 result-receipt、generation-results、任务控制器、带版本入口的生成编排器与结果视觉源码
+ * [OUTPUT]: 验证共享成片卡片、无底栏画廊、对比、逐图规格与飞书回执、复用顺序、同步重试、下载及历史恢复
  * [POS]: test 的生成结果对比专项测试，不提交真实生图任务或持久化图片数据
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -16,6 +16,8 @@ import {
 } from "../public/generation-results.js";
 import { bindGenerationTaskController } from "../public/generation-task-controller.js";
 import { createGenerationTask } from "../public/generation-task-state.js";
+import { createImageResultCard } from "../public/result-receipt.js";
+import { bindWorkbenchGenerationDraft } from "../public/workbench-generation-draft.js";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
@@ -38,8 +40,8 @@ test("结果卡默认关闭对比，按需使用原生 range 并可切回纯结�
   assert.match(results, /range\.max = "100"/);
   assert.match(results, /range\.value = "50"/);
   assert.doesNotMatch(results, /media\.classList\.add\("comparison-active"\)/);
-  assert.match(results, /toggle\.textContent = "滑动对比"/);
-  assert.match(results, /toggle\.ariaPressed = "false"/);
+  assert.match(results, /const label = active \? "只看结果" : "滑动对比"/);
+  assert.match(results, /toggle\.ariaPressed = String\(active\)/);
   assert.doesNotMatch(results, /handle\.textContent/);
   assert.match(results, /setPointerCapture\?\.\(event\.pointerId\)/);
   assert.match(results, /media\.classList\.add\("comparison-dragging"\)/);
@@ -57,7 +59,6 @@ test("结果卡默认关闭对比，按需使用原生 range 并可切回纯结�
   assert.match(css, /\.result-gallery\.multiple \{[^}]*align-content: start;[^}]*grid-auto-rows: max-content;/s);
   assert.match(css, /\.result-gallery\.multiple \.result-media \{[^}]*flex-shrink: 0;/s);
   assert.match(css, /@container \(min-width: 560px\) \{\s*\.result-gallery\.multiple > \.result-card > \.result-media \{[^}]*aspect-ratio: 16 \/ 9;/s);
-  assert.match(results, /caption\.append\(summary, meta\);\s+const details = renderDetails\?\.\(doc, result, outcome\.item\.label\);[\s\S]+?caption\.append\(details\);[\s\S]+?card\.append\(comparison\.media, caption\);/);
 });
 
 test("首页嵌入的结果区只隔离宽度，让卡片决定对话滚动高度", async () => {
@@ -74,19 +75,72 @@ test("首页人宠对话以等待区和画廊的内容决定结果高度", async
   assert.match(styles, /\.home-image-chat-workspace-result #castGallery\s*\{[^}]*height:\s*auto;[^}]*overflow:\s*visible;/);
 });
 
-test("任务原图只保存在当前页面内存并由生成入口显式传入", async () => {
+test("对比原图按任务绑定，普通任务引用与原图缓存分开", async () => {
   const [app, controller, html] = await Promise.all([
     read("../public/app.js"),
     read("../public/generation-task-controller.js"),
     read("../public/index.html"),
   ]);
-  assert.match(app, /generationTasks\.start\(task, \{[^}]*\bcomparisonImage: featureMode === "imageOutpaint" \? null : sourceImage\b[^}]*\}\)/);
+  assert.match(app, /const comparisonImage = featureMode === "imageOutpaint" \? null : sourceImage/);
+  assert.match(app, /generationTasks\.start\(task, \{ comparisonImage \}\)/);
   assert.match(controller, /const comparisonImages = new Map\(\)/);
-  assert.match(controller, /comparisonImages\.set\(currentTask\.featureMode, comparisonImage\)/);
+  assert.match(controller, /comparisonImages\.set\(currentTask\.jobId, comparisonImage\)/);
   assert.match(controller, /saveGenerationTask\(storage, currentTask\)/);
   assert.doesNotMatch(controller, /saveGenerationTask\(storage, currentTask, comparisonImage\)/);
-  assert.match(html, /result\.css\?v=25/);
+  assert.match(html, /result\.css\?v=27/);
   assert.match(html, /app\.js\?v=\d+/);
+});
+
+test("新工作台恢复原任务素材和逐图设置，按功能及任务隔离", async () => {
+  const cache = new Map();
+  const store = {
+    async put(id, draft) { cache.set(id, structuredClone(draft)); },
+    async get(id) { return structuredClone(cache.get(id)); },
+  };
+  const source = { dataUrl: "data:image/png;base64,AA==" };
+  const featureMode = "refinedModel";
+  const request = { jobId: "generation-one", sharedInput: { featureMode }, items: [
+    { input: { modelKey: "banana21", ratio: "4:5" } }, { input: { modelKey: "seedream55", ratio: "3:4" } },
+  ] };
+  const context = {
+    state: { featureMode }, imageTools: { forMode: () => null },
+    referenceUpload: { images: () => [source] }, styleReferenceUpload: { images: () => [] },
+    generationCount: { value: () => 1 }, activeLighting: () => ({ requestFields: () => ({}) }),
+    promptAgentVersionSelect: { value: () => null },
+  };
+  const original = bindWorkbenchGenerationDraft(() => context, { store });
+  await original.remember(request, { featureMode, prompt: "本次用户要求" }, [], source);
+  const restored = bindWorkbenchGenerationDraft(() => context, { store });
+  assert.equal(await restored.restore({ jobId: request.jobId, featureMode: "whiteModel" }), null);
+  assert.equal(restored.canReuse({ jobId: request.jobId }), false);
+  assert.deepEqual(await restored.restore({ jobId: request.jobId, featureMode }), source);
+  assert.equal(restored.canReuse({ jobId: request.jobId }), true);
+  assert.deepEqual(restored.savedInput({ jobId: request.jobId, outcome: { index: 1 } }),
+    { featureMode, prompt: "本次用户要求", modelKey: "seedream55", ratio: "3:4" });
+});
+
+test("精模历史恢复按同步 ID 绑定原图、用户输入和实际送模词", () => {
+  const draft = bindWorkbenchGenerationDraft(() => assert.fail("恢复展示不读取当前面板"));
+  const source = { dataUrl: "data:image/png;base64,AA==" };
+  const outcome = (generationId, key) => ({ status: "fulfilled", item: { key },
+    value: { sync: { generationId }, request: { sizeMode: "source-nearest", ratio: "3:4" } } });
+  const first = outcome("verified", "seedream55");
+  const second = outcome("unverified", "banana21");
+  const job = { result: { outcomes: [first, second] } };
+  const task = { featureMode: "refinedModel", jobId: "generation-draft" };
+  const refinedLighting = { mode: "preset", presetId: "soft", execution: "prompt-only" };
+  const { job: restored } = draft.restoreArchive(task, { source, entries: [{ generationId: "verified", sourcePrompt: "用户词",
+    finalPrompt: "最终送模词", refinedLighting, promptVersion: 6 }] }, job);
+  const [verified, untouched] = restored.result.outcomes;
+  assert.equal(verified.comparisonImage, source);
+  assert.equal(verified.value.finalPrompt, "最终送模词");
+  assert.equal(untouched, second);
+  assert.equal(draft.canReuse({ ...task, outcome: untouched }), false);
+  const saved = draft.savedInput({ ...task, outcome: verified });
+  assert.equal(saved.modelKey, "seedream55");
+  assert.equal(saved.prompt, "用户词");
+  assert.equal(saved.ratioMode, "auto");
+  assert.equal(saved.refinedLighting, refinedLighting);
 });
 
 test("新任务切出后保留首次可见的揭示，历史回执与重复渲染直接显示", () => {
@@ -182,20 +236,19 @@ test("首页历史用对应任务的成功卡和原图，不把失败写入图�
   assert.match(gallery, /outcome\.status === "fulfilled" && outcome\.value\?\.images\?\.\[0\]\?\.url/);
   assert.match(gallery, /renderedResults\?\.jobId === jobId && renderedResults\.outcomes === outcomes/);
   assert.match(gallery, /resultCard\(outcome, \{ comparisonImage, featureMode, jobId \}\)/);
-  assert.match(gallery, /renderGallery\(gallery, cards\)/);
+  assert.match(gallery, /showResultGallery\(gallery, cards\)/);
   assert.match(results, /archivedCards\.has\(card\) \? card\.isConnected : renderId === currentRenderId/);
 });
 
 function galleryFixture() {
   const selectors = {
-    "[data-result-meta]": node => Object.hasOwn(node.dataset, "resultMeta"),
     "[data-result-sync-status]": node => Object.hasOwn(node.dataset, "resultSyncStatus"),
     "[data-record-link]": node => Object.hasOwn(node.dataset, "recordLink"),
     "[data-sync-retry]": node => Object.hasOwn(node.dataset, "syncRetry"),
     ".result-card:not(.failed)": node => node.classList.contains("result-card") && !node.classList.contains("failed"),
   };
   const doc = {
-    createElement: () => new Element(),
+    createElement: tag => Object.assign(new Element(), { tagName: tag?.toUpperCase() }),
     createElementNS: namespace => Object.assign(new Element(), { namespaceURI: namespace }),
   };
   class Element {
@@ -206,14 +259,23 @@ function galleryFixture() {
     listeners = new Map();
     style = { setProperty() {} };
     className = "";
+    text = "";
+    get parentElement() { return this.parent || null; }
+    get nextElementSibling() {
+      const siblings = this.parentElement?.children;
+      return siblings?.[siblings.indexOf(this) + 1] ?? null;
+    }
+    get textContent() { return this.text + this.children.map(child => child.textContent).join(""); }
+    set textContent(value) { this.text = String(value); this.children = []; }
     classList = {
       contains: name => this.className.split(" ").includes(name),
       add: name => this.classList.toggle(name, true),
-      toggle: (name, value) => {
+      toggle: (name, value = !this.classList.contains(name)) => {
         const names = new Set(this.className.split(" ").filter(Boolean));
         if (value) names.add(name);
         else names.delete(name);
         this.className = [...names].join(" ");
+        return value;
       },
     };
     setAttribute(name, value) { this.attributes.set(name, value); }
@@ -221,12 +283,21 @@ function galleryFixture() {
     addEventListener(name, callback) { this.listeners.set(name, callback); }
     append(...nodes) {
       for (const node of nodes) {
-        if (node.parent) node.parent.children = node.parent.children.filter(child => child !== node);
+        node.remove();
         node.parent = this;
         this.children.push(node);
       }
     }
-    replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
+    replaceChildren(...nodes) {
+      for (const child of this.children) child.parent = null;
+      this.children = [];
+      this.append(...nodes);
+    }
+    remove() {
+      if (!this.parent) return;
+      this.parent.children = this.parent.children.filter(child => child !== this);
+      this.parent = null;
+    }
     querySelectorAll(selector) {
       const matches = selectors[selector] ?? (node => node.classList.contains(selector.slice(1)));
       return this.children.flatMap(child => [...(matches(child) ? [child] : []), ...child.querySelectorAll(selector)]);
@@ -244,6 +315,28 @@ function galleryFixture() {
   return { doc, elements, fulfilled };
 }
 
+test("共享成片卡片包括媒体区、操作和默认折叠的逐图回执", () => {
+  const { doc } = galleryFixture();
+  const media = doc.createElement("div");
+  const actions = doc.createElement("div");
+  const prompt = "第一行\n\n第二行";
+  const card = createImageResultCard(doc, {
+    media, actions, title: "模型 A · 第 1 张", modelLabel: "模型 A", prompt,
+    specs: { size: "1024 × 1024", format: "PNG" },
+  });
+  const receipt = card.querySelector(".result-receipt");
+  const details = receipt.querySelector(".result-receipt-details");
+  assert.equal(card.tagName, "ARTICLE");
+  assert.equal(card.className, "result-card");
+  assert.deepEqual(card.children, [media, receipt]);
+  assert.equal(receipt.children[0].children[1], actions);
+  assert.equal(details.children[0].textContent, "全部参数");
+  assert.equal(details.attributes.has("open"), false);
+  const fields = details.querySelector(".result-receipt-parameters").children.map(node => node.textContent);
+  assert.deepEqual(fields, ["出图模型", "模型 A", "成图尺寸", "1024 × 1024", "格式", "PNG"]);
+  assert.equal(details.querySelector(".result-final-prompt").textContent, prompt);
+});
+
 test("有对应快照的成功图可逐张复用，移入首页历史时保留任务身份", async () => {
   const { doc, elements, fulfilled } = galleryFixture();
   const first = fulfilled("模型 A"), second = fulfilled("模型 B");
@@ -258,8 +351,8 @@ test("有对应快照的成功图可逐张复用，移入首页历史时保留�
   });
   const view = { outcomes, comparisonImage: { dataUrl: "data:image/png;base64,aW1hZ2U=" }, featureMode: "free", jobId: "current" };
   gallery.showResults(outcomes, view);
-  assert.equal(elements.gallery.querySelector(".result-batch-meta").textContent, "1024 × 1024 · PNG");
-  assert.ok(elements.gallery.querySelectorAll("[data-result-meta]").every(meta => meta.hidden));
+  assert.equal(elements.gallery.querySelector(".result-batch-meta"), undefined);
+  assert.ok(elements.gallery.querySelectorAll(".result-receipt-specs").every(meta => meta.hidden));
   assert.equal(elements.gallery.querySelectorAll(".result-card-title").length, 2);
   assert.equal(elements.gallery.querySelectorAll(".result-reuse-button").length, 1);
   assert.equal(elements.gallery.querySelectorAll(".result-image-download").length, 2);
@@ -276,15 +369,22 @@ test("有对应快照的成功图可逐张复用，移入首页历史时保留�
     button.parent.querySelector(".result-compare-button"),
     button,
   ]);
+  const compare = button.parent.querySelector(".result-compare-button");
+  assert.equal(compare.attributes.get("aria-label"), "滑动对比");
+  assert.equal(compare.children[0].children[0].attributes.get("href"), "/icons/workbench.svg?v=3#compare");
   assert.equal(button.children[0].children[0].attributes.get("href"), "/icons/workbench.svg#reuse");
   await button.listeners.get("click")();
   const expected = { outcome: first, featureMode: "free", jobId: "current" };
   assert.deepEqual(reused, [expected]);
 
   const archive = doc.createElement();
+  const archiveContainer = doc.createElement();
+  const following = doc.createElement();
+  archiveContainer.append(archive, following);
   gallery.showArchive(archive, view, "current");
   assert.equal(archive.querySelector(".result-reuse-button"), button);
-  assert.equal(archive.querySelector(".result-batch-meta").textContent, "1024 × 1024 · PNG");
+  assert.equal(archive.querySelector(".result-batch-meta"), undefined);
+  assert.equal(archive.nextElementSibling, following);
   await button.listeners.get("click")();
   assert.deepEqual(reused, [expected, expected]);
 
@@ -297,6 +397,69 @@ test("有对应快照的成功图可逐张复用，移入首页历史时保留�
   gallery.showArchive(archive, view, "no-snapshot");
   assert.equal(archive.querySelectorAll(".result-reuse-button").length, 0);
   assert.equal(archive.querySelectorAll(".result-image-download").length, 2);
+});
+
+test("成片画廊只显示逐图卡片，共用规格与实际生图词在图卡内查看", () => {
+  const { doc, elements, fulfilled } = galleryFixture();
+  const parent = doc.createElement();
+  const trailing = doc.createElement();
+  parent.append(elements.gallery, trailing);
+  const prompt = "  真实送模第一行\n\n真实送模第二行  ";
+  const first = fulfilled("模型 A");
+  Object.assign(first.value, { finalPrompt: prompt, upstream: { metadata: { prompt: "候选旧词" } } });
+  const second = fulfilled("模型 B");
+  second.value.request.size = "2048x2048";
+  second.value.request.prompt = "用户填写但未经确认的草稿";
+  const results = bindGenerationResults({ elements, showToast: assert.fail });
+  results.showResults([first, second], { featureMode: "free" });
+  const [firstCard, secondCard] = elements.gallery.querySelectorAll(".result-card");
+  assert.equal(elements.gallery.nextElementSibling, trailing);
+  assert.equal(elements.gallery.children.length, 2);
+  assert.equal(elements.gallery.querySelector(".result-batch-meta"), undefined);
+  assert.deepEqual(firstCard.children.map(child => child.tagName), ["DIV", "FOOTER"]);
+  assert.ok(firstCard.children[0].classList.contains("result-media"));
+  assert.ok(firstCard.children[1].classList.contains("result-receipt"));
+  assert.equal(firstCard.querySelector(".result-final-prompt").textContent, prompt);
+  assert.equal(firstCard.querySelector(".result-receipt-specs").textContent, "1024 × 1024");
+  assert.equal(secondCard.querySelector(".result-receipt-specs").textContent, "2048 × 2048");
+  for (const card of [firstCard, secondCard]) {
+    assert.match(card.querySelector(".result-receipt-parameters").textContent, /格式PNG/);
+  }
+  assert.ok(secondCard.querySelector(".result-receipt-details"), "缺少最终提示词仍可查看已记录的参数");
+  assert.equal(secondCard.querySelector(".result-final-prompt"), undefined, "草稿不作为最终提示词");
+  results.showResults([first], { featureMode: "free" });
+  assert.equal(elements.gallery.nextElementSibling, trailing);
+  assert.equal(elements.gallery.querySelector(".result-receipt-specs").textContent, "1024 × 1024 · PNG");
+});
+
+test("历史精模的全部参数默认收起，按成片显示冻结设置与实际送模词", () => {
+  const { elements, fulfilled } = galleryFixture();
+  const output = fulfilled("Seedream 5.5");
+  Object.assign(output.value, {
+    refinedLighting: { name: "纱幕漫光", version: 2, mode: "preset", execution: "prompt-only" },
+    prompt: { version: 6 }, finalPrompt: "实际送模原文", request: { size: "1776x2368", outputFormat: "png", ratio: "3:4", resolution: "2K" },
+  });
+  const resultInput = () => ({ prompt: "当次用户要求", referenceImages: [{ name: "model.png", dataUrl: "private-image-bytes" }], apiKey: "private-key" });
+  const results = bindGenerationResults({ elements, resultInput, showToast: assert.fail });
+  results.showResults([output], { featureMode: "refinedModel", jobId: "archived" });
+  const card = elements.gallery.querySelector(".result-card");
+  const details = card.querySelector(".result-receipt-details");
+  assert.match(details.children[0].textContent, /^全部参数/);
+  assert.equal(details.attributes.has("open"), false);
+  const list = details.querySelector(".result-receipt-parameters");
+  const params = new Map(list.children.filter((_, index) => index % 2 === 0)
+    .map((key, index) => [key.textContent, list.children[index * 2 + 1].textContent]));
+  assert.equal(params.get("出图模型"), "Seedream 5.5");
+  assert.equal(params.get("画幅"), "3:4");
+  assert.equal(params.get("光影模板"), "纱幕漫光 · v2");
+  assert.equal(params.get("渲染方式"), "仅提示词");
+  assert.equal(params.get("Prompt 版本"), "v6");
+  assert.equal(params.get("上传原图"), "model.png");
+  assert.equal(params.get("补充要求"), "当次用户要求");
+  assert.equal(params.has("生成质量"), false);
+  assert.equal(details.querySelector(".result-final-prompt").textContent, "实际送模原文");
+  assert.doesNotMatch(details.textContent, /private-image-bytes|private-key/);
+  assert.equal(card.querySelector(".result-handoff-button"), undefined);
 });
 
 function mockSyncTimers(context) {

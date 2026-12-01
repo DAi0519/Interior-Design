@@ -1,0 +1,36 @@
+/**
+ * [INPUT]: 依赖工作台分隔线令牌、各宿主的参数边距与语义化 section 标题
+ * [OUTPUT]: 提供共享参数分区、无外框分组及标题结构，统一分隔线、内距、字号和标题到控件的间距
+ * [POS]: public 的参数栏布局基础，主工作台、独立工具、首页对话和批量跑图共用
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+
+:where(.panel-section, .panel-section-group > section) {
+  border-block-end: var(--parameter-section-divider, 1px solid var(--line));
+  min-inline-size: 0;
+  padding-block: var(--parameter-section-padding-block, 18px);
+  padding-inline: var(--parameter-section-inset, var(--workspace-parameter-inset, 16px));
+}
+
+:where(.panel-section, .panel-section-group > section) > :where(textarea) {
+  display: block;
+}
+
+:where(.section-heading) {
+  align-items: center;
+  display: flex;
+  gap: 6px 8px;
+  justify-content: space-between;
+  min-inline-size: 0;
+}
+
+:where(.panel-section, .panel-section-group) :where(.section-heading) {
+  margin-block-end: var(--parameter-section-heading-gap, 12px);
+}
+
+:where(.section-heading h2, .section-heading h3) {
+  font-size: var(--parameter-section-heading-size, 13px);
+  font-weight: 600;
+  letter-spacing: -0.006em;
+  margin: 0;
+}

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖场景和画幅能力、历史任务目录、照片与 GLB 取景及共享模型、任务、归档和画廊工具
- * [OUTPUT]: 管理场景和画幅、素材与机位、独立模型、任务提交和复用，回显成片、同步状态、生成参数及实际生图提示词
+ * [OUTPUT]: 管理场景和画幅、素材与机位、独立模型、任务提交和复用，回显成片、同步状态及实际生图提示词
  * [POS]: public 的家具宣传图工作区控制器，主工作台和独立页共用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -13,14 +13,14 @@ import { bindResultImageViewer } from "./result-image-viewer.js";
 import { bindGenerationSync } from "./generation-sync.js?v=1";
 import { bindFurnitureModelOrbit } from "./furniture-model-orbit.js?v=3";
 import { bindFurnitureImageModel } from "./furniture-showcase-models.js";
-import { bindFurnitureCount, bindFurnitureGenerationDetails, bindFurnitureResultGallery, furnitureOutputs } from "./furniture-showcase-results.js?v=7";
+import { bindFurnitureCount, bindFurnitureResultGallery, furnitureOutputs } from "./furniture-showcase-results.js?v=9";
 import {
   bindFurnitureShowcaseCamera, DEFAULT_FURNITURE_VIEW, DEFAULT_FURNITURE_HEIGHT,
-  furnitureCameraLabel, furniturePhotoTargetLabel,
+  furnitureCameraLabel,
 } from "./furniture-showcase-camera.js";
 import {
   FURNITURE_ACTIVE_SCENES, FURNITURE_SCENES, FURNITURE_FALLBACK_SCENE,
-  FURNITURE_CUSTOM_VIEW, FURNITURE_COMPOSITIONS, FURNITURE_RATIOS,
+  FURNITURE_CUSTOM_VIEW, FURNITURE_RATIOS,
 } from "./furniture-showcase-config.js?v=4";
 
 const API = "/api/furniture-showcase";
@@ -380,7 +380,6 @@ function render() {
   const showPreview = Boolean(image && showSource);
   const showLive = showPreview && threeD;
   setVisibility("ViewActions", Boolean(result && !working));
-  setVisibility("Reuse", showResult);
   for (const [button, view] of viewTabs) button.setAttribute("aria-selected", String(state.view === view));
   setVisibility("SourceView", showSource);
   setVisibility("InputPreview", Boolean(result && state.view === "input" && !working));
@@ -501,23 +500,6 @@ function restoreResultDraft({ request, asset }) {
   by("Ratio").dispatchEvent(new Event("change"));
 }
 
-function resultLabels(request) {
-  return {
-    model: imageModel.receiptLabel(request),
-    director: request.directorModelLabel || state.config?.directorModels?.find(model => model.key === request.directorModelKey)?.label,
-    scene: sceneById.get(request.resolvedScene || request.scene)?.label,
-    photoTarget: furniturePhotoTargetLabel(request.cameraPose),
-  };
-}
-
-function describeResult(request, output) {
-  const { model, director, scene, photoTarget } = resultLabels(request);
-  const framing = (request.cameraPose?.distance ?? 50) === 50 && request.composition !== "product"
-    ? FURNITURE_COMPOSITIONS.find(row => row.id === request.composition)?.label : null;
-  return { model: model || "家具宣传图",
-    metadata: [photoTarget, scene, framing, request.ratio, output.size, director && `推理 ${director}`].filter(Boolean).join(" · ") };
-}
-
 function finish(result) {
   const request = result?.request || state.snapshot || {};
   const frozen = result?.comparisonImage || state.snapshot?.sourceImage;
@@ -537,17 +519,10 @@ function finish(result) {
   const camera = furnitureCameraLabel(request.view, request.viewHeight);
   by("SubmittedLabel").textContent = ["本次实际送图", camera].filter(Boolean).join(" · ");
   const failures = result.failures || [];
-  state.result = { jobId: state.jobId, request, asset, outputs, failures,
+  state.result = { jobId: state.jobId, request, asset, outputs, failures, prompt: metadata?.prompt,
     total: request.imageCount ?? outputs.length + failures.length, comparisonImage: { dataUrl: sourceUrl } };
   if (!state.asset) restoreResultDraft(state.result);
   resultGallery.render(state.result);
-  const { model, director, scene, photoTarget } = resultLabels(request);
-  showGenerationDetails([
-    ["场景", scene], ["镜头", photoTarget || camera], ["画幅", request.ratio],
-    ["成片尺寸", [...new Set(outputs.map(output => output.size).filter(Boolean))].join(" / ")],
-    ["生成张数", `${state.result.total} 张`], ["生图模型", model], ["推理模型", director],
-    ["导演提示词版本", metadata?.director?.asset?.version], ["补充要求", request.requirements],
-  ], metadata?.prompt);
   setImage("SubmittedPreview", sourceUrl);
 }
 
@@ -669,10 +644,8 @@ fillRatioOptions();
 const imageModel = bindFurnitureImageModel(by("Model"), by("Ratio"), () => { showConfigMessage(); render(); });
 const imageCount = bindFurnitureCount(by("CountField"), by("Count"));
 const resultGallery = bindFurnitureResultGallery(by("ResultGallery"), {
-  viewer, describe: describeResult, createSync: elements => bindGenerationSync({ api, ...elements }),
-});
-const showGenerationDetails = bindFurnitureGenerationDetails({
-  details: by("GenerationDetails"), parameters: by("GenerationParameters"), prompt: by("ActualPrompt"),
+  viewer, modelLabel: request => imageModel.receiptLabel(request) || "家具宣传图",
+  createSync: elements => bindGenerationSync({ api, ...elements }), onReuse: reuseFurnitureResult,
 });
 const viewTabs = [[by("ShowSource"), "source"], [by("ShowInput"), "input"], [by("ShowResult"), "result"]];
 for (const [button, view] of viewTabs) button.addEventListener("click", () => { state.view = view; render(); });
@@ -726,7 +699,7 @@ by("Resume").addEventListener("click", () => {
   if (state.resubmit) void submitSnapshot();
   else void checkJob();
 });
-by("Reuse").addEventListener("click", () => {
+function reuseFurnitureResult() {
   if (!state.result || isBusy() || state.reading) return;
   state.view = "source";
   notice("SourceError");
@@ -734,7 +707,7 @@ by("Reuse").addEventListener("click", () => {
   restoreResultDraft(state.result);
   render();
   by("ShowSource").focus({ preventScroll: true });
-});
+}
 by("Prompt").addEventListener("keydown", event => {
   if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.isComposing || event.repeat) return;
   event.preventDefault();

@@ -1,10 +1,11 @@
 /**
- * [INPUT]: 依赖生图任务 ID、冻结的送模请求、工作台原表单及图片和独立工具控制器
- * [OUTPUT]: 从成功结果恢复对应任务的参考图、用户正文、模型规格和功能参数
+ * [INPUT]: 依赖生图任务 ID、冻结的送模请求、本机草稿缓存、工作台原表单及图片和独立工具控制器
+ * [OUTPUT]: 为成功结果保留任务对比原图，复用对应单张的参考图、用户正文、模型规格和功能参数
  * [POS]: public 的主工作台和首页对话共用参数复用，提交仍走原生成入口
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { buildGenerationInput } from "./generation-input.js";
+import { createGenerationDraftStore } from "./generation-draft-store.js";
 import { isEmptyRoomDesign } from "./room-renovation.js";
 
 export function workbenchGenerationInput(context, freePrompt) {
@@ -45,27 +46,68 @@ function setField(field, value, event = "change") {
   field.dispatchEvent(new Event(event, { bubbles: true }));
 }
 
-export function bindWorkbenchGenerationDraft(getContext) {
+export function bindWorkbenchGenerationDraft(getContext, { store = createGenerationDraftStore() } = {}) {
   const drafts = new Map();
-  function canReuse({ jobId }) { return drafts.has(jobId); }
+  function canReuse({ jobId, outcome }) {
+    const draft = drafts.get(jobId);
+    return Boolean(draft && (!draft.archived || draft.archived.has(outcome?.value?.sync?.generationId)));
+  }
 
-  function remember(request, baseInput, items) {
+  function cache(jobId, draft) {
+    drafts.set(jobId, draft);
+    if (drafts.size > 24) drafts.delete(drafts.keys().next().value);
+  }
+
+  function remember(request, baseInput, items, comparisonImage) {
     const context = getContext();
     const mode = context.state.featureMode;
     const native = context.imageTools.forMode(mode);
     if (native && !native.restoreDraft && !native.restore) return;
-    drafts.set(request.jobId, { mode, request, baseInput, items, nativeDraft: native?.captureDraft?.(),
+    const draft = { mode, request, baseInput, items, comparisonImage, nativeDraft: native?.captureDraft?.(),
       references: context.referenceUpload.images(), styles: context.styleReferenceUpload.images(),
       count: context.generationCount.value(),
       lighting: context.activeLighting().requestFields(),
       agentVersion: context.promptAgentVersionSelect.value(),
+    };
+    cache(request.jobId, draft);
+    return store.put(request.jobId, draft).catch(() => {});
+  }
+
+  async function restore({ jobId, featureMode }) {
+    const draft = drafts.get(jobId) || await store.get(jobId).catch(() => null);
+    if (draft?.mode !== featureMode) return null;
+    cache(jobId, draft);
+    return draft.comparisonImage ?? null;
+  }
+
+  function savedInput({ jobId, outcome }) {
+    const draft = drafts.get(jobId);
+    if (draft?.archived) {
+      const entry = draft.archived.get(outcome?.value?.sync?.generationId);
+      if (!entry) return {};
+      const request = outcome.value.request;
+      return { ...request, featureMode: draft.mode, modelKey: outcome.item.key, prompt: entry.sourcePrompt,
+        promptVersion: entry.promptVersion, refinedLighting: entry.refinedLighting,
+        ratioMode: request.sizeMode?.startsWith("source-") ? "auto" : "manual" };
+    }
+    return draft ? { ...draft.baseInput, ...draft.request.sharedInput, ...draft.request.items[outcome.index ?? 0]?.input } : {};
+  }
+
+  function restoreArchive({ jobId, featureMode }, { source, entries }, job) {
+    if (featureMode !== "refinedModel" || !source?.dataUrl || !entries?.length) return null;
+    const archived = new Map(entries.map(entry => [entry.generationId, entry]));
+    const outcomes = job.result.outcomes.map(outcome => {
+      const entry = archived.get(outcome.value?.sync?.generationId);
+      if (!entry || outcome.status !== "fulfilled") return outcome;
+      return { ...outcome, comparisonImage: source, value: { ...outcome.value, finalPrompt: entry.finalPrompt } };
     });
-    if (drafts.size > 24) drafts.delete(drafts.keys().next().value);
+    cache(jobId, { mode: featureMode, archived, references: [source], styles: [], count: 1 });
+    return { job: { ...job, result: { ...job.result, outcomes } } };
   }
 
   function reuse({ jobId, outcome }) {
     const draft = drafts.get(jobId);
-    if (!draft) return;
+    if (!canReuse({ jobId, outcome })) return;
     const context = getContext();
     const { state, elements, homeChat, imageTools, view, showToast } = context;
     if (view(state.featureMode).stage === "loading" || view(draft.mode).stage === "loading") {
@@ -75,7 +117,7 @@ export function bindWorkbenchGenerationDraft(getContext) {
     context.selectFeature(draft.mode);
     context.referenceUpload.restore(draft.references);
     const native = imageTools.forMode(draft.mode);
-    const item = draft.items[outcome.index ?? 0];
+    const item = draft.items?.[outcome.index ?? 0];
     if (native) {
       const input = { ...draft.request.sharedInput, ...draft.request.items[0]?.input };
       if (native.restoreDraft) native.restoreDraft(draft.nativeDraft ?? input);
@@ -83,8 +125,8 @@ export function bindWorkbenchGenerationDraft(getContext) {
       if (state.generationFeatureCapabilities?.[draft.mode]?.multipleOutputs) context.generationCount.setSingleModel(true, draft.count);
       imageTools.showPreview(draft.mode);
     } else {
-      const saved = draft.baseInput;
-      const resolved = { ...saved, ...draft.request.items[outcome.index ?? 0]?.input };
+      const resolved = savedInput({ jobId, outcome });
+      const saved = draft.baseInput ?? resolved;
       const modelKey = item?.key || saved.modelKey;
       if (homeChat.active() && draft.mode === "free") homeChat.restoreFreeDraft({ prompt: saved.prompt, modelKey });
       context.styleReferenceUpload.restore(draft.styles);
@@ -100,7 +142,7 @@ export function bindWorkbenchGenerationDraft(getContext) {
       if (draft.mode === "panoramaEnhancement") context.panoramaLighting.restore(item?.panoramaLightingSelection ? [item.panoramaLightingSelection] : [], saved.prompt);
       if (draft.mode === "lightingTransfer") context.lightingTransfer.restore(draft.lighting, saved.prompt);
       if (draft.mode === "refinedModel") {
-        context.refinedModel.restore({ ...draft.lighting, refinedLighting: item?.lightingSelection || draft.lighting.refinedLighting,
+        context.refinedModel.restore({ ...draft.lighting, refinedLighting: item?.lightingSelection || draft.lighting?.refinedLighting || resolved.refinedLighting,
           promptVersion: resolved.promptVersion });
         setField(elements.refinedPromptInput, saved.prompt, "input");
       } else if (!["panoramaEnhancement", "lightingTransfer"].includes(draft.mode)) {
@@ -119,5 +161,5 @@ export function bindWorkbenchGenerationDraft(getContext) {
     showToast("已复用素材和参数");
   }
 
-  return { remember, canReuse, reuse };
+  return { remember, restore, restoreArchive, savedInput, canReuse, reuse };
 }

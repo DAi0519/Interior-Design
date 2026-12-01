@@ -73,7 +73,8 @@ for (const modelKey of ["aiTextureEnhancement", "gptImage2"]) test(`新增光影
   assert.equal(archived.workflow.effectBeautificationLighting.promptSha256, digest(request.prompt));
   assert.equal(result.prompt.code, EFFECT_BEAUTIFICATION_LIGHTING_IDENTITY.code);
   assert.equal(result.request.effectBeautificationLighting.preset.name, preset.name);
-  assert.doesNotMatch(JSON.stringify(result), /BLUE HOUR TARGET|保留暗部层次/);
+  assert.equal(result.finalPrompt, request.prompt);
+  assert.doesNotMatch(JSON.stringify({ ...result, finalPrompt: undefined }), /BLUE HOUR TARGET|保留暗部层次/);
   if (modelKey === "aiTextureEnhancement") {
     assert.deepEqual(request.effect_beautification, { intensity: "low", tone: "natural" });
     assert.equal(archived.workflow.steps, 2);

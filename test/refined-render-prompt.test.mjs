@@ -159,8 +159,10 @@ test("精模正式出图及归档使用相同组合正文、双资产身份与�
   assert.match(archive.workflow.atmospherePrompt.source, /^feishu:.*effect-render-enhancement@v13$/);
   assert.deepEqual(result.refinedRender, input.refinedRender);
   assert.equal(result.atmospherePrompt.version, 13);
-  assert.equal(JSON.stringify(result).includes("Set unmistakable dusk"), false);
-  assert.equal(JSON.stringify(result).includes(core), false);
+  assert.equal(result.finalPrompt, request.prompt);
+  const metadata = JSON.stringify({ ...result, finalPrompt: undefined });
+  assert.equal(metadata.includes("Set unmistakable dusk"), false);
+  assert.equal(metadata.includes(core), false);
 
   let generated = false;
   await assert.rejects(executeRefinedModelWorkflow({ ...input, refinedAtmospherePromptSha256: "0".repeat(64) }, {
@@ -259,7 +261,8 @@ test("新精模按选项只拼当前资产模块，真实送模正文和实际�
     assert.equal(betaResultVersion(result), "refined-model-render@v11");
     assert.equal("atmospherePrompt" in result, false);
     assert.equal("atmospherePrompt" in archive.workflow, false);
-    assert.equal(JSON.stringify(result).includes(modularBundle.MAIN), false);
+    assert.equal(result.finalPrompt, request.prompt);
+    assert.equal(JSON.stringify({ ...result, finalPrompt: undefined }).includes(modularBundle.MAIN), false);
     if(selected){
       assert.match(request.prompt,/TIME.NIGHT/);
       assert.equal(request.prompt.includes(modularBundle.TONE.COOL),true);

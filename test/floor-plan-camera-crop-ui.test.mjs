@@ -167,8 +167,9 @@ test('生成有待确认任务时锁住删除，完成后清除草稿原图保�
 test('新任务忽略旧裁切配置，空间推理选择冻结，旧结果仍只读恢复', async () => {
   let request, completed = false;
   const scenePrompt = 'Camera-level view, warm oak. <img src=x onerror=alert(1)>\nSoft daylight.';
+  const compiledPrompt = `  Create a photograph from the annotated plan.\n\n${scenePrompt}\n`;
   const viewSummary = '机位朝向90°，左侧门洞，正前方实墙。\n<b>墙后卧室不可见。</b>';
-  const result = () => ({ ...rendered(request.camera), agent: { key: 'gpt', label: 'GPT 5.5' }, viewSummary, scenePrompt,
+  const result = () => ({ ...rendered(request.camera), agent: { key: 'gpt', label: 'GPT 5.5' }, viewSummary, scenePrompt, compiledPrompt,
     actual: { generationMode: 'image-to-image', ...planReference } });
   const configuration = { ...config, foregroundCrop: { min: 4, max: 30, default: 10 },
     prompt: { ...config.prompt, version: 9, code: 'floor-plan-camera-frame-agent' } };
@@ -187,20 +188,12 @@ test('新任务忽略旧裁切配置，空间推理选择冻结，旧结果仍�
   await f.input('agentModel', 'gemini3pro', 'change');
   assert.equal(JSON.parse(f.storage.get(SESSION)).agentModel, 'gpt'); assert.equal(request.agentModelKey, 'gpt');
   completed = true; await f.nextPoll();
-  assert.equal(f.posts().length, 1); assert.equal(f.node('scenePrompt').textContent, scenePrompt);
-  assert.equal(f.node('viewSummarySection').hidden, false); assert.equal(f.node('viewSummary').textContent, viewSummary);
-  assert.equal(f.node('viewSummarySection').open, false);
-  assert.equal(f.node('scenePromptDetails').hidden, false); assert.equal(f.node('scenePromptDetails').open, false);
-  assert.equal(f.resultField('空间推理'), 'GPT 5.5');
-  assert.equal(f.resultField('参考方式'), '机位图参考');
-  assert.equal(f.resultField('前景裁切'), undefined);
+  assert.equal(f.posts().length, 1); assert.equal(f.resultPrompt(), compiledPrompt);
+  assert.equal(f.resultDetails().open, false);
+  assert.equal(f.node('viewSummarySection'), undefined);
   await f.input('agentModel', 'gemini3pro', 'change'); await f.input('heading', 180);
-  assert.equal(f.resultField('空间推理'), 'GPT 5.5');
-  assert.equal(f.resultField('朝向'), '90°'); assert.equal(f.node('viewSummary').textContent, viewSummary);
+  assert.equal(f.resultPrompt(), compiledPrompt);
   const restored = await fixture({ saved: JSON.parse(f.storage.get(SESSION)), respond: async () => ({ job: { status: 'success', result: { ...result(), foregroundCrop: 13 } } }) });
-  assert.equal(restored.posts().length, 0); assert.equal(restored.node('scenePrompt').textContent, scenePrompt);
-  assert.equal(restored.node('viewSummarySection').hidden, false); assert.equal(restored.node('viewSummary').textContent, viewSummary);
-  assert.equal(restored.node('scenePromptDetails').open, false);
-  assert.equal(restored.resultField('参考方式'), '机位图参考');
-  assert.equal(restored.resultField('前景裁切'), '13%');
+  assert.equal(restored.posts().length, 0); assert.equal(restored.resultPrompt(), compiledPrompt);
+  assert.equal(restored.resultDetails().open, false);
 });

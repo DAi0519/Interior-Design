@@ -63,6 +63,8 @@ function clientFixture({ reject = false, widthDelta = 0, outputFormat = "png" } 
 }
 
 function assertPublicResult(result) {
+  const { finalPrompt, ...metadata } = result;
+  assert.ok(finalPrompt?.trim());
   const forbidden = new Set(["prompt", "sourcePrompt", "bundle", "snapshot", "relightPromptSnapshot", "archiveGuideImage"]);
   function visit(value) {
     if (!value || typeof value !== "object") return;
@@ -71,9 +73,9 @@ function assertPublicResult(result) {
       visit(child);
     }
   }
-  visit(result);
-  assert.equal(JSON.stringify(result).includes("BODY_PRIVATE"), false);
-  assert.equal(JSON.stringify(result).includes("USER_REQUIREMENT_PRIVATE"), false);
+  visit(metadata);
+  assert.equal(JSON.stringify(metadata).includes("BODY_PRIVATE"), false);
+  assert.equal(JSON.stringify(metadata).includes("USER_REQUIREMENT_PRIVATE"), false);
 }
 
 test("配置提供并列的四渲染风格和光照选项，材质固定保原且不暴露Prompt正文", async () => {
@@ -137,6 +139,7 @@ test("默认保原材质无需光源标记，单原图只提交一次并原字�
   assert.ok(progress.some(({ upstreamResponseId }) => upstreamResponseId === "resp_studio_fixture"));
   assert.equal(receipts.length, 1);
   assert.equal(receipts[0].prompt, submitted.prompt);
+  assert.equal(result.finalPrompt, submitted.prompt);
   assert.equal(receipts[0].sourcePrompt, input.prompt);
   assert.equal(receipts[0].renderStyle, "photoreal");
   assert.equal(receipts[0].promptAsset.sha256, snapshot.sha256);
@@ -236,7 +239,8 @@ test("九卡三段词在同次GPT逐卡编译且仅出现一次，卡片不增�
     assert.equal(receipts[0].lightingPreset.prompt, preset.prompt);
     assert.equal(receipts[0].lightingPlan.lightingPreset.prompt, preset.prompt);
     assertPublicResult(result);
-    assert.doesNotMatch(JSON.stringify(result), /PRESET_THEME_/);
+    assert.equal(result.finalPrompt, prompt);
+    assert.doesNotMatch(JSON.stringify({ ...result, finalPrompt: undefined }), /PRESET_THEME_/);
   }
 });
 

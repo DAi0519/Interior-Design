@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享光影库图卡控制器、独立光影转换Prompt脱敏身份、公开模型能力及sessionStorage
- * [OUTPUT]: 对外提供bindLightingTransferControls，固定卡片双图迁移、独立补充要求/草稿、版本准入和请求投影。恢复成片的光影和补充要求。
+ * [OUTPUT]: 对外提供bindLightingTransferControls，共享光影选择、补充要求和迁移提示词分区，固定卡片双图迁移、独立草稿和版本准入。恢复成片的光影和补充要求。
  * [POS]: public 的效果图光影转换组合层，复用图卡交互并与精模选择和Prompt隔离
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -8,11 +8,13 @@ import { bindRefinedLightingControls } from "./refined-lighting-controls.js";
 
 export function bindLightingTransferControls({ root, onChange = () => {}, getPolicy, showToast,
   storage = sessionStorage, bindControls = bindRefinedLightingControls }) {
-  root.innerHTML = `<div data-transfer-library></div>
-    <section class="refined-lighting-section lighting-transfer-supplement" aria-label="光影补充要求">
-      <div class="section-heading"><h2>补充要求 <span class="optional">可选</span></h2><span data-transfer-count class="character-count">0 / 8000</span></div>
+  root.innerHTML = `<div class="panel-section-group" data-transfer-library></div>
+    <section data-parameter-prompt aria-labelledby="lightingTransferSupplementTitle">
+      <div class="section-heading"><h2 id="lightingTransferSupplementTitle">补充要求 <span class="optional">可选</span></h2><span data-transfer-count class="character-count">0 / 8000</span></div>
       <textarea data-transfer-prompt maxlength="8000" aria-label="光影转换补充要求" placeholder="例如：保留暖光氛围，适当提亮暗部…"></textarea>
-      <div class="section-heading lighting-transfer-version"><h2>迁移提示词</h2><span data-transfer-version class="micro-status" aria-live="polite">读取中</span></div>
+    </section>
+    <section aria-labelledby="lightingTransferVersionTitle">
+      <div class="section-heading"><h2 id="lightingTransferVersionTitle">迁移提示词</h2><span data-transfer-version class="micro-status" aria-live="polite">读取中</span></div>
     </section>`;
   const textarea = root.querySelector("[data-transfer-prompt]");
   const version = root.querySelector("[data-transfer-version]");

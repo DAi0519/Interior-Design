@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖二次编辑目录、原图与编辑参考图、画笔/矩形/自由圈选、请求规则、当前工具状态及任务摘要
+ * [INPUT]: 依赖二次编辑目录、原图与编辑参考图、共享参数分区与上传图标、画笔/矩形/自由圈选、请求规则、当前工具状态及任务摘要
  * [OUTPUT]: 局部消除保留已选GPT模型和失权门禁，不强制回退2.5； 含GPT2.6 Sunburst/Flare独立模型身份； 对外提供三模型两模式与局部消除独立Prompt操作（默认GPT框选/精简消除指令/必选区域/独立草稿/旧后端阻断）、GPT参考模式换物品/换材质与可空补充指令、原指令和参考图可挂载到对话、三档输出/五质量默认1K/medium、实际尺寸摘要及飞书任务。冻结并恢复结果对应的编辑正文、参考图和标注。
  * [POS]: public 的区域编辑控制器，不持有上游地址或工作流正文；换模型保留三类独立历史，当前工具决定请求，权限失效及旧服务缺少对应选区能力时阻断原选择
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -25,7 +25,8 @@ const REMOVAL_PROMPTS = {
   mask: "去除涂抹区域的物品，其余保持不变。",
 };
 const CONTROLS = `
-  <div class="mask-fill-settings">
+  <div class="mask-fill-settings panel-section-group">
+  <section class="mask-fill-setup" aria-labelledby="imageMaskFillTitle">
   <div class="section-heading"><h2 id="imageMaskFillTitle">编辑设置</h2><span data-mask-availability class="micro-status" aria-live="polite">读取中</span></div>
   <label class="field"><span>编辑模型</span><select data-mask-model aria-label="二次编辑模型">${MASK_FILL_MODELS.map(model => `<option value="${model.key}">${model.label}</option>`).join("")}</select></label>
   <div class="mask-fill-mode-field"><span class="mask-fill-field-label">编辑方式</span><div class="mask-fill-modes" role="radiogroup" aria-label="二次编辑模式">
@@ -33,28 +34,38 @@ const CONTROLS = `
     <button type="button" data-mask-mode="reference" role="radio" aria-checked="false">参考图编辑</button>
     <button type="button" data-mask-mode="remove" role="radio" aria-checked="false">局部消除</button>
   </div></div>
-  <div class="field-grid mask-fill-api-settings" data-mask-api-settings hidden>
-    <label class="field"><span>输出档位</span><select data-mask-output aria-label="GPT二次编辑输出档位">${MASK_FILL_GPT_RESOLUTIONS.map(value => `<option value="${value}">${value}</option>`).join("")}</select></label>
-    <label class="field"><span>生成质量</span><select data-mask-quality aria-label="GPT二次编辑生成质量"><option value="medium">medium</option></select></label>
-  </div>
-  <div class="mask-fill-mode-field" data-mask-reference-purpose-section hidden><span class="mask-fill-field-label">参考用途</span>
+  <p data-mask-status class="compact-config-note" role="status" hidden></p>
+  </section>
+  <section data-mask-reference-purpose-section aria-labelledby="maskFillReferencePurposeTitle" hidden>
+    <div class="section-heading"><h2 id="maskFillReferencePurposeTitle">参考用途</h2></div>
     <div class="mask-fill-modes" role="radiogroup" aria-label="参考图用途">${MASK_FILL_REFERENCE_PURPOSES.map(({ key, label }, index) => `<button type="button" data-mask-reference-purpose="${key}" role="radio" aria-checked="${index === 0}" tabindex="${index === 0 ? 0 : -1}"${index === 0 ? ' class="selected"' : ""}>${label}</button>`).join("")}</div>
-  </div>
-  <div data-mask-reference-section hidden>
-    <div class="section-heading"><h3>编辑参考图 <span class="optional">必填 · 1张</span></h3><span data-mask-reference-count class="reference-count">0 / 1</span></div>
+  </section>
+  <section data-mask-reference-section aria-labelledby="maskFillReferenceTitle" hidden>
+    <div class="section-heading"><h2 id="maskFillReferenceTitle">编辑参考图 <span class="optional">必填 · 1张</span></h2><span data-mask-reference-count class="micro-status">0 / 1</span></div>
     <label data-mask-reference-drop class="reference-drop-zone">
       <input class="reference-input" data-mask-reference-input type="file" accept="image/png,image/jpeg,image/webp" aria-label="添加编辑参考图" />
+      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="/reference-upload-icons.svg#upload"></use></svg>
       <span>添加或拖入编辑参考图</span><small>PNG / JPEG / WebP · 单张6MB · 单边4096px</small>
     </label>
     <div data-mask-reference-list class="reference-list" role="group" aria-label="编辑参考图"></div>
-  </div>
-  <div class="mask-fill-prompt-block"><label class="mask-fill-instruction"><span data-mask-prompt-label>编辑指令</span><textarea data-mask-prompt maxlength="8000" aria-label="二次编辑指令" rows="5"></textarea></label>
-  </div>
-  <div class="field-grid mask-fill-parameters" data-mask-parameters>
-    <label class="field" data-mask-tier-field><span>推理档位</span><select data-mask-inference aria-label="二次编辑推理档位">${MASK_FILL_INFERENCE_TIERS.map(tier => `<option value="${tier.key}">${tier.label}</option>`).join("")}</select></label>
-    <label class="field" data-mask-expand-field><span>遮罩扩展</span><input data-mask-expand type="number" aria-label="遮罩扩展像素" min="0" max="256" step="1" value="10" /></label>
-  </div>
-  <p data-mask-status class="compact-config-note" role="status" hidden></p>
+  </section>
+  <section class="mask-fill-prompt-block" aria-labelledby="maskFillInstructionTitle">
+    <label class="mask-fill-instruction"><span id="maskFillInstructionTitle" data-mask-prompt-label>编辑指令</span><textarea data-mask-prompt maxlength="8000" aria-label="二次编辑指令" rows="5"></textarea></label>
+  </section>
+  <section data-mask-api-settings aria-labelledby="maskFillOutputTitle" hidden>
+    <div class="section-heading"><h2 id="maskFillOutputTitle">出图设置</h2></div>
+    <div class="field-grid">
+      <label class="field"><span>输出档位</span><select data-mask-output aria-label="GPT二次编辑输出档位">${MASK_FILL_GPT_RESOLUTIONS.map(value => `<option value="${value}">${value}</option>`).join("")}</select></label>
+      <label class="field"><span>生成质量</span><select data-mask-quality aria-label="GPT二次编辑生成质量"><option value="medium">medium</option></select></label>
+    </div>
+  </section>
+  <section data-mask-parameters aria-labelledby="maskFillSelectionTitle">
+    <div class="section-heading"><h2 id="maskFillSelectionTitle">遮罩设置</h2></div>
+    <div class="field-grid mask-fill-parameters">
+      <label class="field" data-mask-tier-field><span>推理档位</span><select data-mask-inference aria-label="二次编辑推理档位">${MASK_FILL_INFERENCE_TIERS.map(tier => `<option value="${tier.key}">${tier.label}</option>`).join("")}</select></label>
+      <label class="field" data-mask-expand-field><span>遮罩扩展</span><input data-mask-expand type="number" aria-label="遮罩扩展像素" min="0" max="256" step="1" value="10" /></label>
+    </div>
+  </section>
   </div>
   <div class="mask-fill-preview" aria-label="遮罩绘制区">
     <p class="mask-fill-empty" data-mask-empty>上传原图，在这里涂抹需要编辑的区域</p>

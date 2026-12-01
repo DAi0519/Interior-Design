@@ -308,7 +308,9 @@ test("权限失效或Schema不兼容时零模型调用，成功任务只提交�
   assert.equal(client.requests.length, 1); assert.equal(schemaChecks, 1); assert.equal(result.sync.status, "pending");
   assert.equal(result.archiveGuideImage, undefined); assert.equal(result.request.syncMode, "lark");
   assert.equal(result.upstream.metadata.prompt, undefined); assert.equal(result.upstream.metadata.sourcePrompt, undefined);
-  assert.equal(JSON.stringify(result).includes("Relight image 1"), false);
+  const { finalPrompt, ...publicMetadata } = result;
+  assert.equal(finalPrompt, client.requests[0].prompt);
+  assert.equal(JSON.stringify(publicMetadata).includes("Relight image 1"), false);
   assert.deepEqual(Buffer.from(result.images[0].url.split(",")[1], "base64"), client.outputs[0]);
   assert.equal(archive.finalPrompt, client.requests[0].prompt); assert.deepEqual(archive.workflow.lights, normalizeRelightLights(input.lights));
   assert.equal(archive.referenceImages.length, 2); assert.equal(archive.referenceImages[0].imageUrl, input.referenceImages[0].dataUrl);
@@ -318,11 +320,11 @@ test("权限失效或Schema不兼容时零模型调用，成功任务只提交�
   assert.ok(progress.some(value => value.upstreamResponseId === "resp_relight_fixture"));
 });
 
-test("不调度归档的独立执行同样不把固定Prompt暴露给任务消费者", async () => {
+test("不调度归档的独立执行同样仅由最终提示词字段返回实际送模正文", async () => {
   const client = clientFixture();
   const result = await executeImageRelight(await fixture(), { imageClient: client, getOneApiModels: catalog });
   assert.equal(result.upstream.metadata.prompt, undefined); assert.equal(result.upstream.metadata.sourcePrompt, undefined);
-  assert.equal(JSON.stringify(result).includes("Relight image 1"), false); assert.equal(result.sync.status, "skipped");
+  assert.equal(result.finalPrompt, client.requests[0].prompt); assert.equal(result.sync.status, "skipped");
   assert.match(client.requests[0].prompt, /^Light 1:/);
   assert.match(client.requests[0].prompt, /Relight image 1/);
 });

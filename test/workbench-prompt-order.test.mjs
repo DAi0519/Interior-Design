@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖设计Agent/最终出图服务、打光/二次编辑编译器、Flux美化触发词与现有离线Prompt快照
- * [OUTPUT]: 验证跨功能用户原文前置、JSON首字段/缓存复用/空输入、typed动作先于模板及实际送模归档一致
+ * [OUTPUT]: 验证跨功能用户原文前置、JSON首字段/缓存复用/空输入、typed动作先于模板及送模结果与归档同文
  * [POS]: test 的工作台统一Prompt顺序回归，所有模型与归档为内存替身，不调用网络或收费接口
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -54,7 +54,7 @@ function designHarness(route, modelKey, prompt = requirement) {
 for (const [index, route] of routes.entries()) for (const modelKey of ["gptImage2", "aiTextureEnhancement"]) {
   test(`设计链路${index + 1}/${modelKey}的Agent首段和最终JSON首字段保留用户原文，缓存与归档一致`, async () => {
     const f = designHarness(route, modelKey);
-    await executeWhiteModelWorkflow(f.input, f.dependencies);
+    const generated = await executeWhiteModelWorkflow(f.input, f.dependencies);
     const reused = await executeWhiteModelWorkflow(f.input, f.dependencies);
     assert.equal(f.prompts.length, 1);
     assert.equal(reused.promptAgent.reused, true);
@@ -70,6 +70,8 @@ for (const [index, route] of routes.entries()) for (const modelKey of ["gptImage
       assert.equal(request.images.length, 1);
     }
     assert.equal(f.images[0].prompt, f.images[1].prompt);
+    assert.equal(generated.finalPrompt, f.images[0].prompt);
+    assert.equal(reused.finalPrompt, f.images[1].prompt);
   });
 }
 
@@ -142,8 +144,9 @@ test("自由生图直接传用户原文，最终送模和归档一致", async ()
     imageClientForModel: () => ({ async generateImage(request) { sent = request; return { images: [{ url: png }] }; } }),
     scheduleGenerationSync(value) { archived = value; return { status: "pending" }; },
   });
-  await service.executeFree({ modelKey: "gptImage2", prompt: requirement, ratio: "1:1", resolution: "1K", outputFormat: "png" });
+  const result = await service.executeFree({ modelKey: "gptImage2", prompt: ` ${requirement}  `, ratio: "1:1", resolution: "1K", outputFormat: "png" });
   assert.equal(sent.prompt, requirement);
+  assert.equal(result.finalPrompt, sent.prompt);
   assert.equal(archived.finalPrompt, sent.prompt);
 });
 

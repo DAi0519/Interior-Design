@@ -422,7 +422,8 @@ test("正式精模只发源图和文本，MAIN质量/卡片提示词保留且归
     assert.deepEqual(archived.workflow.refinedLighting.imageRoles, { source: 1 });
     assert.equal(archived.finalPrompt.includes(rule.prompt), false);
     assert.equal(archived.workflow.refinedLighting.rule, undefined);
-    const { sync, ...publicResult } = result;
+    const { sync, finalPrompt, ...publicResult } = result;
+    assert.equal(finalPrompt, sent.prompt);
     assert.equal(JSON.stringify(publicResult).includes(rule.prompt), false);
     assert.equal(JSON.stringify(publicResult).includes(preset.prompt), false);
   }

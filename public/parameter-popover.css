@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖原参数区、按钮锚定下拉及共享银灰令牌
- * [OUTPUT]: 提供紧贴触发按钮的非模态浮层、紧凑下拉和视口内滚动，参数下拉仅展开时使用强调底色
+ * [OUTPUT]: 提供紧贴触发按钮的非模态浮层、紧凑分区与视口内滚动，参数下拉仅展开时使用强调底色
  * [POS]: public 的首页及工作区参数选择样式
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -43,6 +43,15 @@
 
 .parameter-popover .refined-lighting-section {
   padding: 10px 0;
+}
+
+.parameter-popover .panel-section-group {
+  --parameter-section-padding-block: 10px;
+  --parameter-section-inset: 0px;
+}
+
+.parameter-popover .panel-section-group > section:not(:has(~ section:not([hidden], .hidden, [data-home-chat-moved]))) {
+  border-block-end: 0;
 }
 
 .parameter-popover :is(.room-type-option, .model-option-toggle):focus-visible {

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、工作台配置面板控制器与内存 DOM/存储/尺寸及媒体查询替身
- * [OUTPUT]: 验证参数分隔线点击、触摸、键盘及拖动，桌面默认展开与宽度记忆、旧偏好兼容、取消保护和移动抽屉
+ * [OUTPUT]: 验证参数分隔线点击、触摸、键盘及拖动，桌面恢复按钮与跨布局归焦、宽度记忆、旧偏好兼容、取消保护和移动抽屉
  * [POS]: test 的主工作台配置布局行为测试，不启动浏览器、不读写真实存储或调用模型
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -178,10 +178,12 @@ function fixture(t, { width = 1440, viewport = width, remembered, brokenStorage 
   const sidebar = node("aside", "productSidebar", "product-sidebar");
   sidebar.append(nav);doc.body.append(sidebar);
   const resizer = node("div", "workspacePanelResize", "workspace-panel-resize");
+  const restoreButton = node("button", "workspacePanelRestore", "workspace-panel-restore");
+  restoreButton.hidden = true;
   const launcher = node("button", "workspacePanelOpen", "workspace-panel-launcher");
   launcher.textContent = "参数配置";
   const result = node("section", "result", "result-panel");
-  root.append(panel, resizer, launcher, result);doc.body.append(root);
+  root.append(panel, resizer, restoreButton, launcher, result);doc.body.append(root);
   const workspaceTitle = node("span", "workspaceCurrentFeature");doc.body.append(workspaceTitle);
   const dialog = node("dialog", "workspacePanelDialog", "workspace-panel-dialog");dialog.open = false;doc.body.append(dialog);
   const flush = () => {
@@ -194,7 +196,7 @@ function fixture(t, { width = 1440, viewport = width, remembered, brokenStorage 
   const controller = bindWorkspacePanel({ root, storage });
   t.after(() => controller.destroy());
   flush();
-  return { controller, root, panel, header, nav, select, buttons, content, input, actions, start, resizer, launcher, closeButton, featureField,
+  return { controller, root, panel, header, nav, select, buttons, content, input, actions, start, resizer, restoreButton, launcher, closeButton, featureField,
     workspaceTitle, sidebar, dialog, result, doc, win, storage, writes, flush,
     remembered: () => JSON.parse(values.get(STORAGE_KEY) || "null"),
     resize(nextWidth, nextViewport = nextWidth) {
@@ -355,6 +357,36 @@ test("Enter 收展参数配置，重新加载后默认展开并恢复最后一�
   assert.equal(reloaded.doc.activeElement, reloaded.resizer);
   reloaded.resizer.emit("click", { detail: 0 });
   assert.equal(reloaded.controller.state().width, 144);
+});
+
+test("收起时显示原生恢复按钮，恢复原宽并在窄屏时归焦参数入口", t => {
+  const ui = fixture(t, { remembered: { width: 411, parameterWidth: 360 } });
+  assert.equal(ui.restoreButton.hidden, true);
+  tapSeparator(ui, "mouse", 1);
+  assert.equal(ui.controller.state().collapsed, true);
+  assert.equal(ui.restoreButton.hidden, false);
+
+  beginDrag(ui);
+  moveDrag(ui, 124);
+  assert.equal(ui.controller.state().collapsed, true);
+  assert.equal(ui.restoreButton.hidden, true);
+  ui.resizer.emit("pointercancel", { pointerId: 1 });
+  assert.equal(ui.restoreButton.hidden, false);
+
+  ui.restoreButton.click();
+  assert.equal(ui.controller.state().width, 411);
+  assert.equal(ui.restoreButton.hidden, true);
+  assert.equal(ui.doc.activeElement, ui.resizer);
+
+  tapSeparator(ui, "mouse", 1);
+  ui.restoreButton.focus();
+  ui.resize(900);
+  assert.equal(ui.restoreButton.hidden, true);
+  assert.equal(ui.doc.activeElement, ui.launcher);
+  assert.equal(ui.dialog.open, false);
+  ui.resize(1440);
+  assert.equal(ui.controller.state().collapsed, true);
+  assert.equal(ui.restoreButton.hidden, false);
 });
 
 for (const options of [{}, { remembered: "not json" }, { remembered: "null" }, { brokenStorage: true }]) {

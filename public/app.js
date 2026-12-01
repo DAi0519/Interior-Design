@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖生成尺寸控制器的后置KS输入/旧进程门禁、效果图美化六氛围/新增纯词光影控制器、ai-render-studio-host保活宿主、白模光影、质感Prompt、精模光影、图片工具、任务/飞书状态、首页对话及设计/模型/上传/结果与连接中心
- * [OUTPUT]: 绑定当前功能布局并切换首帧隔离与错误态；提供首页自由生图、同对话完整历史卡片、已选功能原表单、内嵌画布与独立原图/模型/尺寸/张数草稿、共享任务；提供AI渲染人物宠物独立功能导航；异步普通模型刷新不覆盖图片工具尺寸与参数；提供效果图美化六档/九卡混合多选×模型×每模板张数、逐项标签与旧进程门禁；提供AI渲染台正式目录分流与保活宿主，隔离旧START且保留输入任务；白模默认自动/单卡纯词光影、能力门禁及Prompt复用指纹隔离；AI渲染光影转换卡片双图迁移/独立补充要求与规则冻结；运行进程不支持新功能时阻止START/重试；全景R5_4多光影×模型独立对比/逐卡标签与旧进程多选门禁、自定义要求； 对外提供质感增强飞书固定Prompt版本冻结/可用性门禁及单图入口、GPT点线面打光/逐灯两模式、二次编辑与URL功能直达、按功能任务恢复与飞书记录、生图/二次编辑与三引擎扩图的飞书同步合同阻断、超分保留本机路径；旧房独立Prompt配置/版本记忆与共享单流程、精模默认Banana2.1/其余默认Flux2 Klein、多角度生成与飞书同步、连接/换Key后的权限刷新、任务恢复与图片工具画布/进度/准入、效果图/全景美化、房型家具、精模预设/上传参考及Flux双图尺寸切换、白模/空房/旧房/风格转换设计配置、双参考图、旧房独立Flux负向草稿、模型×精模模式展开/单模型每模式多张与独立飞书反馈，多模型时显示当前参数来源。成功成片与首页历史可复用冻结的素材和参数，图片工具可按运行配置选张数。
+ * [OUTPUT]: 恢复任务原图和冻结的逐图全部参数。绑定当前功能布局并切换首帧隔离与错误态；提供首页自由生图、同对话完整历史卡片、已选功能原表单、内嵌画布与独立原图/模型/尺寸/张数草稿、共享任务；提供AI渲染人物宠物独立功能导航；异步普通模型刷新不覆盖图片工具尺寸与参数；提供效果图美化六档/九卡混合多选×模型×每模板张数、逐项标签与旧进程门禁；提供AI渲染台正式目录分流与保活宿主，隔离旧START且保留输入任务；白模默认自动/单卡纯词光影、能力门禁及Prompt复用指纹隔离；AI渲染光影转换卡片双图迁移/独立补充要求与规则冻结；运行进程不支持新功能时阻止START/重试；全景R5_4多光影×模型独立对比/逐卡标签与旧进程多选门禁、自定义要求； 对外提供质感增强飞书固定Prompt版本冻结/可用性门禁及单图入口、GPT点线面打光/逐灯两模式、二次编辑与URL功能直达、按功能任务恢复与飞书记录、生图/二次编辑与三引擎扩图的飞书同步合同阻断、超分保留本机路径；旧房独立Prompt配置/版本记忆与共享单流程、精模默认Banana2.1/其余默认Flux2 Klein、多角度生成与飞书同步、连接/换Key后的权限刷新、任务恢复与图片工具画布/进度/准入、效果图/全景美化、房型家具、精模预设/上传参考及Flux双图尺寸切换、白模/空房/旧房/风格转换设计配置、双参考图、旧房独立Flux负向草稿、模型×精模模式展开/单模型每模式多张与独立飞书反馈，多模型时显示当前参数来源。成功成片与首页历史可复用冻结的素材和参数，图片工具可按运行配置选张数。
  * [POS]: public 的生成状态编排器，不接触 OneAPI Key、ComfyUI 地址、Prompt 正文或 SeedVR2 工作流正文
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -21,8 +21,8 @@ import { bindGenerationCount } from "./generation-count.js";
 import { bindGenerationSizeControls, SOURCE_ASPECT_OPTION } from "./generation-size-controls.js";
 import { bindWorkbenchGenerationDraft, workbenchGenerationInput } from "./workbench-generation-draft.js";
 import { bindGenerationActions } from "./generation-actions.js?v=3";
-import { bindGenerationResults } from "./generation-results.js?v=14";
-import { bindGenerationTaskController } from "./generation-task-controller.js?v=5";
+import { bindGenerationResults } from "./generation-results.js?v=17";
+import { bindGenerationTaskController } from "./generation-task-controller.js?v=6";
 import { bindHomeComposerFeatures, bindHomeImageChat } from "./home-image-chat.js?v=54";
 import { bindImageTools } from "./image-tools.js?v=8";
 import { beautificationItemsForSelection, buildGenerationJobRequest, generationItemsForSelection, generationLoadingCopy, panoramaItemsForSelection } from "./generation-task-request.js";
@@ -314,12 +314,20 @@ function showToast(message) {
 }
 const generationDraft = bindWorkbenchGenerationDraft(draftContext);
 const generationResults = bindGenerationResults({ api, showToast, omitFailedCards: homeChat.active,
-  canReuse: generationDraft.canReuse, onReuse: generationDraft.reuse });
+  canReuse: generationDraft.canReuse, onReuse: generationDraft.reuse,
+  resultInput: generationDraft.savedInput,
+});
 const generationTasks = bindGenerationTaskController({
   generationResults,
   getFeatureMode: () => state.featureMode,
   canPresent: () => !aiRenderStudioHost.isActive(),
   canShowTask: task => !homeChat.active() || homeChat.nativeActive() || homeChat.owns(task),
+  async restoreResult(task, job) {
+    const comparisonImage = await generationDraft.restore(task);
+    if (comparisonImage || task.featureMode !== "refinedModel" || !job.result?.outcomes?.length) return { comparisonImage };
+    const { recovery } = await api(`/api/generation-jobs/${encodeURIComponent(task.jobId)}/recovery`);
+    return recovery ? generationDraft.restoreArchive(task, recovery, job) : null;
+  },
   onBusy(busy, { view, task, running }) {
     generationActions.setBusy(busy);
     imageTools.setStage(view.stage, task);
@@ -531,12 +539,14 @@ async function generate({ forcePromptRegeneration = false, homePrompt } = {}) {
       : buildGenerationJobRequest({ baseInput, batchId, featureMode,
         forcePromptRegeneration: designPromptRequest && forcePromptRegeneration, jobId: task.jobId, models: generationItems, sourceImage });
     if (localImageRequest && generationItems.length > 1) Object.assign(request, { imageCount: generationItems.length, batchId });
-    generationDraft.remember(request, baseInput, generationItems);
+    const comparisonImage = featureMode === "imageOutpaint" ? null : sourceImage;
+    const savedDraft = generationDraft.remember(request, baseInput, generationItems, comparisonImage);
     if (homeChat.active()) {
       homeChat.start(task.jobId, homePrompt ?? (featureMode === "free" ? freePrompt : homeChat.promptText()),
         generationTasks.view(featureMode), homePrompt !== undefined);
     }
-    generationTasks.start(task, { comparisonImage: featureMode === "imageOutpaint" ? null : sourceImage });
+    generationTasks.start(task, { comparisonImage });
+    await savedDraft;
     const body = await api("/api/generation-jobs", {
       body: JSON.stringify(request),
       method: "POST",

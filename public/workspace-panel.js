@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖生图工作台独立侧栏的功能按钮、配置栏、原生 dialog、共享 select 适配、指针/RAF/观察器和可选本机存储
- * [OUTPUT]: 提供桌面默认宽度、参数栏收展、宽度记忆、移动参数抽屉与当前功能标题
+ * [OUTPUT]: 提供桌面默认宽度、参数栏收展、收起后的展开按钮、宽度记忆、移动参数抽屉与当前功能标题
  * [POS]: public 的生图工作台布局控制器，仅维护面板呈现，不改变上传、生成配置或后台任务
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -92,6 +92,7 @@ export function bindWorkspacePanel({
   const doc = root.ownerDocument, win = doc.defaultView;
   const panel = root.querySelector("#configurationPanel");
   const resizer = root.querySelector("#workspacePanelResize");
+  const restoreButton = root.querySelector("#workspacePanelRestore");
   const workspaceTitle = doc.querySelector("#workspaceCurrentFeature");
   const launcher = root.querySelector("#workspacePanelOpen");
   const dialog = doc.querySelector("#workspacePanelDialog");
@@ -166,6 +167,7 @@ export function bindWorkspacePanel({
     if (scroll) scroll.inert = panel.contains(scroll) && !mobile && current.parametersClipping;
     if (actions) actions.inert = !mobile && current.parametersClipping;
     resizer.hidden = mobile;resizer.inert = mobile;resizer.tabIndex = mobile ? -1 : 0;
+    if (restoreButton) restoreButton.hidden = mobile || !current.collapsed || Boolean(drag || keyboard);
     resizer.setAttribute("aria-controls", panel.id);
     resizer.setAttribute("aria-valuemin", "0");
     resizer.setAttribute("aria-valuemax", String(limits.max - LEGACY_NAVIGATION_WIDTH));
@@ -281,6 +283,11 @@ export function bindWorkspacePanel({
   }
   listen(closeButton, "click", close);
   listen(launcher, "click", open);
+  listen(restoreButton, "click", () => {
+    if (mobile || !geometry().collapsed) return;
+    toggleParameterPanel();
+    resizer.focus({ preventScroll: true });
+  });
   listen(dialog, "cancel", event => { event.preventDefault();close(); });
   listen(dialog, "close", () => {
     backdropPressed = false;
@@ -380,7 +387,8 @@ export function bindWorkspacePanel({
     if (destroyed) return;
     const nextMobile = mobileQuery.matches, changed = nextMobile !== mobile;
     const nextMaximum = bounds().max;
-    let heldFocus = panel.contains(doc.activeElement) || doc.activeElement === launcher || doc.activeElement === resizer;
+    let heldFocus = panel.contains(doc.activeElement) || doc.activeElement === launcher
+      || doc.activeElement === resizer || doc.activeElement === restoreButton;
     if (changed) { heldFocus = closePanelMenus() || heldFocus;finishDrag(false);finishKeyboard(false); }
     else if (lastMaximum !== null && nextMaximum !== lastMaximum) { finishDrag(false);finishKeyboard(false); }
     lastMaximum = nextMaximum;
@@ -401,6 +409,7 @@ export function bindWorkspacePanel({
       subscriptions.forEach(unsubscribe => unsubscribe());featureObserver.disconnect();resizeObserver.disconnect();
       if (dialog.open) dialog.close();if (panel.parentNode !== root) root.insertBefore(panel, resizer);
       if (scroll) scroll.inert = false;if (actions) actions.inert = false;
+      if (restoreButton) restoreButton.hidden = true;
       for (const name of ["workspace-panel-layout", "is-panel-collapsed", "is-panel-resizing", "is-parameters-clipping"]) {
         root.classList.remove(name);panel.classList.remove(name);
       }

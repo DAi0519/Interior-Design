@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖house-plan-annotation共享标注绘制、共享API、文件与下拉、归一化标注画布、结果画廊和大图预览、独立户型布局和归档状态接口
- * [OUTPUT]: 提供户型原图与空间标注、Agent 生图、1–4张结果的逐图模型、耗时和归档信息、批次核对提示，以及参数复用、预览、下载和归档重试
+ * [INPUT]: 依赖 house-plan-annotation 共享标注绘制、共享 API、文件与下拉、归一化标注画布、共享成图卡片与画廊、大图预览、户型布局和归档状态接口
+ * [OUTPUT]: 提供户型原图与空间标注、Agent 生图及含提交参数与实际提示词的逐图卡片，支持参数复用、预览、下载和归档重试
  * [POS]: public 的户型平面布局控制器，与实验室会话和收费任务隔离
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -10,6 +10,7 @@ import { bindGenerationSync } from './generation-sync.js?v=1';
 import { cancelGenerationReveal, revealGenerationImage } from './generation-feedback.js?v=4';
 import { inlineImageBlob } from './generation-results.js?v=12';
 import { bindResultImageViewer } from './result-image-viewer.js?v=4';
+import { createImageResultCard, resultOutputSpecs, showResultGallery } from './result-receipt.js';
 
 // --- 缓存节点引用，嵌入时将参数和START交给主工作台原容器管理 ---
 const nodes = new Map([...document.querySelectorAll('[id]')].map(node => [node.id, node]));
@@ -21,7 +22,7 @@ if (window.parent !== window) {
     const settings = parentDoc.getElementById('housePlanSettingsMount');
     const actions = parentDoc.getElementById('housePlanActionsMount');
     if (settings && actions) {
-      const stylesheet = '/house-plan.css?v=16';
+      const stylesheet = '/house-plan.css?v=17';
       if (!parentDoc.querySelector(`link[href="${stylesheet}"]`)) {
         const link = parentDoc.createElement('link'); link.rel = 'stylesheet'; link.href = stylesheet; parentDoc.head.append(link);
       }
@@ -82,9 +83,10 @@ function update() {
   $('showSource').setAttribute('aria-pressed', String(state.view === 'source'));
   $('showResult').setAttribute('aria-pressed', String(state.view === 'result'));
   $('viewActions').hidden = loading || !state.batch;
-  $('housePlanReuse').hidden = !showResults || !resultCards.length || !resultDraft;
-  $('housePlanReuse').disabled = locked || state.sourceReading || !supportsDraftPrompt(resultDraft);
-  for (const { archive, receipt } of resultCards) archive.show(showResults ? receipt : null);
+  for (const { archive, receipt, reuse } of resultCards) {
+    archive.show(showResults ? receipt : null);
+    if (reuse) reuse.disabled = locked || state.sourceReading || !supportsDraftPrompt(resultDraft);
+  }
   $('drawingTools').hidden = loading || state.view !== 'source';
   $('undo').disabled = locked || !state.history.length;
   $('clear').disabled = locked || !state.annotations.length;
@@ -191,30 +193,31 @@ async function loadConfig() {
 function cancelResultReveal() {
   for (const { image } of resultCards) cancelGenerationReveal(image);
 }
-function layoutResultCard({ index, status, result, error }) {
+function layoutResultParameters(result, imageCount) {
+  const { source, agent, prompt, annotations, userRequirements } = result;
+  const sourceFile = [source?.fileName, source?.submittedWidth > 0 && source?.submittedHeight > 0
+    ? `${source.submittedWidth} × ${source.submittedHeight}` : null].filter(Boolean).join(' · ');
+  const spaces = (Array.isArray(annotations) ? annotations : []).map(({ label, x, y, width, height }) => {
+    const box = [x, y, width, height];
+    return label && box.every(Number.isFinite) ? `${label} · ${box.join(', ')}` : label;
+  }).filter(Boolean).join('\n');
+  return [['参考图', sourceFile], ['空间标注（x, y, 宽, 高）', spaces], ['布局分析模型', agent?.label || agent?.id],
+    ['布局提示词版本', prompt?.version != null ? `v${prompt.version}` : undefined], ['补充要求', userRequirements], ['生成张数', imageCount]];
+}
+
+function layoutResultCard({ index, status, result, error }, batch) {
   const order = index ? `第 ${index} 张` : '';
   const label = order || '布局结果';
-  const success = status === 'success' && Boolean(result?.image?.url);
-  const card = $(success ? 'housePlanResultCard' : 'housePlanResultError').content.firstElementChild.cloneNode(true);
-  const title = card.querySelector('[data-result-title]');
-  if (!success) {
-    title.textContent = `${label} · 失败`;
+  if (status !== 'success' || !result?.image?.url) {
+    const card = $('housePlanResultError').content.firstElementChild.cloneNode(true);
+    card.querySelector('[data-result-title]').textContent = `${label} · 失败`;
     card.querySelector('[data-result-reason]').textContent = error || '未返回完整图片';
     return card;
   }
-  title.textContent = [result.model?.label, order].filter(Boolean).join(' · ') || label;
-  const duration = card.querySelector('[data-result-duration]');
-  if (Number.isFinite(result.durationMs)) {
-    duration.textContent = `${(result.durationMs / 1000).toFixed(1)} 秒`;
-    duration.hidden = false;
-  }
-  const { width, height } = result.image;
-  const metadata = card.querySelector('[data-result-meta]');
-  if (width > 0 && height > 0) {
-    metadata.textContent = `${width} × ${height} · PNG`;
-    metadata.hidden = false;
-  }
-  const media = card.querySelector('.result-media'), image = card.querySelector('img'), download = card.querySelector('.result-image-download');
+  const title = [result.model?.label, order].filter(Boolean).join(' · ') || label;
+  const duration = Number.isFinite(result.durationMs) ? `${(result.durationMs / 1000).toFixed(1)} 秒` : null;
+  const parts = $('housePlanResultCard').content.cloneNode(true);
+  const media = parts.querySelector('.result-media'), image = media.querySelector('img'), download = media.querySelector('.result-image-download');
   image.alt = index ? `第 ${index} 张户型布局图` : 'AI生成的户型平面布局图';
   image.decoding = 'async'; image.src = result.image.url;
   viewer.bind(media, image);
@@ -222,22 +225,24 @@ function layoutResultCard({ index, status, result, error }) {
   download.setAttribute('aria-label', download.title);
   download.href = result.image.url;
   download.download = index ? `户型平面布局-${index}.png` : '户型平面布局.png';
-  const controls = card.querySelector('[data-result-archive]');
+  const controls = parts.querySelector('[data-result-archive]');
   const archive = bindGenerationSync({ api, container: controls, status: controls.querySelector('[data-result-sync-status]'),
     link: controls.querySelector('a'), retry: controls.querySelector('button') });
-  resultCards.push({ image, archive, receipt: result.sync });
+  const actions = controls.parentElement;
+  const reuse = actions.querySelector('[data-result-reuse]');
+  reuse.hidden = !resultDraft;
+  reuse.addEventListener('click', action(reuseResult));
+  const card = createImageResultCard($('housePlanResults').ownerDocument, { media, title, modelLabel: result.model?.label, duration, actions,
+    prompt: result.compiledPrompt ?? batch.compiledPrompt, specs: resultOutputSpecs(result),
+    parameters: layoutResultParameters(result, batch.imageCount) });
+  resultCards.push({ image, archive, receipt: result.sync, reuse });
   return card;
 }
-function renderResultGallery(items) {
+function renderResultGallery(items, batch) {
   cancelResultReveal();
   for (const { archive } of resultCards) archive.show(null);
   resultCards = [];
-  const gallery = $('housePlanResults');
-  gallery.replaceChildren(...items.map(layoutResultCard));
-  gallery.classList.toggle('multiple', items.length > 1);
-  $('housePlanBatchSummary').textContent = `成功 ${resultCards.length} / ${items.length} 张`;
-  $('housePlanBatchSummary').hidden = items.length <= 1;
-  $('housePlanResultNotice').hidden = !resultCards.length;
+  showResultGallery($('housePlanResults'), items.map(item => layoutResultCard(item, batch)));
 }
 function showResult(result, id) {
   const items = Array.isArray(result?.items) ? result.items : [];
@@ -245,11 +250,7 @@ function showResult(result, id) {
   resultDraft = submittedDraft?.jobId === id ? submittedDraft : null;
   submittedDraft = null;
   state.batch = result; state.jobId = id; state.view = 'result';
-  renderResultGallery(items.length ? items : [{ status: 'success', result }]);
-  const { summary, spaces = [], warnings = [] } = result.plan || {};
-  const lines = [summary, ...spaces.map(item => `${item.name}：${item.layout}`), ...warnings.map(item => `待核实：${item}`)].filter(Boolean);
-  $('plan').replaceChildren(...lines.map(text => { const p = document.createElement('p'); p.textContent = text; return p; }));
-  $('planDetails').hidden = !lines.length;
+  renderResultGallery(items.length ? items : [{ status: 'success', result }], result);
   if (freshGenerationJob === id) {
     freshGenerationJob = null;
     for (const { image } of resultCards) revealGenerationImage(image);
@@ -315,7 +316,7 @@ function setSource(source, bitmap) {
 }
 async function reuseResult() {
   const draft = resultDraft;
-  if ($('housePlanReuse').disabled || !draft) return;
+  if (!draft || state.view !== 'result' || state.busy || state.pending || state.sourceReading || !supportsDraftPrompt(draft)) return;
   const revision = ++sourceRevision;
   state.sourceReading = true; update();
   let decoded;
@@ -399,7 +400,6 @@ $('housePlanImageCount').addEventListener('change', () => {
 });
 $('showSource').addEventListener('click', () => { cancelResultReveal(); state.view = 'source'; update(); draw(); });
 $('showResult').addEventListener('click', () => { state.view = 'result'; update(); });
-$('housePlanReuse').addEventListener('click', action(reuseResult));
 $('generate').addEventListener('click', action(generate));
 $('refresh').addEventListener('click', action(() => state.pending ? poll() : loadConfig()));
 async function start() {

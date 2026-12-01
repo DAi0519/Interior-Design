@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖固定2K扩图合同、sharp、模型目录的Sunburst尺寸真源、图片字节读取、真实输入尺寸/四边定位和注入的OneAPI编辑客户端
- * [OUTPUT]: 含GPT2.6 Sunburst/Flare独立模型身份； 对外提供Sunburst固定2K公开合同、原图16384px与API适配图3840px独立边界、9个预设与16px原比例目标/超3:1最小补边政策、透明画布/编辑遮罩、动态Prompt真源及真实产物/费用元数据
+ * [OUTPUT]: 含GPT2.6 Sunburst/Flare独立模型身份； 对外提供Sunburst固定2K公开合同、原图16384px与API适配图3840px独立边界、9个预设与16px原比例目标/超3:1最小补边政策、透明画布/编辑遮罩、动态Prompt真源及真实产物/费用元数据，成功结果含实际送模提示词
  * [POS]: src 的 API 扩图适配器，与 MaaS/ComfyUI 工作流并列，沿用单图工具结果边界
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -149,6 +149,7 @@ export async function executeOneApiOutpaint(normalized, { imageClient, onProgres
   };
   return {
     durationMs: Date.now() - startedAt,
+    finalPrompt: prompt,
     images: [{ url: `data:image/${result.outputFormat || "png"};base64,${bytes.toString("base64")}` }],
     request: { expansion, model: MODEL.id, outputFormat: result.outputFormat || "png", quality: "medium", referenceImageCount: 1, size: `${width}x${height}`, syncMode: "local-only" },
     sync: { generationId: null, status: "skipped" },

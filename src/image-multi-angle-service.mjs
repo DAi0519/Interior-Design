@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖多角度尺寸/图片准备、机位与原生执行图、注入的ComfyUI/OneAPI客户端、权限目录及阶段回调
- * [OUTPUT]: Qwen与OneAPI逐模型脱敏能力/质量档位目录、单图与档位准入、原图/结果/实际英文指令和独立版本归档，输入/交付最高2K，保留真实尺寸及机位
+ * [OUTPUT]: Qwen与OneAPI逐模型脱敏能力/质量档位目录、单图与档位准入、原图/结果/实际英文指令和独立版本归档，输入/交付最高2K，保留真实尺寸及机位，成功结果含实际送模提示词
  * [POS]: src 的多角度应用服务，供主工作台和Beta统一生成任务复用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -93,11 +93,11 @@ export async function executeImageMultiAngle(input, { imageClient, getOneApiMode
     onProgress: ({ phase, promptId }) => onProgress({ phase, promptId,
       message: phase === "executing" ? "MaaS 正在生成多角度图片" : "多角度任务已提交，MaaS排队中" }),
   });
-  // -------- 镜头指令和模型路径只留服务端，公开实际产物和尺寸事实 --------
+  // -------- 展示实际镜头指令，仅投影需要的上游回执字段 --------
   const metadata = Object.fromEntries(["actualOutputWidth", "actualOutputHeight", "outputSha256", "promptId", "executionDurationMs", "queueDurationMs", "seed"]
     .map(key => [key, result.metadata?.[key]]));
   const output = {
-    durationMs: Date.now() - startedAt, images: result.images,
+    durationMs: Date.now() - startedAt, finalPrompt, images: result.images,
     request: { outputFormat: result.outputFormat, referenceImageCount: 1, resolution: "2K-max",
       size: `${plan.outputWidth}x${plan.outputHeight}`, syncMode: "local-only" },
     sync: { generationId: null, status: "skipped" }, workflow,

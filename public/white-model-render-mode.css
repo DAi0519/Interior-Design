@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 white-model-render-mode.js 绑定的 style-choice-list/model-picker 容器、choice-select.css 的同宽搜索单选视觉与 config-refresh-button.css 的刷新命中尺寸
- * [OUTPUT]: 提供设计风格下拉的全宽容器约束，以及工作台参数栏内与上传区一致的标题间距和独立刷新命中区
+ * [INPUT]: 依赖 white-model-render-mode.js 绑定的 style-choice-list/model-picker 容器和 choice-select.css 的同宽搜索单选视觉
+ * [OUTPUT]: 提供设计风格下拉的全宽容器约束
  * [POS]: public 的设计风格布局补充层，不再单独定义风格按钮或选中皮肤
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -9,16 +9,4 @@
   display: block;
   min-width: 0;
   width: 100%;
-}
-
-.control-panel-scroll #styleSection .config-refresh-button--icon {
-  /* 命中区向上多留 1px，图标居中，触屏命中区止于下拉框边缘。 */
-  margin-block:
-    calc(var(--config-refresh-target, 40px) / -2 - 1px)
-    calc(var(--config-refresh-target, 40px) / -2 + 1px);
-  padding-block-start: 2px;
-}
-
-.control-panel-scroll #styleSection .config-refresh-button--icon:focus-visible {
-  outline-offset: -2px;
 }

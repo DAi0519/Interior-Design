@@ -1,18 +1,15 @@
 /**
  * [INPUT]: 依赖主工作台宿主、渲染台表单、共享摄影机球、画布视图控件和结果画廊样式
- * [OUTPUT]: 提供场景说明、取景区、顶栏视图、送模与共享成片画廊外层和批次参数内容
+ * [OUTPUT]: 分区样式继承共享布局，只管理家具场景表单及画布； 提供场景说明、取景区、顶栏视图、送模预览与共享成片画廊外层
  * [POS]: public 的家具宣传图工作区及挂载到主工作台的参数和 START 样式
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 .furniture-settings .furniture-fields { display: grid; gap: 12px; }
 .furniture-settings .furniture-fields[hidden] { display: none; }
-.furniture-settings .panel-section { border-bottom: 1px solid var(--line); }
 #furnitureShowcaseSettingsMount .furniture-settings { overflow: visible; }
 #furnitureShowcaseActionsMount .furniture-actions { border: 0; padding: 0; }
 .furniture-settings .furniture-prompt-section textarea { min-height: 88px; resize: vertical; width: 100%; }
-.furniture-settings .furniture-output-field { align-items: end; display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) auto; }
-.furniture-settings .furniture-output-field .config-refresh-button { margin-block-end: 5px; }
 .furniture-settings .furniture-scene-description { margin: 4px 0 0; }
 .furniture-settings .furniture-text-button {
   background: transparent;
@@ -151,32 +148,7 @@
   height: auto;
   overflow: visible;
 }
-.furniture-result:has(> .furniture-generation-details[open]) { align-self: start; }
-.furniture-generation-details {
-  border-top: 1px solid var(--line);
-  margin-top: 12px;
-  min-inline-size: 0;
-  font-size: 12px;
-}
-.furniture-generation-details > dl {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 136px), 1fr));
-  gap: 10px 16px;
-  margin: 6px 0 14px;
-  line-height: 1.5;
-}
-.furniture-generation-details dt { color: var(--muted); }
-.furniture-generation-details dd { margin: 2px 0 0; overflow-wrap: anywhere; }
-.furniture-generation-details h3 { margin: 0 0 6px; font-size: inherit; font-weight: 600; }
-.furniture-generation-details pre {
-  font: inherit;
-  line-height: 1.7;
-  margin: 0;
-  max-block-size: 18rem;
-  overflow: auto;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
+.furniture-result:has(.result-receipt-details[open]) { align-self: start; }
 
 @media (max-width: 900px), (any-pointer: coarse) {
   .furniture-view-actions { padding-inline: 16px; }

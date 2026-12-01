@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 product-navigation.css 的满视口共享外壳和工作台表头高度，workbench-colors.css 的共享颜色，beta.html 的样本集、批量工作流、双阶段监控、共享动作及下拉控件
- * [OUTPUT]: 提供三栏工作区和窄屏切换、固定底栏、样本读取与搜索、异常样式及整批角色与参考图表单排版
+ * [INPUT]: 依赖共享分区、工作台外壳、颜色，以及 beta.html 的样本集、批量设置和双阶段监控
+ * [OUTPUT]: 提供批量分区适配、三栏工作区和窄屏切换、固定底栏、样本读取与搜索、异常及功能字段样式
  * [POS]: public 的批量跑图配置与任务监控视觉层，承接共享外壳分配的工作区并保持全部配置和监控动作可达
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -42,7 +42,7 @@ body {
 button, input, select, textarea { color: inherit; font: inherit; }
 button { cursor: pointer; }
 .hidden { display: none !important; }
-.beta-task-field-group, .beta-ordinary-output, .beta-outpaint-fields, .beta-upscale-fields,
+.beta-settings-fields, .beta-task-field-group, .beta-ordinary-output, .beta-outpaint-fields, .beta-upscale-fields,
 .beta-output-controls { display: grid; gap: var(--beta-field-gap); grid-template-columns: minmax(0, 1fr); }
 .output-grid, .beta-camera-output-fields { display: contents; }
 .beta-output-controls #modelOptions.model-picker { width: 100%; }
@@ -192,13 +192,7 @@ button { cursor: pointer; }
 .sample-set-read-state .quiet-button:not([hidden]) { min-block-size: var(--beta-control-height); }
 .sample-set-read-state .quiet-button[hidden] { display: none; }
 
-/* -------- 分区铺满配置列，字段按内容限宽 -------- */
-.beta-section,
-.run-bar {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.beta-task-heading, .beta-section { padding-inline: var(--beta-section-inset); }
+/* -------- 复用参数分区，保留批量设置栏的字段密度 -------- */
 .beta-task-heading {
   align-items: center;
   block-size: var(--workbench-header-height);
@@ -206,6 +200,7 @@ button { cursor: pointer; }
   display: flex;
   grid-column: 1 / -1;
   grid-row: 1;
+  padding-inline: var(--beta-section-inset);
 }
 .beta-task-heading h2 {
   font-size: 19px;
@@ -214,31 +209,19 @@ button { cursor: pointer; }
   line-height: 1.35;
   margin: 0;
 }
-.beta-section {
+.beta-config-scroll {
+  --parameter-section-inset: var(--beta-section-inset);
+  --parameter-section-padding-block: 16px 20px;
+}
+.beta-settings {
   display: grid;
-  gap: var(--beta-field-gap);
-  padding-block: 16px 20px;
+  grid-template-columns: minmax(0, 560px);
 }
-.beta-section + .beta-section { border-top: 1px solid var(--line); }
-.beta-config-scroll:has(#taskSettingsSection.hidden) .beta-output-settings { border-top: 0; }
+.beta-output-settings { --parameter-section-divider: 0; }
 .beta-config-scroll:has(#taskSettingsSection.hidden) .beta-output-settings > .section-heading { display: none; }
-.beta-section.beta-settings { grid-template-columns: minmax(0, 560px); }
 .beta-settings small:empty:not(.config-refresh-status) { display: none; }
-.beta-section > .section-heading { margin-block-end: -4px; }
-.section-heading {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  justify-content: space-between;
-  min-inline-size: 0;
-}
-.section-heading :is(h2, h3) {
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: -.006em;
-  margin: 0;
-}
+.beta-task-field-group > .section-heading { --parameter-section-heading-gap: 0px; }
+.section-heading { flex-wrap: wrap; column-gap: 12px; }
 .beta-task-heading h2, .section-heading :is(h2, h3) { text-wrap: balance; }
 .section-heading small { color: var(--small-ink); font-size: 11px; }
 .section-heading .config-refresh-status { font-variant-numeric: tabular-nums; }
@@ -253,12 +236,10 @@ button { cursor: pointer; }
 
 /* -------- 共享光影控件在批量页遵循相同的字段节奏 -------- */
 .beta-settings #effectBeautificationFields { margin-block-start: 0; }
-.beta-settings :is([data-lighting-preset-section], [data-lighting-reference]) > .section-heading { margin-block-end: 12px; }
-.beta-settings #refinedRenderFields .refined-lighting-section + .refined-lighting-section {
+.beta-settings #refinedRenderFields .refined-lighting-section:not([hidden]) ~ .refined-lighting-section {
   margin-block-start: var(--beta-field-gap);
   padding-block-start: var(--beta-field-gap);
 }
-.beta-settings .refined-lighting-execution-field { margin-block-start: var(--beta-field-gap); }
 .beta-settings .refined-lighting-executions { grid-template-columns: minmax(0, 1fr); }
 .beta-settings .feature-choice-option.selected { font-weight: 500; }
 .beta-settings .section-heading-actions { flex-wrap: wrap; }
@@ -576,6 +557,7 @@ button { cursor: pointer; }
   gap: 8px;
   grid-column: 1 / -1;
   grid-row: 4;
+  grid-template-columns: minmax(0, 1fr);
   overflow: hidden;
   padding: 10px var(--beta-section-inset) max(12px, env(safe-area-inset-bottom));
   position: relative;

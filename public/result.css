@@ -1,9 +1,11 @@
 /**
- * [INPUT]: 依赖 styles.css 的设计令牌、index.html 的结果区状态节点、共享生图反馈、原图对比叠层及图面下载容器
- * [OUTPUT]: 提供自适应结果画廊、沿图边对齐的模型耗时及操作、次要摘要与整行可点击的详情和大图样式
+ * [INPUT]: 依赖 styles.css 的设计令牌、结果节点、共享生图反馈、对比叠层、图面下载及成片面板样式
+ * [OUTPUT]: 提供自适应结果画廊、圆角成片面板、原图对比和大图样式
  * [POS]: public 的输出区样式模块，与 styles.css 的输入控制样式并列
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+
+@import url("./result-receipt.css?v=5");
 
 .result-panel {
   display: flex;
@@ -136,6 +138,11 @@
   container-type: inline-size;
   grid-auto-rows: max-content;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, max(273px, (100% - var(--result-gallery-gap)) / 2)), 1fr));
+}
+
+.result-gallery:not(.multiple):has(.result-receipt-details[open]) {
+  align-content: safe center;
+  grid-auto-rows: max-content;
 }
 
 .result-gallery.multiple .result-card {
@@ -407,11 +414,6 @@
   line-height: 1.5;
   margin: 0 0 4px;
   overflow-wrap: anywhere;
-}
-
-.result-batch-meta {
-  grid-column: 1 / -1;
-  text-align: center;
 }
 
 .result-card-actions {
