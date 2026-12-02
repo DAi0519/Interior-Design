@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖可分文档挂载的摄影机球与设置、俯仰范围、camera-sphere-scene绘制、RAF与可选持久化
  * [OUTPUT]: bindCameraSphere 提供拖动、预设过渡、键盘微调和机位读取/恢复；cameraSpherePoseLabel 返回机位摘要，shortestCameraTurn 返回最短方位弧
- * [POS]: public 共享摄影机球交互控制器，由多角度、家具宣传图和独立试跑复用
+ * [POS]: public 共享摄影机球交互控制器，供多角度和独立试跑操作，家具宣传图只复用历史机位摘要
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { createCameraScene } from './camera-sphere-scene.js';

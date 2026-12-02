@@ -1,0 +1,126 @@
+/**
+ * [INPUT]: 依赖工作台颜色令牌、共享结果卡节点及逐图操作节点
+ * [OUTPUT]: 提供共享圆角成片面板、无边框图标操作及折叠的逐图参数与最终提示词
+ * [POS]: public 的成片面板样式，由 result.css 加载
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+
+.result-card-info.result-receipt {
+  --receipt-target: 40px;
+  background: var(--panel, #fff);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  gap: 0;
+}
+.result-receipt .result-card-summary {
+  gap: 0 8px;
+  min-block-size: var(--receipt-target);
+  padding-inline: 10px 4px;
+}
+.result-receipt .result-card-title { gap: 2px 7px; min-block-size: 0; padding-block: 5px; }
+.result-receipt .result-card-title strong { font-size: 13px; }
+.result-receipt .result-card-duration { font-size: 11px; inset-block-start: 0; }
+.result-receipt .result-card-actions { gap: 0; }
+.result-receipt .result-card-actions .result-download-button {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  min-block-size: var(--receipt-target);
+  padding-inline: 5px;
+}
+.result-receipt .result-card-actions .result-download-button:is(:hover, :active, [aria-pressed="true"]):not(:disabled) {
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+}
+.result-receipt .result-card-actions :is(.result-reuse-button, .result-compare-button:has(svg)) {
+  block-size: var(--receipt-target);
+  min-inline-size: var(--receipt-target);
+  padding-inline: 0;
+}
+.result-receipt .result-card-actions :is(.result-reuse-button, .result-compare-button:has(svg)):focus-visible {
+  outline: none;
+}
+.result-receipt .result-card-actions .result-compare-button svg {
+  fill: none;
+  height: 16px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+  width: 16px;
+}
+.result-receipt .result-card-actions :is(.result-reuse-button, .result-compare-button):is(:hover, [aria-pressed="true"]) svg {
+  stroke-width: 2;
+}
+.result-receipt .result-card-actions :is(.result-reuse-button, .result-compare-button):focus-visible svg {
+  stroke-width: 2.5;
+}
+.result-receipt .result-card-actions .result-record-link {
+  gap: 5px;
+  min-block-size: var(--receipt-target);
+  padding-inline: 5px;
+}
+.result-receipt .result-card-sync { padding-inline-start: 4px; }
+.result-receipt .result-card-sync.has-record [role="status"] {
+  block-size: 1px;
+  clip-path: inset(50%);
+  inline-size: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+}
+.result-receipt .result-card-sync.has-record .result-record-link::before {
+  background: var(--success, #3b7860);
+  block-size: 5px;
+  border-radius: 50%;
+  content: "";
+  inline-size: 5px;
+}
+.result-receipt .result-receipt-details > summary {
+  justify-content: flex-start;
+  min-block-size: var(--receipt-target);
+  padding-inline: 10px;
+}
+.result-receipt .result-receipt-details > summary:not(:has(.result-receipt-specs:not([hidden])))::after { margin-inline-start: auto; }
+.result-receipt .result-receipt-specs {
+  color: var(--small-ink, var(--muted));
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  margin-inline-start: auto;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.result-receipt .result-receipt-specs-standalone { margin: 0; padding: 0 10px 8px; }
+.result-receipt-detail-body {
+  padding: 0 10px 10px;
+}
+.result-receipt-parameters {
+  display: grid;
+  gap: 6px 12px;
+  grid-template-columns: max-content minmax(0, 1fr);
+  font-size: 12px;
+  line-height: 1.55;
+  margin: 0;
+}
+.result-receipt-parameters dt { color: var(--small-ink, var(--muted)); }
+.result-receipt-parameters dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.result-receipt-prompt-title { font-size: 12px; font-weight: 600; margin: 0 0 6px; }
+.result-receipt-parameters + .result-receipt-prompt-title { margin-block-start: 14px; }
+.result-receipt .result-final-prompt {
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.65;
+  margin: 0;
+  max-block-size: 24rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+@media (pointer: coarse) { .result-card-info.result-receipt { --receipt-target: 44px; } }
+@media (forced-colors: active) {
+  .result-receipt .result-card-actions :is(.result-reuse-button, .result-compare-button:has(svg)):focus-visible {
+    color: Highlight;
+  }
+}

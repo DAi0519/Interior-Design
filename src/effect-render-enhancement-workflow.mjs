@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖含质感增强的Beta质感固定版本/正文SHA、四张独立飞书Prompt表、飞书全景光影槽规则/卡片及美化纯词编译器、美化六预设/LoRA、真实单图、模型矩阵与客户端及归档
- * [OUTPUT]: 对外提供六旧美化工作流保留/新增卡片固定低自然、全景2:1及Flux默认/光影词触发词统一最前、单轮执行与实际正文/卡片版本SHA归档和脱敏摘要
+ * [OUTPUT]: 对外提供六旧美化工作流保留/新增卡片固定低自然、全景2:1及Flux默认/光影词触发词统一最前、单轮执行与实际正文/卡片版本SHA归档和脱敏摘要，成功结果含实际送模提示词
  * [POS]: src 的效果图与全景图应用服务，各自隔离 Prompt 真源并复用普通出图基础设施，不经过 Prompt Agent
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -205,6 +205,7 @@ export async function executeEffectRenderEnhancementWorkflow(
 
   return {
     durationMs,
+    finalPrompt: generation.request.prompt,
     images: [resultImage],
     prompt: {
       code: promptAsset.code,

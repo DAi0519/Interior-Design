@@ -129,7 +129,8 @@ test("独立迁移只发送原效果图和卡片原图，零精模基础或卡�
     assert.equal(fields["功能"], "光影转换");
     assert.equal(fields["最终 Prompt"], sent.prompt);
     assert.equal("Prompt融合" in fields, false);
-    assert.doesNotMatch(JSON.stringify(result), /existing finished render|降低窗边高光|此卡片词不应拼入/);
+    assert.equal(result.finalPrompt, sent.prompt);
+    assert.doesNotMatch(JSON.stringify({ ...result, finalPrompt: undefined }), /existing finished render|降低窗边高光|此卡片词不应拼入/);
   }
 });
 

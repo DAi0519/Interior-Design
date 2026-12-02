@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖生图工作台 document 与稳定 DOM id/data 属性
- * [OUTPUT]: 对外提供 createAppElements，集中解析独立超分双噪声、白模光影、光影转换、质感固定Prompt及其他工作台元素
+ * [OUTPUT]: 对外提供 createAppElements，集中解析独立超分双噪声、白模光影、精模补充要求和版本分区、光影转换、质感固定Prompt及其他工作台元素
  * [POS]: public 的生图页 DOM 查询边界，避免业务编排器重复持有选择器细节
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -70,6 +70,7 @@ export function createAppElements(root = document) {
     refinedPromptSection: byId("refinedPromptSection"),
     refinedPromptVersionSelect: byId("refinedPromptVersionSelect"),
     refinedRenderSection: byId("refinedRenderSection"),
+    refinedSupplementSection: byId("refinedSupplementSection"),
     resolutionField: byId("resolutionField"),
     resolutionSelect: byId("resolutionSelect"),
     retryButton: byId("retryButton"),

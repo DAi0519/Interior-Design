@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖文件读取、图片像素解码、共享格式识别、浏览器上传 DOM 和调用方图片策略
- * [OUTPUT]: 提供按功能保留的上传、预览与替换、对话附件角标挂接点，以及上传格式处理。按当前功能恢复已验证的任务原图和原有编号。
+ * [OUTPUT]: 提供按功能保留的上传、预览与替换、对话附件角标挂接点，以及由上传策略生成的格式和容量提示。按当前功能恢复已验证的任务原图和原有编号。
  * [POS]: public 的参考图上传交互层，供独立上传位与首页同一主参考图数据复用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -8,6 +8,16 @@
 import { loadImage } from "./image-ratio.js";
 import { referenceImageMime } from "./reference-image-format.js";
 import { formatBytes, readFileAsDataUrl } from "./workbench-utils.js";
+
+export function referenceUploadHint(policy, singleImage) {
+  const formats = policy?.normalizeFormats ? "PNG / JPEG / WebP 等" : "PNG / JPEG / WebP";
+  const perImage = policy?.maxBytesPerImage;
+  const total = policy?.maxTotalBytes;
+  const limit = singleImage ? Math.min(perImage ?? Infinity, total ?? Infinity) : perImage ?? total;
+  if (!Number.isFinite(limit)) return formats;
+  const scope = singleImage || perImage != null ? "单张" : "合计";
+  return `${formats} · ${scope} ${Math.floor(limit / 1024 / 1024)}MB`;
+}
 
 async function readReferenceFile(file, normalizeFormats) {
   let dataUrl = await readFileAsDataUrl(file);

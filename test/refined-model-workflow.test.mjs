@@ -82,8 +82,10 @@ test("精模工作流将用户要求放在飞书预设 Prompt 前并独立归档
     published: true,
     version: 1,
   });
-  assert.equal(JSON.stringify(result).includes("server fixed prompt"), false);
-  assert.equal(JSON.stringify(result).includes("增加一盏暖光落地灯"), false);
+  assert.equal(result.finalPrompt, syncedInput.finalPrompt);
+  const metadata = JSON.stringify({ ...result, finalPrompt: undefined });
+  assert.equal(metadata.includes("server fixed prompt"), false);
+  assert.equal(metadata.includes("增加一盏暖光落地灯"), false);
 });
 
 test("旧页面提交已下架版本在调用出图模型和归档前返回 409", async () => {

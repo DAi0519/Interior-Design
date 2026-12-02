@@ -175,7 +175,7 @@ test("连接中心矩形动作由最终颜色层统一为中性浅色", async ()
     readFile(new URL("../public/raycast-accent.css", import.meta.url), "utf8"),
   ]);
 
-  assert.match(html, /\/connection-center\.css\?v=19/);
+  assert.match(html, /\/connection-center\.css\?v=20/);
   const topbar = html.match(/<header class="topbar workspace-topbar">[\s\S]*?<\/header>/)?.[0] || "";
   const footer = html.match(/<footer class="product-sidebar-footer"[^>]*>[\s\S]*?<\/footer>/)?.[0] || "";
   assert.match(dialog, /id="connectionDialog"/);

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖首页对话、原画布、参数下拉及既有 Style DNA 界面
- * [OUTPUT]: 提供按需画布、由内容撑开的人宠等待与对话结果、共用原图附件行、工作区单行底栏与窄屏工具输入
+ * [OUTPUT]: 工具参数边距通过共享布局令牌控制； 提供按需画布、由内容撑开的人宠等待与对话结果、共用原图附件行、工作区单行底栏与窄屏工具输入
  * [POS]: public 的首页内嵌工具适配层，仅在对话选择工具时生效
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -479,10 +479,6 @@
   min-inline-size: 0;
   overflow: visible;
   scrollbar-gutter: auto;
-}
-
-.home-image-chat-tool-settings .panel-section {
-  padding-inline: 0;
 }
 
 #homeImageChat[data-tool="style"] {

@@ -74,7 +74,8 @@ for (const key of ["banana21", "gptImage25Sunburst"]) {
     assert.equal(result.upstream.metadata.exactCameraGeometry, false);
     assert.equal(result.upstream.metadata.outputSha256.length, 64);
     assert.deepEqual(result.upstream.metadata.pose, pose);
-    assert.doesNotMatch(JSON.stringify(result), /photorealistic|safetensors/);
+    assert.equal(result.finalPrompt, submittedPrompt);
+    assert.doesNotMatch(JSON.stringify({ ...result, finalPrompt: undefined }), /photorealistic|safetensors/);
     assert.match(resultMetadata(result), /飞书同步中/);
     assert.doesNotMatch(resultMetadata(result), /ComfyUI/);
   });
@@ -117,6 +118,7 @@ for (const [modelKey, modelId, modelLabel, requestedSize] of [
   assert.equal(result.request.size, "2048x1536");
   assert.equal(archive.modelLabel, modelLabel);
   assert.equal(archive.finalPrompt, prompt.text);
+  assert.equal(result.finalPrompt, prompt.text);
   assert.equal(archive.workflow.requestedSize, requestedSize);
   assert.deepEqual(archive.workflow.pose, cameraPose);
 });

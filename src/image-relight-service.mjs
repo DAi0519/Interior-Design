@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖独立飞书打光Prompt资产、整体原灯处理、五模板/旧方案与四动作图片合同、sharp、GPT适配器、实时模型权限及飞书同步
- * [OUTPUT]: 含GPT2.6 Sunburst/Flare独立模型身份； 提供可信调用方独立imagePolicy容量与仅材质渲染准入，客户端不能自行扩大限制；对外提供脱敏配置、Prompt冻结/执行及原图几何准入；可信allowMaterialRender允许独立渲染台空灯质感执行，旧打光默认仍拒空操作
+ * [OUTPUT]: 含GPT2.6 Sunburst/Flare独立模型身份； 提供可信调用方独立imagePolicy容量与仅材质渲染准入，客户端不能自行扩大限制；对外提供脱敏配置、Prompt冻结/执行及原图几何准入；可信allowMaterialRender允许独立渲染台空灯质感执行，旧打光默认仍拒空操作，成功结果含实际送模提示词
  * [POS]: src 的独立 AI 打光应用服务，支持GPT Image 2.5 Sunburst及2.6双模型，复用后台任务与同步且不重试付费请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -147,9 +147,9 @@ export async function executeImageRelight(input, { imageClient, getOneApiModels,
   const snapshot = relightPromptSnapshot ? checkedSnapshot(relightPromptSnapshot, input) : await prepareImageRelightPrompt(input, { getPrompt });
   validated.relightPromptSnapshot = snapshot;
   const { archiveGuideImage, ...completed } = await executeRelightOneApi(validated, { imageClient, onProgress: onProgress || (() => {}) });
-  // -------- 实际Prompt只供归档；任务快照会直接进入浏览器，必须在返回前剥离 --------
+  // -------- 成片只展示实际送模词，保留上游元数据及归档的独立字段约定 --------
   const { prompt: submittedPrompt, sourcePrompt: submittedSourcePrompt, ...publicMetadata } = completed.upstream.metadata;
-  const publicResult = { ...completed, upstream: { ...completed.upstream, metadata: publicMetadata } };
+  const publicResult = { ...completed, finalPrompt: submittedPrompt, upstream: { ...completed.upstream, metadata: publicMetadata } };
   if (!scheduleSync) return publicResult;
   const archiveInput = { ...input, relightPromptVersion: snapshot.version, relightPromptSha256: snapshot.sha256 };
   const archive = buildImageRelightArchive({ input: archiveInput, validated, result: completed, guideImage: archiveGuideImage });

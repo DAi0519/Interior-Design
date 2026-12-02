@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖model-capabilities的功能/模型尺寸规则、共享fillSelect、尺寸控件与当前原图/光影选择
- * [OUTPUT]: 提供手动画幅与跟随原图、恢复功能规格草稿、分辨率和真实尺寸摘要，以及后置KS生成门禁
+ * [OUTPUT]: 提供手动画幅与跟随原图、恢复功能规格草稿、按功能目录修正分辨率和显示真实尺寸，以及后置KS生成门禁
  * [POS]: public 的生成尺寸界面适配层，复用纯规则并从app.js分离DOM投影
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -42,7 +42,8 @@ export function bindGenerationSizeControls({ elements, getContext }) {
       const ratio = selectedRatio(context);
       const summary = sizeSummary({ ...context, ratio, resolution: elements.resolutionSelect.value });
       if (summary.resolution !== elements.resolutionSelect.value) {
-        fillSelect(elements.resolutionSelect, Object.keys(context.model.sizes[ratio]), summary.resolution);
+        const controls = readControls(context, { preserveResolution: true });
+        fillSelect(elements.resolutionSelect, controls.resolutionOptions, summary.resolution);
       }
       elements.exactSize.textContent = fluxPostUpscaleState({ ...context,
         resolution: elements.resolutionSelect.value }).reason || summary.exactSize;

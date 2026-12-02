@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖工作台及嵌入页面的共享配置操作语义、icons/refresh.svg 符号与银灰主题令牌
- * [OUTPUT]: 提供标题与徽标居中对齐、贴分区标题的等宽刷新按钮、操作行排列及交互反馈
+ * [OUTPUT]: 提供标题与徽标居中对齐、独立于分区标题行高度的 40/44px 刷新命中区、操作行排列及交互反馈
  * [POS]: public 的共享参数标题和刷新样式，由主工作台、批量跑图和嵌入工具显式加载
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -73,6 +73,18 @@
 .config-refresh-button--icon:focus-visible {
   outline: 2px solid var(--small-ink);
   outline-offset: 2px;
+}
+
+.section-heading .config-refresh-button--icon {
+  /* 保留完整命中区，标题行高度由文字决定。 */
+  margin-block:
+    calc(var(--config-refresh-target, 40px) / -2 - 1px)
+    calc(var(--config-refresh-target, 40px) / -2 + 1px);
+  padding-block-start: 2px;
+}
+
+.section-heading .config-refresh-button--icon:focus-visible {
+  outline-offset: -2px;
 }
 
 @media (pointer: coarse) {

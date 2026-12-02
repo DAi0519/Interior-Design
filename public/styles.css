@@ -1,9 +1,11 @@
 /**
- * [INPUT]: 依赖 index.html 的语义类名与各浏览器控制器写入的 hidden/selected/loading/refreshing/dragging 状态
- * [OUTPUT]: 含独立超分双噪声字段间距；对外提供页面基础、纯文字品牌锚点、共享上传网格及单图替换反馈、配置刷新、按压反馈、基础对话框和响应式适配
+ * [INPUT]: 依赖 parameter-section.css、index.html 的语义类名与各浏览器控制器写入的 hidden/selected/loading/refreshing/dragging 状态
+ * [OUTPUT]: 含独立超分双噪声字段间距；对外提供页面基础、纯文字品牌锚点、共享上传网格的单双行对齐与单图替换反馈、配置刷新、按压反馈、基础对话框和响应式适配
  * [POS]: public 的基础样式入口，与 connection-center.css/result.css 分担连接、输入和输出视觉职责
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+
+@import url("/parameter-section.css?v=1");
 
 :root {
   color-scheme: light;
@@ -152,30 +154,12 @@ button {
   border-right: 1px solid var(--line);
 }
 
-.panel-section {
-  border-bottom: 1px solid var(--line);
-  padding: 18px 20px;
-}
-
 .first-section {
   padding-top: 20px;
 }
 
 h2, h3, p {
   margin-top: 0;
-}
-
-.section-heading {
-  align-items: center;
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 11px;
-}
-
-.section-heading h2 {
-  font-size: 13px;
-  letter-spacing: -0.01em;
-  margin: 0;
 }
 
 .optional {
@@ -398,6 +382,14 @@ button.reference-drop-zone {
   height: 44px;
   object-fit: contain;
   width: 44px;
+}
+
+.reference-drop-zone > small:empty {
+  display: none;
+}
+
+.reference-drop-zone:not(:has(> small:not(:empty, [hidden]))) > :is(svg, .reference-upload-preview) {
+  grid-row: 1;
 }
 
 .reference-drop-zone:has(> .reference-upload-preview:not([hidden])) {
@@ -669,7 +661,6 @@ button.reference-drop-zone {
     min-height: calc(100vh - 56px);
   }
 
-  .panel-section,
   .action-section {
     padding-left: 18px;
     padding-right: 18px;

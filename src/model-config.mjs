@@ -1,11 +1,12 @@
 /**
  * [INPUT]: 依赖 OneAPI Banana Pro 十比例/1K-4K 与当前 preview ID、Banana 2.1 官方十四比例/1K-4K、GPT Image 2/2.5 官方 16px 网格/像素/边长约束与公司模型准入矩阵、Seedream 5.0 Lite/Pro 与 5.5 独立九比例1K/2K及实测2:1尺寸合同、Flux2 Klein 原图比例 1K/2K 推理与同图 2K→KS直入4K/6K超分与历史攸行冻结契约、普通/旧房独立负向 Prompt 及参考图安全校验
- * [OUTPUT]: 含GPT2.6 Sunburst/Flare独立模型身份与complexity能力/严格准入； 对外提供模型目录/Provider、用户词长度边界与服务端编译正文独立长度准入、功能尺寸解析、全景FastFlux2目录/原尺寸与Flux后置超分/双图请求构造器
+ * [OUTPUT]: 含GPT2.6 Sunburst/Flare独立模型身份与complexity能力/严格准入、Sunburst全景2:1专属尺寸； 对外提供模型目录/Provider、用户词长度边界与服务端编译正文独立长度准入、功能尺寸解析、全景FastFlux2目录/原尺寸与Flux后置超分/双图请求构造器
  * [POS]: src 的模型参数真源，被自由生图 API、白模合法比例适配与双 Provider 路由共同消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { REFINED_FLUX_REFERENCE, isRefinedFluxReference, refinedFluxDimensions } from "../public/refined-flux-reference.js";
+import { panoramaModelSelectable, sizesForFeature } from "../public/model-capabilities.js";
 import { PANORAMA_WORKFLOW } from "./panorama-workflow.mjs";
 import { resolveAiTextureNegativePrompt } from "./ai-texture-workflow.mjs";
 import {
@@ -226,6 +227,11 @@ export const MODEL_CONFIGS = Object.freeze({
     qualityOptions: ["low", "medium", "high", "xhigh", "max"],
     complexityOptions: ["low", "medium", "high"],
     sizes: GPT_IMAGE_25_SIZES,
+    ...(variant === "Sunburst" ? {
+      featureSizeOverrides: {
+        panoramaEnhancement: { "2:1": { "1K": "1536x768", "2K": "2880x1440", "4K": "3840x1920" } },
+      },
+    } : {}),
   }])),
   aiTextureEnhancement: {
     accent: "lime",
@@ -354,12 +360,14 @@ function ratioNumber(value) {
 
 function nearestSupportedRatio(model, sourceDimensions) {
   const sourceRatio = sourceDimensions.width / sourceDimensions.height;
-  return Object.keys(model.sizes).reduce((nearest, candidate) =>
+  const ratios = Object.keys(model.sizes);
+  const defaultRatio = Object.hasOwn(model.sizes, model.defaultRatio) ? model.defaultRatio : ratios[0];
+  return ratios.reduce((nearest, candidate) =>
     Math.abs(Math.log(ratioNumber(candidate) / sourceRatio)) <
     Math.abs(Math.log(ratioNumber(nearest) / sourceRatio))
       ? candidate
       : nearest,
-  model.defaultRatio);
+  defaultRatio);
 }
 
 export function publicModelCatalog() {
@@ -443,15 +451,8 @@ export function createGenerationRequest(
   const modelKey = String(input.modelKey || "");
   const model = modelOrThrow(modelKey);
   const complexity = normalizeImageComplexity(model.id, input.complexity);
-  const featureSizeOverrides = model.featureSizeOverrides?.[input.featureMode] || {};
-  const sizes = Object.fromEntries(
-    Object.entries(model.sizes).map(([ratio, values]) => [
-      ratio,
-      { ...values, ...(featureSizeOverrides[ratio] || {}) },
-    ]),
-  );
-  if (input.featureMode === "panoramaEnhancement"
-    && model.sizingMode !== "source" && !sizes["2:1"]) {
+  const sizes = sizesForFeature(model, input.featureMode);
+  if (input.featureMode === "panoramaEnhancement" && !panoramaModelSelectable(model)) {
     const error = new Error(`${model.label} 不支持全景图所需的 2:1 画幅`);
     error.statusCode = 400;
     throw error;

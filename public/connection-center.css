@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖生图测试和批量跑图的连接页脚、connection-center-markup.js 的弹层结构、共享侧栏尺寸和中性弹层令牌
- * [OUTPUT]: 提供侧栏额度与版本对齐、币种与完整精度提示、直接刷新、共享连接弹层及授权样式
+ * [OUTPUT]: 提供侧栏额度与版本对齐、置于操作栏上层且矮窗折叠时仍可见的额度提示、直接刷新、共享连接弹层及授权样式
  * [POS]: public 的模型连接视觉层，在侧栏底部显示额度，在弹层组织凭据和同步设置
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -295,20 +295,43 @@
   inline-size: max-content;
   inset-block-end: 100%;
   inset-inline-start: var(--sidebar-utility-padding, 4px);
+  line-height: 1.35;
   max-inline-size: min(260px, calc(100vw - 24px));
   opacity: 0;
   overflow-wrap: anywhere;
-  padding: 6px 8px;
+  padding: 7px 9px;
   pointer-events: none;
   position: absolute;
-  z-index: 2;
+  z-index: 10;
+}
+
+.sidebar-quota-detail-amount {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sidebar-quota-detail-note:not(:empty) {
+  color: var(--muted);
+  display: block;
+  margin-block-start: 3px;
 }
 
 .product-sidebar-dialog .sidebar-quota-detail {
   max-inline-size: calc(100% - var(--sidebar-utility-padding, 4px));
 }
 
-.connection-button:focus-visible ~ .sidebar-quota-detail:not(:empty, [data-dismissed]) {
+@media (min-width: 901px) and (max-height: 420px) {
+  .workbench-sidebar-collapsed .workbench-shell > .product-sidebar .sidebar-quota-detail {
+    /* -------- 保留页脚的静态位置，避开窄侧栏的滚动裁剪 -------- */
+    inset: auto;
+    margin-inline-start: var(--sidebar-utility-padding, 4px);
+    position: fixed;
+    translate: 0 -100%;
+  }
+}
+
+.connection-button:focus-visible ~ .sidebar-quota-detail:not([hidden], [data-dismissed]) {
   opacity: 1;
   pointer-events: auto;
 }
@@ -322,8 +345,8 @@
     background: var(--surface-hover);
   }
 
-  .connection-button:hover ~ .sidebar-quota-detail:not(:empty, [data-dismissed]),
-  .sidebar-quota-detail:not(:empty, [data-dismissed]):hover {
+  .connection-button:hover ~ .sidebar-quota-detail:not([hidden], [data-dismissed]),
+  .sidebar-quota-detail:not([hidden], [data-dismissed]):hover {
     opacity: 1;
     pointer-events: auto;
   }

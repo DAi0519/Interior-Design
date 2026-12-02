@@ -1,19 +1,25 @@
 /**
- * [INPUT]: 依赖主工作台宿主、渲染台表单、共享摄影机球、画布视图控件和结果画廊样式
- * [OUTPUT]: 提供场景说明、取景区、顶栏视图、送模与共享成片画廊外层和批次参数内容
+ * [INPUT]: 依赖主工作台宿主、渲染台表单、共享刷新按钮尺寸令牌、画布视图控件和结果画廊样式
+ * [OUTPUT]: 继承共享参数布局，提供紧凑刷新、照片原图预览、GLB 取景、送模预览和成片画廊样式
  * [POS]: public 的家具宣传图工作区及挂载到主工作台的参数和 START 样式
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 .furniture-settings .furniture-fields { display: grid; gap: 12px; }
 .furniture-settings .furniture-fields[hidden] { display: none; }
-.furniture-settings .panel-section { border-bottom: 1px solid var(--line); }
+.furniture-director-heading {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  margin-inline-start: 2px;
+}
+#furnitureDirectorPromptVersion { margin-inline-start: 0; white-space: nowrap; }
+@media (pointer: fine) {
+  .furniture-director-heading .config-refresh-button--icon { --config-refresh-target: 28px; }
+}
 #furnitureShowcaseSettingsMount .furniture-settings { overflow: visible; }
 #furnitureShowcaseActionsMount .furniture-actions { border: 0; padding: 0; }
 .furniture-settings .furniture-prompt-section textarea { min-height: 88px; resize: vertical; width: 100%; }
-.furniture-settings .furniture-output-field { align-items: end; display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) auto; }
-.furniture-settings .furniture-output-field .config-refresh-button { margin-block-end: 5px; }
-.furniture-settings .furniture-scene-description { margin: 4px 0 0; }
 .furniture-settings .furniture-text-button {
   background: transparent;
   border: 0;
@@ -56,8 +62,6 @@
   padding: clamp(16px, 3vw, 40px);
 }
 .furniture-source-view { display: grid; min-block-size: 0; min-inline-size: 0; }
-#furniturePhotoViewport { display: flex; min-block-size: 0; min-inline-size: 0; }
-.furniture-docked #furniturePhotoViewport .cs-stage { min-block-size: 0; }
 .furniture-empty { align-self: center; color: var(--muted); justify-self: center; padding: 24px; text-align: center; }
 .furniture-empty p { font-size: 13px; margin: 0; }
 .furniture-preview { display: grid; gap: 10px; grid-template-rows: minmax(0, 1fr) auto; margin: 0; min-width: 0; }
@@ -78,8 +82,8 @@
 .furniture-preview > .furniture-image-frame { max-block-size: min(68vh, 960px); }
 .furniture-image-frame > img { block-size: 100%; display: block; inline-size: 100%; min-height: 0; object-fit: contain; }
 .furniture-image-frame > img[role="button"] { cursor: zoom-in; }
-#furnitureInputPreview .furniture-image-frame { aspect-ratio: auto; background: transparent; }
-#furnitureInputPreview .furniture-image-frame > img {
+:is(#furnitureInputPreview, #furnitureLivePreview.is-photo) .furniture-image-frame { aspect-ratio: auto; background: transparent; }
+:is(#furnitureInputPreview, #furnitureLivePreview.is-photo) .furniture-image-frame > img {
   block-size: auto;
   inline-size: auto;
   max-block-size: min(68vh, 960px);
@@ -101,7 +105,7 @@
 .furniture-orbit-frame.is-orbitable > img[role="button"] { cursor: inherit; }
 .furniture-orbit-frame.is-orbiting { cursor: grabbing; }
 .furniture-preview > figcaption { color: var(--muted); font-size: 12px; line-height: 1.5; text-align: start; }
-#furnitureInputPreview > figcaption { text-align: center; }
+:is(#furnitureInputPreview, #furnitureLivePreview.is-photo) > figcaption { text-align: center; }
 .furniture-orbit-hint { margin-inline-start: 8px; }
 
 /* --- 三维视口铺满画布，送图 PNG 作为点击和键盘入口 --- */
@@ -151,32 +155,7 @@
   height: auto;
   overflow: visible;
 }
-.furniture-result:has(> .furniture-generation-details[open]) { align-self: start; }
-.furniture-generation-details {
-  border-top: 1px solid var(--line);
-  margin-top: 12px;
-  min-inline-size: 0;
-  font-size: 12px;
-}
-.furniture-generation-details > dl {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 136px), 1fr));
-  gap: 10px 16px;
-  margin: 6px 0 14px;
-  line-height: 1.5;
-}
-.furniture-generation-details dt { color: var(--muted); }
-.furniture-generation-details dd { margin: 2px 0 0; overflow-wrap: anywhere; }
-.furniture-generation-details h3 { margin: 0 0 6px; font-size: inherit; font-weight: 600; }
-.furniture-generation-details pre {
-  font: inherit;
-  line-height: 1.7;
-  margin: 0;
-  max-block-size: 18rem;
-  overflow: auto;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
+.furniture-result:has(.result-receipt-details[open]) { align-self: start; }
 
 @media (max-width: 900px), (any-pointer: coarse) {
   .furniture-view-actions { padding-inline: 16px; }

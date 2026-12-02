@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖工作台原参数、画布工具参数、共用选择器及右侧工作区
- * [OUTPUT]: 底栏快捷项和规格摘要、共用弹窗的出图规格分组、参数和附件原节点挂接及关闭归位
+ * [OUTPUT]: 底栏快捷项和规格摘要、共用弹窗的出图规格分组、参数和附件原节点挂接及关闭归位。精模补充要求移到对话框时隐藏原分区，保留版本选择。
  * [POS]: public 的首页生图参数宿主，复用各功能控制器和表单
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -189,7 +189,7 @@ export function bindHomeChatParameters(root) {
     const field = selector && doc.querySelector(selector);
     if (!field) return;
     const marker = doc.createComment("首页提示词挂载点");
-    const hiddenRegion = field.closest("label") || field.closest("#promptSection");
+    const hiddenRegion = field.closest("[data-parameter-prompt]") || field.closest("label");
     const label = field.getAttribute("aria-label");
     field.before(marker);
     hiddenRegion?.setAttribute("data-home-chat-moved", "");

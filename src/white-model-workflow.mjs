@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享自由设计正文校验/用户原文前置、白模/空房/旧房/风格转换的独立飞书Agent、白模可选纯词光影、房型/家具、Style DNA、主图/风格图、Flux负向Prompt、双Provider、批次/提示词缓存及可注入的模型客户端
- * [OUTPUT]: 对外提供用户要求前置的设计Agent输入/最终Prompt与同文归档；空房/旧房接受自由JSON或纯文本，白模/风格转换保持字段校验及独立System Prompt
+ * [OUTPUT]: 对外提供用户要求前置的设计Agent输入/最终Prompt与同文归档；空房/旧房接受自由JSON或纯文本，白模/风格转换保持字段校验及独立System Prompt，成功结果含实际送模提示词
  * [POS]: src 的设计模型渲染应用服务，在 Prompt 阶段按功能与模式选择稳定 Agent，再统一复用最终出图、画幅和归档链路
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -658,6 +658,7 @@ export async function executeWhiteModelWorkflow(
   return {
     durationMs,
     featureMode,
+    finalPrompt: generation.request.prompt,
     ...(featureMode === WHITE_MODEL_FEATURE_MODE ? { whiteModelLighting: lighting.selection } : {}),
     ...(designScenario ? { designScenario } : {}),
     images: result.images,

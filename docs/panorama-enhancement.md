@@ -1,11 +1,22 @@
 <!--
 [INPUT]: 依赖楚雄FastFlux2全景工作流、飞书默认Prompt/独立光影槽规则及共享卡片、Main/Beta共享服务与冻结归档合同
-[OUTPUT]: 提供五款原v5/四款保留与12条删除、开发交接及4192配置回读；保留默认v4/规则资产v4短补、Flux最前和历史两图复测边界
+[OUTPUT]: 提供全景 2:1 模型规格、主工作台与 Beta 准入、历史共享卡片交接与全景提示词合同
 [POS]: docs 的全景图美化与光影转换使用入口，与精模双图渲染说明分工
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
 
 # 全景图美化与光影转换
+
+## 2026-12-01 模型规格
+
+主工作台和 Beta 对 OneAPI 全景成品统一锁定 2:1。Flux2 Klein 继续保持原图尺寸。
+
+| 模型 | 1K | 2K | 4K |
+| --- | --- | --- | --- |
+| GPT Image 2.6 Sunburst | 1536×768 | 2880×1440 | 3840×1920 |
+| Seedream 5.5 | 1440×720 | 2880×1440 | — |
+
+GPT 三档均通过同步 Responses 实图回包验证；1K、2K 使用当前默认全景美化提示词，4K 使用同一原图和简短全景美化指令。Seedream 5.5 已核对 [1K 图生图](seedream55-integration.md)及[六张 2K 全景](../outputs/panorama-seedream55-seam-stability-20261119/review.md)。两款可按相同 2K 尺寸对照，接缝和结构仍需逐图验收。
 
 2026-11-20最新共享卡片配置：晴窗树影v7、金色夕照v5、青橙v7、暖灯静夜v7保持；斜阳长影、日光暖灯、电影柔光、冷调日光、胶片恢复上周原v5。斜阳/日光暖灯/冷调/胶片的v6与v7共8条，以及电影柔光v6/v7/v8/v9共4条，合计12条记录已删除。合计九款（六款v5、三款v7），4192主动刷新已回读一致，见[本轮回读证据](/Users/dai/.codex/visualizations/2026/11/20/01a1f7ee-0109-71a3-b6d3-146aadffec88/lighting-selective-rollback-20261120/verification.json)。模板公共规则资产v4、默认MAIN v4、Flux触发词前置、工作流参数均沿用；仅改变卡片上架与指定历史记录。四款保留模板[完整提示词交接](/Users/dai/.codex/visualizations/2026/11/20/01a1f7ee-0109-71a3-b6d3-146aadffec88/lighting-selective-rollback-20261120/developer-prompts/README.md)。本轮没有新增生图，以下两图及2097项测试为之前配置的历史证据；本轮未同步CF。
 

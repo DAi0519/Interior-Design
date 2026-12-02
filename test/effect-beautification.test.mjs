@@ -132,7 +132,8 @@ test("六预设经OneAPI原样或Flux专属LoRA链路投递，实际正向及选
         assert.equal("effectTime" in archived.workflow, false);
         assert.equal("effectWeather" in archived.workflow, false);
         assert.deepEqual(result.request.effectBeautification, { intensity, tone });
-        assert.doesNotMatch(JSON.stringify(result), /keep all material colors and textures|CUSTOM NEGATIVE/);
+        assert.equal(result.finalPrompt, expected);
+        assert.doesNotMatch(JSON.stringify({ ...result, finalPrompt: undefined }), /keep all material colors and textures|CUSTOM NEGATIVE/);
       }
     }
   }

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享弹窗、各功能原参数节点、选择器与工作台中性色令牌
- * [OUTPUT]: 提供全部参数的固定表头、可滚动正文、直接列出的规格行、嵌入上传缩略图、空规格收起及标题操作命中区
+ * [OUTPUT]: 提供全部参数的固定表头、可滚动正文、嵌入分组及组间单分隔线、直接列出的规格行、嵌入上传缩略图、空规格收起及标题操作命中区
  * [POS]: public 的对话参数组件样式，普通生图、原生编辑工具与同源工作区共用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -61,6 +61,10 @@
 
 .home-image-chat-feature-parameters {
   --workspace-parameter-inset: var(--parameter-inset);
+  --parameter-section-padding-block: var(--parameter-group-space);
+  --parameter-section-heading-gap: 8px;
+  --parameter-section-heading-size: 12px;
+  --parameter-section-divider: 0;
   container: home-image-chat-parameters / inline-size;
   min-block-size: 0;
   min-inline-size: 0;
@@ -96,7 +100,7 @@
 #homeImageChatParameterDialog :is(
   .control-panel-scroll, .plan-camera-settings-scroll, .studio-settings-scroll,
   .studio-render-form, .house-plan-settings-scroll, .home-image-chat-tool-settings
-) > section {
+) > section:not(.panel-section, .panel-section-group) {
   border-block-end: 0;
   padding: var(--parameter-group-space) var(--parameter-inset);
 }
@@ -104,22 +108,15 @@
 .home-image-chat-feature-parameters :is(
   .control-panel-scroll, .plan-camera-settings-scroll, .studio-settings-scroll, .studio-render-form, .house-plan-settings-scroll
 ) > section:not(
-  [hidden], .hidden, [data-home-chat-primary-only], .home-image-chat-camera-origin-upload,
+  [hidden], .hidden, [data-home-chat-moved], [data-home-chat-primary-only],
+  .home-image-chat-camera-origin-upload, .home-image-chat-workspace-origin-prompt,
   .home-image-chat-workspace-origin-upload:not(:has(#studioSourceSummary:not([hidden]), #castSourceDetails:not([hidden])))
 ) ~ section {
   border-block-start: 1px solid var(--line);
 }
 
-.home-image-chat-feature-parameters :is(.section-heading, .plan-camera-heading) {
-  gap: 8px;
-  margin-block: 0 8px;
-}
-
-.home-image-chat-feature-parameters :is(.section-heading, .plan-camera-heading) h2 {
-  font-size: 12px;
-  font-weight: 600;
+.home-image-chat-feature-parameters .section-heading h2 {
   line-height: 1.4;
-  margin: 0;
 }
 
 .home-image-chat-feature-parameters :is(.mask-fill-settings, .relight-settings, .scene-cast-fields) {
@@ -134,13 +131,13 @@
   padding-block: 6px;
 }
 
-.home-image-chat-feature-parameters .plan-camera-section:has(> #camera-generationHeading) {
+.home-image-chat-feature-parameters .plan-camera-section {
   display: grid;
   gap: 10px;
 }
 
 .home-image-chat-feature-parameters .plan-camera-section > :is(
-  .plan-camera-heading, .plan-camera-field, .plan-camera-complexities, .plan-camera-field-pair
+  .section-heading, .plan-camera-field, .plan-camera-complexities, .plan-camera-field-pair
 ) {
   gap: var(--parameter-field-gap);
   margin-block: 0;
@@ -186,8 +183,12 @@
   min-inline-size: var(--parameter-control-height);
 }
 
-#homeImageChatParameterDialog #refinedRenderSection {
+#homeImageChatParameterDialog .panel-section-group {
   padding: 0;
+}
+
+#homeImageChatParameterDialog .panel-section-group > :is(section, .panel-section-group):not([hidden], .hidden, [data-home-chat-moved]) ~ :is(section, .panel-section-group) {
+  border-block-start: 1px solid var(--line);
 }
 
 .home-image-chat-feature-parameters #modelOptions.model-picker {
@@ -255,19 +256,11 @@
     --parameter-content-gap: 8px;
   }
 
-  #homeImageChatParameterDialog :is(
-    #refinedRenderSection > .refined-lighting-section,
-    #styleDnaControls > section,
-    .scene-cast-settings > .scene-cast-extra-settings
-  ) {
+  #homeImageChatParameterDialog .scene-cast-settings > .scene-cast-extra-settings {
     padding: var(--parameter-group-space) var(--parameter-inset);
   }
 
-  .home-image-chat-feature-parameters #styleDnaControls > section:last-child {
-    border-block-end: 0;
-  }
-
-  .home-image-chat-feature-parameters :is(.section-heading, .plan-camera-heading) {
+  .home-image-chat-feature-parameters .section-heading {
     align-items: center;
     display: flex;
     min-block-size: var(--parameter-heading-height);
@@ -283,18 +276,18 @@
 
   .home-image-chat-feature-parameters :is(
     .mask-fill-settings, .relight-settings, .scene-cast-fields,
-    .plan-camera-section:has(> #camera-generationHeading)
+    .plan-camera-section
   ) {
     row-gap: var(--parameter-content-gap);
   }
 
-  .home-image-chat-feature-parameters :is(.section-heading, .plan-camera-heading) :is(.config-refresh-button, .cs-reset) {
+  .home-image-chat-feature-parameters .section-heading :is(.config-refresh-button, .cs-reset) {
     min-block-size: var(--parameter-heading-height);
     min-inline-size: var(--parameter-control-height);
     position: relative;
   }
 
-  .home-image-chat-feature-parameters :is(.section-heading, .plan-camera-heading) :is(.config-refresh-button, .cs-reset)::before {
+  .home-image-chat-feature-parameters .section-heading :is(.config-refresh-button, .cs-reset):not(.config-refresh-button--icon)::before {
     content: "";
     inset-block: calc((var(--parameter-heading-height) - var(--parameter-control-height)) / 2);
     inset-inline: 0;

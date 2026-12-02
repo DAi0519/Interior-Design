@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 依赖共享刷新和画布图标、视图切换与生成动效样式、共享结果画廊及图片下载、floor-plan-camera.css 的嵌入画布、工作台共享上传、模型多选与下拉适配、独立平面相机控制器
-[OUTPUT]: 提供可挂载的机位参数和START、首页可复用的原图上传与删除、共用工具条的取景控件与视图切换、带可搜索风格模板的空间推理及直出、有序结果画廊、居中的批次共用摘要及可展开生成详情、镜头分析与提示词、逐图归档、下载及参数复用
+[OUTPUT]: 平面图、生成设置、出图设置与空间要求复用共享分区； 提供可挂载的机位参数和START、原图上传和取景操作、可选风格模板的空间推理及直出、带实际生图提示词与共用规格的有序结果画廊、逐图归档、下载及参数复用
 [POS]: public 的AI渲染平面图相机独立页面，可嵌入同源工作台并保活
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -9,12 +9,12 @@
 <head>
   <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="icon" href="data:," />
-  <link rel="stylesheet" href="/styles.css?v=13" /><link rel="stylesheet" href="/theme.css?v=38" />
+  <link rel="stylesheet" href="/styles.css?v=14" /><link rel="stylesheet" href="/theme.css?v=41" />
   <link rel="stylesheet" href="/custom-select.css?v=19" /><link rel="stylesheet" href="/generation-actions.css?v=17" />
-  <link rel="stylesheet" href="/config-refresh-button.css?v=4" />
+  <link rel="stylesheet" href="/config-refresh-button.css?v=5" />
   <link rel="stylesheet" href="/generation-feedback.css?v=4" />
-  <link rel="stylesheet" href="/result.css?v=25" />
-  <link rel="stylesheet" href="/canvas-view-controls.css?v=4" /><link rel="stylesheet" href="/result-image-download.css?v=2" /><link rel="stylesheet" href="/floor-plan-camera.css?v=45" /><link rel="stylesheet" href="/raycast-accent.css?v=45" />
+  <link rel="stylesheet" href="/result.css?v=27" />
+  <link rel="stylesheet" href="/canvas-view-controls.css?v=4" /><link rel="stylesheet" href="/result-image-download.css?v=2" /><link rel="stylesheet" href="/floor-plan-camera.css?v=46" /><link rel="stylesheet" href="/raycast-accent.css?v=45" />
   <title>Canvas Lab · 平面图机位渲染</title>
 </head>
 <body class="plan-camera-page">
@@ -36,12 +36,15 @@
         </div>
         <button id="camera-removeSource" class="plan-camera-text-button" type="button" aria-label="删除平面原图" hidden>删除原图</button>
       </section>
-      <section class="plan-camera-section">
-        <div class="plan-camera-heading" id="camera-generationHeading"><h2>生成设置</h2></div>
+      <section class="panel-section plan-camera-section" aria-labelledby="camera-generationTitle">
+        <div class="section-heading" id="camera-generationHeading"><h2 id="camera-generationTitle">生成设置</h2></div>
         <label class="plan-camera-field" for="camera-generationMode"><span>生成模式</span><select id="camera-generationMode" aria-label="生成模式" disabled><option value="agent" selected>空间推理</option><option value="direct" disabled>提示词直出</option></select></label>
         <label id="camera-directPromptField" class="plan-camera-field" for="camera-directPrompt" hidden><span>直出提示词 <small>必填</small></span><textarea id="camera-directPrompt" maxlength="4000" rows="5" placeholder="填写直接发送给生图模型的提示词。" required disabled></textarea></label>
         <label id="camera-agentModelField" class="plan-camera-field" for="camera-agentModel"><span>空间推理模型</span><select id="camera-agentModel" aria-label="空间推理模型" disabled><option value="">读取中…</option></select></label>
         <div id="camera-styleField" class="plan-camera-field"><span>风格模板</span><div id="camera-style"></div></div>
+      </section>
+      <section class="panel-section plan-camera-section" aria-labelledby="camera-outputTitle">
+        <div class="section-heading"><h2 id="camera-outputTitle">出图设置</h2></div>
         <div class="plan-camera-field">
           <span>生图模型 <small>可多选</small></span>
           <div id="camera-model"></div>
@@ -58,7 +61,10 @@
           </span>
           <select id="camera-imageCount" aria-label="每个模型的出图张数" aria-describedby="camera-batchTotal" disabled><option value="1">1 张</option></select>
         </label>
-        <label id="camera-requirementsField" class="plan-camera-field" for="camera-requirements"><span>空间与风格 <small>可选</small></span><textarea id="camera-requirements" maxlength="4000" rows="4" placeholder="例如：客餐厅，温润原木与浅色石材，自然日光，建筑杂志摄影质感。"></textarea></label>
+      </section>
+      <section class="panel-section plan-camera-section plan-camera-requirements" aria-labelledby="camera-requirementsTitle">
+        <div class="section-heading"><h2 id="camera-requirementsTitle">空间与风格 <span class="optional">可选</span></h2></div>
+        <label id="camera-requirementsField" class="plan-camera-field" for="camera-requirements"><span class="sr-only">空间与风格</span><textarea id="camera-requirements" maxlength="4000" rows="4" placeholder="例如：客餐厅，温润原木与浅色石材，自然日光，建筑杂志摄影质感。"></textarea></label>
       </section>
     </div>
     <footer id="camera-actions" class="plan-camera-actions">
@@ -115,15 +121,6 @@
       </section>
       <section id="resultView" class="plan-camera-result" role="tabpanel" aria-label="室内效果" hidden>
         <div id="resultGallery" class="result-gallery" role="group" aria-label="室内效果图"></div>
-        <div class="plan-camera-result-notes">
-          <dl id="resultBatchSummary" class="plan-camera-result-fields plan-camera-result-batch-summary" aria-label="批次共同参数" hidden></dl>
-          <details id="resultBatchDetails" class="result-card-details" hidden>
-            <summary>生成详情</summary>
-            <div id="resultBatchDetailsContent" class="plan-camera-result-batch-details"></div>
-          </details>
-          <details id="viewSummarySection" class="result-card-details" hidden><summary>镜头分析</summary><p id="viewSummary"></p></details>
-          <details id="scenePromptDetails" class="result-card-details" hidden><summary id="scenePromptTitle">画面提示词</summary><pre id="scenePrompt"></pre></details>
-        </div>
       </section>
     </div>
     <footer id="camera-canvasFooter" class="plan-camera-canvas-footer">
@@ -140,5 +137,5 @@
     </footer>
   </section>
 </main>
-<script type="module" src="/floor-plan-camera.js?v=53"></script>
+<script type="module" src="/floor-plan-camera.js?v=55"></script>
 </body></html>

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖连接中心控制器、内存 DOM 替身与可控制的额度响应
- * [OUTPUT]: 验证侧栏简写、完整精度提示、原位刷新去重与断开后的状态清理
+ * [OUTPUT]: 验证侧栏简写、完整额度和查询时间两级提示、原位刷新去重与断开后的状态清理
  * [POS]: test 的额度交互回归，不发送真实请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -64,7 +64,8 @@ test("连接弹层与侧栏共享额度，手动刷新保留焦点能力并隔�
     assert.equal(node("#apiQuotaCurrency").hidden, !currency);
     const full = [exact, currency].filter(Boolean).join(" ");
     assert.equal(node("#connectionQuotaValue").textContent, full);
-    assert.ok(node("#apiQuotaDetail").textContent.includes(full));
+    assert.equal(node("#apiQuotaDetailAmount").textContent, full);
+    assert.equal(node("#apiQuotaDetail").hidden, false);
   };
 
   await center.load({ autoOpen: false });
@@ -73,9 +74,11 @@ test("连接弹层与侧栏共享额度，手动刷新保留焦点能力并隔�
   assertQuota("读取额度…");
   assert.equal(refresh.getAttribute("aria-disabled"), "true");
   assert.equal(refresh.disabled, false);
-  requests[0].resolve({ remaining: 27.5684123, currency: "USD" });
+  const checkedAt = new Date(2026, 11, 2, 10, 18, 59).toISOString();
+  requests[0].resolve({ remaining: 27.5684123, currency: "USD", checkedAt });
   await setImmediate();
   assertQuota("27.57", { currency: "USD", exact: "27.5684123" });
+  assert.match(node("#apiQuotaDetailNote").textContent, /^查询时间 .*10:18:59$/);
   assert.equal(refresh.getAttribute("aria-disabled"), null);
   const connection = node("#connectionButton");
   const detail = node("#apiQuotaDetail");
@@ -94,6 +97,7 @@ test("连接弹层与侧栏共享额度，手动刷新保留焦点能力并隔�
   requests[1].reject(new Error("暂时不可用"));
   await setImmediate();
   assertQuota("额度查询失败");
+  assert.equal(node("#apiQuotaDetailNote").textContent, "暂时不可用");
   assert.equal(refresh.getAttribute("aria-disabled"), null);
 
   refresh.dispatchEvent(new Event("click"));
@@ -101,6 +105,7 @@ test("连接弹层与侧栏共享额度，手动刷新保留焦点能力并隔�
   requests[2].resolve({ remaining: null, currency: "USD", unlimited: true });
   await setImmediate();
   assertQuota("不限额");
+  assert.equal(node("#apiQuotaDetailNote").textContent, "");
 
   refresh.dispatchEvent(new Event("click"));
   assert.equal(requests.length, 4);
@@ -110,5 +115,7 @@ test("连接弹层与侧栏共享额度，手动刷新保留焦点能力并隔�
   assert.equal(node("#connectionQuotaRow").hidden, true);
   assert.equal(refresh.hidden, true);
   assert.equal(node("#apiQuotaValue").textContent, "连接中心");
-  assert.equal(node("#apiQuotaDetail").textContent, "");
+  assert.equal(detail.hidden, true);
+  assert.equal(node("#apiQuotaDetailAmount").textContent, "");
+  assert.equal(node("#apiQuotaDetailNote").textContent, "");
 });

@@ -403,7 +403,8 @@ test("氛围转换工作流使用单图、最新上架 Prompt 与天气时段元
     published: true,
     version: 1,
   });
-  assert.equal(JSON.stringify(result).includes("BASE BODY"), false);
+  assert.equal(result.finalPrompt, syncedInput.finalPrompt);
+  assert.equal(JSON.stringify({ ...result, finalPrompt: undefined }).includes("BASE BODY"), false);
 });
 
 test("美化工作流拒绝缺图和多图", async () => {

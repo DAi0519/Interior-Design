@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 依赖共享刷新符号、工作台主题、模型多选器、标准结果画廊及图面下载样式、人宠预设和同源场景交接
-[OUTPUT]: 提供 0–3 人与宠物开关、逐角色参考图与参数、补充要求、模型多选和张数、逐图结果与素材复用
+[OUTPUT]: 场景图计数、人物与宠物、补充要求及出图设置复用共享分区； 提供 0–3 人与宠物开关、逐角色参考图与参数、补充要求、模型多选和张数、共享逐图回执与素材复用
 [POS]: public 的AI渲染「添加人物/宠物」独立保活页面
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -9,14 +9,14 @@
 <head>
   <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="icon" href="data:," />
-  <link rel="stylesheet" href="/styles.css?v=13" /><link rel="stylesheet" href="/theme.css?v=38" />
+  <link rel="stylesheet" href="/styles.css?v=14" /><link rel="stylesheet" href="/theme.css?v=41" />
   <link rel="stylesheet" href="/custom-select.css?v=19" /><link rel="stylesheet" href="/generation-actions.css?v=17" />
   <link rel="stylesheet" href="/raycast-accent.css?v=45" /><link rel="stylesheet" href="/ai-render-studio.css?v=10" />
-  <link rel="stylesheet" href="/config-refresh-button.css?v=4" />
+  <link rel="stylesheet" href="/config-refresh-button.css?v=5" />
   <link rel="stylesheet" href="/generation-feedback.css?v=4" />
-  <link rel="stylesheet" href="/result.css?v=25" />
+  <link rel="stylesheet" href="/result.css?v=27" />
   <link rel="stylesheet" href="/result-image-download.css?v=2" />
-  <link rel="stylesheet" href="/scene-cast.css?v=23" />
+  <link rel="stylesheet" href="/scene-cast.css?v=24" />
   <title>Canvas Lab · 添加人物/宠物</title>
 </head>
 <body class="studio-page scene-cast-page">
@@ -24,7 +24,8 @@
   <aside class="control-panel studio-render-settings" aria-labelledby="castSettingsTitle">
     <header class="studio-panel-heading"><h2 id="castSettingsTitle">参数配置</h2></header>
     <div class="studio-settings-scroll scene-cast-settings">
-      <section class="panel-section reference-source-section scene-cast-source" aria-label="场景图">
+      <section class="panel-section reference-source-section scene-cast-source" aria-labelledby="castSourceTitle">
+        <div class="section-heading"><h2 id="castSourceTitle">场景图 <span class="optional">必填 · 1张</span></h2><span id="castSourceCount" class="micro-status">0 / 1</span></div>
         <input id="castSourceFile" type="file" accept="image/png,image/jpeg,image/webp" hidden />
         <div class="scene-cast-reference" data-chat-attachment>
           <button id="castSourceUpload" class="reference-drop-zone" type="button" aria-controls="castSourceFile"
@@ -41,7 +42,8 @@
         <p id="castSourceError" class="studio-error" role="alert" hidden></p>
         <details id="castSourceDetails" class="scene-cast-details" hidden><summary>原渲染参数</summary><dl id="castSourceParams"></dl></details>
       </section>
-      <section class="panel-section scene-cast-fields" aria-label="人物与宠物">
+      <section class="panel-section scene-cast-fields" aria-labelledby="castRolesTitle">
+        <div class="section-heading"><h2 id="castRolesTitle">人物与宠物</h2></div>
         <div class="scene-cast-quick-choices scene-cast-counts" data-choice-group>
           <select id="castPeopleCount" aria-label="人数" data-dropdown-placement="right">
             <option>0</option><option selected>1</option><option>2</option><option>3</option>
@@ -64,7 +66,7 @@
       <section class="panel-section scene-cast-output" aria-labelledby="castOutputTitle">
         <div class="section-heading">
           <h2 id="castOutputTitle">出图设置</h2>
-          <button id="castRefresh" type="button" class="config-refresh-button" aria-label="刷新合成模型配置" title="刷新配置">
+          <button id="castRefresh" type="button" class="config-refresh-button config-refresh-button--icon" aria-label="刷新合成模型配置" title="刷新配置">
             <svg class="refresh-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons/refresh.svg#refresh"></use></svg>
           </button>
         </div>
@@ -147,6 +149,6 @@
     <select aria-label="宠物种类" data-trait="species" data-dropdown-placement="right"></select>
   </div>
 </template>
-<script type="module" src="/scene-cast.js?v=28"></script>
+<script type="module" src="/scene-cast.js?v=30"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖room-renovation 的旧房/空房模式判定、 image-ratio.js，接收公开模型能力、功能模式、参考图、Seedream 5.0 Pro 全景 4K 实验档、Flux 1K/2K 原生档与 2K→4K/6K 后置超分档及当前尺寸选择
- * [OUTPUT]: 对外提供功能/模型尺寸规则、Flux后置KS目录文案/身份冻结及真实2K输入限制预检、参考图主题与数量及单图校验、全景原尺寸与精模/光影转换双图1K/2K隔离和最终尺寸摘要
+ * [OUTPUT]: 对外提供主工作台、Beta 与服务端共用的功能尺寸合并和全景模型准入、Flux后置KS目录文案/身份冻结及真实2K输入限制预检、参考图主题与数量及单图校验、全景原尺寸与精模/光影转换双图1K/2K隔离和最终尺寸摘要
  * [POS]: public 的模型能力解释层，隔离 app.js DOM 控制器与 OneAPI/ComfyUI 差异
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -25,14 +25,23 @@ function modelResolutionKeys(model, ratio) {
   ];
 }
 
-function sizesForFeature(model, featureMode) {
-  const overrides = model.featureSizeOverrides?.[featureMode] || {};
-  return Object.fromEntries(
-    Object.entries(model.sizes).map(([ratio, sizes]) => [
-      ratio,
-      { ...sizes, ...(overrides[ratio] || {}) },
-    ]),
-  );
+export function sizesForFeature(model, featureMode) {
+  const overrides = model.featureSizeOverrides?.[featureMode];
+  if (featureMode === "panoramaEnhancement" && model.sizingMode !== "source") {
+    const panoramaSizes = { ...model.sizes["2:1"], ...overrides?.["2:1"] };
+    if (Object.keys(panoramaSizes).length) return { "2:1": panoramaSizes };
+  }
+  if (!overrides) return model.sizes;
+  return {
+    ...model.sizes,
+    ...Object.fromEntries(Object.entries(overrides).map(([ratio, sizes]) => [
+      ratio, { ...model.sizes[ratio], ...sizes },
+    ])),
+  };
+}
+
+export function panoramaModelSelectable(model) {
+  return model.sizingMode === "source" || Boolean(sizesForFeature(model, "panoramaEnhancement")["2:1"]);
 }
 
 function sourceInferenceDimensions(model, resolution, sourceImage) {
@@ -131,10 +140,12 @@ export function sizeControlState({
   };
   model = refinedReferenceModel(model, featureMode, refinedLighting);
   model = { ...model, sizes: sizesForFeature(model, featureMode) };
+  const fixedPanoramaRatio = featureMode === "panoramaEnhancement" && Boolean(model.sizes["2:1"]);
   const sourceAspect = model.sizingMode === "source";
-  const ratio = sourceAspect ? model.defaultRatio
-    : ratioMode === "manual" ? (Object.hasOwn(model.sizes, currentRatio) ? currentRatio : model.defaultRatio)
-    : nearestSupportedRatio(model, sourceImage);
+  const ratio = fixedPanoramaRatio ? "2:1"
+    : sourceAspect ? model.defaultRatio
+      : ratioMode === "manual" ? (Object.hasOwn(model.sizes, currentRatio) ? currentRatio : model.defaultRatio)
+        : nearestSupportedRatio(model, sourceImage);
   const resolutions = modelResolutionKeys(model, ratio);
   const preservedResolution =
     preserveResolution && resolutions.includes(currentResolution)
@@ -147,7 +158,7 @@ export function sizeControlState({
       : resolutions[0];
   return {
     ratio,
-    ratioDisabled: sourceAspect,
+    ratioDisabled: sourceAspect || fixedPanoramaRatio,
     ratioOptions: Object.keys(model.sizes).map((value) => ({
       label: value === "source" ? "跟随原图" : value,
       value,

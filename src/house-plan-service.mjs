@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖飞书布局资产、视觉Agent目录、原图准入、共享空间标注SVG、单张图片执行原语和有界批执行器
- * [OUTPUT]: 提供标注图冻结、飞书版本目录、一次布局分析后的1–4张出图及逐图回执，兼容旧单图任务
+ * [OUTPUT]: 提供标注图冻结、飞书版本目录、一次布局分析后的1–4张出图及逐图回执，兼容旧单图任务，成功结果含实际送模提示词
  * [POS]: src 的独立户型平面布局编排，默认GPT2.5，不改变实验室四动作
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -131,7 +131,7 @@ export async function executeHousePlan(input, { client, getModels, getPrompt = g
     const common = { action: 'layout', featureMode: 'housePlanLayout', workflowVersion: HOUSE_PLAN_WORKFLOW,
       model: { key: model.key, id: model.id, label: model.label }, agent, source: input.source,
       annotations: input.annotations, userRequirements: input.userRequirements, plan, prompt: identity(asset),
-      compiledPromptSha256: housePlanHash(finalPrompt) };
+      compiledPrompt: finalPrompt, compiledPromptSha256: housePlanHash(finalPrompt) };
     const imageOptions = { client, prompt: finalPrompt, assertConnection, startedAt };
     const agentReceipt = receipt(agentResponse);
     const imageCount = housePlanTaskTotal(input);

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、generation-job-api.mjs 的模型/飞书同步合同准入、generation-service.mjs 的真实归档投影与 generation-jobs.mjs 的可注入异步任务、进度及并发批处理
- * [OUTPUT]: 对外提供全目录超过四模型入队/两路并发/保序/完整批次归档，单模型1–4张及多模型单张保护、付费前飞书合同阻断、日常任务终态忙碌检查、查询恢复、领域阶段快照透传与部分失败回归保障
+ * [OUTPUT]: 校验精模只读恢复的任务范围与合并读取。对外提供全目录超过四模型入队/两路并发/保序/完整批次归档，单模型1–4张及多模型单张保护、付费前飞书合同阻断、日常任务终态忙碌检查、查询恢复、领域阶段快照透传与部分失败回归保障
  * [POS]: test 的可恢复生成任务测试，不调用真实生图服务
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -19,6 +19,35 @@ import { publicModelCatalog } from "../src/model-config.mjs";
 async function nextTurn() {
   await new Promise((resolve) => setImmediate(resolve));
 }
+
+test("只读恢复只开放已成功的指定精模任务，同批并发读取共用校验", async () => {
+  const registry = createGenerationJobRegistry();
+  const outcomes = [{ status: "fulfilled" }];
+  const archivedId = "generation-refined-cache-test";
+  const unrelatedId = "generation-other-mode-test";
+  const result = { outcomes };
+  for (const [jobId, featureMode] of [[archivedId, "refinedModel"], [unrelatedId, "whiteModel"]]) {
+    registry.enqueue(jobId, { featureMode, total: 1 }, async () => result);
+  }
+  await nextTurn();
+  let recoveries = 0;
+  const recovery = { source: { dataUrl: "data:image/png;base64,AA==" }, entries: [{}] };
+  const handler = createGenerationJobApiHandler({ generationJobs: registry,
+    async recoverRefined(items) { recoveries += 1; assert.equal(items, outcomes); return recovery; },
+    sendJson(response, status, body) { Object.assign(response, { status, body }); },
+  });
+  async function get(id) {
+    const response = {};
+    assert.equal(await handler({ method: "GET" }, response, `/api/generation-jobs/${id}/recovery`), true);
+    return response;
+  }
+  assert.equal((await get(unrelatedId)).status, 404);
+  assert.equal((await get("generation-missing-job")).status, 404);
+  assert.equal(recoveries, 0);
+  const accepted = { status: 200, body: { recovery } };
+  assert.deepEqual(await Promise.all([get(archivedId), get(archivedId)]), [accepted, accepted]);
+  assert.equal(recoveries, 1);
+});
 
 test("原生图片工具按同一份设置生成多张，按序保留成功和失败", async () => {
   const registry = createGenerationJobRegistry();

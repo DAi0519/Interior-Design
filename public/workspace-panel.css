@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享工作台外壳、导航的表头行高、参数栏和移动抽屉、真实参数宽度与视觉令牌
- * [OUTPUT]: 提供功能直链初始化前的布局隔离、统一参数边距、独立滚动、结果区预览高度上限、短线调宽及窄屏配置抽屉
+ * [OUTPUT]: 结果画布顶部留 12px。提供功能直链布局隔离、统一参数边距、独立滚动、结果预览限高、短线调宽、收起后的分隔线展开箭头与窄屏抽屉
  * [POS]: public 主工作台主题后的布局覆盖层，仅约束workspace-panel结构，不修改Beta或动态业务控件
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -21,6 +21,7 @@ body:has(.workspace-panel-layout) {
 }
 
 .workspace.workspace-panel-layout {
+  --workspace-parameter-divider-width: 12px;
   --workspace-parameter-column: var(--workspace-parameter-visible-width, clamp(304px, calc(33vw - 144px), 332px));
   display: grid;
   gap: 0;
@@ -83,7 +84,7 @@ html.feature-workspace-pending .workspace > .result-panel {
 }
 
 .workspace-panel-layout > .result-panel {
-  padding: 0 clamp(16px, 2vw, 28px) 16px;
+  padding: 12px clamp(16px, 2vw, 28px) 16px;
 }
 
 /* -------- 参数使用实际余宽并触发容器适配，只在非法尾段临时裁剪 -------- */
@@ -159,10 +160,6 @@ html.feature-workspace-pending .workspace > .result-panel {
   scrollbar-width: none;
 }
 
-#configurationPanel .control-panel-scroll .panel-section:not(#refinedRenderSection) {
-  padding-inline: var(--workspace-parameter-inset);
-}
-
 #configurationPanel > :is(.workspace-panel-header, .action-section, .house-plan-parent-actions) {
   overflow: hidden;
 }
@@ -216,7 +213,8 @@ html.feature-workspace-pending .workspace > .result-panel {
 }
 
 #workspacePanelClose,
-#workspacePanelOpen.workspace-panel-launcher {
+#workspacePanelOpen.workspace-panel-launcher,
+#workspacePanelRestore {
   display: none;
 }
 
@@ -233,7 +231,8 @@ html.feature-workspace-pending .workspace > .result-panel {
 }
 
 #workspacePanelClose:focus-visible,
-#workspacePanelOpen:focus-visible {
+#workspacePanelOpen:focus-visible,
+#workspacePanelRestore:focus-visible {
   outline: 2px solid var(--brand-key-focus, #6d6e75);
   outline-offset: 2px;
 }
@@ -248,13 +247,13 @@ html.feature-workspace-pending .workspace > .result-panel {
 #workspacePanelResize.workspace-panel-resize {
   bottom: 0;
   cursor: col-resize;
-  inset-inline-start: max(0px, calc(var(--workspace-parameter-column) - 6px));
+  inset-inline-start: max(0px, calc(var(--workspace-parameter-column) - var(--workspace-parameter-divider-width) / 2));
   box-shadow: none !important;
   outline: none !important;
   position: absolute;
   top: 0;
   touch-action: none;
-  width: 12px;
+  width: var(--workspace-parameter-divider-width);
   z-index: 6;
 }
 
@@ -289,7 +288,7 @@ html.feature-workspace-pending .workspace > .result-panel {
 }
 
 @media (any-pointer: coarse) {
-  .workspace-panel-grip::before {
+  .workspace-panel-layout:not(.is-panel-collapsed) .workspace-panel-grip::before {
     block-size: 44px;
     content: "";
     inline-size: 44px;
@@ -297,10 +296,6 @@ html.feature-workspace-pending .workspace > .result-panel {
     inset-inline-start: -21px;
     position: absolute;
     translate: 0 -50%;
-  }
-
-  .is-panel-collapsed .workspace-panel-grip::before {
-    inset-inline-start: 0;
   }
 }
 
@@ -312,6 +307,36 @@ body:has(.workspace-panel-layout.is-panel-resizing) * {
 }
 
 @media (min-width: 901px) {
+  html:not(.image-chat-home) body:not(.is-ai-render-studio:not(.is-docked-workspace))
+  .workspace-panel-layout.is-panel-collapsed > #workspacePanelRestore:not([hidden]) {
+    align-items: center;
+    background: transparent;
+    block-size: 44px;
+    border: 0;
+    color: var(--muted, #67676d);
+    display: flex;
+    inline-size: 44px;
+    inset-block-start: 50%;
+    inset-inline-start: var(--workspace-parameter-divider-width);
+    padding: 0;
+    padding-inline-start: 2px;
+    position: absolute;
+    touch-action: manipulation;
+    translate: 0 -50%;
+    z-index: 6;
+  }
+
+  #workspacePanelRestore svg {
+    block-size: 14px;
+    fill: none;
+    inline-size: 14px;
+    pointer-events: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.8;
+  }
+
   .workspace-panel-layout > #configurationPanel.workspace-configuration-panel {
     border-inline-end: 1px solid var(--line, #e2e2e5);
   }
@@ -490,6 +515,10 @@ body:has(.workspace-panel-layout.is-panel-resizing) * {
 @media (hover: hover) and (pointer: fine) {
   #workspacePanelResize:hover:not(:active):not(:focus-visible) .workspace-panel-grip {
     background: var(--muted, #67676d);
+  }
+
+  #workspacePanelRestore:hover svg {
+    stroke: var(--text, #202024);
   }
 
   #workspacePanelClose:hover,

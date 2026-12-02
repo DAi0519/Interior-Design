@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 icons/refresh.svg 的共享刷新符号；依赖飞书光影库脱敏预设/版本化预览、共享光影卡片样式、DOM与可选轻量草稿存储
- * [OUTPUT]: 提供贴光影标题的刷新和忙碌状态；对外提供默认原光影首卡/模板互斥复位、共享小勾图卡/单行数量摘要与标题行清空、连续多选/取消、稳定预览和键盘焦点、独立草稿/要求、逐卡准入及单项请求投影。按成片恢复光影身份和补充要求。
+ * [OUTPUT]: 提供共享光影选择和光影要求分区、贴标题的刷新和忙碌状态；原光影复位、共享图卡和数量摘要、多选和清空、稳定预览、独立草稿及逐卡准入。按成片恢复光影身份和补充要求。
  * [POS]: public 的Main/Beta共用全景光影输入层，与精模光影状态和双图执行方式隔离
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -31,9 +31,9 @@ export function bindPanoramaLightingControls({ root, onChange = () => {}, storag
     selections = [...new Map(values.map(value => { const entry = normalizePanoramaLighting(value);
       return [entry.presetId, entry]; })).values()]; } catch { selections = []; } }
   root.setAttribute("data-panorama-lighting", "");
-  root.innerHTML = `<div class="section-heading">
+  root.innerHTML = `<section aria-labelledby="panoramaLightingTitle"><div class="section-heading">
     <div class="config-heading-label">
-      <h2>光影选择 <span class="optional">可选</span></h2>
+      <h2 id="panoramaLightingTitle">光影选择 <span class="optional">可选</span></h2>
       <button data-panorama-refresh class="config-refresh-button config-refresh-button--icon" type="button" aria-label="刷新全景光影库" title="刷新全景光影库">
         <svg class="refresh-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons/refresh.svg#refresh"></use></svg>
       </button>
@@ -45,8 +45,12 @@ export function bindPanoramaLightingControls({ root, onChange = () => {}, storag
   </div>
     <button data-panorama-toggle class="refined-lighting-picker-trigger" type="button" aria-expanded="false"><img data-panorama-preview alt="" hidden /><span data-panorama-name aria-live="polite">保留原光影</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg></button>
     <div data-panorama-grid class="refined-lighting-grid" role="group" aria-label="全景光影模板" hidden></div>
-    <label class="field panorama-lighting-prompt"><span>光影要求 <span class="optional">可选</span></span><textarea data-panorama-prompt maxlength="8000" rows="3" placeholder="例如：改成傍晚暖灯氛围，减弱窗外日光，保留空间与材质颜色。"></textarea></label>
-    <p data-panorama-error class="compact-config-note error" role="status" hidden></p>`;
+    <p data-panorama-error class="compact-config-note error" role="status" hidden></p>
+    </section>
+    <section class="panorama-lighting-prompt" data-parameter-prompt aria-labelledby="panoramaLightingPromptTitle">
+      <div class="section-heading"><h2 id="panoramaLightingPromptTitle">光影要求 <span class="optional">可选</span></h2></div>
+      <textarea data-panorama-prompt maxlength="8000" rows="3" aria-label="全景光影要求" placeholder="例如：改成傍晚暖灯氛围，减弱窗外日光，保留空间与材质颜色。"></textarea>
+    </section>`;
   const dom = root.ownerDocument || document;
   const at = name => root.querySelector(`[data-panorama-${name}]`);
   const toggle = at("toggle"), grid = at("grid"), prompt = at("prompt"), refresh = at("refresh");

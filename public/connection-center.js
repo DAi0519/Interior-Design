@@ -7,7 +7,7 @@
 
 import { describeMissingLarkScopes } from "./lark-permission-labels.js";
 import { mountConnectionCenterMarkup } from "./connection-center-markup.js";
-import { bindSidebarQuota } from "./sidebar-quota.js?v=2";
+import { bindSidebarQuota } from "./sidebar-quota.js?v=3";
 
 function emptySetup(error = null) {
   return {

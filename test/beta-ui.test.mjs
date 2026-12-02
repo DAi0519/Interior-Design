@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、node:fs 与 Beta 功能目录/旧房准入和共享空房判定、HTML/CSS/样本库/预警组件/浏览器编排器、批次图片去重、飞书 Base 存储和 server 路由源码
- * [OUTPUT]: 覆盖批量任务与人宠编号参考图请求、草稿、桌面三栏和窄屏切换、样本工具栏、配置刷新、右侧进度和预警、跨列底栏的启动反馈和恢复操作
+ * [OUTPUT]: 覆盖批量任务与人宠参考图请求、草稿、共享任务与输出分区、桌面和窄屏面板、样本工具栏、配置刷新、进度和预警、启动反馈和恢复操作
  * [POS]: test 的批量跑图页面合同测试，不启动浏览器或发送真实请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -281,7 +281,7 @@ test("批量跑图任务目录、并排工作台与任务进度", async () => {
     ["effectBeautification", "效果图美化"], ["panoramaEnhancement", "全景图美化"],
     ["free", "自由生图"], ["imageOutpaint", "AI扩图"], ["imageMultiAngle", "多角度"], ["imageUpscale", "AI超分"],
   ]);
-  assert.match(source, /BETA_FEATURE_COPY as FEATURE_COPY[^\n]+"\.\/beta-model-rules\.js\?v=10"/);
+  assert.match(source, /BETA_FEATURE_COPY as FEATURE_COPY[^\n]+"\.\/beta-model-rules\.js\?v=\d+"/);
   assert.match(source, /mountBetaTaskDirectory\(elements\.featureModeList, FEATURE_COPY\)/);
   assert.match(source, /const state = \{[\s\S]*?featureMode: null,/);
   assert.match(source, /renderTaskDirectory\(state\.featureMode, [^\n]*sampleLibrary\.isMutating\(\)\)/);
@@ -318,8 +318,8 @@ test("批量跑图任务目录、并排工作台与任务进度", async () => {
   assert.doesNotMatch(html, /BATCH GENERATION|<p class="eyebrow">RUNS|一条 Case/);
   assert.match(html, /custom-select\.css\?v=19/);
   assert.match(html, /generation-actions\.css\?v=18/);
-  assert.match(html, /beta\.css\?v=59/);
-  assert.match(html, /beta-app\.js\?v=81/);
+  assert.match(html, /href="\/parameter-section\.css\?v=1"[\s\S]*href="\/beta\.css\?v=61"/);
+  assert.match(html, /beta-app\.js\?v=\d+/);
   assert.match(html, /<select id="betaCameraMode"[^>]*aria-label="机位生成模式"/);
   assert.match(html, /<textarea id="betaCameraDirectPrompt"[^>]*maxlength="4000"[^>]*aria-required="true"/);
   assert.match(source, /createBetaFloorPlanCameraConfiguration[^\n]+"\.\/beta-floor-plan-camera\.js\?v=14"/);
@@ -352,6 +352,8 @@ test("批量跑图任务目录、并排工作台与任务进度", async () => {
   assert.doesNotMatch(html, /合计 20MB/);
   assert.match(configuration, /configurationState = "saved"/);
   assert.match(html, /class="beta-config-scroll"/);
+  assert.match(html, /<section id="taskSettingsSection" class="panel-section beta-settings"[^>]*>\s*<div class="section-heading">[\s\S]*?<\/div>\s*<div class="beta-settings-fields">/);
+  assert.match(html, /<section class="panel-section beta-settings beta-output-settings"[^>]*>\s*<div class="section-heading">[\s\S]*?<\/div>\s*<div class="beta-settings-fields">/);
   assert.match(html, /id="sourceFilesDropZone" class="reference-drop-zone"/);
   assert.match(html, /id="styleReferenceList" class="reference-list upload-reference-list"/);
   assert.match(html, /id="runButton" class="generate-button functional-accent-button"/);
@@ -446,15 +448,15 @@ test("批量跑图任务目录、并排工作台与任务进度", async () => {
   assert.doesNotMatch(source, /betaBaseLink/);
   assert.match(css, /\.quiet-button\.sample-set-save\s*\{[^}]*box-shadow:\s*var\(--brand-key-shadow, var\(--control-shadow\)\);/s);
   assert.doesNotMatch(css, /\.sample-set-save\s*\{[^}]*brand-primary-shadow/s);
-  assert.match(css, /\.beta-section,\s*\.run-bar\s*\{\s*grid-template-columns:\s*minmax\(0, 1fr\);/);
-  assert.match(css, /\.beta-section\.beta-settings\s*\{\s*grid-template-columns:\s*minmax\(0, 560px\);/);
+  assert.match(css, /\.run-bar\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/);
+  assert.match(css, /\.beta-settings\s*\{[^}]*grid-template-columns:\s*minmax\(0, 560px\);/);
   assert.match(css, /\.beta-output-controls\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/s);
   assert.match(css, /\.beta-task-heading\s*\{[^}]*block-size:\s*var\(--workbench-header-height\);/s);
   assert.match(css, /\.beta-config-scroll\b[\s\S]*?scrollbar-gutter:\s*stable;/s);
   assert.match(css, /\.run-bar\s*\{[^}]*overflow:\s*hidden;[^}]*scrollbar-gutter:\s*stable;/s);
-  assert.match(css, /\.beta-section\s*\{[^}]*display:\s*grid;[^}]*gap:\s*var\(--beta-field-gap\);[^}]*padding-block:\s*16px 20px;/s);
-  assert.match(css, /\.beta-section > \.section-heading\s*\{[^}]*margin-block-end:\s*-4px;/s);
-  assert.match(css, /\.section-heading :is\(h2, h3\)\s*\{[^}]*font-size:\s*13px;[^}]*font-weight:\s*600;[^}]*letter-spacing:\s*-\.006em;/s);
+  assert.match(css, /\.beta-config-scroll\s*\{[^}]*--parameter-section-inset:\s*var\(--beta-section-inset\);[^}]*--parameter-section-padding-block:\s*16px 20px;/s);
+  assert.match(css, /\.beta-settings-fields,[^{]*\.beta-output-controls\s*\{[^}]*gap:\s*var\(--beta-field-gap\);/);
+  assert.doesNotMatch(css, /\.beta-section\b|margin-block-end:\s*-4px/);
   assert.doesNotMatch(css, /\.section-heading > div > span/);
   assert.match(css, /\.beta-shell\s*\{[^}]*overflow:\s*auto;/s);
   assert.match(css, /\.beta-config-scroll,\s*\.beta-monitor-details\s*\{[^}]*position:\s*relative;/s);

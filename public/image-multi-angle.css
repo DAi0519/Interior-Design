@@ -1,64 +1,62 @@
 /**
  * [INPUT]: 依赖工作台银灰/选择控件令牌、共享摄影机球结构、绘制位置与多角度对话画布面板
- * [OUTPUT]: 提供多角度与家具图片的共享机位编辑、触屏微调，以及多角度首页画布自适应与输出读数
- * [POS]: public 的银灰摄影机球样式，作用于 AI 编辑多角度和 AI 渲染家具宣传图的图片取景
+ * [OUTPUT]: 镜头设置标题和内距继承共享参数分区，提供多角度机位编辑、触屏微调、首页画布自适应及输出读数
+ * [POS]: public 的银灰摄影机球样式，由 AI 编辑多角度使用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-#imageMultiAngleSection { padding-top:16px; }
-:is(#imageMultiAngleSection, #imageMultiAngleWorkspace, #furniturePhotoCamera, #furniturePhotoViewport) {
+:is(#imageMultiAngleSection, #imageMultiAngleWorkspace) {
   --camera-border: #d9dade;
   --camera-muted: #6b6d74;
   --camera-surface: #f2f3f5;
 }
-:is(#imageMultiAngleSection, #imageMultiAngleWorkspace, #furniturePhotoCamera, #furniturePhotoViewport) button { font:inherit; color:var(--text); cursor:pointer; }
-:is(#imageMultiAngleSection, #imageMultiAngleWorkspace, #furniturePhotoCamera, #furniturePhotoViewport) svg { flex:none; vertical-align:middle; pointer-events:none; }
-:is(#imageMultiAngleSection, #furniturePhotoCamera) .section-heading { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
-:is(#imageMultiAngleSection, #furniturePhotoCamera) .cs-reset { display:inline-flex; align-items:center; gap:5px; border:0; background:transparent; padding:4px 0 4px 8px; color:var(--camera-muted); font-size:12px; }
-:is(#imageMultiAngleSection, #furniturePhotoCamera) .cs-reset svg { width:13px; height:13px; }
-:is(#imageMultiAngleSection, #furniturePhotoCamera) .cs-label { margin-bottom:8px; color:var(--text); font-size:12px; font-weight:500; }
-:is(#imageMultiAngleSection, #furniturePhotoCamera) :is(.cs-presets,.cs-framing,.cs-models) { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; }
-:is(#imageMultiAngleSection, #furniturePhotoCamera) :is(.cs-presets,.cs-framing,.cs-models) button {
+:is(#imageMultiAngleSection, #imageMultiAngleWorkspace) button { font:inherit; color:var(--text); cursor:pointer; }
+:is(#imageMultiAngleSection, #imageMultiAngleWorkspace) svg { flex:none; vertical-align:middle; pointer-events:none; }
+#imageMultiAngleSection .cs-reset { display:inline-flex; align-items:center; gap:5px; border:0; background:transparent; padding:4px 0 4px 8px; color:var(--camera-muted); font-size:12px; }
+#imageMultiAngleSection .cs-reset svg { width:13px; height:13px; }
+#imageMultiAngleSection .cs-label { margin-bottom:8px; color:var(--text); font-size:12px; font-weight:500; }
+#imageMultiAngleSection :is(.cs-presets,.cs-framing,.cs-models) { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; }
+#imageMultiAngleSection :is(.cs-presets,.cs-framing,.cs-models) button {
   display:flex; align-items:center; justify-content:center; gap:7px;
   min-height:32px; border:1px solid var(--camera-border); border-radius:var(--choice-control-radius);
   background:#f8f8fa; padding:5px 4px; font-size:12px; line-height:1.3;
   box-shadow:inset 0 1px 0 #fff;
   transition:background-color 140ms ease-out,border-color 140ms ease-out,color 140ms ease-out,box-shadow 140ms ease-out;
 }
-:is(#imageMultiAngleSection, #furniturePhotoCamera) .cs-presets svg { width:14px; height:14px; color:var(--camera-muted); }
-:is(#imageMultiAngleSection, #furniturePhotoCamera) button[aria-pressed="true"] {
+#imageMultiAngleSection .cs-presets svg { width:14px; height:14px; color:var(--camera-muted); }
+#imageMultiAngleSection button[aria-pressed="true"] {
   background: var(--brand-key-selected-bg, #000);
   border-color: var(--brand-key-selected-bg, #000);
   box-shadow: none;
   color: var(--brand-key-selected-ink, #fff);
 }
-:is(#imageMultiAngleSection, #furniturePhotoCamera) button[aria-pressed="true"] svg { color:inherit; }
+#imageMultiAngleSection button[aria-pressed="true"] svg { color:inherit; }
 @media (prefers-reduced-motion: no-preference) {
-  :is(#imageMultiAngleSection, #furniturePhotoCamera) :is(.cs-presets,.cs-framing,.cs-models) button:active:enabled { transform: scale(.985); }
+  #imageMultiAngleSection :is(.cs-presets,.cs-framing,.cs-models) button:active:enabled { transform: scale(.985); }
 }
-:is(#imageMultiAngleSection, #furniturePhotoCamera) .cs-slider { margin-top:15px; }
-:is(#imageMultiAngleSection, #furniturePhotoCamera) .cs-slider-head { display:flex; justify-content:space-between; align-items:center; min-height:19px; font-size:12px; }
-:is(#imageMultiAngleSection, #furniturePhotoCamera) .cs-slider-head output { min-width:38px; font-size:12px; font-weight:500; text-align:right; font-variant-numeric:tabular-nums; color:var(--text); }
-:is(#imageMultiAngleSection, #furniturePhotoCamera) input[type="range"] {
+#imageMultiAngleSection .cs-slider { margin-top:15px; }
+#imageMultiAngleSection .cs-slider-head { display:flex; justify-content:space-between; align-items:center; min-height:19px; font-size:12px; }
+#imageMultiAngleSection .cs-slider-head output { min-width:38px; font-size:12px; font-weight:500; text-align:right; font-variant-numeric:tabular-nums; color:var(--text); }
+#imageMultiAngleSection input[type="range"] {
   --pct:0%; appearance:none; display:block; width:100%; height:24px; margin:2px 0 0;
   border:0; border-radius:0; padding:0; background:transparent; box-shadow:none; cursor:pointer;
 }
-:is(#imageMultiAngleSection, #furniturePhotoCamera) input[type="range"]::-webkit-slider-runnable-track { height:3px; border-radius:2px; background:linear-gradient(to right,#4c4f57 var(--pct),#dcdde2 var(--pct)); }
-:is(#imageMultiAngleSection, #furniturePhotoCamera) input[type="range"]::-webkit-slider-thumb { appearance:none; width:12px; height:16px; margin-top:-6.5px; border:1px solid #c4c6cc; border-radius:4px; background:#fff; box-shadow:0 1px 3px rgb(20 20 24 / 18%); }
-:is(#imageMultiAngleSection, #furniturePhotoCamera) input[type="range"]::-moz-range-track { height:3px; border-radius:2px; background:#dcdde2; }
-:is(#imageMultiAngleSection, #furniturePhotoCamera) input[type="range"]::-moz-range-progress { height:3px; background:#4c4f57; }
-:is(#imageMultiAngleSection, #furniturePhotoCamera) input[type="range"]::-moz-range-thumb { width:12px; height:16px; border:1px solid #c4c6cc; border-radius:4px; background:#fff; box-shadow:0 1px 3px rgb(20 20 24 / 18%); }
-:is(#imageMultiAngleSection, #furniturePhotoCamera) .cs-ticks { display:flex; justify-content:space-between; color:var(--camera-muted); font-size:10px; font-variant-numeric:tabular-nums; }
-:is(#imageMultiAngleSection, #furniturePhotoCamera) .cs-framing-group { margin-top:15px; }
-:is(#imageMultiAngleSection, #furniturePhotoCamera) .cs-framing button { min-height:36px; gap:6px; }
+#imageMultiAngleSection input[type="range"]::-webkit-slider-runnable-track { height:3px; border-radius:2px; background:linear-gradient(to right,#4c4f57 var(--pct),#dcdde2 var(--pct)); }
+#imageMultiAngleSection input[type="range"]::-webkit-slider-thumb { appearance:none; width:12px; height:16px; margin-top:-6.5px; border:1px solid #c4c6cc; border-radius:4px; background:#fff; box-shadow:0 1px 3px rgb(20 20 24 / 18%); }
+#imageMultiAngleSection input[type="range"]::-moz-range-track { height:3px; border-radius:2px; background:#dcdde2; }
+#imageMultiAngleSection input[type="range"]::-moz-range-progress { height:3px; background:#4c4f57; }
+#imageMultiAngleSection input[type="range"]::-moz-range-thumb { width:12px; height:16px; border:1px solid #c4c6cc; border-radius:4px; background:#fff; box-shadow:0 1px 3px rgb(20 20 24 / 18%); }
+#imageMultiAngleSection .cs-ticks { display:flex; justify-content:space-between; color:var(--camera-muted); font-size:10px; font-variant-numeric:tabular-nums; }
+#imageMultiAngleSection .cs-framing-group { margin-top:15px; }
+#imageMultiAngleSection .cs-framing button { min-height:36px; gap:6px; }
 #imageMultiAngleSection .compact-config-note { margin-top:13px; font-size:11px; line-height:1.6; color:var(--camera-muted); }
 #imageMultiAngleSection .error { color:var(--danger); }
-:is(#imageMultiAngleSection, #furniturePhotoCamera) [hidden] { display:none; }
-:is(#imageMultiAngleSection, #imageMultiAngleWorkspace, #furniturePhotoCamera, #furniturePhotoViewport) :is(button,input):focus-visible { outline:2px solid #555b67; outline-offset:3px; }
-:is(#imageMultiAngleSection, #imageMultiAngleWorkspace, #furniturePhotoCamera, #furniturePhotoViewport) button:disabled { opacity:.5; cursor:not-allowed; }
+#imageMultiAngleSection [hidden] { display:none; }
+:is(#imageMultiAngleSection, #imageMultiAngleWorkspace) :is(button,input):focus-visible { outline:2px solid #555b67; outline-offset:3px; }
+:is(#imageMultiAngleSection, #imageMultiAngleWorkspace) button:disabled { opacity:.5; cursor:not-allowed; }
 
 /* -------- 舞台自带空间感，摄影机/原图/视锥承担主要视觉层级 -------- */
 #imageMultiAngleWorkspace .outpaint-workspace-canvas { padding:0; }
-:is(#imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-stage {
+#imageMultiAngleWorkspace .cs-stage {
   position:relative; flex:1; width:100%; height:auto; min-height:350px; overflow:hidden;
   touch-action:none; cursor:grab; isolation:isolate;
   background:radial-gradient(ellipse at 50% 44%,#fff 0%,#f7f8fa 58%,#f0f1f4 100%);
@@ -75,43 +73,43 @@
   grid-template-columns: minmax(0, 1fr);
   padding: 8px var(--home-chat-composer-inset);
 }
-:is(#imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-stage.is-dragging { cursor:grabbing; }
-:is(#imageMultiAngleWorkspace, #furniturePhotoViewport) canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
-:is(#imageMultiAngleWorkspace, #furniturePhotoViewport) [data-scene] { z-index:0; }
-:is(#imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-camera-front { z-index:2; }
-:is(#imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-camera-handle { position:absolute; z-index:3; width:80px; height:66px; border:0; border-radius:12px; background:transparent; padding:0; touch-action:none; cursor:grab; }
-:is(#imageMultiAngleWorkspace, #furniturePhotoViewport) .is-dragging .cs-camera-handle { cursor:grabbing; }
-:is(#imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-camera-handle:focus-visible { outline-offset:2px; }
-:is(#imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-photo {
+#imageMultiAngleWorkspace .cs-stage.is-dragging { cursor:grabbing; }
+#imageMultiAngleWorkspace canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+#imageMultiAngleWorkspace [data-scene] { z-index:0; }
+#imageMultiAngleWorkspace .cs-camera-front { z-index:2; }
+#imageMultiAngleWorkspace .cs-camera-handle { position:absolute; z-index:3; width:80px; height:66px; border:0; border-radius:12px; background:transparent; padding:0; touch-action:none; cursor:grab; }
+#imageMultiAngleWorkspace .is-dragging .cs-camera-handle { cursor:grabbing; }
+#imageMultiAngleWorkspace .cs-camera-handle:focus-visible { outline-offset:2px; }
+#imageMultiAngleWorkspace .cs-photo {
   position:absolute; z-index:1; left:50%; top:50%; transform:translate(-50%,-50%);
   width:var(--photo-width,112px); height:var(--photo-height,140px); max-width:29%; max-height:32%;
   padding:0; border:1px solid rgb(255 255 255 / 90%); border-radius:3px; overflow:hidden; background:#eef0f3;
   box-shadow:0 1px 2px rgb(30 35 45 / 10%),0 5px 12px rgb(30 35 45 / 10%);
   transition:box-shadow 160ms ease-out;
 }
-:is(#imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-photo:not(.has-image) { border:1px dashed #c5c8cf; background:rgb(230 233 239 / 40%); box-shadow:none; }
-:is(#imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-photo img { display:block; width:100%; height:100%; object-fit:contain; }
-:is(#imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-photo > span { display:flex; height:100%; flex-direction:column; justify-content:center; align-items:center; gap:9px; color:#5f6470; font-size:12px; }
-:is(#imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-photo.has-image > span { display:none; }
-:is(#imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-photo > span svg { width:24px; height:24px; }
-:is(#imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-stage-meta { position:absolute; z-index:4; top:18px; left:20px; right:20px; display:flex; align-items:center; justify-content:space-between; gap:10px; pointer-events:none; font-size:12px; color:#555a65; font-variant-numeric:tabular-nums; }
-:is(#imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-reference-label { font-size:11px; color:var(--camera-muted); }
-:is(#imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-nudge { position:absolute; z-index:3; display:grid; place-items:center; width:40px; height:40px; padding:0; border:1px solid transparent; border-radius:6px; background:transparent; color:#555c68; transition:background-color 140ms ease-out,color 140ms ease-out; }
-:is(#imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-nudge svg { width:24px; height:24px; stroke-width:1.8; }
-:is(#imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-up { top:calc(50% - var(--orbit-radius,150px) - 46px); left:calc(50% - 20px); }
-:is(#imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-down { top:calc(50% + var(--orbit-radius,150px) + 8px); left:calc(50% - 20px); }
-:is(#imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-left { top:calc(50% - 20px); left:calc(50% - var(--orbit-radius,150px) - 58px); }
-:is(#imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-right { top:calc(50% - 20px); left:calc(50% + var(--orbit-radius,150px) + 18px); }
-:is(#imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-stage-label { position:absolute; bottom:17px; left:0; right:0; display:flex; align-items:center; justify-content:center; gap:7px; font-size:11px; color:var(--camera-muted); pointer-events:none; }
-:is(#imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-key-hint { margin-left:-3px; }
+#imageMultiAngleWorkspace .cs-photo:not(.has-image) { border:1px dashed #c5c8cf; background:rgb(230 233 239 / 40%); box-shadow:none; }
+#imageMultiAngleWorkspace .cs-photo img { display:block; width:100%; height:100%; object-fit:contain; }
+#imageMultiAngleWorkspace .cs-photo > span { display:flex; height:100%; flex-direction:column; justify-content:center; align-items:center; gap:9px; color:#5f6470; font-size:12px; }
+#imageMultiAngleWorkspace .cs-photo.has-image > span { display:none; }
+#imageMultiAngleWorkspace .cs-photo > span svg { width:24px; height:24px; }
+#imageMultiAngleWorkspace .cs-stage-meta { position:absolute; z-index:4; top:18px; left:20px; right:20px; display:flex; align-items:center; justify-content:space-between; gap:10px; pointer-events:none; font-size:12px; color:#555a65; font-variant-numeric:tabular-nums; }
+#imageMultiAngleWorkspace .cs-reference-label { font-size:11px; color:var(--camera-muted); }
+#imageMultiAngleWorkspace .cs-nudge { position:absolute; z-index:3; display:grid; place-items:center; width:40px; height:40px; padding:0; border:1px solid transparent; border-radius:6px; background:transparent; color:#555c68; transition:background-color 140ms ease-out,color 140ms ease-out; }
+#imageMultiAngleWorkspace .cs-nudge svg { width:24px; height:24px; stroke-width:1.8; }
+#imageMultiAngleWorkspace .cs-up { top:calc(50% - var(--orbit-radius,150px) - 46px); left:calc(50% - 20px); }
+#imageMultiAngleWorkspace .cs-down { top:calc(50% + var(--orbit-radius,150px) + 8px); left:calc(50% - 20px); }
+#imageMultiAngleWorkspace .cs-left { top:calc(50% - 20px); left:calc(50% - var(--orbit-radius,150px) - 58px); }
+#imageMultiAngleWorkspace .cs-right { top:calc(50% - 20px); left:calc(50% + var(--orbit-radius,150px) + 18px); }
+#imageMultiAngleWorkspace .cs-stage-label { position:absolute; bottom:17px; left:0; right:0; display:flex; align-items:center; justify-content:center; gap:7px; font-size:11px; color:var(--camera-muted); pointer-events:none; }
+#imageMultiAngleWorkspace .cs-key-hint { margin-left:-3px; }
 #imageMultiAngleWorkspace .multi-angle-output { display:flex; width:100%; justify-content:space-between; align-items:center; gap:12px; color:var(--camera-muted); font-size:11px; }
 #imageMultiAngleWorkspace .multi-angle-output output { margin-left:12px; font-size:12px; font-variant-numeric:tabular-nums; color:var(--text); }
 #homeImageChat .home-image-chat-canvas-window .multi-angle-output > span:first-child { display:inline-flex; align-items:baseline; gap:8px; }
 #homeImageChat .home-image-chat-canvas-window .multi-angle-output output { margin-inline-start:0; }
-:is(#homeImageChat .home-image-chat-canvas-window #imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-left {
+#homeImageChat .home-image-chat-canvas-window #imageMultiAngleWorkspace .cs-left {
   inset-inline-start: max(4px, calc(50% - var(--orbit-radius, 150px) - 58px));
 }
-:is(#homeImageChat .home-image-chat-canvas-window #imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-right {
+#homeImageChat .home-image-chat-canvas-window #imageMultiAngleWorkspace .cs-right {
   inset-inline-start: min(calc(100% - 44px), calc(50% + var(--orbit-radius, 150px) + 18px));
 }
 @media (max-height: 420px) and (min-width: 561px) {
@@ -127,23 +125,23 @@
   }
 }
 @media (hover: hover) and (pointer: fine) {
-  :is(#imageMultiAngleSection, #furniturePhotoCamera) :is(.cs-presets,.cs-framing,.cs-models) button:not([aria-pressed="true"]):hover { background:#eceef1; border-color:#bfc2ca; }
-  :is(#imageMultiAngleSection, #furniturePhotoCamera) .cs-reset:hover { color:var(--text); }
-  :is(#imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-nudge:hover { background:#e5e7ec; color:var(--text); }
-  :is(#imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-photo.has-image:hover { box-shadow:0 2px 4px rgb(30 35 45 / 12%),0 7px 14px rgb(30 35 45 / 12%); }
+  #imageMultiAngleSection :is(.cs-presets,.cs-framing,.cs-models) button:not([aria-pressed="true"]):hover { background:#eceef1; border-color:#bfc2ca; }
+  #imageMultiAngleSection .cs-reset:hover { color:var(--text); }
+  #imageMultiAngleWorkspace .cs-nudge:hover { background:#e5e7ec; color:var(--text); }
+  #imageMultiAngleWorkspace .cs-photo.has-image:hover { box-shadow:0 2px 4px rgb(30 35 45 / 12%),0 7px 14px rgb(30 35 45 / 12%); }
 }
-:is(#imageMultiAngleSection, #furniturePhotoCamera) :is(.cs-presets,.cs-framing,.cs-models) button:active:enabled { box-shadow:inset 0 1px 3px rgb(20 20 24 / 15%); }
+#imageMultiAngleSection :is(.cs-presets,.cs-framing,.cs-models) button:active:enabled { box-shadow:inset 0 1px 3px rgb(20 20 24 / 15%); }
 @media (any-pointer:coarse) {
-  :is(#imageMultiAngleSection, #furniturePhotoCamera) :is(.cs-presets,.cs-framing,.cs-models) button { min-height:44px; }
-  :is(#imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-nudge::before { content:""; position:absolute; inset:-3px; }
+  #imageMultiAngleSection :is(.cs-presets,.cs-framing,.cs-models) button { min-height:44px; }
+  #imageMultiAngleWorkspace .cs-nudge::before { content:""; position:absolute; inset:-3px; }
 }
 @media (max-width:760px) {
-  :is(#imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-stage { min-height:380px; }
-  :is(#imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-stage-meta { top:14px; left:14px; right:14px; font-size:11px; }
-  :is(#imageMultiAngleWorkspace, #furniturePhotoViewport) .cs-reference-label { display:none; }
+  #imageMultiAngleWorkspace .cs-stage { min-height:380px; }
+  #imageMultiAngleWorkspace .cs-stage-meta { top:14px; left:14px; right:14px; font-size:11px; }
+  #imageMultiAngleWorkspace .cs-reference-label { display:none; }
   #imageMultiAngleWorkspace .multi-angle-output { flex-wrap:wrap; row-gap:6px; }
 }
-@media (prefers-reduced-motion:reduce) { :is(#imageMultiAngleSection, #imageMultiAngleWorkspace, #furniturePhotoCamera, #furniturePhotoViewport) * { transition:none!important; } }
+@media (prefers-reduced-motion:reduce) { :is(#imageMultiAngleSection, #imageMultiAngleWorkspace) * { transition:none!important; } }
 
 /* -------- 模型选择沿用镜头控件状态，完整名称通过title/ARIA保留 -------- */
 #imageMultiAngleSection .cs-model-group { margin-bottom:18px; }

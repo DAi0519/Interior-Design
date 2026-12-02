@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、sharp 真实图片夹具、Beta 样本/批次/归档边界、独立全景工作流、飞书规则冻结夹具、共享设计模式判定和浏览器模型尺寸规则
- * [OUTPUT]: 含GPT2.6 Sunburst/Flare独立模型身份； 对外提供全景真实2:1、ID惰性取图、多光影逐样本模型展开/计数/标签/身份冻结、Banana Pro非2:1阻断与Seedream 5.5的2:1准入、冻结Prompt版本、重试归档、Seedream全景4K与全景Flux触发词最前请求合同
+ * [OUTPUT]: 提供全景真实2:1、ID惰性取图、多光影逐样本模型展开/计数/标签/身份冻结、GPT2.6 Sunburst和Seedream 5.5的2:1准入、Flare/Banana 2.1/Pro非2:1阻断、冻结Prompt版本、重试归档、Seedream全景4K与全景Flux触发词最前请求合同
  * [POS]: test 的 Beta 全景跨层合同测试，使用内存 Store/模型替身，不调用真实模型或飞书
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -166,38 +166,42 @@ test("全景 ID 批次入队不取原图，固定 2:1 和独立版本进入每�
         assert.equal(input.ratioMode, "original");
         assert.equal(input.panoramaPromptVersion, VERSION);
         assert.equal(input.referenceImages[0].width, 16);
+        if (["gptImage26Sunburst", "seedream55"].includes(input.modelKey)) assert.equal(input.resolution, "2K");
         assert.equal("batchCount" in input, false);
         return { images: [{ url: panorama.dataUrl }] };
       },
     },
     jobs: queue.jobs,
   });
-  const input = batch({ modelKeys: ["aiTextureEnhancement", "seedream5Pro"] });
+  const modelKeys = ["aiTextureEnhancement", "seedream55", "gptImage26Sunburst"];
+  const input = batch({ modelKeys });
   assert.doesNotMatch(JSON.stringify(input), /data:image|base64/);
   const accepted = await service.start(input);
-  assert.equal(accepted.total, 2);
+  assert.equal(accepted.total, modelKeys.length);
   assert.equal(downloads, 0);
   assert.equal(generations, 0);
   const result = await queue.run();
-  assert.equal(result.results.length, 2);
-  assert.equal(downloads, 2);
-  assert.equal(generations, 2);
+  assert.equal(result.results.length, modelKeys.length);
+  assert.equal(downloads, modelKeys.length);
+  assert.equal(generations, modelKeys.length);
   for (const fields of archived) {
     assert.equal(fields["功能"], "全景图美化");
     const config = JSON.parse(fields["配置快照"]);
     assert.equal(config.panoramaPromptVersion, VERSION);
     assert.equal(config.ratio, "2:1");
   }
-  assert.deepEqual(queue.snapshots.at(-1).stages, { generated: 2, synced: 2 });
+  assert.deepEqual(queue.snapshots.at(-1).stages, { generated: modelKeys.length, synced: modelKeys.length });
 });
 
-test("GPT Image 2.5/Banana 2.1 全景与未冻结版本在入队前失败，零下载零生成", async () => {
+test("无全景尺寸的模型与未冻结版本在入队前失败，零下载零生成", async () => {
   const missingVersion = batch();
   delete missingVersion.items[0].input.panoramaPromptVersion;
   for (const input of [
     batch({ modelKeys: ["gptImage25Sunburst"] }),
     batch({ modelKeys: ["gptImage25Flare"] }),
+    batch({ modelKeys: ["gptImage26Flare"] }),
     batch({ modelKeys: ["banana21"] }),
+    batch({ modelKeys: ["bananaPro"] }),
     missingVersion,
     batch({ version: 0 }),
     batch({ version: -2 }),
@@ -340,8 +344,8 @@ test("Flux 全景请求路由R5_4独立工作流并保留独立Prompt", async ()
   assert.equal(request.width, request.height * 2);
 });
 
-test("浏览器全景规则固定 2:1，排除不支持该画幅的 GPT 和 Banana 模型", () => {
-  const unsupported = new Set(["gptImage25Sunburst", "gptImage25Flare", "gptImage26Sunburst", "gptImage26Flare", "banana21", "bananaPro"]);
+test("浏览器全景规则固定 2:1，允许专属全景档并排除不支持该画幅的模型", () => {
+  const unsupported = new Set(["gptImage25Sunburst", "gptImage25Flare", "gptImage26Flare", "banana21", "bananaPro"]);
   for (const model of models) {
     assert.equal(betaModelSelectable(model, FEATURE_MODE), !unsupported.has(model.key), model.key);
     assert.equal(betaModelSelectable(model, "effectBeautification"), true, model.key);
@@ -353,6 +357,12 @@ test("浏览器全景规则固定 2:1，排除不支持该画幅的 GPT 和 Bana
   assert.deepEqual(controls.ratioOptions.map((option) => option.value), ["2:1"]);
   assert.equal(controls.resolution, "4K");
   assert.ok(controls.resolutionOptions.some((option) => option.value === "4K"));
+  const compared = betaSizeOptions({
+    models: models.filter(({ key }) => ["gptImage26Sunburst", "seedream55"].includes(key)),
+    featureMode: FEATURE_MODE, currentRatio: "4:3", currentResolution: "2K",
+  });
+  assert.equal(compared.ratio, "2:1");
+  assert.equal(compared.resolution, "2K");
   assert.throws(() => assertBetaPanoramaSource(FEATURE_MODE, { width: 8, height: 8 }), /2:1/);
   assert.doesNotThrow(() => assertBetaPanoramaSource(FEATURE_MODE, { width: 16, height: 8 }));
   assert.doesNotThrow(() => assertBetaPanoramaSource("effectBeautification", { width: 8, height: 8 }));

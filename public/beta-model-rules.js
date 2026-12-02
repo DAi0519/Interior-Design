@@ -1,11 +1,11 @@
 /**
- * [INPUT]: 依赖 model-capabilities 的按功能及精模Flux双图尺寸合同、共享多角度尺寸、公开模型目录与 Beta 当前功能/尺寸选择
+ * [INPUT]: 依赖 model-capabilities 的按功能、全景准入及精模Flux双图尺寸合同、共享多角度尺寸、公开模型目录与 Beta 当前功能/尺寸选择
  * [OUTPUT]: 提供包含人宠合成等任务的功能目录与旧进程门禁、逐样本后置KS预检、目录驱动的分辨率与全景2:1/R5_4原尺寸隔离
  * [POS]: public 的 Beta 功能与模型纯规则层，供页面编排、持久配置和测试复用，不读取 DOM 或图片正文
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-import { fluxPostUpscaleState, sizeControlState } from "./model-capabilities.js";
+import { fluxPostUpscaleState, panoramaModelSelectable, sizeControlState } from "./model-capabilities.js";
 import { planMultiAngleImage } from "./image-multi-angle-geometry.js";
 
 export const BETA_FEATURE_COPY = Object.freeze({
@@ -42,9 +42,7 @@ export function betaPostUpscaleUnavailableReason({ featureMode, models, resoluti
 }
 
 export function betaModelSelectable(model, featureMode) {
-  return featureMode !== "panoramaEnhancement"
-    || model.sizingMode === "source"
-    || Boolean(model.sizes["2:1"]);
+  return featureMode !== "panoramaEnhancement" || panoramaModelSelectable(model);
 }
 
 export function assertBetaPanoramaSource(featureMode, image) {

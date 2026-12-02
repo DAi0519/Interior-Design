@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖保活宿主的参数挂接槽、工作台令牌、二次编辑表单/工具栏、共享START按钮、结果画廊和图片角落下载样式
- * [OUTPUT]: 提供等比原图画布和空间标注、生成反馈、由工作区统一滚动的成片画廊及批次核对提示间距
+ * [OUTPUT]: 分区标题和边距继承共享布局，独立需求随对话挂载； 提供等比原图画布和空间标注、生成反馈、由工作区统一滚动的成片画廊
  * [POS]: public 的户型平面布局局部样式，与二次编辑保持相同操作层级
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -11,10 +11,8 @@
 .house-plan-settings { display: flex; flex-direction: column; }
 .house-plan-panel-header { height: 44px; flex: none; padding: 0 16px; display: flex; align-items: center; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 600; }
 .house-plan-settings-scroll { flex: 1; min-height: 0; overflow: auto; }
-.house-plan-upload-section, .house-plan-generation { padding: 20px; border-bottom: 1px solid var(--line); }
-.house-plan-generation .field[hidden] { display: none; }
-.house-plan-shell .section-heading h2 { font-size: 12px; margin: 0; }
-.house-plan-shell .optional { margin-left: 5px; font-size: 10px; font-weight: 400; color: var(--small-ink); }
+.house-plan-generation > .field { display: grid; gap: 8px; margin: 0; }
+.house-plan-generation > .field + .field { margin-block-start: 12px; }
 .house-plan-upload { display: flex; align-items: center; gap: 12px; padding: 12px; width: 100%; border: 1px dashed var(--line-strong, #c4c4c9); border-radius: 6px; background: var(--panel-soft); text-align: left; color: var(--text); cursor: pointer; }
 .house-plan-upload svg { width: 20px; height: 20px; flex: none; color: var(--muted); }
 .house-plan-upload img { width: 48px; height: 56px; object-fit: contain; background: white; flex: none; }
@@ -22,7 +20,7 @@
 .house-plan-upload strong { display: block; font-size: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .house-plan-upload small { display: block; margin-top: 6px; color: var(--muted); font-size: 10px; }
 .house-plan-upload.is-dragging { border-color: var(--text); background: var(--panel); }
-.house-plan-shell textarea { width: 100%; box-sizing: border-box; resize: vertical; font-size: 12px; line-height: 1.8; min-height: 128px; }
+.house-plan-requirements textarea { width: 100%; box-sizing: border-box; resize: vertical; font-size: 12px; line-height: 1.8; min-height: 128px; }
 .house-plan-actions { flex: none; border-top: 1px solid var(--line); padding: 12px; }
 .house-plan-actions #status { color: var(--muted); font-size: 11px; line-height: 1.6; margin: 0 0 8px; }
 .house-plan-actions .generate-button { justify-content: center; }
@@ -45,10 +43,6 @@
 }
 #resultView { min-width: 0; align-self: start; }
 #housePlanResults { height: auto; overflow: visible; }
-#housePlanBatchSummary { margin-block: 0 12px; }
-#housePlanResultNotice { margin: 12px 2px 0; }
-#planDetails { margin-block-start: 16px; }
-.house-plan-note, #plan p { color: var(--muted); font-size: 12px; line-height: 1.7; }
 .house-plan-tools { flex: none; padding-top: 12px; gap: 10px; }
 .house-plan-tool-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; width: 100%; }
 .house-plan-tool-label { font-size: 12px; margin-right: 4px; }
@@ -66,7 +60,6 @@
   .house-plan-shell { display: flex; flex-direction: column; height: auto; min-height: 100%; gap: 12px; }
   .house-plan-settings { flex: none; }
   .house-plan-settings-scroll { overflow: visible; }
-  .house-plan-upload-section, .house-plan-generation { padding: 16px; }
   .house-plan-workspace { min-height: 520px; height: 72dvh; flex: none; padding: 0 12px 12px; order: 1; }
   .house-plan-settings { display: contents; }
   .house-plan-panel-header { display: none; }
@@ -104,8 +97,6 @@
   }
 }
 
-.house-plan-parent-settings .mask-fill-instruction textarea { box-sizing: border-box; width: 100%; font-size: 12px; line-height: 1.8; }
-.house-plan-parent-settings .section-heading h2 { font-size: 12px; }
 .house-plan-parent-settings .house-plan-settings-scroll { background: transparent; border: 0; border-radius: 0; overflow: visible; }
 .house-plan-parent-actions .house-plan-actions { background: transparent; border: 0; border-top: 1px solid var(--line); border-radius: 0; margin: 0; padding: 12px; }
 @media (max-width: 900px) {
@@ -113,5 +104,4 @@
   .house-plan-integrated .house-plan-workspace { min-height: 0; }
 }
 
-.house-plan-agent { padding: 20px; border-bottom: 1px solid var(--line); }
 .house-plan-prompt-link { display: inline-block; margin-top: 12px; font-size: 11px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }

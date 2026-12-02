@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖同源参数挂载、共享上传DOM/文件/下拉、机位风格模板适配、墙线分析与机位几何、批次合同、结果卡、大图预览、生成动效及逐图同步
- * [OUTPUT]: 提供共享参数与START、原图和机位、直出及带可选风格模板的推理、有序结果画廊、批次和逐图信息、逐图下载、归档及参数复用；底部提示随视图切换
+ * [OUTPUT]: 提供共享参数与START、原图和机位、直出及带可选风格模板的推理、有序结果画廊、原任务全部参数、逐图下载、归档及参数复用
  * [POS]: public 的平面图相机工作区控制器；编辑草稿与已生成机位独立，不自动重新收费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -14,8 +14,8 @@ import { bindGenerationSync } from './generation-sync.js?v=1';
 import { cancelGenerationReveal, revealGenerationImage } from './generation-feedback.js?v=4';
 import { bindResultImageViewer } from './result-image-viewer.js?v=4';
 import { mountWorkspaceControls } from './ai-render-studio-host.js?v=4';
-import { bindCameraInputs, CAMERA_COMPLEXITY_LABELS as COMPLEXITY_LABELS, describeCameraResult, hasCameraResultImage, presentCameraSource, renderCameraResultCards,
-  showCameraVisibility, updateCameraPresentation } from './floor-plan-camera-presentation.js?v=8';
+import { bindCameraInputs, CAMERA_COMPLEXITY_LABELS as COMPLEXITY_LABELS, hasCameraResultImage, presentCameraSource, renderCameraResultCards,
+  showCameraVisibility, updateCameraPresentation } from './floor-plan-camera-presentation.js?v=10';
 
 // --- 挂载后参数在父文档，机位画布继续保活在本页 ---
 const nodes = new Map([...document.querySelectorAll('[id]')].map(node => [node.id, node]));
@@ -436,16 +436,6 @@ async function loadConfig() {
   }
   finally { update(); draw(); }
 }
-function showBatchNotes(batch, first, direct) {
-  $('viewSummary').textContent = !direct && typeof batch.viewSummary === 'string' ? batch.viewSummary : '';
-  $('viewSummarySection').hidden = !$('viewSummary').textContent.trim();
-  $('viewSummarySection').open = false;
-  $('scenePromptTitle').textContent = direct ? '最终提示词' : '画面提示词';
-  const prompt = direct ? batch.compiledPrompt ?? first?.result.compiledPrompt : batch.scenePrompt;
-  $('scenePrompt').textContent = typeof prompt === 'string' ? prompt : '';
-  $('scenePromptDetails').hidden = !$('scenePrompt').textContent.trim();
-  $('scenePromptDetails').open = false;
-}
 function reusableResultModel(resultModel) {
   if (!resultDraft?.sourceFile) return null;
   const models = resultDraft.request.modelSelections;
@@ -483,16 +473,13 @@ function acceptResult(result, jobId) {
   const outcomes = items || [{ status: 'success', result }];
   const successful = outcomes.filter(item => item.status === 'success' && hasCameraResultImage(item.result));
   const failures = outcomes.length - successful.length;
-  const direct = result.generationMode === 'direct';
   for (const { image, archive } of resultCards) {
     if (image) cancelGenerationReveal(image);
     archive?.show(null);
   }
   resultDraft = pendingDraft?.request.jobId === jobId ? pendingDraft : null;
-  showBatchNotes(result, successful[0], direct);
   resultCards = renderCameraResultCards($('resultGallery'), outcomes, {
-    batchSummary: $('resultBatchSummary'), batchDetails: $('resultBatchDetails'), batchDetailsContent: $('resultBatchDetailsContent'),
-    describe: picture => describeCameraResult(picture, { direct, referenceRole: CAMERA_REFERENCE_ROLE }), bindImageViewer: imageViewer.bind,
+    batchResult: result, bindImageViewer: imageViewer.bind,
     createSync: elements => bindGenerationSync({ api, ...elements }),
     canReuse: reusableResultModel, onReuse: action(reuseResult),
     onImageError: () => showError(new Error('结果图片读取失败，请检查现有任务；不会自动重新生成')),

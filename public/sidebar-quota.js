@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享侧栏额度节点、当前 OneAPI 会话与同源额度查询
- * [OUTPUT]: 提供两位小数的侧栏额度、完整精度的悬停与键盘提示，以及原位刷新
+ * [OUTPUT]: 提供两位小数的侧栏额度、独立的完整额度和查询状态提示，以及原位刷新
  * [POS]: public 的侧栏额度控制器，连接中心可同步同一读数到弹层
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -16,6 +16,8 @@ export function bindSidebarQuota({ api, root = document, onDisplay = () => {} })
   const value = root.querySelector("#apiQuotaValue");
   const unit = root.querySelector("#apiQuotaCurrency");
   const detail = root.querySelector("#apiQuotaDetail");
+  const detailAmount = root.querySelector("#apiQuotaDetailAmount");
+  const detailNote = root.querySelector("#apiQuotaDetailNote");
   const refresh = root.querySelector("#apiQuotaRefresh");
   let connected = false;
   let request = null;
@@ -25,7 +27,9 @@ export function bindSidebarQuota({ api, root = document, onDisplay = () => {} })
     unit.textContent = currency;
     unit.hidden = !currency;
     const fullAmount = [exactAmount, currency].filter(Boolean).join(" ");
-    detail.textContent = connected ? [`OneAPI 额度 ${fullAmount}`, note].filter(Boolean).join("，") : "";
+    detail.hidden = !connected;
+    detailAmount.textContent = connected ? fullAmount : "";
+    detailNote.textContent = connected ? note : "";
     onDisplay(fullAmount, connected);
   }
 

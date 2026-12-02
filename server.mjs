@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖http-response的统一响应写入；依赖floor-plan-camera-service的机位墙线分析、裁剪送模预览、渲染与任务张数计算；依赖house-plan-service的布局张数计算与beta-house-plan的主服务适配；依赖floor-plan-api的独立识图/任务、floor-plan-retired-route的旧入口拦截、ai-render-studio-api的生成/同步、scene-cast-api的模特任务与http-security的同源嵌入策略，以及独立精模光影基础目录、光影库同源预览/精模Flux双图与R5_4全景专用客户端、GPT打光Prompt/强制刷新与Flux/Qwen/Sunburst遮罩服务、ComfyUI/OneAPI目录、HTTP/静态文件、更新/安装、本机设置、飞书Schema及日常/Beta/Benchmark工作流
- * [OUTPUT]: 提供家具宣传图任务与同源 Three.js 模块、工作台逐图飞书归档、户型平面布局与平面图机位出图、送模预览与逐图飞书归档；拦截已下架的设计实验室旧页面与API；组合主工作台、AI渲染台、AI模特、Beta跑图、模型评测、更新、连接、额度与下载接口。
+ * [OUTPUT]: 提供工作台任务恢复和逐图飞书归档、历史精模成片原图只读恢复、家具宣传图任务与同源 Three.js 模块、户型平面布局及平面图机位出图和送模预览。组合主工作台、AI渲染台、人物宠物、Beta、评测、更新、连接、额度与下载接口。
  * [POS]: 项目根 HTTP 组合入口，隔离浏览器、本机凭据、OneAPI、ComfyUI 超分与生图、新旧飞书 Base 及三套工作台边界；为主工作台机位配置注入共享风格目录和 Qwen 生图
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -29,6 +29,7 @@ import { createBetaSceneCastService } from "./src/beta-scene-cast.mjs";
 import { readGenerationConfig } from "./src/generation-config.mjs";
 import { createGenerationJobApiHandler, supportedGenerationFeatureCapabilities, supportedGenerationFeatureModes } from "./src/generation-job-api.mjs";
 import { createGenerationJobRegistry } from "./src/generation-jobs.mjs";
+import { recoverRefinedResults } from "./src/refined-result-recovery.mjs";
 import { createAiRenderStudioApiHandler } from "./src/ai-render-studio-api.mjs";
 import { createSceneCastApiHandler } from "./src/scene-cast-api.mjs";
 import { createFurnitureShowcaseApiHandler } from "./src/furniture-showcase-api.mjs";
@@ -360,6 +361,7 @@ const handleBetaApi = createBetaApiHandler({
 const handleGenerationJobApi = createGenerationJobApiHandler({
   generationJobs,
   generationService,
+  recoverRefined: outcomes => recoverRefinedResults({ outcomes, syncFor: generationId => syncJobs.get(generationId) }),
   getImageMultiAngleConfig,
   getImageMaskFillConfig, getImageRelightConfig,
   getImageOutpaintConfig,

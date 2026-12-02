@@ -120,7 +120,7 @@ test("主动作使用项目内嵌展示字体且不包含装饰图标", async ()
   assert.doesNotMatch(css, /generation-action-scan|\.generation-actions\.is-busy \.generate-button::after/);
   assert.match(css, /\.generation-actions\s*{[^}]*width: 100%/s);
   assert.match(css, /\.generation-actions\.has-reusable-prompt\s*{[^}]*width: 100%/s);
-  assert.match(css, /\.panel-section\[aria-labelledby="parameterTitle"\]\s*{[^}]*border-bottom: 0/s);
+  assert.match(css, /\.panel-section\[aria-labelledby="parameterTitle"\]:not\(:has\(~ :is\(\.panel-section, \.panel-section-group\):not\(\[hidden\], \.hidden\)\)\)\s*{[^}]*border-block-end: 0/s);
   assert.match(css, /\.action-section\.generation-control\s*{[^}]*backdrop-filter: none[^}]*background: transparent[^}]*border: 0[^}]*box-shadow: none[^}]*min-height: 54px[^}]*margin: 0 12px[^}]*overflow: visible[^}]*padding: 0[^}]*width: calc\(100% - 24px\)/s);
   assert.match(html, /<aside\b[^>]*class="control-panel workspace-configuration-panel"[^>]*>\s*<header class="workspace-panel-header">[\s\S]*?<\/header>\s*<div class="control-panel-scroll">[\s\S]*<\/div>\s*<section class="action-section generation-control">/);
   assert.match(css, /@media \(min-width: 761px\)\s*{[^}]*\.action-section\.generation-control\s*{[^}]*background: linear-gradient[^}]*box-shadow: 0 -12px 28px[^}]*margin: 0[^}]*min-height: 78px[^}]*padding: 12px[^}]*position: relative[^}]*width: 100%/s);

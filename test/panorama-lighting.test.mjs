@@ -245,7 +245,8 @@ test("OneAPI光影目标只通过Prompt发送，最终正文/用户词/卡片SHA
   assert.equal("effectTime" in archived.workflow, false);
   assert.equal("effectWeather" in archived.workflow, false);
   assert.equal(result.request.panoramaLighting.contract.version, 1);
-  assert.doesNotMatch(JSON.stringify(result), /Target a dark|Keep the lamps/);
+  assert.equal(result.finalPrompt, request.prompt);
+  assert.doesNotMatch(JSON.stringify({ ...result, finalPrompt: undefined }), /Target a dark|Keep the lamps/);
 });
 
 test("伪造2:1声明不能绕过全景真实图片尺寸准入，失败不读词/调用模型", async () => {

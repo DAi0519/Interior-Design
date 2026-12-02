@@ -1,17 +1,21 @@
 /**
- * [INPUT]: 依赖家具成片及飞书归档回执、实际送模图词、共享结果画廊、归档交互、滑动对比和浏览器下载
- * [OUTPUT]: 提供生成张数、共享样式的成片信息行和批次参数详情，每张保留实际耗时、预览、下载、归档和右侧对比
+ * [INPUT]: 依赖家具任务的冻结参数、逐图模型和飞书回执、共享成图卡片与画廊、家具场景和机位合同
+ * [OUTPUT]: 提供可用张数、按提交顺序的成片及失败卡片，逐图展示实际模型、规格和提示词，支持下载、归档、对比和复用
  * [POS]: public 的家具成片显示，由家具工作区传入任务快照与场景、机位和模型文案
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { fillSelect } from "./workbench-utils.js";
-import { comparisonMedia, prepareBrowserImageDownload } from "./generation-results.js?v=12";
+import { comparisonMedia, prepareBrowserImageDownload } from "./generation-results.js?v=15";
+import { createImageResultCard, resultOutputSpecs, showResultGallery } from "./result-receipt.js";
+import { furnitureCameraLabel, furniturePhotoTargetLabel } from "./furniture-showcase-camera.js";
+import { FURNITURE_COMPOSITIONS, FURNITURE_LIGHTING, FURNITURE_SCENES } from "./furniture-showcase-config.js";
 
 export function bindFurnitureCount(field, select) {
   let allowed = [];
   let selected = 1;
   function render() {
     field.hidden = !allowed.length;
+    if (allowed.length && !allowed.includes(selected)) selected = allowed[0];
     fillSelect(select, allowed.map(count => ({ value: String(count), label: `${count} 张` })), String(selected));
   }
   select.addEventListener("change", () => { selected = Number(select.value); });
@@ -25,39 +29,42 @@ export function bindFurnitureCount(field, select) {
 
 export function furnitureOutputs(result, request, readUrl) {
   const images = result?.images ?? [];
-  const total = request.imageCount ?? images.length + (result?.failures?.length ?? 0);
+  const total = request.totalImages ?? request.imageCount ?? images.length + (result?.failures?.length ?? 0);
+  const batchMetadata = result?.upstream?.metadata;
   return images.map((image, index) => {
     const url = readUrl(image.url);
     if (!url) throw new Error("任务结果缺少可展示的成片。");
-    const { actualOutputWidth, actualOutputHeight } = image.upstream?.metadata ?? result.upstream?.metadata ?? {};
-    const size = actualOutputWidth && actualOutputHeight ? `${actualOutputWidth} × ${actualOutputHeight}`
-      : request.size?.replace?.("x", " × ");
+    const { modelKey, model, modelLabel, quality } = image;
+    const { actualOutputWidth, actualOutputHeight, requestedSize } = image.upstream?.metadata ?? batchMetadata ?? {};
+    const size = actualOutputWidth > 0 && actualOutputHeight > 0 ? `${actualOutputWidth} × ${actualOutputHeight}` : undefined;
     const durationMs = image.durationMs ?? (total === 1 ? result.durationMs : null);
-    return { url, index: image.index ?? index + 1, size, durationMs, sync: image.sync };
+    const comparisonSource = result?.comparisonImages?.[modelKey]?.dataUrl;
+    const comparisonUrl = comparisonSource && readUrl(comparisonSource);
+    return { url, index: image.index ?? index + 1, size, durationMs, sync: image.sync,
+      modelKey, model, modelLabel, quality: quality === undefined ? request.quality : quality,
+      comparisonImage: comparisonUrl ? { dataUrl: comparisonUrl } : undefined,
+      requestedSize: requestedSize ?? batchMetadata?.requestedSize, sourceFileName: batchMetadata?.fileName,
+      directorPromptVersion: batchMetadata?.director?.asset?.version };
   });
 }
 
-export function bindFurnitureGenerationDetails({ details, parameters, prompt }) {
-  const doc = parameters.ownerDocument;
-  return (rows, actualPrompt) => {
-    parameters.replaceChildren(...rows.filter(([, value]) => value != null && value !== "")
-      .map(([label, value]) => {
-        const row = doc.createElement("div");
-        const term = doc.createElement("dt");
-        const description = doc.createElement("dd");
-        term.textContent = label;
-        description.textContent = String(value);
-        row.append(term, description);
-        return row;
-      }));
-    prompt.textContent = typeof actualPrompt === "string" && actualPrompt.trim()
-      ? actualPrompt : "本次回执未记录实际生图提示词。";
-    details.open = false;
-    details.hidden = false;
-  };
+function furnitureReceiptParameters(request, output) {
+  const optionLabel = (options, id) => options.find(option => option.id === id)?.label;
+  const scene = optionLabel(FURNITURE_SCENES, request.resolvedScene) || optionLabel(FURNITURE_SCENES, request.scene);
+  const camera = furniturePhotoTargetLabel(request.cameraPose) || furnitureCameraLabel(request.view, request.viewHeight);
+  const sourceKind = { image: "图片", model: "GLB 模型" }[request.sourceKind];
+  const requestedSize = output.requestedSize?.replace("x", " × ");
+  return [["素材来源", sourceKind], ["参考图", output.sourceFileName], ["场景", scene], ["镜头", camera],
+    ["正面偏移", sourceKind === "GLB 模型" && Number.isFinite(request.front) ? `${request.front}°` : undefined],
+    ["构图", optionLabel(FURNITURE_COMPOSITIONS, request.composition)], ["细节目标", request.detailTarget],
+    ["光照", optionLabel(FURNITURE_LIGHTING, request.lighting)],
+    [request.modelKeys?.length > 1 ? "每模型张数" : "生成张数", request.imageCount],
+    ["推理模型", request.directorModelLabel || request.directorModelKey],
+    ["导演提示词版本", output.directorPromptVersion != null ? `v${output.directorPromptVersion}` : undefined],
+    ["补充要求", request.requirements], ["请求尺寸", requestedSize !== output.size ? requestedSize : undefined]];
 }
 
-export function bindFurnitureResultGallery(root, { viewer, describe, createSync }) {
+export function bindFurnitureResultGallery(root, { viewer, modelLabel, createSync, onReuse }) {
   const doc = root.ownerDocument;
   let current;
   let captions = [];
@@ -70,12 +77,16 @@ export function bindFurnitureResultGallery(root, { viewer, describe, createSync 
     return node;
   }
 
+  function resultModelLabel(request, output) {
+    return output.modelLabel || modelLabel(output.modelKey || output.model ? output : request);
+  }
+
   async function download(button, errorNote, result, output) {
     if (button.hasAttribute("aria-busy")) return;
     button.setAttribute("aria-busy", "true");
     errorNote.hidden = true;
     try {
-      const { model } = describe(result.request, output);
+      const model = resultModelLabel(result.request, output);
       const { objectUrl, fileName } = await prepareBrowserImageDownload({
         imageUrl: output.url, modelLabel: result.total > 1 ? `${model}-${output.index}` : model,
         outputFormat: result.request.outputFormat || "png",
@@ -99,10 +110,11 @@ export function bindFurnitureResultGallery(root, { viewer, describe, createSync 
     const image = element("img");
     image.alt = result.total > 1 ? `第 ${output.index} 张家具宣传图` : "生成的家具宣传图";
     image.src = output.url;
-    const { media, toggle } = comparisonMedia(image, result.comparisonImage, image.alt);
+    const comparison = output.comparisonImage ?? result.comparisonImage;
+    const { media, toggle } = comparisonMedia(image, comparison, image.alt, false, true);
     media.classList.add("result-image-download-surface");
     viewer.bind(media, image, { renderComparison: preview => comparisonMedia(
-      preview, result.comparisonImage, image.alt, media.classList.contains("comparison-active"),
+      preview, comparison, image.alt, media.classList.contains("comparison-active"),
     ) });
     const save = element("button", "result-image-download");
     const errorNote = element("p", "studio-error");
@@ -115,16 +127,6 @@ export function bindFurnitureResultGallery(root, { viewer, describe, createSync 
     save.addEventListener("click", () => void download(save, errorNote, result, output));
     media.append(save);
 
-    const title = element("strong");
-    const meta = element("p", "result-card-meta");
-    captions.push({ output, title, meta });
-    const caption = element("footer", "result-card-info");
-    const summary = element("div", "result-card-summary");
-    const identity = element("div", "result-card-title");
-    identity.append(title);
-    if (Number.isFinite(output.durationMs)) {
-      identity.append(element("span", "result-card-duration", `${(output.durationMs / 1000).toFixed(1)} 秒`));
-    }
     const actions = element("div", "result-card-actions");
     if (output.sync) {
       const container = element("div", "result-card-sync");
@@ -142,30 +144,48 @@ export function bindFurnitureResultGallery(root, { viewer, describe, createSync 
       archives.push(archive);
     }
     if (toggle) actions.append(toggle);
-    summary.append(identity, actions);
-    caption.append(summary, meta, errorNote);
-    const card = element("article", "result-card");
-    card.append(media, caption);
+    const reuse = element("button", "result-download-button result-reuse-button");
+    reuse.type = "button";
+    reuse.title = "复用参数";
+    reuse.setAttribute("aria-label", `复用第 ${output.index} 张参数`);
+    reuse.innerHTML = '<svg aria-hidden="true"><use href="/icons/workbench.svg?v=2#reuse"></use></svg>';
+    reuse.addEventListener("click", onReuse);
+    actions.append(reuse);
+    const duration = Number.isFinite(output.durationMs) ? `${(output.durationMs / 1000).toFixed(1)} 秒` : null;
+    const request = { ...result.request, quality: output.quality };
+    const specs = resultOutputSpecs({ request, image: { url: output.url } });
+    specs.size = output.size;
+    const card = createImageResultCard(doc, { media, title: cardTitle(result, output), modelLabel: resultModelLabel(request, output),
+      duration, actions, prompt: result.prompt, specs, parameters: furnitureReceiptParameters(request, output) });
+    const caption = card.querySelector(".result-receipt");
+    captions.push({ output, title: caption.querySelector(".result-card-title strong") });
+    caption.append(errorNote);
     return card;
   }
 
-  function failedCard({ index, error }) {
+  function failedTitle(result, failure) {
+    const title = `第 ${failure.index} 张失败`;
+    return failure.modelLabel || failure.modelKey || failure.model
+      ? `${resultModelLabel(result.request, failure)} · ${title}` : title;
+  }
+
+  function failedCard(result, failure) {
     const card = element("article", "result-card failed");
     const icon = element("div", "result-card-error", "!");
     icon.setAttribute("aria-hidden", "true");
     const copy = element("div");
-    copy.append(element("strong", "", `第 ${index} 张失败`), element("p", "", error));
+    copy.append(element("strong", "", failedTitle(result, failure)), element("p", "", failure.error));
     card.append(icon, copy);
     return card;
   }
 
+  function cardTitle(result, output) {
+    const model = resultModelLabel(result.request, output);
+    return result.total > 1 ? `${model} · 第 ${output.index} 张` : model;
+  }
+
   function refreshMetadata() {
-    for (const { output, title, meta } of captions) {
-      const { model, metadata } = describe(current.request, output);
-      title.textContent = current.total > 1 ? `${model} · ${output.index}/${current.total}` : model;
-      meta.textContent = metadata;
-      meta.hidden = !metadata;
-    }
+    for (const { output, title } of captions) title.textContent = cardTitle(current, output);
   }
 
   function render(result) {
@@ -174,9 +194,7 @@ export function bindFurnitureResultGallery(root, { viewer, describe, createSync 
     current = result;
     captions = [];
     const slots = [...result.outputs, ...result.failures].sort((left, right) => left.index - right.index);
-    root.replaceChildren(...slots.map(slot => slot.url ? outputCard(result, slot) : failedCard(slot)));
-    root.classList.toggle("multiple", slots.length > 1);
-    refreshMetadata();
+    showResultGallery(root, slots.map(slot => slot.url ? outputCard(result, slot) : failedCard(result, slot)));
   }
 
   return { render, refreshMetadata };

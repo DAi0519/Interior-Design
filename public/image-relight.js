@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖共享刷新符号、脱敏光照模板与 Prompt 版本、原灯和标注规则、原图、画布、当前工具状态及任务摘要
- * [OUTPUT]: 控光配置和画布可以分属同源文档并保留原交互；含GPT2.6 Sunburst/Flare独立模型身份； 对外提供bindImageRelight，支持模板直接生成、自定义无标注整体调灯及可选新增/单灯精修、草稿/换图/历史恢复、Prompt身份冻结；可注入AI渲染台资产编码及仅材质渲染准入，旧打光默认不变
+ * [INPUT]: 依赖共享参数分区与刷新符号、脱敏光照模板及 Prompt 版本、原灯和标注规则、原图、画布及任务摘要
+ * [OUTPUT]: 提供生成设置、光照模板和光源标注分区；控光配置及画布同源分离，支持模板直接生成、自定义整体调灯和局部精修、草稿/换图/历史恢复及Prompt身份冻结；可注入AI渲染台资产编码及仅材质渲染准入
  * [POS]: public 的AI编辑打光控制器，复用既有主图与后台任务，不持有服务地址、模型密钥或Prompt正文
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -15,27 +15,33 @@ const ACTION_LABEL = { brighten: "新增光源", darken: "减弱原灯", turnOff
 const EDIT_ACTIONS = RELIGHT_ACTIONS.filter(item => item.key !== "preserve");
 const ORIGINAL_ACTIONS = EDIT_ACTIONS.filter(item => item.key !== "brighten");
 const actionKey = light => light.action || "brighten";
-const template = `
-  <div class="relight-settings">
-    <div class="section-heading"><h2 id="imageRelightTitle">打光设置</h2><div class="section-heading-actions relight-prompt-actions">
-      <span data-relight-availability class="micro-status" aria-live="polite">读取中</span>
-      <a data-relight-prompt-link class="config-refresh-button" target="_blank" rel="noopener noreferrer" aria-label="打开飞书打光Prompt表" hidden>飞书</a>
-      <button type="button" data-relight-prompt-refresh class="config-refresh-button" aria-label="刷新打光Prompt当前版本" title="读取飞书中当前上架的打光Prompt">
+const template = (compact) => `
+  <div class="relight-settings${compact ? "" : " panel-section-group"}">
+    <section class="relight-generation" aria-labelledby="imageRelightTitle">
+      <div class="section-heading"><div class="config-heading-label"><h2 id="imageRelightTitle">打光设置</h2>
+      <button type="button" data-relight-prompt-refresh class="config-refresh-button config-refresh-button--icon" aria-label="刷新打光Prompt当前版本" title="读取飞书中当前上架的打光Prompt">
         <svg class="refresh-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons/refresh.svg#refresh"></use></svg>
-        <span data-relight-refresh-label>刷新</span>
+        <span data-relight-refresh-label data-refresh-label>刷新</span>
       </button>
-    </div></div>
-    <label class="field"><span>生成模型</span><select data-relight-model aria-label="打光生成模型"></select></label>
-    <div class="relight-plan-section">
-      <div class="relight-template-field"><span class="relight-field-label" id="relightTemplateLabel">光照模板</span>
+      </div><div class="section-heading-actions relight-prompt-actions">
+        <span data-relight-availability class="micro-status" aria-live="polite">读取中</span>
+        <a data-relight-prompt-link class="config-refresh-button" target="_blank" rel="noopener noreferrer" aria-label="打开飞书打光Prompt表" hidden>飞书</a>
+      </div></div>
+      <label class="field"><span>生成模型</span><select data-relight-model aria-label="打光生成模型"></select></label>
+      <p data-relight-context class="compact-config-note" hidden></p>
+      <p data-relight-history-parameters class="compact-config-note" hidden></p>
+      <p data-relight-status class="compact-config-note" role="status" hidden></p>
+    </section>
+    <section class="relight-plan-section" aria-labelledby="relightTemplateLabel">
+      <div class="section-heading"><h2 id="relightTemplateLabel">光照模板</h2></div>
+      <div class="relight-template-field">
         <div class="relight-template-grid" role="radiogroup" aria-labelledby="relightTemplateLabel">${RELIGHT_TEMPLATES.map((item, index) => `<button type="button" data-relight-template="${item.key}" role="radio" aria-checked="${index === 0}" tabindex="${index === 0 ? 0 : -1}">${item.label}</button>`).join("")}</div>
         <p data-relight-legacy-template class="compact-config-note" hidden></p>
         <p data-relight-template-note class="compact-config-note" aria-live="polite"></p>
       </div>
-    </div>
-    <p data-relight-context class="compact-config-note" hidden></p>
-    <p data-relight-history-parameters class="compact-config-note" hidden></p>
-    <div data-relight-editor class="relight-editor" hidden>
+    </section>
+    <section data-relight-editor class="relight-editor" aria-labelledby="relightAnnotationTitle" hidden>
+    <div class="section-heading"><h2 id="relightAnnotationTitle">光源标注</h2><span data-relight-count class="micro-status">0 / ${RELIGHT_LIMITS.maxLights}</span></div>
     <div data-relight-original-lights class="relight-mode-field"><span class="relight-field-label" id="relightOriginalLightsLabel">原有灯光</span>
       <div class="relight-modes" role="radiogroup" aria-labelledby="relightOriginalLightsLabel">
         ${RELIGHT_ORIGINAL_LIGHT_ACTIONS.map(item => `<button type="button" data-relight-original-lights-action="${item.key}" role="radio" aria-checked="${item.key === "keep"}" tabindex="${item.key === "keep" ? 0 : -1}">${item.label}</button>`).join("")}
@@ -47,7 +53,7 @@ const template = `
       <button type="button" data-relight-edit-mode="existing" role="radio" aria-checked="false" tabindex="-1">单灯精修</button>
     </div><p data-relight-edit-note class="compact-config-note"></p></div>
     <label class="field" data-relight-original-field hidden><span>原灯操作</span><select data-relight-original-action aria-label="原灯操作">${ORIGINAL_ACTIONS.map(item => `<option value="${item.key}">${ACTION_LABEL[item.key]}</option>`).join("")}</select></label>
-    <div class="relight-lights-section"><div class="section-heading"><h3>光源标注</h3><span data-relight-count class="reference-count">0 / ${RELIGHT_LIMITS.maxLights}</span></div>
+    <div class="relight-lights-section">
       <p data-relight-list-empty class="compact-config-note">可选用点、线或面标注新增光源或单灯精修。</p>
       <div data-relight-list class="relight-light-list" role="group" aria-label="已标注的光照调整"></div>
     </div>
@@ -66,8 +72,7 @@ const template = `
       <p class="compact-config-note">拖动箭头末端指定受光目标；可单独选择是否添加灯具。</p>
       </div>
     </fieldset>
-    </div>
-    <p data-relight-status class="compact-config-note" role="status" hidden></p>
+    </section>
   </div>
   <div class="relight-preview" aria-label="光照标注区">
     <p class="relight-empty" data-relight-empty>上传原图，选择光照模板，或选择“自定义”编辑光源。</p>
@@ -89,7 +94,7 @@ const template = `
 export function bindImageRelight({ root, getSourceImage, onChange = () => {}, onSourceChange = () => {},
   showToast = () => {}, onRefresh = null, emptyModel, emptySize, exactSize,
   allowMaterialRender = false, promptCode = "image-relight", isActive = () => true }) {
-  root.innerHTML = template;
+  root.innerHTML = template(allowMaterialRender);
   const settingsPanel = root.querySelector(".relight-settings");
   const by = selector => settingsPanel.querySelector(selector);
   const modelSelect = by("[data-relight-model]");

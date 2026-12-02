@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 依赖共享模型多选、结果画廊、人宠预设与共同出图规格、图像上传与合成任务 API
- * [OUTPUT]: 管理角色参考与属性、跨模型出图规格及张数、任务恢复、逐图对比和图面下载、成片素材和参数复用
+ * [OUTPUT]: 用当前源图状态更新共享上传计数。管理角色、跨模型规格及任务恢复；将已提交角色、素材和实际送模词交给共享回执，支持逐图对比下载及参数复用
  * [POS]: public 的人物宠物合成控制器；原渲染参数、配角参考及草稿保留在独立工作区
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { api, fillSelect, formatBytes, readFileAsInput } from "./workbench-utils.js";
 import { readImageDimensions } from "./image-ratio.js";
-import { bindGenerationResults, prepareBrowserImageDownload } from "./generation-results.js?v=14";
+import { bindGenerationResults, prepareBrowserImageDownload } from "./generation-results.js?v=17";
 import { SCENE_CAST_IMPORT } from "./scene-cast-handoff.js";
 import { mountWorkspaceControls } from "./ai-render-studio-host.js?v=4";
 import { CAST_PRESETS, MAX_SCENE_CAST_PEOPLE, QUALITY_LABELS, sceneCastOutputOptions } from "./scene-cast-presets.js?v=3";
@@ -29,7 +29,6 @@ if (mountWorkspaceControls("sceneCast", settingsPanel, actionPanel)) {
 
 const API = "/api/scene-cast";
 const SESSION = "canvas-lab:scene-cast:job:v1";
-const REFERENCE_LABELS = { person: "人物", pet: "宠物" };
 const DEFAULT_POLICY = { accept: ["image/png", "image/jpeg", "image/webp"], maxBytesPerImage: 8 * 1024 * 1024,
   maxTotalBytes: 20 * 1024 * 1024, maxDimension: 4096, maxPixels: 16 * 1024 * 1024 };
 const SOURCE_LABELS = {
@@ -39,12 +38,9 @@ const SOURCE_LABELS = {
   promptSha256: "提示词指纹", parameters: "其他渲染参数", workflow: "工作流", jobId: "原任务 ID",
   requestId: "原请求 ID", outputSha256: "原图指纹", origin: "结果来源",
 };
-const RESULT_LABELS = {
-  model: "合成模型", size: "输出尺寸", requestedSize: "请求尺寸", ratio: "画幅", resolution: "分辨率", quality: "质量",
-  cast: "模特参数", referenceRoles: "参考图用途", referenceFiles: "参考图文件", position: "位置", action: "动作与补充要求",
-  requirements: "补充要求",
-  actualPrompt: "实际送模提示词", jobId: "合成任务 ID", outputSha256: "合成图指纹",
-};
+const REFERENCE_LABELS = { person: "人物", pet: "宠物" };
+const PERSON_TRAITS = { age: "年龄", gender: "性别", region: "地区", build: "体型", hairColor: "发色", description: "描述" };
+const PET_TRAITS = { species: "种类", breed: "品种", description: "描述" };
 const state = {
   config: null, modelKeys: [], sourceRender: null,
   jobId: null, revealJobId: null, running: false, checking: false, waitingForCheck: false, configLoading: false,
@@ -69,7 +65,6 @@ const gallery = bindGenerationResults({
   showToast: message => alertAt("castResultStatus", message),
   elements: { empty: by("castStage"), loading: by("castProgress"), loadingLabel: by("castProgressText"),
     gallery: by("castGallery"), error: by("castResultError"), errorMessage: by("castResultErrorMessage") },
-  renderDetails: renderResultDetails,
   canReuse: context => Boolean(reusableSettings(context)),
   onReuse: reuseResultSettings,
 });
@@ -184,6 +179,7 @@ function updateUpload(upload) {
   button.title = image ? `${image.name} · 点击或拖入新图替换` : "";
   remove.hidden = !image;
   if (isSource) {
+    by("castSourceCount").textContent = image ? "1 / 1" : "0 / 1";
     button.setAttribute("aria-label", image ? `更换场景图，当前 ${image.name}` : "添加场景图，必填");
     by("castSourceDetails").hidden = !state.sourceRender;
     by("castSourceDetails").open = false;
@@ -385,10 +381,6 @@ function imageUrl(value) {
   } catch { return null; }
 }
 
-function referenceLabel({ role, subjectIndex }) {
-  return role === "person" && subjectIndex ? `人物 ${subjectIndex}` : REFERENCE_LABELS[role];
-}
-
 // --- 场景预览与共享结果卡 ---
 function renderPreview({ keepResults = false } = {}) {
   const preview = by("castPreview");
@@ -400,21 +392,31 @@ function renderPreview({ keepResults = false } = {}) {
   if (!keepResults) gallery.showEmpty();
 }
 
-function renderResultDetails(doc, result, modelLabel) {
-  const request = result.request || {}, metadata = result.upstream?.metadata || {};
+function roleParameters(entries, label, fields) {
+  if (!Array.isArray(entries)) return [];
+  return entries.flatMap((entry, index) => {
+    const values = Object.entries(fields).flatMap(([key, name]) => typeof entry?.[key] === "string" && entry[key]
+      ? [`${name}：${entry[key]}`] : []);
+    return values.length ? [[label === "人物" || entries.length > 1 ? `${label} ${index + 1}` : label, values.join(" · ")]] : [];
+  });
+}
+
+function castReceiptParameters(request, metadata) {
+  const { cast, position, action: direction, requirements, imageCount } = request;
+  const refs = Array.isArray(metadata.referenceImages) ? metadata.referenceImages : [];
+  const referenceLabel = ({ role, subjectIndex }) => role === "person" && subjectIndex ? `人物 ${subjectIndex}` : REFERENCE_LABELS[role];
   const roles = request.referenceSubjects || (request.referenceSubject ? [request.referenceSubject] : []);
-  const referenceRoles = (metadata.referenceImages?.map(referenceLabel) || roles.map(role => REFERENCE_LABELS[role])).filter(Boolean).join("、");
-  const referenceFiles = metadata.referenceImages?.map(ref => [
-    referenceLabel(ref), ref.fileName, ref.width && ref.height ? `${ref.width} × ${ref.height}` : null,
-  ].filter(Boolean).join(" · ")).join("\n");
-  const details = doc.createElement("details"), summary = doc.createElement("summary"), params = doc.createElement("dl");
-  details.className = "scene-cast-details";
-  summary.textContent = "本次合成参数";
-  parameterRows(params, RESULT_LABELS, { ...request, model: modelLabel, referenceRoles, referenceFiles,
-    requestedSize: metadata.requestedSize !== request.size ? metadata.requestedSize : null,
-    actualPrompt: metadata.prompt, jobId: state.jobId, outputSha256: metadata.outputSha256 });
-  details.append(summary, params);
-  return details;
+  const refRoles = (refs.length ? refs.map(referenceLabel) : roles.map(role => REFERENCE_LABELS[role])).filter(Boolean).join("、");
+  const refFiles = refs.map(ref => [referenceLabel(ref), ref.fileName,
+    ref.width > 0 && ref.height > 0 ? `${ref.width} × ${ref.height}` : null].filter(Boolean).join(" · ")).filter(Boolean).join("\n");
+  const { sourceFileName, sourceWidth, sourceHeight, requestedSize } = metadata;
+  const source = [sourceFileName, sourceWidth > 0 && sourceHeight > 0 ? `${sourceWidth} × ${sourceHeight}` : null].filter(Boolean).join(" · ");
+  const interaction = { auto: "自动", yes: "互动", no: "不互动" }[cast?.interaction];
+  return [["场景图", source], ["人数", Array.isArray(cast?.people) ? cast.people.length : undefined],
+    ["宠物数", Array.isArray(cast?.pets) ? cast.pets.length : undefined], ...roleParameters(cast?.people, "人物", PERSON_TRAITS),
+    ...roleParameters(cast?.pets, "宠物", PET_TRAITS), ["互动", interaction], ["参考图用途", refRoles], ["参考图文件", refFiles],
+    ["位置", position], ["动作与要求", direction], ["补充要求", requirements], ["每模型生成张数", imageCount],
+    ["请求尺寸", requestedSize !== request.size ? requestedSize : undefined]];
 }
 
 function resultOutcomes(result) {
@@ -432,9 +434,11 @@ function resultOutcomes(result) {
     if (!url) return { status: "rejected", item, reason: { message: "未取得可展示的合成图。" } };
     const request = { outputFormat: "png", syncMode: "local-only", provider: "oneapi", size: "", ...result.request,
       ...(resultGroupCount > 1 ? { imageCount: resultGroupCount } : {}) };
-    const { actualOutputWidth, actualOutputHeight } = result.upstream?.metadata || {};
+    const metadata = result.upstream?.metadata || {};
+    const { actualOutputWidth, actualOutputHeight } = metadata;
     if (actualOutputWidth > 0 && actualOutputHeight > 0) request.size = `${actualOutputWidth}x${actualOutputHeight}`;
-    return { status: "fulfilled", item, value: { ...result, request, images: [{ ...result.images[0], url }] } };
+    return { status: "fulfilled", item, value: { ...result, request, images: [{ ...result.images[0], url }],
+      receiptParameters: castReceiptParameters(request, metadata) } };
   });
 }
 

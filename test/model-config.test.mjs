@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、src/model-config.mjs 请求构造器，以及浏览器出图模型目录与 Provider 能力解释器
- * [OUTPUT]: 验证十一个 OneAPI 模型和 Flux 工作流的目录、Seedream 5.5 独立身份、Banana Pro preview 与尺寸准入、GPT 质量和思考强度、Seedream Pro 全景 4K 实验档、单图工作流与数量提示及 KS 后置超分尺寸合同
+ * [OUTPUT]: 验证十一个 OneAPI 模型和 Flux 工作流的目录、Seedream 5.5 独立身份、Banana Pro preview 与尺寸准入、GPT 质量、思考强度和 Sunburst 专属全景档、Seedream Pro 全景 4K 实验档、单图工作流与数量提示及 KS 后置超分尺寸合同
  * [POS]: test 的模型参数契约测试，不触发任何真实图片生成或公司额度消耗
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -311,6 +311,31 @@ test("GPT Image 2.5 双模型按公司模板使用九种比例和新增质量档
       resolution: "1K",
     }), /不支持全景图所需的 2:1 画幅/);
   }
+});
+
+test("GPT Image 2.6 Sunburst 仅在全景图美化新增固定 2:1 档", () => {
+  const model = publicModelCatalog().find((entry) => entry.key === "gptImage26Sunburst");
+  const featureMode = "panoramaEnhancement";
+  const options = { featureMode, model, currentRatio: "4:3", currentResolution: "4K", preserveResolution: true };
+  const controls = sizeControlState({ ...options, ratioMode: "manual" });
+  assert.equal(model.sizes["2:1"], undefined);
+  assert.equal(controls.ratio, "2:1");
+  assert.equal(controls.ratioDisabled, true);
+  assert.deepEqual(controls.ratioOptions, [{ label: "2:1", value: "2:1" }]);
+  assert.equal(sizeControlState({ ...options, ratioMode: "auto" }).ratio, "2:1");
+  const input = { featureMode, modelKey: model.key, prompt: "保持全景空间结构", ratio: "2:1", resolution: "4K", outputFormat: "png" };
+  for (const [resolution, size] of [["1K", "1536x768"], ["2K", "2880x1440"], ["4K", "3840x1920"]]) {
+    assert.equal(sizeSummary({ featureMode, model, ratio: "2:1", resolution }).exactSize, size);
+    const generation = createGenerationRequest({ ...input, resolution }, {
+      preferSourceAspect: true,
+      sourceDimensions: { width: 2880, height: 1440 },
+    });
+    assert.equal(generation.request.model, "gpt-image-2.6-sunburst");
+    assert.equal(generation.request.size, size);
+  }
+  assert.throws(() => createGenerationRequest({ ...input, ratio: "16:9" }), /不支持这个画幅比例/);
+  assert.throws(() => createGenerationRequest({ ...input, featureMode: "free" }), /不支持这个画幅比例/);
+  assert.throws(() => createGenerationRequest({ ...input, modelKey: "gptImage26Flare" }), /不支持全景图所需的 2:1/);
 });
 
 test("GPT Image 2/2.5 所有公开档位和实际请求都满足接口尺寸边界", () => {

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖添加人物/宠物的真实页面、控制器、参数与模型目录、内存 DOM、共享画廊及任务 API 替身
- * [OUTPUT]: 验证角色、参考图、出图规格和张数、多模型提交、单张成片复用及旧任务恢复
+ * [OUTPUT]: 验证角色、参考图、出图规格和张数、多模型提交、逐图参数与实际生图词回执、单张成片复用及旧任务恢复
  * [POS]: test 的添加人物/宠物前端交互回归，不访问网络或收费模型
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -11,6 +11,7 @@ import { setImmediate } from "node:timers/promises";
 import test from "node:test";
 import vm from "node:vm";
 import { createBetaRunId } from "../public/beta-run-id.js";
+import { createImageResultCard, resultOutputSpecs, showResultGallery, submittedImagePrompt } from "../public/result-receipt.js";
 import * as presets from "../public/scene-cast-presets.js";
 import { MODEL_CONFIGS } from "../src/model-config.mjs";
 
@@ -60,12 +61,29 @@ function readDocument(html) {
       this.dataset = {};
       this.hidden = this.open = this.disabled = this.checked = false;
       this.ownerDocument = document;
-      this.classList = { add() {}, remove() {}, toggle() {} };
+      const classes = () => new Set(this.className.split(/\s+/).filter(Boolean));
+      this.classList = {
+        contains: name => classes().has(name),
+        add: name => this.classList.toggle(name, true),
+        remove: name => this.classList.toggle(name, false),
+        toggle: (name, enabled = !classes().has(name)) => {
+          const values = classes();
+          values[enabled ? "add" : "delete"](name);
+          this.className = [...values].join(" ");
+          return enabled;
+        },
+      };
     }
     get textContent() { return (this.text || "") + this.children.map(child => child.textContent).join(""); }
     set textContent(value) { this.text = value; this.replaceChildren(); }
     get firstElementChild() { return this.children[0] || null; }
     get lastElementChild() { return this.children.at(-1) || null; }
+    get nextElementSibling() {
+      const siblings = this.parentElement?.children;
+      return siblings?.[siblings.indexOf(this) + 1] ?? null;
+    }
+    get className() { return this.getAttribute("class") || ""; }
+    set className(value) { this.setAttribute("class", value); }
     get id() { return this.getAttribute("id") || ""; }
     set id(value) { this.setAttribute("id", value); }
     get options() { return this.children; }
@@ -105,6 +123,13 @@ function readDocument(html) {
       for (const child of this.children) child.parentElement = null;
       this.children = [];
       this.append(...children);
+    }
+    after(node) {
+      const parent = this.parentElement;
+      if (!parent) return;
+      node.remove();
+      parent.children.splice(parent.children.indexOf(this) + 1, 0, node);
+      node.parentElement = parent;
     }
     remove() {
       if (!this.parentElement) return;
@@ -198,18 +223,15 @@ async function fixture({ restoredResult, submittedResult, configuration = config
         values: () => [...picker.keys],
       };
     },
-    bindGenerationResults({ elements, renderDetails, canReuse, onReuse }) {
+    bindGenerationResults({ elements, canReuse, onReuse }) {
       return {
         showEmpty() {}, showError() {}, showLoading() {},
         showResults(outcomes, options) {
-          const cards = outcomes.filter(outcome => outcome.status === "fulfilled").map(outcome => {
-            const card = document.createElement("article");
-            const caption = document.createElement("footer");
-            caption.append(renderDetails(document, outcome.value, outcome.item.label));
-            card.append(caption);
-            return card;
-          });
-          elements.gallery.replaceChildren(...cards);
+          const cards = outcomes.filter(outcome => outcome.status === "fulfilled").map(outcome => createImageResultCard(document, {
+            media: document.createElement("div"), title: outcome.item.label, parameters: outcome.value.receiptParameters,
+            prompt: submittedImagePrompt(outcome.value), specs: resultOutputSpecs(outcome.value),
+          }));
+          showResultGallery(elements.gallery, cards);
           const context = index => ({ outcome: outcomes[index], featureMode: options.featureMode, jobId: options.jobId });
           galleryShows.push({ outcomes, options, cards, canReuse: index => canReuse(context(index)), reuse: index => onReuse(context(index)) });
         },
@@ -557,22 +579,34 @@ test("只计算在用角色参考图，增加人物超过总容量时阻止提�
   assert.equal(f.node("castGenerate").disabled, true);
 });
 
-test("结果摘要以角色编号展示参考图用途和文件", async () => {
+test("逐图回执收起已提交角色和参考图参数，最终词独立保留原样", async () => {
+  const actualPrompt = "  最终人宠送模词\n原样保留  ";
   const f = await fixture({ restoredResult: {
-    images: [{ url: source.dataUrl }], request: { size: "2048x1536", referenceSubjects: ["person", "person", "pet"] },
-    upstream: { metadata: { referenceImages: [
+    images: [{ url: source.dataUrl }], request: { size: "2048x1536", requirements: "用户补充要求", referenceSubjects: ["person", "person", "pet"],
+      cast: { people: [{ age: "青年" }, {}], pets: [{ species: "猫" }], interaction: "no" } },
+    upstream: { metadata: { prompt: actualPrompt, referenceImages: [
       { role: "person", subjectIndex: 1, fileName: personOne.name },
       { role: "person", subjectIndex: 2, fileName: personTwo.name, width: 800, height: 600 },
       { role: "pet", fileName: pet.name },
     ] } },
   } });
-  const [card] = f.node("castGallery").children;
-  const params = cardParams(card);
-  assert.equal(params.get("参考图用途"), "人物 1、人物 2、宠物");
-  assert.equal(params.get("参考图文件"), "人物 1 · 人物1.png\n人物 2 · 人物2.png · 800 × 600\n宠物 · 宠物.png");
+  const { outcomes: [{ value }], cards: [card] } = f.galleryShows.at(-1);
+  const details = card.querySelector("details");
+  assert.equal(details.open, false);
+  assert.match(details.querySelector("summary").textContent, /^全部参数/);
+  assert.equal(details.querySelector("pre").textContent, actualPrompt);
+  const values = details.querySelectorAll("dd").map(node => node.textContent);
+  assert.ok(values.includes("用户补充要求"));
+  assert.ok(values.includes("年龄：青年"));
+  assert.ok(values.includes("种类：猫"));
+  assert.ok(values.includes("人物 1、人物 2、宠物"));
+  assert.ok(values.some(value => value.includes(`人物 2 · ${personTwo.name} · 800 × 600`)));
+  assert.deepEqual(value.upstream.metadata.referenceImages.map(ref => [ref.role, ref.subjectIndex, ref.fileName]), [
+    ["person", 1, personOne.name], ["person", 2, personTwo.name], ["pet", undefined, pet.name],
+  ]);
 });
 
-test("旧任务恢复只查询原任务，动作、位置、原渲染快照和旧单参考用途仍可查看", async () => {
+test("旧任务恢复只查询原任务并保留旧参数与来源，不用来源提示词补填合成回执", async () => {
   const f = await fixture({ restoredResult: {
     images: [{ url: source.dataUrl }],
     request: { size: "2048x1536", position: "窗边", action: "坐下看书", referenceSubject: "person",
@@ -589,18 +623,18 @@ test("旧任务恢复只查询原任务，动作、位置、原渲染快照和�
   assert.ok(!options.comparisonImage);
   assert.equal(f.node("castSourceDetails").hidden, false);
   assert.match(f.node("castSourceParams").textContent, /旧渲染提示词/);
-  const params = cardParams(card);
-  assert.equal(params.get("参考图用途"), "人物");
-  assert.equal(params.get("位置"), "窗边");
-  assert.equal(params.get("动作与补充要求"), "坐下看书");
+  assert.equal(legacy.value.request.referenceSubject, "person");
+  assert.equal(legacy.value.request.position, "窗边");
+  assert.equal(legacy.value.request.action, "坐下看书");
+  const details = card.querySelector("details");
+  assert.match(details.querySelector("summary").textContent, /^全部参数/);
+  const values = details.querySelectorAll("dd").map(node => node.textContent);
+  assert.ok(values.includes("窗边"));
+  assert.ok(values.includes("坐下看书"));
+  assert.ok(values.includes("人物"));
+  assert.equal(details.querySelector("pre"), null);
+  assert.doesNotMatch(card.textContent, /旧渲染提示词/);
 });
-
-function cardParams(card) {
-  const details = card.querySelector("footer").querySelector("details");
-  assert.equal(details.querySelector("summary").textContent, "本次合成参数");
-  assert.equal(details.open, false);
-  return new Map(details.querySelector("dl").children.map(row => row.children.map(node => node.textContent)));
-}
 
 function completedOutput(model, image, request = {}) {
   return {
@@ -612,7 +646,8 @@ function completedOutput(model, image, request = {}) {
 test("同批次的成功图与失败原因进入共享画廊，使用本次上传原图滑动对比", async () => {
   const requestedSize = bananaModel.sizes["4:3"]["2K"];
   const success = completedOutput(bananaModel, personTwo, { requirements: "人物面向窗边", size: requestedSize });
-  success.result.upstream = { metadata: { requestedSize, actualOutputWidth: 2304, actualOutputHeight: 1728, sizeMatched: false } };
+  success.result.upstream = { metadata: { requestedSize, actualOutputWidth: 2304, actualOutputHeight: 1728, sizeMatched: false,
+    prompt: "将实际人物合成到画面中" } };
   const f = await fixture({ configuration: extendedConfig, submittedResult: { outputs: [
     success,
     { modelKey: gptModel.key, model: gptModel.id, modelLabel: gptModel.label, status: "failed", error: "测试模型失败" },
@@ -633,10 +668,10 @@ test("同批次的成功图与失败原因进入共享画廊，使用本次上�
   assert.equal(options.comparisonImage.dataUrl, source.dataUrl);
   assert.equal(options.jobId, payload.jobId);
   assert.equal(options.reveal, true);
-  const params = cardParams(cards[0]);
-  assert.equal(params.get("补充要求"), "人物面向窗边");
-  assert.equal(params.get("输出尺寸"), "2304x1728");
-  assert.equal(params.get("请求尺寸"), requestedSize);
+  assert.equal(cards[0].querySelector("pre").textContent, "将实际人物合成到画面中");
+  assert.match(cards[0].querySelector("summary").textContent, /2304 × 1728/);
+  assert.equal(outcomes[0].value.request.requirements, "人物面向窗边");
+  assert.equal(outcomes[0].value.upstream.metadata.requestedSize, requestedSize);
   assert.equal(f.calls.filter(call => call.method === "POST").length, 1);
 });
 
@@ -644,15 +679,26 @@ test("只读恢复把不同模型的结果和回执交给同一画廊，原图�
   const f = await fixture({ restoredResult: {
     comparisonImage: { dataUrl: source.dataUrl },
     outputs: [
-      completedOutput(primaryModel, personOne, { quality: "medium" }),
-      completedOutput(alternateModel, personTwo, { quality: "medium" }),
+      completedOutput(primaryModel, personOne, { quality: "medium", resolution: "2K" }),
+      completedOutput(alternateModel, personTwo, { quality: "medium", resolution: "4K", size: "4096x3072" }),
     ],
   } });
   const { outcomes, options, cards } = f.galleryShows.at(-1);
   assert.deepEqual(Array.from(outcomes, outcome => outcome.value.images[0].url), [personOne.dataUrl, personTwo.dataUrl]);
   assert.equal(options.comparisonImage.dataUrl, source.dataUrl);
   assert.equal(options.reveal, false);
-  assert.deepEqual(Array.from(cards, card => cardParams(card).get("合成模型")), [primaryModel.label, alternateModel.label]);
+  assert.deepEqual(Array.from(cards, card => card.querySelector("strong").textContent), [primaryModel.label, alternateModel.label]);
+  const gallery = f.node("castGallery");
+  assert.equal(gallery.children.length, 2);
+  assert.equal(gallery.querySelector(".result-batch-meta"), null);
+  assert.ok(!gallery.nextElementSibling?.classList.contains("result-specs-dock"));
+  for (const [index, card] of cards.entries()) {
+    const size = index === 0 ? "2048 × 1536" : "4096 × 3072";
+    const details = card.querySelector("details");
+    assert.ok(details.querySelector("summary").textContent.includes(size));
+    const values = details.querySelectorAll("dd").map(node => node.textContent);
+    for (const value of [size, index === 0 ? "2K" : "4K", "PNG", "medium"]) assert.ok(values.includes(value));
+  }
   assert.deepEqual(f.calls.map(({ method, path }) => [method, path]), [
     ["GET", "/api/scene-cast/config"], ["GET", "/api/scene-cast/jobs/saved-scene-cast"],
   ]);

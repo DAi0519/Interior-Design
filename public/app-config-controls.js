@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖旧房/空房模式判定、模型上传和质量能力、共享下拉填充、页面配置元素及各设计场景的 Agent 状态
- * [OUTPUT]: 提供启动目录、模型能力与参数来源提示、出图规格草稿，以及设计 Agent、上传、参考风格和质量字段
+ * [INPUT]: 依赖旧房/空房模式判定、模型上传和质量能力、共享上传提示与下拉填充、页面配置元素及各设计场景的 Agent 状态
+ * [OUTPUT]: 提供启动目录、模型能力与参数来源提示、出图规格草稿，以及设计 Agent、上传要求、参考风格和质量字段
  * [POS]: public 的生图配置展示层，由 app.js 在状态变化后调用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -8,6 +8,7 @@
 import { isEmptyRoomDesign } from "./room-renovation.js";
 import { MULTI_ANGLE_IMAGE_POLICY } from "./image-multi-angle-geometry.js";
 import { referenceCapability } from "./model-capabilities.js";
+import { referenceUploadHint } from "./reference-upload.js";
 import { fillSelect } from "./workbench-utils.js";
 
 export function bindFeatureDrafts({ elements, state }) {
@@ -129,11 +130,15 @@ export function renderPromptAgentModels(elements, state) {
 
 export function updateReferenceRequirements(elements, { featureMode, model, policy }) {
   const hint = elements.referenceDropZone?.querySelector?.("#referenceFileHint");
-  const sizeLimit = featureMode === "imageMultiAngle" ? MULTI_ANGLE_IMAGE_POLICY.maxInputBytes : policy?.maxBytesPerImage;
-  const sizeHint = sizeLimit ? `单张 ${Math.floor(sizeLimit / 1024 / 1024)}MB` : "";
+  const imageTool = ["imageUpscale", "imageOutpaint", "imageMultiAngle", "imageMaskFill", "imageRelight"].includes(featureMode);
+  const capability = referenceCapability({ featureMode, model, policy });
+  const multiAngleLimit = MULTI_ANGLE_IMAGE_POLICY.maxInputBytes;
+  const uploadPolicy = featureMode === "imageMultiAngle"
+    ? { ...policy, maxBytesPerImage: multiAngleLimit, maxTotalBytes: multiAngleLimit }
+    : policy;
   if (hint) hint.textContent = ["imageMaskFill", "imageRelight"].includes(featureMode) ? "PNG / JPEG / WebP · 单张6MB · 单边4096px"
-    : [policy?.normalizeFormats ? "" : "PNG / JPEG / WebP", sizeHint].filter(Boolean).join(" · ");
-  if (["imageUpscale", "imageOutpaint", "imageMultiAngle", "imageMaskFill", "imageRelight"].includes(featureMode)) {
+    : referenceUploadHint(uploadPolicy, imageTool || !capability.multiple || capability.limit === 1);
+  if (imageTool) {
     const subject = featureMode === "imageRelight" ? "打光原图" : featureMode === "imageMaskFill" ? "待编辑原图" : featureMode === "imageMultiAngle" ? "多角度原图" : featureMode === "imageOutpaint" ? "待扩图图片" : "待超分图片";
     elements.referenceTitleCopy.textContent = subject;
     elements.referenceOptional.textContent = "必填 · 1张";
@@ -142,7 +147,6 @@ export function updateReferenceRequirements(elements, { featureMode, model, poli
     elements.referenceInput.ariaLabel = `添加${subject}`;
     return;
   }
-  const capability = referenceCapability({ featureMode, model, policy });
   elements.referenceTitleCopy.textContent = capability.title;
   elements.referenceOptional.textContent = capability.optionalLabel;
   elements.referenceDropLabel.textContent = capability.dropLabel;

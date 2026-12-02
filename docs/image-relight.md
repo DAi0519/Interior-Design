@@ -48,7 +48,7 @@
 
 ## 请求与历史兼容
 
-`GET /api/image-relight/config` 返回实时Key权限、唯一模型、输出/质量、模板/幅度、局部动作及`originalLightActions`整体原灯目录和`defaultOriginalLights={action:"keep"}`，以及仅元信息的`prompt`状态（code/version/sha256/source/tableUrl/versions）。`?forceRefresh=1`主动刷新飞书资产缓存，正文及bundle不公开。公开目录为五效果加自定义，`defaultTemplateKey=naturalFill`（明亮漫射）、`defaultBlendMode=balanced`。旧三方案在`legacyTemplates`返回。Prompt正文仅服务端，不进入浏览器。
+`GET /api/image-relight/config` 返回实时Key权限、唯一模型、输出/质量、模板/幅度、局部动作及`originalLightActions`整体原灯目录和`defaultOriginalLights={action:"keep"}`，以及仅元信息的`prompt`状态（code/version/sha256/source/tableUrl/versions）。`?forceRefresh=1`主动刷新飞书资产缓存，正文及bundle不公开。公开目录为五效果加自定义，`defaultTemplateKey=naturalFill`（明亮漫射）、`defaultBlendMode=balanced`。旧三方案在`legacyTemplates`返回。配置目录保留版本元信息；成功任务在 `finalPrompt` 返回实际送模正文。
 
 新界面显式提交所选模板。服务端`normalizeRelightSettings`对省略`templateKey`的旧请求仍按`custom`处理，避免旧API或归档被静默套明亮漫射；这与新界面的默认选择分开。历史无`action`的标注仍按`brighten`增强读取；旧三方案恢复原key和原意，不自动映射到新模板。v4五效果沿用key但v5更改其照明语义与标签；历史归档的实际Prompt和版本不重写，新任务使用当前上架资产与执行版本，不把重跑称为精确复现旧结果。
 

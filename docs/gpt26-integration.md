@@ -1,14 +1,18 @@
 # GPT Image 2.6 接入与实测
 
 [INPUT]: OneAPI实时模型目录、现有GPT2.5合同及2026-11-06真实生成回执
-[OUTPUT]: 两款GPT2.6的覆盖范围、尺寸证据、真实图生图4K及1K单请求四图验收、计费/预算拦截历史与未验证边界
+[OUTPUT]: 两款GPT2.6的覆盖范围、Sunburst 2:1 全景专属档和历史尺寸证据、真实图生图4K及1K单请求四图验收、计费/预算拦截历史与未验证边界
 [POS]: 全场景GPT模型接入的维护与验收说明
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 2026-11-06当前Key已开放 `gpt-image-2.6-sunburst`、`gpt-image-2.6-flare`，提供方目录标记 `synlink-gpt-official`。
 稳定key分别为 `gptImage26Sunburst`、`gptImage26Flare`，不替换2.5或重写历史任务。
 
-## 覆盖范围
+## 2026-12-01 全景图美化
+
+主工作台和 Beta 为 `GPT Image 2.6 Sunburst` 提供 2:1 全景专属尺寸，1K 为 `1536×768`，2K 为 `2880×1440`，4K 为 `3840×1920`。12 月 1 日通过同步 Responses 单图实测，三档均按请求尺寸返回原生 PNG。通用生图继续使用原九种画幅。Flare 沿用原接口尺寸。11 月 20 日的后台 Responses 无蒙版修缝另有 9 张原生 `3840×1920` PNG。 [历史整图实测](../outputs/panorama-topology-gpt26-20261120/review.md)
+
+## 2026-11-06 初次接入范围
 
 - 主工作台/Beta/Benchmark共享模型目录：自由生图、白模、空房、旧房、风格转换、精模、效果图氛围/美化、质感增强、光影转换；沿用功能自身的单/双参考图与Prompt合同。
 - 二次编辑/局部消除：新增两款选项，框选/圈选/无遮罩走Responses后台，有透明mask走Images edits；实际模型权限、请求、结果、飞书归档保持一致。

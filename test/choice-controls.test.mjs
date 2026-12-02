@@ -30,7 +30,7 @@ test("功能与超分按钮维持共享尺寸且加载风格下拉样式", async
   assert.match(themeCss, /\.feature-mode-option,\s*\.model-option-toggle\s*{[^}]*font-weight: 500[^}]*padding: 0 var\(--choice-control-padding\)/s);
   assert.match(html, /<link rel="stylesheet" href="\/theme\.css\?v=\d+" \/>/);
   assert.match(html, /\/theme-interactions\.css\?v=3/);
-  assert.match(html, /\/white-model-render-mode\.css\?v=6/);
+  assert.match(html, /\/white-model-render-mode\.css\?v=\d+/);
 });
 
 test("主页面和嵌入工具的刷新图标复用圆角单箭头符号", async () => {

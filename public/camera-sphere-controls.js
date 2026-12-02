@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖共享多角度俯仰范围、包含原图数据与尺寸的上传结果
  * [OUTPUT]: cameraSphereMarkup 提供可分开挂载的镜头标题、摄像机球和镜头控件；setCameraSpherePhoto 更新球心原图及比例
- * [POS]: public 的摄影机球界面模板，由多角度及家具宣传图的图片取景共用
+ * [POS]: public 的摄影机球界面模板，由多角度图片取景使用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { MULTI_ANGLE_ELEVATION_RANGE } from "./image-multi-angle-geometry.js";

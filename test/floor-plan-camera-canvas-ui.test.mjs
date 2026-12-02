@@ -60,12 +60,8 @@ test('图上按拖摆放并转向，拖机身保持按下偏移，手柄调整�
   await f.click('generate'); assert.equal(f.posts().length, 1);
   assert.deepEqual(f.posts()[0].body.camera, { x: .375, y: .5, heading: 0, fov: 75, height: 1.5 });
   assert.deepEqual(f.posts()[0].body.modelSelections, [{ key: 'gptImage26Sunburst' }]); assert.equal(f.posts()[0].body.resolution, '4K');
-  assert.equal(f.resultField('朝向'), '0°');
-  assert.equal(f.resultField('水平视野'), '75°');
-  assert.equal(f.resultField('等效焦距'), '23.5 mm');
-  assert.equal(f.resultField('可见范围'), '墙体遮挡估算');
-  assert.equal(f.resultField('高度'), undefined);
-  await f.input('heading', 180); assert.equal(f.resultField('朝向'), '0°');
+  assert.equal(f.resultSpecs(), '2048 × 1152 · PNG');
+  await f.input('heading', 180);
   assert.equal(f.posts().length, 1, '调整机位不得触发生图');
 });
 

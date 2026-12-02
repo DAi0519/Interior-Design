@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖生成任务存储/阶段推导、服务端任务查询、可消费功能及原图上下文的结果呈现器、当前功能与忙碌状态回调
- * [OUTPUT]: 提供按功能的任务恢复、忙碌状态、按页面准入的结果展示和首次可见揭示，并向会话记录提供该任务的对比原图
+ * [INPUT]: 依赖生成任务存储/阶段推导、服务端任务查询与结果上下文恢复、结果呈现器和忙碌状态回调
+ * [OUTPUT]: 提供按功能的任务恢复、忙碌状态、首次可见揭示和对应任务的对比原图
  * [POS]: public 的生成任务交互层，连接纯状态契约与页面 DOM，不组装生图业务请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -22,6 +22,7 @@ export function bindGenerationTaskController({
   canPresent = () => true,
   canShowTask = () => true,
   storage = window.sessionStorage,
+  restoreResult = null,
 }) {
   const followers = new Map();
   const jobs = new Map();
@@ -40,7 +41,7 @@ export function bindGenerationTaskController({
       currentTask ? jobs.get(currentTask.jobId) : null,
     );
     return current.stage === "results"
-      ? { ...current, featureMode, comparisonImage: comparisonImages.get(featureMode) || null }
+      ? { ...current, featureMode, comparisonImage: comparisonImages.get(currentTask.jobId) || null }
       : current;
   }
 
@@ -83,10 +84,15 @@ export function bindGenerationTaskController({
     if (followers.has(currentTask.jobId)) return followers.get(currentTask.jobId);
     const follower = (async () => {
       while (true) {
-        const job = await load(currentTask.jobId);
+        let job = await load(currentTask.jobId);
         if (job.status === "missing" && Date.now() - currentTask.createdAt < 15_000) {
           await wait(750);
           continue;
+        }
+        if (job.status === "success" && restoreResult) {
+          const restored = await restoreResult(currentTask, job).catch(() => null);
+          if (restored?.comparisonImage) comparisonImages.set(currentTask.jobId, restored.comparisonImage);
+          if (restored?.job) job = restored.job;
         }
         jobs.set(currentTask.jobId, job);
         if (job.status === "running" && task(currentTask.featureMode)?.jobId === currentTask.jobId) {
@@ -122,12 +128,11 @@ export function bindGenerationTaskController({
       jobs.set(jobId, job);
     },
     start(currentTask, { comparisonImage = null } = {}) {
+      comparisonImages.delete(task(currentTask.featureMode)?.jobId);
       tasks.set(currentTask.featureMode, currentTask);
       pendingReveals.set(currentTask.featureMode, currentTask.jobId);
       if (comparisonImage?.dataUrl) {
-        comparisonImages.set(currentTask.featureMode, comparisonImage);
-      } else {
-        comparisonImages.delete(currentTask.featureMode);
+        comparisonImages.set(currentTask.jobId, comparisonImage);
       }
       jobs.delete(currentTask.jobId);
       saveGenerationTask(storage, currentTask);

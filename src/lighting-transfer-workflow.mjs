@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖独立效果图迁移Prompt、光影库卡片原件/版本SHA、双图模型真源、生成批次与归档调度
- * [OUTPUT]: 对外提供卡片参考迁移准入/冻结、用户要求首段的双图生成、原件图序及实际Prompt和卡片身份归档
+ * [OUTPUT]: 对外提供卡片参考迁移准入/冻结、用户要求首段的双图生成、原件图序及实际Prompt和卡片身份归档，成功结果含实际送模提示词
  * [POS]: src 的光影转换应用服务，复用光影库与精模双图基础设施但不读取精模基础或精模迁移正文
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -106,7 +106,7 @@ export async function executeLightingTransferWorkflow(input, {
     styleReferenceImages: lighting.referenceImages.map(image => ({ fileName: image.name,
       imageUrl: image.dataUrl, mimeType: image.type })), resultImage, workflow,
   }) : { generationId: null, status: "skipped" };
-  return { durationMs, images: [resultImage], request: preview, sync,
+  return { durationMs, finalPrompt: generation.request.prompt, images: [resultImage], request: preview, sync,
     prompt: { code: lighting.promptAsset.code, name: lighting.promptAsset.name,
       published: true, version: lighting.promptAsset.version },
     refinedLighting: lighting.metadata, lightingTransfer: lighting.metadata,

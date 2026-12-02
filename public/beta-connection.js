@@ -5,7 +5,7 @@
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-import { bindConnectionCenter } from "./connection-center.js?v=10";
+import { bindConnectionCenter } from "./connection-center.js?v=11";
 
 export function bindBetaConnection({ api, state, showStatus, renderAccess, updateWorkflows, renderSummary }) {
   let accessRevision = 0;

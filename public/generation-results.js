@@ -1,11 +1,13 @@
 /**
- * [INPUT]: 依赖统一 API、技术摘要和同步状态、安全图片 URL、当前任务标识及原图、成片解码、浏览器下载、二维大图和全景预览器
- * [OUTPUT]: 提供当前与历史结果画廊、同一行的模型耗时及操作、图片右上角下载、飞书文字右侧的对比和复用
+ * [INPUT]: 依赖统一 API、共享成片卡片和画廊、同步状态、安全图片 URL、当前任务标识及原图、成片解码、浏览器下载、二维大图和全景预览器
+ * [OUTPUT]: 提供当前与历史结果画廊、逐图全部参数、实际送模提示词、图片下载、飞书记录、对比和复用
  * [POS]: public 的生成结果呈现层，承接单模型最多四张或任意数量模型的成功与部分失败结果，隔离下载传输并按功能限定滑动对比与沉浸式预览
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-import { resultMetadata, resultSyncLabel, secureImageUrl } from "./workbench-utils.js";
+import { resultSyncLabel, secureImageUrl } from "./workbench-utils.js";
+import { createImageResultCard, resultOutputSpecs, showResultGallery, submittedImagePrompt } from "./result-receipt.js";
+import { generationResultParameters } from "./result-parameters.js";
 import { bindResultImageViewer } from "./result-image-viewer.js?v=4";
 import { cancelGenerationReveal, revealGenerationImage } from "./generation-feedback.js?v=4";
 import {
@@ -153,7 +155,7 @@ function failureDisclosure(failed) {
   return details;
 }
 
-export function comparisonMedia(resultImage, comparisonImage, modelLabel, startComparing = false) {
+export function comparisonMedia(resultImage, comparisonImage, modelLabel, startComparing = false, iconOnly = false) {
   const doc = resultImage.ownerDocument || document;
   const media = doc.createElement("div");
   media.className = "result-media";
@@ -202,24 +204,28 @@ export function comparisonMedia(resultImage, comparisonImage, modelLabel, startC
   const toggle = doc.createElement("button");
   toggle.type = "button";
   toggle.className = "result-download-button result-compare-button";
-  toggle.textContent = "滑动对比";
-  toggle.ariaPressed = "false";
-  if (startComparing) {
-    media.classList.toggle("comparison-active", true);
-    toggle.ariaPressed = "true";
-    toggle.textContent = "只看结果";
+  if (iconOnly) toggle.append(resultActionIcon(doc, "/icons/workbench.svg?v=3#compare"));
+  function renderToggle(active) {
+    const label = active ? "只看结果" : "滑动对比";
+    toggle.ariaPressed = String(active);
+    if (iconOnly) {
+      toggle.title = label;
+      toggle.setAttribute("aria-label", label);
+    } else toggle.textContent = label;
   }
+  media.classList.toggle("comparison-active", startComparing);
+  renderToggle(startComparing);
   toggle.addEventListener("click", () => {
     const active = media.classList.toggle("comparison-active");
-    toggle.ariaPressed = String(active);
-    toggle.textContent = active ? "只看结果" : "滑动对比";
-    if (active) range.focus();
+    renderToggle(active);
+    if (active) range.focus({ preventScroll: true });
   });
   return { media, toggle };
 }
 
 export function bindGenerationResults({
-  api, showToast, omitFailedCards = () => false, renderDetails, canReuse = () => false, onReuse,
+  api, showToast, omitFailedCards = () => false, canReuse = () => false, onReuse,
+  resultInput = () => undefined,
   elements = {
     empty: document.querySelector("#emptyState"),
     error: document.querySelector("#errorState"),
@@ -270,6 +276,7 @@ export function bindGenerationResults({
     else status.removeAttribute("title");
     const link = card.querySelector("[data-record-link]");
     link.classList.toggle("hidden", !sync?.recordUrl);
+    card.querySelector(".result-card-sync").classList.toggle("has-record", sync?.status === "success" && Boolean(sync.recordUrl));
     if (sync?.recordUrl) link.href = sync.recordUrl;
     else link.removeAttribute("href");
     card.querySelector("[data-sync-retry]").classList.toggle("hidden", !canRetrySync(sync));
@@ -390,11 +397,11 @@ export function bindGenerationResults({
   }
 
   function resultCard(outcome, { comparisonImage, featureMode, jobId }) {
+    comparisonImage = outcome.comparisonImage || comparisonImage;
     const doc = elements.gallery.ownerDocument || document;
-    const card = doc.createElement("article");
-    card.className = "result-card";
     if (outcome.status === "rejected") {
-      card.classList.add("failed");
+      const card = doc.createElement("article");
+      card.className = "result-card failed";
       const icon = doc.createElement("div");
       icon.className = "result-card-error";
       icon.textContent = "!";
@@ -412,26 +419,16 @@ export function bindGenerationResults({
     const image = doc.createElement("img");
     image.alt = `${outcome.item.label} 生成结果`;
     image.src = secureImageUrl(result.images[0].url);
-    const comparison = comparisonMedia(image, comparisonImage, outcome.item.label);
+    const comparison = comparisonMedia(image, comparisonImage, outcome.item.label, false, true);
     comparison.media.classList.add("result-image-download-surface");
     imageViewer.bind(comparison.media, image, {
       renderComparison: comparison.toggle && (preview => comparisonMedia(
         preview, comparisonImage, outcome.item.label, comparison.media.classList.contains("comparison-active"),
       )),
     });
-    const caption = doc.createElement("footer");
-    caption.className = "result-card-info";
-    const summary = doc.createElement("div");
-    summary.className = "result-card-summary";
-    const copy = doc.createElement("div");
-    const model = doc.createElement("strong");
-    const meta = doc.createElement("span");
     const actions = doc.createElement("div");
-    const duration = doc.createElement("span");
     const record = doc.createElement("a");
     const retry = doc.createElement("button");
-    model.textContent = outcome.item.label;
-    meta.dataset.resultMeta = "";
     actions.className = "result-card-actions";
     record.dataset.recordLink = "";
     record.className = "result-record-link hidden";
@@ -444,13 +441,6 @@ export function bindGenerationResults({
     retry.textContent = "重试同步";
     retry.setAttribute("aria-label", `重试同步 ${outcome.item.label} 生成结果`);
     retry.addEventListener("click", () => retrySync(card, result, retry));
-    copy.className = "result-card-title";
-    copy.append(model);
-    if (Number.isFinite(result.durationMs)) {
-      duration.className = "result-card-duration";
-      duration.textContent = `${(result.durationMs / 1000).toFixed(1)} 秒`;
-      copy.append(duration);
-    }
     const sync = doc.createElement("div");
     const status = doc.createElement("span");
     sync.className = "result-card-sync";
@@ -475,17 +465,19 @@ export function bindGenerationResults({
       });
       actions.append(preview);
     }
-    const reuse = reuseButton(doc, { outcome, featureMode, jobId });
+    const context = { outcome, featureMode, jobId };
+    const reuse = reuseButton(doc, context);
     if (reuse) actions.append(reuse);
-    summary.append(copy, actions);
-    meta.className = "result-card-meta";
-    meta.textContent = resultMetadata(result, undefined, { includeSync: false });
-    caption.append(summary, meta);
-    const details = renderDetails?.(doc, result, outcome.item.label);
-    if (details) {
-      details.classList.add("result-card-details");
-      caption.append(details);
-    }
+    const specs = resultOutputSpecs(result);
+    const card = createImageResultCard(doc, {
+      media: comparison.media,
+      title: outcome.item.label,
+      duration: Number.isFinite(result.durationMs) ? `${(result.durationMs / 1000).toFixed(1)} 秒` : "",
+      actions,
+      prompt: submittedImagePrompt(result),
+      specs,
+      parameters: generationResultParameters(result, resultInput(context), featureMode, specs),
+    });
     const download = doc.createElement("button");
     download.type = "button";
     download.className = "result-image-download";
@@ -496,24 +488,8 @@ export function bindGenerationResults({
       void downloadImage(download, result, outcome.item.label);
     });
     comparison.media.append(download);
-    card.append(comparison.media, caption);
     updateCardSummary(card, result);
     return card;
-  }
-
-  function renderGallery(gallery, cards) {
-    const metadata = cards.map(card => card.querySelector("[data-result-meta]")).filter(Boolean);
-    const common = metadata[0]?.textContent;
-    const shared = Boolean(common && metadata.length > 1 && metadata.every(element => element.textContent === common));
-    for (const element of metadata) element.hidden = shared;
-    gallery.replaceChildren(...cards);
-    gallery.classList.toggle("multiple", cards.length > 1);
-    if (shared) {
-      const note = gallery.ownerDocument.createElement("p");
-      note.className = "result-card-meta result-batch-meta";
-      note.textContent = common;
-      gallery.append(note);
-    }
   }
 
   return {
@@ -533,7 +509,7 @@ export function bindGenerationResults({
         archivedCards.add(card);
         if (!reused) void followSync(card, successes[index].value);
       }
-      renderGallery(gallery, cards);
+      showResultGallery(gallery, cards);
     },
     showEmpty() {
       renderId += 1;
@@ -564,7 +540,7 @@ export function bindGenerationResults({
         featureMode,
         jobId,
       }));
-      renderGallery(elements.gallery, cards);
+      showResultGallery(elements.gallery, cards);
       if (failed.length) elements.gallery.append(failureDisclosure(failed));
       if (reveal) elements.loadingLabel.textContent = "正在加载结果图…";
       setStage("gallery");
