@@ -1,10 +1,10 @@
 /**
  * [INPUT]: 依赖对话嵌入的原工作区表单、共享下拉组件与光影区定位控制器
- * [OUTPUT]: 对话底栏提供可同步原表单的常用设置，包括机位风格模板、人宠的出图设置与家具场景、生图模型、照片方位、GLB 视角和画幅
+ * [OUTPUT]: 对话底栏提供可同步原表单的常用设置，包括家具场景及生图模型多选与实际选择顺序、GLB 视角和画幅
  * [POS]: public 的对话参数快捷条，独立工作区参数由自身表单管理
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import { bindChoiceSelect } from "./choice-select.js?v=3";
+import { bindChoiceSelect } from "./choice-select.js?v=4";
 import { toggleAvailableModels, toggleModelSelection } from "./model-multi-select.js";
 import { bindParameterPopover } from "./parameter-popover.js";
 
@@ -25,9 +25,8 @@ const parametersByMode = {
     ["#castModel", "出图模型", { picker: true }], ["#castRatio", "画幅"], ["#castResolution", "分辨率"], ["#castImageCount", "生成张数"],
   ]],
   furnitureShowcase: ["#furnitureShowcaseSettingsMount", [
-    ["#furnitureScene", "场景"],
-    ["#furnitureModel", "生图模型"],
-    ["#furniturePhotoCamera .cs-presets", "方位"],
+    ["#furnitureScene", "场景", { picker: true, searchable: false }],
+    ["#furnitureModel", "生图模型", { picker: true }],
     ["#furnitureView", "视角"], ["#furnitureRatio", "画幅"], ["#furnitureCount", "生成张数"],
   ]],
   imageOutpaint: ["#imageOutpaintSection", [
@@ -80,7 +79,7 @@ function isSelected(node) {
     : ["aria-checked", "aria-pressed", "aria-selected"].some(name => node.getAttribute(name) === "true");
 }
 
-export function bindWorkspaceQuickChoice(container, source, label, { picker = false, unit = "", searchPlaceholder } = {}) {
+export function bindWorkspaceQuickChoice(container, source, label, { picker = false, unit = "", searchable, searchPlaceholder } = {}) {
   const doc = source.ownerDocument;
   const win = doc.defaultView;
   const trigger = picker ? source.querySelector(".model-picker-trigger") : null;
@@ -92,7 +91,8 @@ export function bindWorkspaceQuickChoice(container, source, label, { picker = fa
   const options = () => isSelect ? [...source.options].filter(option => !option.hidden)
     : [...list.querySelectorAll(originalMenu ? ".model-picker-option" : "button")];
   const choice = bindChoiceSelect({
-    container, label, placeholder: label, searchable: multiple || Boolean(searchPlaceholder) || source.dataset.searchable === "true", searchPlaceholder, multiple,
+    container, label, placeholder: label, multiple, searchPlaceholder,
+    searchable: searchable ?? (multiple || Boolean(searchPlaceholder) || source.dataset.searchable === "true"),
     presentOption: row => ({ label: row.label, selectable: !row.disabled }),
     toggleSelection: toggleModelSelection,
     toggleAll: toggleAvailableModels,
@@ -122,7 +122,11 @@ export function bindWorkspaceQuickChoice(container, source, label, { picker = fa
     }));
     container.hidden = Boolean(source.closest("[hidden], .hidden"));
     choice.setDisabled(container.hidden || Boolean(source.disabled || trigger?.disabled || source.closest("[inert]")));
-    choice.render(entries, entries.filter(({ key }) => isSelected(rows[Number(key)])).map(({ key }) => key));
+    const ordered = originalMenu && source.dataset.choiceSelected ? JSON.parse(source.dataset.choiceSelected) : null;
+    const selected = ordered
+      ? ordered.map(key => rows.findIndex(row => row.dataset.modelKey === key)).filter(index => index >= 0).map(String)
+      : entries.filter(({ key }) => isSelected(rows[Number(key)])).map(({ key }) => key);
+    choice.render(entries, selected);
   }
 
   const observer = new win.MutationObserver(sync);

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖家具成片画廊、任务参数、提示词与同步回执及可观测的最小 DOM
- * [OUTPUT]: 验证共享成片原序、无批次规格底栏、图内下载、逐图同步和复用、全部参数和实际生图词及旧回执兼容
+ * [OUTPUT]: 验证多场景和多模型成片及失败原序、逐图场景与模型、规格、送图、下载、同步、复用及提示词回执兼容
  * [POS]: test 的家具成片表现层回归，使用本地回执，不调用生图服务
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -13,12 +13,16 @@ function resultGalleryFixture() {
   const compared = [];
   const archives = [];
   const reuses = [];
-  const doc = { createElement: tag => new Element(tag) };
+  const doc = {
+    createElement: tag => new Element(tag),
+    createElementNS: (namespaceURI, tag) => Object.assign(new Element(tag), { namespaceURI }),
+  };
   class Element {
     className = "";
     children = [];
     attributes = new Map();
     ownerDocument = doc;
+    style = { setProperty() {} };
     classList = {
       add: name => this.classList.toggle(name, true),
       toggle: (name, present) => {
@@ -131,13 +135,94 @@ test("家具成片按生成位置直接排列，每张成功图有自己的查�
 });
 
 test("家具宣传图新任务显示场景选择，旧场景可复用至当前配置", async () => {
-  const [page, controller] = await Promise.all([
+  const [page, controller, scenes] = await Promise.all([
     readFile(new URL("../public/furniture-showcase.html", import.meta.url), "utf8"),
     readFile(new URL("../public/furniture-showcase.js", import.meta.url), "utf8"),
+    readFile(new URL("../public/furniture-showcase-scenes.js", import.meta.url), "utf8"),
   ]);
-  assert.match(page, /<label\b[^>]*\bfor="furnitureScene"/);
-  assert.match(page, /<select\b[^>]*\bid="furnitureScene"/);
+  assert.match(page, /<div\b[^>]*\bid="furnitureScene"/);
   assert.doesNotMatch(page, /自动搭配/);
-  assert.match(controller, /\bFURNITURE_ACTIVE_SCENES\b/);
-  assert.match(controller, /sceneById\.get\(request\.resolvedScene\) \?\? sceneById\.get\(request\.scene\)/);
+  assert.match(controller, /scenePicker\.restore\(request\)/);
+  assert.match(scenes, /\bFURNITURE_ACTIVE_SCENES\b/);
+  assert.match(scenes, /sceneById\.has\(request\.resolvedScene\) \? request\.resolvedScene : request\.scene/);
+});
+
+test("家具多模型按原序展示，成功和失败使用各自的模型与规格", () => {
+  const { root, gallery, archives } = resultGalleryFixture();
+  const request = { modelKeys: ["gptImage26Flare", "seedream55", "banana21"], imageCount: 1,
+    totalImages: 3, ratio: "1:1", quality: "high", size: "2048x2048", outputFormat: "png" };
+  const firstSync = { generationId: "flare", status: "pending" };
+  const lastSync = { generationId: "banana", status: "success" };
+  const failures = [{ index: 2, modelKey: "seedream55", modelLabel: "Seedream 5.5", error: "请求超时" }];
+  const outputs = furnitureOutputs({ durationMs: 100000, failures, images: [
+    { index: 3, modelKey: "banana21", modelLabel: "Banana 2.1", quality: null, url: "/banana.png", sync: lastSync,
+      upstream: { metadata: { actualOutputWidth: 2100, actualOutputHeight: 2100, requestedSize: "2048x2048" } } },
+    { index: 1, modelKey: "gptImage26Flare", modelLabel: "GPT Image 2.6 Flare", quality: "high", url: "/flare.png", sync: firstSync,
+      upstream: { metadata: { actualOutputWidth: 2048, actualOutputHeight: 2048, requestedSize: "2048x2048" } } },
+  ], comparisonImages: { banana21: { dataUrl: "/banana-reference.png" } } }, request, url => url);
+  assert.ok(outputs.every(output => output.durationMs === null));
+  gallery.render({ request, outputs, failures, total: request.totalImages, prompt: "共享提示词",
+    comparisonImage: { dataUrl: "/flare-reference.png" } });
+  const [first, failed, last] = root.children;
+  assert.equal(first.querySelector(".result-card-title strong").textContent, "GPT Image 2.6 Flare · 第 1 张");
+  assert.equal(failed.querySelector("strong").textContent, "Seedream 5.5 · 第 2 张失败");
+  assert.equal(failed.querySelector("p").textContent, "请求超时");
+  assert.equal(last.querySelector(".result-card-title strong").textContent, "Banana 2.1 · 第 3 张");
+  assert.equal(first.querySelector(".result-before-image").src, "/flare-reference.png");
+  assert.equal(last.querySelector(".result-before-image").src, "/banana-reference.png");
+  assert.equal(first.querySelector(".result-receipt-specs").textContent, "2048 × 2048 · 画质 high");
+  assert.equal(last.querySelector(".result-receipt-specs").textContent, "2100 × 2100");
+  for (const [card, model] of [[first, "GPT Image 2.6 Flare"], [last, "Banana 2.1"]]) {
+    const cells = card.querySelector("dl").children.map(child => child.textContent);
+    assert.deepEqual(cells.slice(0, 2), ["出图模型", model]);
+    assert.ok(cells.includes("每模型张数"));
+    assert.equal(card.querySelector("pre").textContent, "共享提示词");
+  }
+  assert.deepEqual(archives.map(archive => archive.receipts), [[firstSync], [lastSync]]);
+});
+
+test("多场景逐图展示对应场景、最终提示词和飞书回执", () => {
+  const { root, gallery, archives } = resultGalleryFixture();
+  const request = { scenes: ["minimal_studio", "natural_outdoors"], scene: "minimal_studio", resolvedScene: "minimal_studio",
+    modelKeys: ["banana21", "seedream5Pro"], imageCount: 1, totalImages: 4, directorModelLabel: "已选推理" };
+  const studio = { scene: "minimal_studio", resolvedScene: "minimal_studio" };
+  const outdoors = { scene: "natural_outdoors", resolvedScene: "natural_outdoors" };
+  const banana = { modelKey: "banana21", modelLabel: "Banana 2.1" };
+  const seedream = { modelKey: "seedream5Pro", modelLabel: "Seedream 5.0 Pro" };
+  const failures = [{ ...outdoors, ...banana, index: 3, error: "请求超时" }];
+  const studioSync = { generationId: "studio-ban", status: "success" };
+  const outdoorSync = { generationId: "outdoor-seed", status: "pending" };
+  const result = { images: [
+    { ...outdoors, ...seedream, index: 4, url: "/outdoor-seed.png", sync: outdoorSync },
+    { ...studio, ...seedream, index: 2, url: "/studio-seed.png" },
+    { ...studio, ...banana, index: 1, url: "/studio-ban.png", sync: studioSync },
+  ], failures, sceneReceipts: {
+    minimal_studio: { prompt: "影棚最终词", director: { model: { label: "影棚推理" }, asset: { version: 9 } } },
+    natural_outdoors: { prompt: "户外最终词", director: { model: { label: "户外推理" }, asset: { version: 10 } } },
+  } };
+  const outputs = furnitureOutputs(result, request, url => url);
+  gallery.render({ request, outputs, failures, total: request.totalImages, prompt: "旧批次词" });
+  const [first, second, failed, last] = root.children;
+  assert.equal(first.querySelector("strong").textContent, "极简影棚 · Banana 2.1 · 第 1 张");
+  assert.equal(second.querySelector("strong").textContent, "极简影棚 · Seedream 5.0 Pro · 第 2 张");
+  assert.equal(failed.querySelector("strong").textContent, "自然户外 · Banana 2.1 · 第 3 张失败");
+  assert.equal(last.querySelector("strong").textContent, "自然户外 · Seedream 5.0 Pro · 第 4 张");
+  for (const [card, scene, prompt, director, version] of [
+    [first, "极简影棚", "影棚最终词", "影棚推理", "v9"],
+    [second, "极简影棚", "影棚最终词", "影棚推理", "v9"],
+    [last, "自然户外", "户外最终词", "户外推理", "v10"],
+  ]) {
+    const cells = card.querySelector("dl").children.map(child => child.textContent);
+    const parameters = Object.fromEntries(cells.filter((_, i) => i % 2 === 0).map((label, i) => [label, cells[i * 2 + 1]]));
+    assert.equal(parameters.场景, scene);
+    assert.equal(parameters.每组张数, "1");
+    assert.equal(parameters.推理模型, director);
+    assert.equal(parameters.导演提示词版本, version);
+    assert.equal(card.querySelector("pre").textContent, prompt);
+  }
+  assert.deepEqual(archives.map(archive => archive.receipts), [[studioSync], [outdoorSync]]);
+  const incomplete = { ...result, sceneReceipts: { minimal_studio: result.sceneReceipts.minimal_studio } };
+  const missingPrompt = furnitureOutputs(incomplete, request, url => url);
+  gallery.render({ request, outputs: missingPrompt, failures, total: request.totalImages, prompt: "影棚最终词" });
+  assert.equal(root.children[3].querySelector("pre"), null);
 });

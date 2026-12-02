@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖逐图任务回执和同任务冻结的提交设置
- * [OUTPUT]: 将已记录的生成参数映射为成片面板的可读标签和值
+ * [OUTPUT]: 将已记录的生成参数映射为成片面板的可读标签和值，全景保留请求像素
  * [POS]: public 的主工作台结果参数映射层，供当前和历史成片共用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -53,8 +53,8 @@ export function generationResultParameters(result, input = {}, featureMode, spec
     ...(result.receiptParameters || []),
     ["画幅设置", sizeMode === "auto" ? "跟随原图" : sizeMode === "manual" ? "手动选择" : undefined],
     ["请求画幅", input.ratio && input.ratio !== specs.ratio ? input.ratio : undefined],
-    ["请求尺寸", requestedSize !== specs.size ? requestedSize : undefined],
-    ["分辨率", request.resolution || input.resolution],
+    ["请求尺寸", featureMode === "panoramaEnhancement" || requestedSize !== specs.size ? requestedSize : undefined],
+    ["分辨率", featureMode === "panoramaEnhancement" ? undefined : request.resolution || input.resolution],
     ["生成质量", request.quality || input.quality],
     ["设计模式", DESIGN_MODES[mode]],
     ["设计风格", namedVersion(result.style) || (DESIGN_FEATURES.has(featureMode) ? input.styleCode : undefined)],

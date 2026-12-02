@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖共享视觉 Agent 目录、含输出规则的飞书摄影母提示词、冻结的商品取景、目标机位和可见的场景摄影方向
- * [OUTPUT]: 提供摄影导演能力目录、任务准入、飞书母词原文提交、摄影字段校验及带飞书身份的阶段回执
+ * [INPUT]: 依赖共享视觉 Agent 目录、飞书摄影母提示词、商品参考图、可选的 GLB 取景与透视导向、构图模式与选定画幅
+ * [OUTPUT]: 提供摄影导演能力、构图简报和 GLB 地平线坐标说明、单份回复归一与摄影字段准入、实际系统词摘要
  * [POS]: src 的家具宣传图摄影导演边界，由家具宣传图服务编排实际生图
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -11,7 +11,24 @@ const FEATURE = "furnitureShowcase";
 const DEFAULT_DIRECTOR_MODEL_KEY = "gemini3pro";
 const MAX_OUTPUT_TOKENS = 8192;
 const MAX_DIRECTION_CHARS = 6000;
+const MAX_DIRECTION_RESPONSE_CHARS = 40_000;
 const PHOTOGRAPHY_FIELDS_VERSION = 6;
+const V7_COMPOSITION_BRIEF = `# 本次拍摄的构图规则
+保留前面的输出格式、商品识别与器材规则。涉及主体原图位置、主体画面占比和道具数量时，以本节和本次 framing 字段为准。
+照片沿用原图的观察方向、俯仰和透视。允许通过整幅裁切或延展安排留白，家具与环境按同一投影统一缩放。GLB 沿用已确认的取景和尺度；有透视导向时保留地平线与落地点。
+在「布景」中先描述一项主体布局或负空间的决定，再写承托面与服务于主体的空间层次。按轮廓选择平衡的对称或偏置。优先把明显的地平线、建筑线和高反差物体移出关键轮廓。影棚可只用背景明暗和接触影；室内用有使用或尺度作用的场景元素；户外选一项远景衬托近处家具，道具按需要取舍。
+「光线」交代主光方向、光质及接触影的关系。摄影手法写画面里能看到的处理。相机与焦段服务于参考图已确认的透视。除摄影师姓名、器材型号等专名外，描述统一使用中文。
+返回合法的 JSON 数组，数组恰好包含一个字符串。用 JSON 转义换行连接字符串中的布景行和光线行。数组外不添加说明或 Markdown 围栏，内容不复述画幅或尺寸。`;
+const FRAME_DIRECTIONS = Object.freeze({
+  square: "方幅平衡主体与留白，可根据家具轮廓采用对称或偏置。",
+  portrait: "竖幅让家具上下留出呼吸空间，沿纵深安排背景，避免一线横切靠背或脚部。",
+  landscape: "横幅用侧向留白或较弱的环境延伸平衡主体，避免等量铺满两侧。",
+});
+const FRAMING_BY_COMPOSITION = Object.freeze({
+  product: "留出完整轮廓和落地点，给商品与框边留适量空间。",
+  environment: "带出家具用途和环境尺度，保持完整轮廓与主体优先。",
+  detail: "围绕指定的可见细节安排焦点和边缘，裁切只发生在已确认视角内。",
+});
 const ASSET_UNAVAILABLE = "无法读取已启用的飞书摄影母提示词，请检查表格和授权";
 const fail = (message, statusCode) => Object.assign(new Error(message), { statusCode });
 const sha256 = value => createHash("sha256").update(value).digest("hex");
@@ -42,10 +59,14 @@ async function readAsset(getDirectorPrompt, forceRefresh) {
   }
 }
 
+export async function readFurnitureDirectorPromptIdentity(getDirectorPrompt, { forceRefresh = false } = {}) {
+  return promptIdentity(await readAsset(getDirectorPrompt, forceRefresh));
+}
+
 export async function readFurnitureDirectorConfig(catalog, getDirectorPrompt) {
   if (typeof getDirectorPrompt !== "function") return { directorEnabled: false, directorAvailable: false };
   const models = directorModels(catalog);
-  const prompt = await readAsset(getDirectorPrompt, false).then(promptIdentity, () => null);
+  const prompt = await readFurnitureDirectorPromptIdentity(getDirectorPrompt).catch(() => null);
   const defaultModel = models.find(model => model.key === DEFAULT_DIRECTOR_MODEL_KEY && model.available)
     ?? models.find(model => model.available);
   return { directorEnabled: true, directorAvailable: Boolean(prompt && defaultModel),
@@ -65,53 +86,75 @@ export async function prepareFurnitureDirector(modelKey, catalog, getDirectorPro
   return Object.freeze({ model: Object.freeze({ key: modelKey, id: model.id, label: model.label }), asset });
 }
 
-function parseDirection(text, version) {
-  let decoded;
-  if (typeof text === "string") {
-    try { decoded = JSON.parse(text); } catch { /* 校验在下方统一拒绝。 */ }
+function readDirectionText(text) {
+  if (typeof text !== "string" || text.length > MAX_DIRECTION_RESPONSE_CHARS) return "";
+  const trimmed = text.trim();
+  const fence = /^(```)(?:json|text)?[ \t]*\r?\n([\s\S]*?)\r?\n\1$/iu.exec(trimmed);
+  const payload = (fence?.[2] ?? trimmed).trim();
+  if (/^布景[ \t]*[：:]/u.test(payload)) return payload;
+  try {
+    const decoded = JSON.parse(payload);
+    return Array.isArray(decoded) && decoded.length === 1 && typeof decoded[0] === "string" ? decoded[0] : "";
+  } catch {
+    // 只修复单字符串数组内的实际换行，其他 JSON 错误继续拒绝。
+    const quoted = /^\[\s*("(?:[^"\\]|\\[\s\S])*")\s*\]$/u.exec(payload)?.[1];
+    if (!quoted || !/[\r\n]/u.test(quoted)) return "";
+    try { return JSON.parse(quoted.replace(/\r\n?|\n/gu, "\\n")); } catch { return ""; }
   }
-  const prompt = Array.isArray(decoded) && decoded.length === 1 && typeof decoded[0] === "string" ? decoded[0].trim() : "";
-  const match = /^布景：([^\r\n]+)\r?\n光线：([^\r\n]+)$/u.exec(prompt);
-  const settingLine = match?.[1].trim();
-  const lighting = match?.[2].trim();
-  if (!settingLine || !lighting || prompt.length > MAX_DIRECTION_CHARS) {
-    throw fail("摄影导演未返回仅含一条完整提示词的 JSON 数组，请检查布景和光线两行后重试", 502);
-  }
-  if (Number(version) >= PHOTOGRAPHY_FIELDS_VERSION) {
-    const fields = /^([^｜]+)｜摄影风格：([^｜，]+)，([^｜]+)｜摄影器材：([^｜]+)$/u.exec(settingLine);
-    const [, setting, master, technique, gear] = fields ?? [];
-    const [body, lens, ...extraGear] = gear?.split(" + ") ?? [];
-    if (extraGear.length || ![setting, master, technique, body, lens].every(field => field?.trim())) {
-      throw fail("摄影导演未返回完整的布景、摄影风格和摄影器材，请检查飞书母提示词后重试", 502);
-    }
-    return { prompt, direction: Object.freeze({ setting: setting.trim(), lighting,
-      style: `${master.trim()}，${technique.trim()}`, equipment: `${body.trim()} + ${lens.trim()}` }) };
-  }
-  return { prompt, direction: Object.freeze({ setting: settingLine, lighting }) };
 }
 
-export async function executeFurnitureDirector({ director, source, scene, plan, geometry, lightingOverride, changesPhotoCamera, client }) {
+function parseDirection(text, version) {
+  const body = readDirectionText(text).trim();
+  const match = /^布景[ \t]*[：:]([^\r\n]+)\r?\n[ \t]*光线[ \t]*[：:]([^\r\n]+)$/u.exec(body);
+  const settingLine = match?.[1].trim();
+  const lighting = match?.[2].trim();
+  if (!settingLine || !lighting || body.length > MAX_DIRECTION_CHARS
+      || /(?:布景|光线)[ \t]*[：:]/u.test(`${settingLine}\n${lighting}`)) {
+    throw fail("摄影导演未返回仅含一条完整提示词的回复，请重试", 502);
+  }
+  if (Number(version) >= PHOTOGRAPHY_FIELDS_VERSION) {
+    const fields = /^([^｜|]+)[｜|][ \t]*摄影风格[ \t]*[：:]([^｜|，,]+)[，,]([^｜|]+)[｜|][ \t]*摄影器材[ \t]*[：:]([^｜|]+)$/u.exec(settingLine);
+    const [, setting, master, technique, gear] = fields ?? [];
+    const [cameraBody, lens, ...extraGear] = gear?.split(/[ \t]*[+＋][ \t]*/u) ?? [];
+    if (extraGear.length || ![setting, master, technique, cameraBody, lens].every(field => field?.trim())) {
+      throw fail("摄影导演未返回完整的布景、摄影风格和摄影器材，请检查飞书母提示词后重试", 502);
+    }
+    const style = `${master.trim()}，${technique.trim()}`;
+    const equipment = `${cameraBody.trim()} + ${lens.trim()}`;
+    return { prompt: `布景：${setting.trim()}｜摄影风格：${style}｜摄影器材：${equipment}\n光线：${lighting}`,
+      direction: Object.freeze({ setting: setting.trim(), lighting, style, equipment }) };
+  }
+  return { prompt: `布景：${settingLine}\n光线：${lighting}`, direction: Object.freeze({ setting: settingLine, lighting }) };
+}
+
+function framingBrief(plan) {
+  const [width, height] = plan.ratio.split(":").map(Number);
+  const orientation = width === height ? "square" : width < height ? "portrait" : "landscape";
+  const projection = plan.sourceKind === "image" ? "reference_photo" : "confirmed_glb";
+  return { orientation, projection, direction: `${FRAME_DIRECTIONS[orientation]} ${FRAMING_BY_COMPOSITION[plan.composition]}` };
+}
+
+export async function executeFurnitureDirector({ director, source, scene, plan, geometry, lightingOverride, client }) {
   if (typeof client?.generatePrompt !== "function") throw fail("当前连接不支持摄影导演识图", 409);
   const { model, asset } = director;
-  const viewContract = changesPhotoCamera
-    ? "按相对于原图的目标机位设计布景与光线。景别 0 为特写、100 为远景，优先于构图，50 沿用选定构图。"
-    : "根据已确认的商品取景、地面透视与相对尺度设计布景与光线。";
+  const systemPrompt = Number(asset.version) === 7 ? `${asset.prompt}\n\n${V7_COMPOSITION_BRIEF}` : asset.prompt;
+  const modelSource = plan.sourceKind === "model";
   let response;
   try {
     response = await client.generatePrompt({ model: model.id, imageUrl: source.submittedUrl,
-      maxOutputTokens: MAX_OUTPUT_TOKENS, requireCompleteOutput: true, systemPrompt: asset.prompt,
+      maxOutputTokens: MAX_OUTPUT_TOKENS, requireCompleteOutput: true, systemPrompt,
       userPrompt: JSON.stringify({
-        image_role: changesPhotoCamera
-          ? "唯一输入图片提供商品原有形态、色彩、饰面及机位起点。相对机位以原图为零点，以商品为绕行中心。"
-          : "唯一输入图片是已确认的商品取景。商品原有形态、色彩、饰面和机位以这张图为证据。",
+        image_role: "输入图提供商品的可见形态、色彩、饰面和观察视角。环境与家具沿用同一透视。",
         product: { source_kind: plan.sourceKind },
-        camera: { view: plan.view, view_height: plan.viewHeight, front: plan.front, free_view: plan.freeView ?? null,
-          ...(plan.cameraPose ? { relative_to_source: plan.cameraPose } : {}),
-          perspective: geometry ?? null, perspective_coordinate_system: "horizonY：图像顶部为0、底部为1" },
+        ...(modelSource ? {
+          camera: { view: plan.view, view_height: plan.viewHeight, front: plan.front, free_view: plan.freeView ?? null,
+            perspective: geometry ?? null, perspective_coordinate_system: "horizonY：图像顶部为0、底部为1，负值表示地平线在画框上方。" },
+          view_contract: "沿用已确认的 GLB 取景。以家具接地点与地平线位置约束地面和景物透视；地平线在画外时，按同一俯角设计画内景物的可见表面。",
+        } : {}),
         scene: { direction: scene.direction },
-        composition: plan.composition, detail_target: plan.detailTarget || null,
+        composition: plan.composition, framing: framingBrief(plan), detail_target: plan.detailTarget || null,
         explicit_lighting: lightingOverride ?? null, user_requirements: plan.requirements || null,
-        view_contract: viewContract,
+        output_language: "描述使用中文，摄影师姓名与器材型号保留原名。",
       }),
     });
   } catch (error) {
@@ -121,5 +164,5 @@ export async function executeFurnitureDirector({ director, source, scene, plan, 
   }
   const { prompt, direction } = parseDirection(response?.text, asset.version);
   return Object.freeze({ model, asset: promptIdentity(asset), requestId: response.requestId ?? null,
-    usageCost: response.usageCost ?? null, prompt, promptSha256: sha256(prompt), direction });
+    usageCost: response.usageCost ?? null, systemPromptSha256: sha256(systemPrompt), prompt, promptSha256: sha256(prompt), direction });
 }

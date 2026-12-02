@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖统一 API、共享成片卡片和画廊、同步状态、安全图片 URL、当前任务标识及原图、成片解码、浏览器下载、二维大图和全景预览器
- * [OUTPUT]: 提供当前与历史结果画廊、逐图全部参数、实际送模提示词、图片下载、飞书记录、对比和复用
+ * [OUTPUT]: 提供当前与历史结果画廊、逐图全部参数、全景成图真实像素、实际送模提示词、图片下载、飞书记录、对比和复用
  * [POS]: public 的生成结果呈现层，承接单模型最多四张或任意数量模型的成功与部分失败结果，隔离下载传输并按功能限定滑动对比与沉浸式预览
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -468,7 +468,8 @@ export function bindGenerationResults({
     const context = { outcome, featureMode, jobId };
     const reuse = reuseButton(doc, context);
     if (reuse) actions.append(reuse);
-    const specs = resultOutputSpecs(result);
+    const panoramaResult = featureMode === "panoramaEnhancement";
+    const specs = resultOutputSpecs(result, { panorama: panoramaResult });
     const card = createImageResultCard(doc, {
       media: comparison.media,
       title: outcome.item.label,
@@ -476,6 +477,7 @@ export function bindGenerationResults({
       actions,
       prompt: submittedImagePrompt(result),
       specs,
+      measureImage: panoramaResult ? image : undefined,
       parameters: generationResultParameters(result, resultInput(context), featureMode, specs),
     });
     const download = doc.createElement("button");

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖首页对话的底栏上传与提示词槽、同源工作区原上传和原表单
- * [OUTPUT]: 补充需求移入对话时隐藏其原分区； 桥接户型、渲染台、人宠与家具宣传图的上传、原图操作、发送状态及画布视图
+ * [OUTPUT]: 补充需求移入对话时隐藏其原分区；桥接各工作区的上传、原图操作、发送状态，观察家具照片与 GLB 共用的原图画布
  * [POS]: public 的首页同源工作区输入适配层，原工作区继续负责校验和任务执行
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -30,7 +30,7 @@ const workspaces = {
   furnitureShowcase: {
     dock: "#furnitureShowcaseSettingsMount", input: "#furnitureSourceInput", upload: "#furnitureUpload",
     replace: "#furnitureReplace", remove: "#furnitureRemove", image: "#furnitureThumb", name: "#furnitureSourceName",
-    error: "#furnitureSourceError", views: "#furnitureViewActions, #furniturePhotoViewport, #furnitureLivePreview, #furnitureInputPreview, #furnitureResultPanel, #furnitureJobState",
+    error: "#furnitureSourceError", views: "#furnitureViewActions, #furnitureLivePreview, #furnitureInputPreview, #furnitureResultPanel, #furnitureJobState",
     prompt: "#furniturePrompt", promptOrigin: ".furniture-prompt-section", promptLabel: "家具宣传图补充要求",
     sourcePreview: true, imageLabel: "家具素材",
   },

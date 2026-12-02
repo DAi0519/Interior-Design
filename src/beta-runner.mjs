@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖户型布局与平面图机位适配器及实际标注图归档投影、任务批处理、generation-service、美化/精模及全景光影版本/SHA冻结、普通Flux后置超分身份/尺寸规划、Beta图片工具能力与真实原图校验、风格转换/旧房独立Agent版本、模型2:1矩阵与用户词长度、三表Schema/资产Store及参考图/全景/房型/Agent准入
- * [OUTPUT]: 对外提供轻量运行进度、Beta样本集和墙线读取、自由生图批次共享提示词、功能准入、配置冻结、两路并发及逐图归档。机位按所选冻结风格复用推理并按模型独立成图。多角度冻结机位且只提交一次，复用同步失败的原结果并按冻结身份恢复旧批次。失败状态查询附带重试计数。
+ * [INPUT]: 依赖户型布局与平面图机位适配器及实际标注图归档投影、任务批处理、generation-service、美化/精模及全景光影版本/SHA冻结、普通Flux后置超分身份/尺寸规划、Beta图片工具能力与真实原图校验、风格转换/旧房独立Agent版本、共享全景模型和尺寸准入与用户词长度、三表Schema/资产Store及参考图/全景/房型/Agent准入
+ * [OUTPUT]: 对外提供轻量运行进度、Beta样本集和墙线读取、自由生图批次共享提示词、功能准入与新全景任务尺寸校验、配置冻结、两路并发及逐图归档。机位按所选冻结风格复用推理并按模型独立成图。多角度冻结机位且只提交一次，复用同步失败的原结果并按冻结身份恢复旧批次。失败状态查询附带重试计数。
  * [POS]: src 的批量跑图应用服务，隔离整批队列与单次生成，同机位共享分析，同批共享人物/宠物参考图，分别记录生成和飞书进度
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -11,6 +11,7 @@ import { normalizeEmptyRoomType, normalizeEmptyRoomTypeDetail, EMPTY_ROOM_TYPE_D
 import { normalizeBetaSampleImage, singleSharedImages } from "./beta-sample-store.mjs";
 import { REFERENCE_IMAGE_POLICY } from "./reference-image.mjs";
 import { createGenerationRequest, MODEL_CONFIGS, normalizeFluxPostUpscaleInput, USER_PROMPT_LENGTH } from "./model-config.mjs";
+import { panoramaModelSelectable, sizesForFeature } from "../public/model-capabilities.js";
 import { normalizeStyleTransferSelection } from "./white-model-workflow.mjs";
 import { prepareRefinedRenderInput } from "./refined-render-prompt.mjs";
 import { assertRefinedLightingAdmission, hasRefinedLightingInput, prepareRefinedLightingInput, refinedLightingFreezeKey } from "./refined-lighting.mjs";
@@ -151,11 +152,15 @@ function normalizeSingleSample(sample = {}, { featureMode, sampleType }) {
   return { ...normalized, sampleId, image: normalized.image ? normalizeBetaSampleImage(normalized.image, featureMode) : null };
 }
 
-function normalizePanoramaInput(input) {
+function normalizePanoramaInput(input, { recovering }) {
   const model = MODEL_CONFIGS[String(input.modelKey || "")];
   if (!model) throw inputError("出图模型不受支持");
-  if (model.sizingMode !== "source" && !model.sizes["2:1"]) {
+  if (!panoramaModelSelectable(model)) {
     throw inputError(`${model.label} 不支持全景图所需的 2:1 画幅`);
+  }
+  if (!recovering && !model.panoramaWorkflow
+    && !Object.hasOwn(sizesForFeature(model, "panoramaEnhancement")["2:1"], input.resolution)) {
+    throw inputError(`${model.label} 不支持这个全景分辨率档位`);
   }
   const version = Number(input.panoramaPromptVersion);
   const lighting = normalizePanoramaLighting(input.panoramaLighting);
@@ -357,7 +362,7 @@ function normalizeBatch(body = {}, { recovering = false } = {}) {
     return {
       attempt: Number.isInteger(item.attempt) && item.attempt > 0 ? item.attempt : 1,
       caseId,
-      input: featureMode === "panoramaEnhancement" ? normalizePanoramaInput(input) : input,
+      input: featureMode === "panoramaEnhancement" ? normalizePanoramaInput(input, { recovering }) : input,
       key: runId,
       label: String(item.label || caseId).slice(0, 160),
       modelLabel: modelLabel || String(item.modelLabel || item.input.modelKey || "").slice(0, 120),

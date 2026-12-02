@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 result-receipt、generation-results、任务控制器、带版本入口的生成编排器与结果视觉源码
- * [OUTPUT]: 验证共享成片卡片、无底栏画廊、对比、逐图规格与飞书回执、复用顺序、同步重试、下载及历史恢复
+ * [OUTPUT]: 验证共享成片卡片、无底栏画廊、对比、逐图规格、全景请求和成图像素区分与飞书回执、复用顺序、同步重试、下载及历史恢复
  * [POS]: test 的生成结果对比专项测试，不提交真实生图任务或持久化图片数据
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -335,6 +335,23 @@ test("共享成片卡片包括媒体区、操作和默认折叠的逐图回执",
   const fields = details.querySelector(".result-receipt-parameters").children.map(node => node.textContent);
   assert.deepEqual(fields, ["出图模型", "模型 A", "成图尺寸", "1024 × 1024", "格式", "PNG"]);
   assert.equal(details.querySelector(".result-final-prompt").textContent, prompt);
+});
+
+test("全景成片卡在图片加载后显示实测像素，并单列请求尺寸", () => {
+  const { elements, fulfilled } = galleryFixture();
+  const outcome = fulfilled("Banana 2");
+  Object.assign(outcome.value.request, { size: "5760x2880", resolution: "4K", ratio: "2:1" });
+  const results = bindGenerationResults({ elements, showToast() {} });
+  results.showResults([outcome], { featureMode: "panoramaEnhancement" });
+  const card = elements.gallery.children[0];
+  const image = card.querySelector(".result-output-image");
+  const fields = card.querySelector(".result-receipt-parameters");
+  assert.match(fields.textContent, /成图尺寸未读取/);
+  Object.assign(image, { naturalWidth: 1440, naturalHeight: 720 });
+  image.listeners.get("load")();
+  assert.match(fields.textContent, /成图尺寸1440 × 720/);
+  assert.match(fields.textContent, /请求尺寸5760 × 2880/);
+  assert.doesNotMatch(fields.textContent, /4K/);
 });
 
 test("有对应快照的成功图可逐张复用，移入首页历史时保留任务身份", async () => {

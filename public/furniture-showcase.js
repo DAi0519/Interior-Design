@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖场景和画幅能力、历史任务目录、照片与 GLB 取景及共享模型、任务、归档和画廊工具
- * [OUTPUT]: 管理场景和画幅、素材与机位、独立模型、任务提交和复用，回显成片、同步状态及实际生图提示词
+ * [INPUT]: 依赖场景及模型多选、画幅目录、照片原图与 GLB 取景、任务、归档和画廊工具
+ * [OUTPUT]: 管理原图和 GLB 机位，提交单张取景与数值透视，复用整批任务并回显成片、同步状态及提示词
  * [POS]: public 的家具宣传图工作区控制器，主工作台和独立页共用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -12,16 +12,14 @@ import { referenceImageMime } from "./reference-image-format.js";
 import { bindResultImageViewer } from "./result-image-viewer.js";
 import { bindGenerationSync } from "./generation-sync.js?v=1";
 import { bindFurnitureModelOrbit } from "./furniture-model-orbit.js?v=3";
-import { bindFurnitureImageModel } from "./furniture-showcase-models.js";
-import { bindFurnitureCount, bindFurnitureResultGallery, furnitureOutputs } from "./furniture-showcase-results.js?v=9";
+import { bindFurnitureImageModel } from "./furniture-showcase-models.js?v=2";
+import { bindFurnitureScenes } from "./furniture-showcase-scenes.js?v=3";
+import { bindFurnitureCount, bindFurnitureResultGallery, furnitureOutputs } from "./furniture-showcase-results.js?v=11";
 import {
   bindFurnitureShowcaseCamera, DEFAULT_FURNITURE_VIEW, DEFAULT_FURNITURE_HEIGHT,
   furnitureCameraLabel,
 } from "./furniture-showcase-camera.js";
-import {
-  FURNITURE_ACTIVE_SCENES, FURNITURE_SCENES, FURNITURE_FALLBACK_SCENE,
-  FURNITURE_CUSTOM_VIEW, FURNITURE_RATIOS,
-} from "./furniture-showcase-config.js?v=4";
+import { FURNITURE_CUSTOM_VIEW, FURNITURE_RATIOS } from "./furniture-showcase-config.js?v=6";
 
 const API = "/api/furniture-showcase";
 const SESSION_KEY = "canvas-lab:furniture-showcase:job:v1";
@@ -33,8 +31,6 @@ const by = suffix => nodes.get(`furniture${suffix}`);
 const settings = by("SettingsForm");
 const actions = by("Actions");
 const viewer = bindResultImageViewer();
-const sceneById = new Map(FURNITURE_SCENES.map(scene => [scene.id, scene]));
-const defaultScene = sceneById.get(FURNITURE_FALLBACK_SCENE);
 
 const sidebar = settings.closest("aside");
 if (mountWorkspaceControls("furnitureShowcase", settings, actions)) {
@@ -47,8 +43,8 @@ if (mountWorkspaceControls("furnitureShowcase", settings, actions)) {
 const state = {
   config: null,
   configLoading: false,
+  directorPromptRefreshing: false,
   asset: null,
-  sceneId: FURNITURE_FALLBACK_SCENE,
   uploadRevision: 0,
   reading: false,
   orbiting: false,
@@ -74,7 +70,6 @@ const isBusy = () => state.running || state.checking || state.uncertain;
 const currentCamera = () => cameraControls.value(state.asset);
 
 function cameraSupportIssue(camera = currentCamera()) {
-  if (camera.cameraPose && state.config?.supportsImageCameraPose !== true) return "当前工作台服务需要更新才能使用照片目标机位。";
   if (camera.view === FURNITURE_CUSTOM_VIEW && state.config?.supportsFreeView !== true) return "当前工作台服务需要更新才能使用自定义视角出图。";
   return "";
 }
@@ -96,24 +91,14 @@ function setImage(suffix, source) {
 
 // --- 拍摄选项与本地预览 ---
 
-function showSceneDescription() {
-  notice("SceneDescription", sceneById.get(by("Scene").value)?.description);
-}
-
-function fillSceneOptions() {
-  const advertised = Array.isArray(state.config?.scenes) ? state.config.scenes : [];
-  const supported = FURNITURE_ACTIVE_SCENES.filter(scene => advertised.some(item => item?.id === scene.id));
-  const scenes = supported.length ? supported : [defaultScene];
-  const selected = scenes.find(scene => scene.id === state.sceneId) ?? scenes[0];
-  fillSelect(by("Scene"), scenes.map(scene => ({ value: scene.id, label: scene.label })), selected.id);
-  showSceneDescription();
-}
-
-function fillRatioOptions(value = by("Ratio").value) {
+function fillRatioOptions(value = by("Ratio").value, { adapt = false } = {}) {
   const select = by("Ratio");
-  const selected = FURNITURE_RATIOS.includes(value) ? value : DEFAULT_RATIO;
   const advertised = state.config?.ratios ?? state.config?.models?.flatMap(model => model.ratios ?? []);
-  const supported = FURNITURE_RATIOS.filter(ratio => !Array.isArray(advertised) || advertised.includes(ratio));
+  const supported = imageModel.commonRatios(FURNITURE_RATIOS.filter(ratio => !Array.isArray(advertised) || advertised.includes(ratio)));
+  let selected = FURNITURE_RATIOS.includes(value) ? value : DEFAULT_RATIO;
+  if (adapt && supported.length && !supported.includes(selected)) {
+    selected = supported.includes(DEFAULT_RATIO) ? DEFAULT_RATIO : supported[0];
+  }
   const unavailable = !supported.includes(selected);
   const options = unavailable ? [{ value: selected, label: `${selected}（不可用）` }, ...supported] : supported;
   fillSelect(select, options, selected);
@@ -121,14 +106,10 @@ function fillRatioOptions(value = by("Ratio").value) {
 }
 
 function ratioSupportIssue() {
-  return by("Ratio").selectedOptions[0]?.disabled ? "当前服务不支持此画幅，请选择其他画幅。" : "";
-}
-
-function reusableSceneId(request) {
-  const scene = sceneById.get(request.resolvedScene) ?? sceneById.get(request.scene);
-  if (!scene) return FURNITURE_FALLBACK_SCENE;
-  if (FURNITURE_ACTIVE_SCENES.includes(scene)) return scene.id;
-  return scene.group === "outdoor" ? "natural_outdoors" : "indoor_life";
+  const ratio = by("Ratio");
+  if (!ratio.selectedOptions[0]?.disabled) return "";
+  if (imageModel.count < 2) return "当前模型不支持此画幅，请选择其他画幅。";
+  return ratio.options.length > 1 ? "请选择所选模型共同支持的画幅。" : "所选模型没有共同画幅，请调整生图模型。";
 }
 
 async function readPhoto(file) {
@@ -167,7 +148,7 @@ async function useFile(file) {
   try {
     let next;
     if (/\.glb$/i.test(file.name) || file.type === "model/gltf-binary") {
-      const { loadFurnitureModel } = await import("./furniture-model-preview.js?v=8");
+      const { loadFurnitureModel } = await import("./furniture-model-preview.js?v=9");
       renderer = await loadFurnitureModel(file);
       if (revision !== state.uploadRevision) return;
       const frames = capture(renderer, file.name, {
@@ -208,7 +189,6 @@ function removeFile() {
   state.frozenLighting = null;
   state.frozenComposition = null;
   state.view = "source";
-  cameraControls.restore(null);
   showConfigMessage();
   notice("SourceError");
   notice("JobError");
@@ -333,12 +313,20 @@ function render() {
   const { asset, result } = state;
   const image = asset?.image;
   const threeD = asset?.kind === "model";
-  const modelReady = state.config?.available && imageModel.enabled();
+  const sceneCount = scenePicker.count;
+  const modelCount = imageModel.count;
+  const perGroupCount = imageCount.request().imageCount ?? 1;
+  const total = sceneCount * modelCount * perGroupCount;
+  const limit = state.config?.maxImagesPerTask;
+  const overLimit = total > limit;
+  const modelReady = state.config?.available && !imageModel.issue();
   const directorEnabled = state.config?.directorEnabled === true;
-  const directorReady = !directorEnabled || (state.config.directorAvailable !== false && selectedDirectorModel()?.available === true);
+  const directorVersion = state.config?.directorPrompt?.version;
+  const directorReady = !directorEnabled || (directorVersion && selectedDirectorModel()?.available === true);
   const camera = currentCamera();
   const customView = camera.view === FURNITURE_CUSTOM_VIEW;
-  const canGenerate = Boolean(image && modelReady && directorReady && !state.configLoading && !ratioSupportIssue() && !cameraSupportIssue(camera));
+  const canGenerate = Boolean(image && modelReady && directorReady && !state.configLoading && !state.directorPromptRefreshing
+    && !ratioSupportIssue() && !cameraSupportIssue(camera) && !scenePicker.issue() && !overLimit);
   const count = asset ? "1 / 1" : "0 / 1";
   if (by("SourceCount").textContent !== count) by("SourceCount").textContent = count;
   setVisibility("Upload", !asset);
@@ -351,21 +339,29 @@ function render() {
   setVisibility("AngleImage", Boolean(threeD && !asset.renderer));
   setVisibility("ModelViewField", threeD);
   setVisibility("ModelCamera", Boolean(threeD));
-  setVisibility("PhotoCamera", asset?.kind === "image");
-  by("PhotoCamera").inert = locked;
-  by("PhotoCamera").classList.toggle("is-busy", locked);
   setVisibility("DirectorField", directorEnabled);
-  const directorVersion = state.config?.directorPrompt?.version;
-  notice("DirectorPromptVersion", directorEnabled && directorVersion ? `提示词版本 ${directorVersion}` : "");
+  notice("DirectorPromptVersion", directorVersion ? `提示词版本 ${directorVersion}` : "提示词未配置");
+  const directorRefresh = by("DirectorPromptRefresh");
+  directorRefresh.disabled = busy || state.configLoading;
+  directorRefresh.setAttribute("aria-disabled", String(directorRefresh.disabled || state.directorPromptRefreshing));
+  directorRefresh.setAttribute("aria-busy", String(state.directorPromptRefreshing));
   for (const id of ["View", "ViewHeight", "Front"]) by(id).disabled = locked || !asset?.renderer;
   if (customView) by("ViewHeight").disabled = true;
   by("Prompt").disabled = locked;
-  by("Scene").disabled = locked || state.configLoading || by("Scene").options.length < 2;
+  scenePicker.setLocked(locked || state.configLoading || !state.config);
+  setVisibility("SceneComparisonHint", state.config?.supportsSceneComparison === true);
   by("Ratio").disabled = locked || state.configLoading || Boolean(threeD && !asset.renderer);
   imageModel.setLocked(locked || state.configLoading);
   imageCount.lock(locked || state.configLoading);
+  setVisibility("ModelComparisonHint", state.config?.supportsModelComparison === true);
+  const countLabel = sceneCount > 1 ? (modelCount > 1 ? "每组张数" : "每场景张数") : modelCount > 1 ? "每模型张数" : "生成张数";
+  if (by("CountLabel").textContent !== countLabel) by("CountLabel").textContent = countLabel;
+  const groups = [sceneCount > 1 && `${sceneCount} 个场景`, modelCount > 1 && `${modelCount} 个模型`].filter(Boolean);
+  notice("BatchTotal", groups.length && modelCount
+    ? `${groups.join(" × ")} × ${perGroupCount} 张，共 ${total} 张${overLimit ? `（每批最多 ${limit} 张）` : ""}` : "");
+  by("BatchTotal").classList.toggle("error", overLimit);
   by("DirectorModel").disabled = locked || state.configLoading || !state.config?.directorModels?.some(model => model.available);
-  by("Refresh").disabled = busy || state.configLoading;
+  by("Refresh").disabled = busy || state.configLoading || state.directorPromptRefreshing;
   by("Generate").disabled = locked || !canGenerate;
   by("Generate").setAttribute("aria-busy", String(busy));
   by("Generate").setAttribute("aria-label", busy ? "家具宣传图生成中" : "开始生成家具宣传图");
@@ -378,27 +374,41 @@ function render() {
   const showResult = Boolean(result && state.view === "result" && !working);
   const showSource = !working && state.view === "source";
   const showPreview = Boolean(image && showSource);
-  const showLive = showPreview && threeD;
   setVisibility("ViewActions", Boolean(result && !working));
   for (const [button, view] of viewTabs) button.setAttribute("aria-selected", String(state.view === view));
+  const sourceTab = by("ShowSource");
+  const sourceLabel = threeD ? "调整机位" : "参考图";
+  if (sourceTab.title !== sourceLabel) {
+    sourceTab.title = sourceLabel;
+    sourceTab.setAttribute("aria-label", sourceLabel);
+    by("SourceViewIcon").setAttribute("href", `/icons/workbench.svg#${threeD ? "camera" : "image"}`);
+  }
   setVisibility("SourceView", showSource);
   setVisibility("InputPreview", Boolean(result && state.view === "input" && !working));
-  setVisibility("PhotoViewport", showPreview && !threeD);
-  setVisibility("LivePreview", showLive);
-  const orbitable = renderOrbitViewport(showLive);
+  setVisibility("LivePreview", showPreview);
+  by("LivePreview").classList.toggle("is-photo", !threeD);
+  const orbitable = renderOrbitViewport(showPreview && threeD);
   by("OrbitFrame").classList.toggle("is-orbitable", orbitable);
   setVisibility("OrbitHint", orbitable);
-  if (orbitable) by("SourcePreview").setAttribute("aria-describedby", by("OrbitHint").id);
-  else by("SourcePreview").removeAttribute("aria-describedby");
-  by("SourcePreview").title = orbitable ? "拖动旋转，点击查看送图" : "点击查看大图";
+  const sourcePreview = by("SourcePreview");
+  if (orbitable) sourcePreview.setAttribute("aria-describedby", by("OrbitHint").id);
+  else sourcePreview.removeAttribute("aria-describedby");
+  const previewAlt = threeD ? "实际送图预览" : "家具参考图";
+  if (sourcePreview.alt !== previewAlt) {
+    sourcePreview.alt = previewAlt;
+    sourcePreview.setAttribute("aria-label", `查看大图：${previewAlt}`);
+  }
+  sourcePreview.title = orbitable ? "拖动旋转，点击查看送图" : "点击查看大图";
   setVisibility("ResultPanel", showResult);
   setVisibility("Empty", showSource && !image);
   setVisibility("JobState", working);
   if (state.reading) by("JobMessage").textContent = "正在读取家具素材…";
-  if (showLive) {
-    const label = furnitureCameraLabel(camera.view, camera.viewHeight);
-    by("PreviewLabel").textContent = `${orbitable ? "三维取景" : "实际送图预览"} · ${label}`;
-    by("LivePreview").style.setProperty("--furniture-aspect", image.width ? `${image.width} / ${image.height}` : aspectFor(by("Ratio").value));
+  if (showPreview) {
+    if (threeD) {
+      const label = furnitureCameraLabel(camera.view, camera.viewHeight);
+      by("PreviewLabel").textContent = `${orbitable ? "三维取景" : "实际送图预览"} · ${label}`;
+      by("LivePreview").style.setProperty("--furniture-aspect", image.width ? `${image.width} / ${image.height}` : aspectFor(by("Ratio").value));
+    } else by("PreviewLabel").textContent = "参考图";
     setImage("SourcePreview", image.dataUrl);
   } else if (!busy) setImage("SourcePreview");
 }
@@ -424,22 +434,23 @@ function showConfigMessage() {
   if (state.config?.available) {
     const directorModel = selectedDirectorModel();
     const directorUnavailable = state.config.directorEnabled === true && directorModel?.available !== true;
-    const directorPromptUnavailable = state.config.directorEnabled === true && state.config.directorAvailable === false;
-    notice("ConfigError", cameraSupportIssue() || ratioSupportIssue() || imageModel.issue() || (directorPromptUnavailable ? state.config.directorReason || "摄影导演的生成配置不可用，请刷新配置。"
+    const directorPromptUnavailable = state.config.directorEnabled === true && !state.config.directorPrompt;
+    notice("ConfigError", cameraSupportIssue() || scenePicker.issue() || ratioSupportIssue() || imageModel.issue() || (directorPromptUnavailable ? state.config.directorReason || "摄影导演的生成配置不可用，请刷新配置。"
       : directorUnavailable ? directorModel?.unavailableReason || `${directorModel?.label || "已选推理模型"}不可用，请检查 OneAPI 连接或选择其他推理模型。` : ""));
   }
 }
 
 async function loadConfig() {
-  if (state.configLoading) return;
+  if (state.configLoading || state.directorPromptRefreshing) return;
   state.configLoading = true;
   notice("ConfigError");
   render();
   try {
     state.config = await api(`${API}/config`);
-    fillSceneOptions();
-    fillRatioOptions();
+    scenePicker.configure(state.config);
     imageModel.configure(state.config);
+    fillRatioOptions();
+    imageModel.refresh();
     imageCount.configure(state.config.imageCounts);
     fillDirectorOptions();
     resultGallery.refreshMetadata();
@@ -447,11 +458,31 @@ async function loadConfig() {
     showConfigMessage();
   } catch (error) {
     state.config = null;
+    scenePicker.configure(null);
     imageModel.configure(null);
+    imageModel.refresh();
     imageCount.configure();
     notice("ConfigError", `生成配置读取失败。 ${error.message}`);
   } finally {
     state.configLoading = false;
+    render();
+  }
+}
+
+async function refreshDirectorPrompt() {
+  if (!state.config?.directorEnabled || state.configLoading || state.directorPromptRefreshing || isBusy()) return;
+  state.directorPromptRefreshing = true;
+  notice("DirectorPromptError");
+  render();
+  try {
+    const { directorPrompt } = await api(`${API}/director-prompt/refresh`, { method: "POST" });
+    state.config.directorPrompt = directorPrompt;
+    showConfigMessage();
+  } catch (error) {
+    notice("DirectorPromptError", error.statusCode === 404 ? "当前工作台服务尚不支持立即刷新，请重启到新版。"
+      : `推理提示词刷新失败。${error.message}`);
+  } finally {
+    state.directorPromptRefreshing = false;
     render();
   }
 }
@@ -483,15 +514,15 @@ function restoreResultDraft({ request, asset }) {
   const renderer = current?.modelSourceId === asset.modelSourceId ? current?.renderer : null;
   if (!renderer) current?.renderer?.dispose();
   state.asset = { ...asset, renderer };
-  state.sceneId = reusableSceneId(request);
-  fillSceneOptions();
+  scenePicker.restore(request);
   state.frozenLighting = request.lighting ?? null;
   state.preferredDirectorModelKey = request.directorModelKey ?? null;
   fillDirectorOptions();
   const { composition, detailTarget } = request;
   state.frozenComposition = composition ? { composition, ...(detailTarget ? { detailTarget } : {}) } : null;
-  fillRatioOptions(request.ratio || DEFAULT_RATIO);
   imageModel.restore(request);
+  fillRatioOptions(request.ratio || DEFAULT_RATIO);
+  imageModel.refresh();
   imageCount.restore(request.imageCount);
   by("Prompt").value = request.requirements || "";
   by("Prompt").dispatchEvent(new Event("input", { bubbles: true }));
@@ -520,7 +551,7 @@ function finish(result) {
   by("SubmittedLabel").textContent = ["本次实际送图", camera].filter(Boolean).join(" · ");
   const failures = result.failures || [];
   state.result = { jobId: state.jobId, request, asset, outputs, failures, prompt: metadata?.prompt,
-    total: request.imageCount ?? outputs.length + failures.length, comparisonImage: { dataUrl: sourceUrl } };
+    total: request.totalImages ?? request.imageCount ?? outputs.length + failures.length, comparisonImage: { dataUrl: sourceUrl } };
   if (!state.asset) restoreResultDraft(state.result);
   resultGallery.render(state.result);
   setImage("SubmittedPreview", sourceUrl);
@@ -588,15 +619,17 @@ async function generate() {
   if (by("Generate").disabled) return;
   const sourceImage = state.asset.image;
   const ratio = by("Ratio").value;
+  const { horizonY, cameraHeightRatio, dimensionsMeters } = state.asset.perspective ?? {};
   const input = {
     sourceImage: { name: sourceImage.name, type: sourceImage.type, size: sourceImage.size, dataUrl: sourceImage.dataUrl },
-    sourceKind: state.asset.kind, scene: by("Scene").value, ratio,
+    sourceKind: state.asset.kind, ...scenePicker.request(), ratio,
     ...imageCount.request(),
     ...(state.frozenComposition ?? { composition: "product" }),
-    ...(state.config?.perspectiveGuide === true && state.asset.perspective ? { perspective: state.asset.perspective } : {}),
+    ...(state.config?.supportsPerspectiveGeometry === true && Number.isFinite(horizonY)
+      ? { perspective: { horizonY, cameraHeightRatio, dimensionsMeters } } : {}),
     ...currentCamera(), requirements: by("Prompt").value.trim(),
     ...(state.frozenLighting ? { lighting: state.frozenLighting } : {}),
-    modelKey: imageModel.key,
+    ...imageModel.request(),
     ...(state.config?.directorEnabled === true ? { directorModelKey: by("DirectorModel").value } : {}),
   };
   const jobId = `furniture-showcase-${crypto.randomUUID()}`;
@@ -632,16 +665,24 @@ async function submitSnapshot() {
 }
 
 const cameraControls = bindFurnitureShowcaseCamera({
-  view: by("View"), height: by("ViewHeight"), front: by("Front"), controls: by("PhotoCamera"),
-  viewport: by("PhotoViewport"), input: by("SourceInput"),
-  onPhotoChange() {
-    state.view = "source";
+  view: by("View"), height: by("ViewHeight"), front: by("Front"),
+});
+const scenePicker = bindFurnitureScenes(by("Scene"), {
+  onChange() { state.frozenLighting = null; showConfigMessage(); render(); },
+  onMessage: message => notice("SceneError", message || ""),
+});
+const imageModel = bindFurnitureImageModel(by("Model"), by("Ratio"), {
+  onChange() {
+    const ratio = by("Ratio").value;
+    fillRatioOptions(ratio, { adapt: Boolean(!state.asset || state.asset.kind !== "model" || state.asset.renderer) });
+    imageModel.refresh();
+    if (by("Ratio").value !== ratio) updateCapture();
     showConfigMessage();
     render();
   },
+  onMessage: message => notice("ModelError", message || ""),
 });
 fillRatioOptions();
-const imageModel = bindFurnitureImageModel(by("Model"), by("Ratio"), () => { showConfigMessage(); render(); });
 const imageCount = bindFurnitureCount(by("CountField"), by("Count"));
 const resultGallery = bindFurnitureResultGallery(by("ResultGallery"), {
   viewer, modelLabel: request => imageModel.receiptLabel(request) || "家具宣传图",
@@ -671,12 +712,6 @@ new ResizeObserver(() => {
   if (state.orbiting) orbit.resize(viewport);
   else render();
 }).observe(by("OrbitFrame"));
-by("Scene").addEventListener("change", () => {
-  const scene = by("Scene").value;
-  if (state.sceneId !== scene) state.frozenLighting = null;
-  state.sceneId = scene;
-  showSceneDescription();
-});
 for (const id of ["View", "ViewHeight", "Front", "Ratio"]) {
   by(id).addEventListener("change", event => {
     if (id === "Ratio") imageModel.refresh();
@@ -693,7 +728,9 @@ by("DirectorModel").addEventListener("change", () => {
   showConfigMessage();
   render();
 });
+by("Count").addEventListener("change", render);
 by("Refresh").addEventListener("click", () => void loadConfig());
+by("DirectorPromptRefresh").addEventListener("click", () => void refreshDirectorPrompt());
 by("Generate").addEventListener("click", () => void generate());
 by("Resume").addEventListener("click", () => {
   if (state.resubmit) void submitSnapshot();
@@ -726,5 +763,5 @@ try {
     void checkJob();
   }
 } catch { /* 工作台仍可使用内存态。 */ }
-fillSceneOptions();
+scenePicker.configure(null);
 void loadConfig();
