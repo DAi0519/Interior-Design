@@ -62,6 +62,7 @@ furniture-showcase-api.test.mjs: 三场景和 2K 画幅、商品保真、GLB 单
 furniture-showcase-director.test.mjs: 飞书母词和系统词摘要、照片与三维构图、摄影方案与可选翻译、单条 JSON 回复归一和截断拦截、单次推理及逐图复用。
 furniture-showcase-results.test.mjs: 成片原序、逐场景和模型的成片标题、下载与提示词、失败组合、规格和送图、飞书状态及旧回执兼容。
 furniture-model-preview.test.mjs: 跨窗口拖入 GLB、内嵌网格和贴图离线解析、图片解码回退与释放、外链阻断、资源序号错误及 WebGL 初始化分流
+scene-cast-ui-document.mjs: 人宠和 Beta 页面回归共用的内存 DOM，提供表单事件、选择器及模板克隆。
 scene-cast-ui.test.mjs: 角色和编号参考、共同规格、每模型张数计算及请求、逐图实际送模词和出图规格、旧任务恢复、单张复用素材和模型并只回填、缺素材门禁；Beta 共享编号参考；内存替身
 codex-workspace-action.test.mjs: Codex短命令长度/Bash语法、带空格路径定位、已有服务零重启、冷启动端口显式传递与HTTP超时退出；临时命令替身不触真实服务
 white-model-lighting-ui.test.mjs: 主工作台真实共享图卡默认自动/单选、精模规则独立与能力门禁、轻量三字段及跨功能/损坏草稿隔离、版本刷新阻断/重选、Prompt复用身份与任务恢复；内存DOM/存储，无网络或生图

@@ -12,7 +12,7 @@ import { generationFeatureUnavailableReason } from "./model-capabilities.js";
 import "./custom-select.js?v=11";
 import { DEFAULT_BETA_MODEL_KEY, readBetaPageState, readBetaTaskDraft } from "./beta-page-state.js?v=14";
 import { createBetaConfigurationPersistence } from "./beta-configuration.js?v=14";
-import { BETA_FEATURE_COPY as FEATURE_COPY, assertBetaImageSource, betaFeatureUnavailableReason, betaModelSelectable, betaPostUpscaleUnavailableReason, betaSizeOptions } from "./beta-model-rules.js?v=11";
+import { BETA_FEATURE_COPY as FEATURE_COPY, assertBetaImageSource, betaFeatureUnavailableReason, betaModelSelectable, betaPostUpscaleUnavailableReason, betaSizeOptions } from "./beta-model-rules.js?v=12";
 import { mountBetaTaskDirectory } from "./beta-task-directory.js";
 import { bindBetaLayout } from "./beta-layout.js?v=7";
 import { bindBetaConnection, renderBetaPromptAgentModels } from "./beta-connection.js?v=3";
