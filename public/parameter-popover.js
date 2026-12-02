@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖原生 Popover、原参数节点与触发按钮
- * [OUTPUT]: 底栏上方的可滚动非模态参数下拉，支持原内容暂回参数面板、关闭及焦点归还
+ * [OUTPUT]: 底栏上方的可滚动非模态参数下拉，支持原内容暂回参数面板、关闭及焦点归还；内层控件优先处理 Esc
  * [POS]: public 的参数下拉定位与键盘交互
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -110,7 +110,7 @@ export function bindParameterPopover({ trigger, content, beforeOpen = () => {}, 
   trigger.addEventListener("click", toggle);
   content.addEventListener("toggle", onToggle);
   content.addEventListener("click", choose);
-  content.addEventListener("keydown", onEscape, true);
+  content.addEventListener("keydown", onEscape);
   content.addEventListener("keydown", onKey);
   return { open, close, showInline, destroy() {
     close();
@@ -118,7 +118,7 @@ export function bindParameterPopover({ trigger, content, beforeOpen = () => {}, 
     trigger.removeEventListener("click", toggle);
     content.removeEventListener("toggle", onToggle);
     content.removeEventListener("click", choose);
-    content.removeEventListener("keydown", onEscape, true);
+    content.removeEventListener("keydown", onEscape);
     content.removeEventListener("keydown", onKey);
     content.removeAttribute("popover");
     content.classList.remove("parameter-popover");

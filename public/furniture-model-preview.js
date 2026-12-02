@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 依赖 Three.js、GLTFLoader、RoomEnvironment、本地图片解码、浏览器 WebGL2 和家具自由视角与画幅配置，接收内嵌资源 GLB 与预览视口尺寸
- * [OUTPUT]: 提供 FURNITURE_MODEL_MAX_BYTES 和 loadFurnitureModel，返回 WebGL 网格、指定画幅的取景 PNG、同机位透视引导及释放动作
+ * [OUTPUT]: 提供 FURNITURE_MODEL_MAX_BYTES 和 loadFurnitureModel，返回 WebGL 网格预览、指定画幅的单张取景 PNG、同机位几何数据及释放动作
  * [POS]: 家具宣传图的本地模型预览器，实时预览和商品 PNG 共用固定轨道半径，分别使用预览柔光和送图布光
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import {
-  Box3, BufferGeometry, Color, DirectionalLight, GridHelper, Group, HemisphereLight, Line,
-  LineBasicMaterial, LoadingManager, MathUtils, PerspectiveCamera, PMREMGenerator, Scene, Texture, Vector3, WebGLRenderer,
+  Box3, Color, DirectionalLight, GridHelper, Group, HemisphereLight,
+  LoadingManager, MathUtils, PerspectiveCamera, PMREMGenerator, Scene, Texture, Vector3, WebGLRenderer,
 } from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -16,13 +16,11 @@ import { FURNITURE_CUSTOM_VIEW, FURNITURE_ORBIT_PITCH, FURNITURE_RATIOS } from "
 export const FURNITURE_MODEL_MAX_BYTES = 32 * 1024 * 1024;
 
 const MAX_PNG_URL_LENGTH = 4_850_000;
-const MAX_GUIDE_PNG_URL_LENGTH = 1_500_000;
 const MAX_PREVIEW_DIMENSION = 640;
 const MAX_VIEWPORT_DIMENSION = 960;
 const CAPTURE_FOV = 34;
 const CAPTURE_HALF_TANGENT = Math.tan(MathUtils.degToRad(CAPTURE_FOV / 2));
 const FRAME_FILL = 0.84;
-const GUIDE_GRID_DIVISIONS = 20;
 const ANGLES = Object.freeze({ front: 0, front_left_45: -45, front_right_45: 45, left_side: -90, right_side: 90 });
 const HEIGHTS = Object.freeze({ eye_level: 0, slight_top_down: 18 });
 const CAMERA_ERROR = "模型的视角、朝向或画幅无效，请重新选择。";
@@ -30,7 +28,7 @@ const CAPTURE_LONG_EDGES = [1024, 896];
 const FRAME_SIZES = Object.freeze(Object.fromEntries(FURNITURE_RATIOS.map(ratio => {
   const [width, height] = ratio.split(":").map(Number);
   const longSide = Math.max(width, height);
-  // --- 使用偶数倍保留原画幅，透视导向图的两边可各减半 ---
+  // --- 使用偶数倍保持原画幅和既有取景分辨率 ---
   const sizes = CAPTURE_LONG_EDGES.map(edge => {
     const scale = 2 * Math.floor(edge / (2 * longSide));
     return [width * scale, height * scale];
@@ -333,15 +331,6 @@ function authoredDimensions(size, front) {
     : { width: size.z, height: size.y, depth: size.x };
 }
 
-function makeHorizonGuide(camera) {
-  const forward = camera.getWorldDirection(new Vector3()).setY(0).normalize();
-  const center = camera.position.clone().addScaledVector(forward, camera.far * 0.4);
-  const right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
-  const endpoints = [-1, 1].map(side => center.clone().addScaledVector(right, side * camera.far * 0.5));
-  return new Line(new BufferGeometry().setFromPoints(endpoints),
-    new LineBasicMaterial({ color: 0x9b5c38, transparent: true, opacity: 0.55, depthWrite: false }));
-}
-
 function makeFloorGrid({ floor, span, divisions, centerColor, lineColor, opacity }) {
   const grid = new GridHelper(span, divisions, centerColor, lineColor);
   grid.position.y = floor - 0.001;
@@ -351,42 +340,15 @@ function makeFloorGrid({ floor, span, divisions, centerColor, lineColor, opacity
   return grid;
 }
 
-function renderPerspectiveGuide({ renderer, scene, camera, size, scale, front, width, height }) {
+function capturePerspectiveGeometry({ camera, size, scale, front }) {
   const normalizedHeight = size.y * scale;
   const floor = -normalizedHeight / 2;
-  const dimensionsMeters = authoredDimensions(size, front);
-  const longest = 1 / scale;
-  const gridStepMeters = dimensionsMeters == null ? null
-    : [0.05, 0.1, 0.25, 0.5, 1, 2, 4].find(step => step >= longest / 4);
-  const normalizedStep = gridStepMeters == null ? 0.25 : gridStepMeters * scale;
-  const grid = makeFloorGrid({ floor, span: normalizedStep * GUIDE_GRID_DIVISIONS, divisions: GUIDE_GRID_DIVISIONS,
-    centerColor: 0x37595b, lineColor: 0x628488, opacity: 0.64 });
-
   camera.updateMatrixWorld();
   const direction = camera.getWorldDirection(new Vector3());
   const elevation = Math.atan2(-direction.y, Math.hypot(direction.x, direction.z));
   const horizonY = 0.5 - Math.tan(elevation) / (2 * Math.tan(MathUtils.degToRad(camera.fov / 2)));
   const cameraHeightRatio = normalizedHeight > 0 ? (camera.position.y - floor) / normalizedHeight : null;
-  const guides = [grid];
-  if (horizonY >= 0 && horizonY <= 1) guides.push(makeHorizonGuide(camera));
-  // --- 用同一个相机渲染独立引导图，保留轮廓遮挡与原始商品图的字节 ---
-  scene.add(...guides);
-  try {
-    renderer.setSize(width / 2, height / 2, false);
-    renderer.render(scene, camera);
-    const guideDataUrl = renderer.domElement.toDataURL("image/png");
-    if (!guideDataUrl.startsWith("data:image/png;base64,") || guideDataUrl.length > MAX_GUIDE_PNG_URL_LENGTH) {
-      throw new Error("三维透视引导图过大或无法读取，请换一个机位后重试。");
-    }
-    return { guideDataUrl, horizonY, cameraHeightRatio, dimensionsMeters, gridStepMeters };
-  } finally {
-    for (const guide of guides) {
-      scene.remove(guide);
-      guide.geometry.dispose();
-      guide.material.dispose();
-    }
-    renderer.setSize(width, height, false);
-  }
+  return { horizonY, cameraHeightRatio, dimensionsMeters: authoredDimensions(size, front) };
 }
 
 export async function loadFurnitureModel(file) {
@@ -465,7 +427,7 @@ export async function loadFurnitureModel(file) {
       renderFrame(width, height);
       const png = previewElement.toDataURL("image/png");
       if (png.startsWith("data:image/png;base64,") && png.length <= MAX_PNG_URL_LENGTH) {
-        return { dataUrl: png, width, height, front: view.front };
+        return { dataUrl: png, front: view.front };
       }
     }
     throw new Error("模型取景图过大或无法读取，请换一个机位后重试。");
@@ -490,9 +452,8 @@ export async function loadFurnitureModel(file) {
       return captureFrame(options).dataUrl;
     },
     capturePerspective(options) {
-      const frame = captureFrame(options);
-      return { dataUrl: frame.dataUrl, perspective: renderPerspectiveGuide({ renderer, scene, camera, size, scale,
-        front: frame.front, width: frame.width, height: frame.height }) };
+      const { dataUrl, front } = captureFrame(options);
+      return { dataUrl, perspective: capturePerspectiveGeometry({ camera, size, scale, front }) };
     },
     dispose() {
       if (disposed) return;

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 DOM/Popover、指针能力、选项目录与展示函数、多选业务规则及菜单方向设置
- * [OUTPUT]: bindChoiceSelect / filterChoiceCatalog / stabilizePointerFocus，统一下拉、模态浮层、触发按钮右侧定位与可配置菜单宽度，区分主动打开和悬停呈现
+ * [OUTPUT]: bindChoiceSelect / filterChoiceCatalog / stabilizePointerFocus，统一单选列表与复选对话浮层，公开选择顺序，支持模态内挂载、菜单定位和宽度配置
  * [POS]: public 共享下拉组件库唯一渲染器；custom-select 适配原生表单，model-multi-select 注入模型规则
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -41,6 +41,7 @@ export function bindChoiceSelect({ container, onChange, onMessage = () => {},
   searchable = true, placement = "auto", toggleSelection, toggleAll }) {
   const doc = container.ownerDocument || document;
   const win = doc.defaultView || window;
+  const menuIsDialog = searchable || multiple;
   const sideChoice = placement === "right" && !searchable && !multiple;
   const choiceGroup = sideChoice ? container.closest?.("[data-choice-group]") : null;
   const desktopPointer = sideChoice ? win.matchMedia("(min-width: 901px) and (hover: hover) and (pointer: fine)") : null;
@@ -98,13 +99,13 @@ export function bindChoiceSelect({ container, onChange, onMessage = () => {},
     trigger.append(element("span", "model-picker-field-label", label));
   }
   trigger.append(primary, ...(extra ? [extra] : []), icon("model-picker-chevron", "m4 6 4 4 4-4"));
-  trigger.setAttribute("aria-haspopup", searchable ? "dialog" : "listbox");
-  if (!searchable) trigger.setAttribute("role", "combobox");
+  trigger.setAttribute("aria-haspopup", menuIsDialog ? "dialog" : "listbox");
+  if (!menuIsDialog) trigger.setAttribute("role", "combobox");
   trigger.setAttribute("aria-expanded", "false");
   const panel = element("div", "model-picker-popover");
   do { panel.id = `model-picker-${++pickerSequence}`; } while (doc.getElementById?.(panel.id));
   panel.setAttribute("popover", "auto");
-  panel.setAttribute("role", searchable ? "dialog" : "listbox");
+  panel.setAttribute("role", menuIsDialog ? "dialog" : "listbox");
   panel.setAttribute("aria-label", multiple ? `选择${label}` : label);
   trigger.setAttribute("aria-controls", panel.id);
   const nativePopover = typeof panel.showPopover === "function" && typeof panel.hidePopover === "function";
@@ -116,7 +117,7 @@ export function bindChoiceSelect({ container, onChange, onMessage = () => {},
   search.placeholder = searchPlaceholder;
   search.setAttribute("aria-label", multiple ? `搜索${label}` : searchPlaceholder);
   search.setAttribute("autocomplete", "off");
-  const selectAll = multiple ? element("button", "model-picker-action", "全选") : null;
+  const selectAll = multiple && searchable ? element("button", "model-picker-action", "全选") : null;
   if (selectAll) selectAll.type = "button";
   searchWrap.append(search, ...(selectAll ? [selectAll] : []));
   const list = element("div", "model-picker-list");
@@ -348,6 +349,7 @@ export function bindChoiceSelect({ container, onChange, onMessage = () => {},
       ? `选择${label}，已选 ${count} 个${trigger.title ? `：${trigger.title}` : ""}`
       : `${label}：${trigger.title || placeholder}`);
     trigger.disabled = disabled || catalog.length === 0;
+    container.dataset.choiceSelected = JSON.stringify(selectedKeys);
     container.setAttribute("aria-label", multiple ? `${label}，已选择 ${count} 个` : label);
     if (selectAll) {
       const allSelected = available.length > 0 && available.every((model) => selectedKeys.includes(model.key));

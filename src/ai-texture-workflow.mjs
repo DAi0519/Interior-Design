@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖普通 Flux2 Klein 配置与美化六预设专属阶段、可选KS直入7B后置超分与历史攸行3B、正负 Prompt及固定词空负向模式、旧房场景、参考图 Base64、种子与请求产物键
- * [OUTPUT]: 对外提供普通7步/美化2或4步分流、普通/旧房独立默认负向与质感增强显式空负向、共用冻结版本/实际源尺寸的无Prompt超分、唯一SaveImage和实际阶段元数据
+ * [INPUT]: 依赖普通 Flux2 Klein 配置与美化六预设专属阶段、可选KS直入7B后置超分与历史攸行3B、正负 Prompt及固定词空负向模式、旧房场景和分析图功能、参考图 Base64、种子与请求产物键
+ * [OUTPUT]: 对外提供普通7步/美化2或4步分流、普通/旧房/分析图独立默认负向与质感增强显式空负向、共用冻结版本/实际源尺寸的无Prompt超分、唯一SaveImage和实际阶段元数据
  * [POS]: src 的 Flux ComfyUI 工作流定义，以空 Latent、euler 采样、参考图条件、无 Prompt 超分旁路和单一最终 SaveImage 串联生成阶段，不负责网络提交、轮询或图片下载
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -15,6 +15,7 @@ import {
   aiTexturePostUpscaleRequest,
 } from "./ai-texture-workflow-config.mjs";
 import { createEffectBeautificationStage } from "./effect-beautification-workflow.mjs";
+import { ANALYSIS_DIAGRAM_MODE } from "../public/analysis-diagram-presets.js";
 
 export {
   AI_TEXTURE_DEFAULTS,
@@ -27,19 +28,20 @@ export const AI_TEXTURE_DEFAULT_NEGATIVE_PROMPT =
 export const AI_TEXTURE_ROOM_RENOVATION_NEGATIVE_PROMPT =
   "altered original room-enclosing walls or partitions, altered real beams or columns, changed floor-slab levels or structural floor-to-ceiling height, moved or resized door and window openings, invented structural openings or extra rooms, changed camera position or perspective, changed camera focal length, changed framing or expanded field of view, warped geometry or incorrect spatial proportions, floating furniture, impossible object intersections, implausible object scale, CG plastic feel, physically implausible material rendering, unreasonable light sources, exaggerated light intensity, localized blown-out highlights, pitch-black shadows with no details, extra noise or artifacts";
 
-export function resolveAiTextureNegativePrompt(userPrompt, { designScenario } = {}) {
+const ANALYSIS_DIAGRAM_NEGATIVE_PROMPT =
+  "changed wall outlines or door positions, invented rooms or passageways, arrows crossing walls, cropped floor plan, mismatched legend, illegible text, perspective distortion, photorealistic textures, decorative shadows";
+
+export function resolveAiTextureNegativePrompt(userPrompt, { designScenario, featureMode } = {}) {
   const custom = String(userPrompt || "").trim();
   if (custom.length > 8000) {
     const error = new TypeError("Flux2 Klein 负向提示词不能超过 8000 字符");
     error.statusCode = 400;
     throw error;
   }
-  return {
-    mode: custom ? "custom" : "default",
-    text: custom || (designScenario === "room-renovation"
-      ? AI_TEXTURE_ROOM_RENOVATION_NEGATIVE_PROMPT
-      : AI_TEXTURE_DEFAULT_NEGATIVE_PROMPT),
-  };
+  if (custom) return { mode: "custom", text: custom };
+  const text = featureMode === ANALYSIS_DIAGRAM_MODE ? ANALYSIS_DIAGRAM_NEGATIVE_PROMPT
+    : designScenario === "room-renovation" ? AI_TEXTURE_ROOM_RENOVATION_NEGATIVE_PROMPT : AI_TEXTURE_DEFAULT_NEGATIVE_PROMPT;
+  return { mode: "default", text };
 }
 
 function positivePrompt(userPrompt) {

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 OneAPI Banana Pro 十比例/1K-4K 与当前 preview ID、Banana 2.1 官方十四比例/1K-4K、GPT Image 2/2.5 官方 16px 网格/像素/边长约束与公司模型准入矩阵、Seedream 5.0 Lite/Pro 与 5.5 独立九比例1K/2K及实测2:1尺寸合同、Flux2 Klein 原图比例 1K/2K 推理与同图 2K→KS直入4K/6K超分与历史攸行冻结契约、普通/旧房独立负向 Prompt 及参考图安全校验
- * [OUTPUT]: 含GPT2.6 Sunburst/Flare独立模型身份与complexity能力/严格准入、Sunburst全景2:1专属尺寸； 对外提供模型目录/Provider、用户词长度边界与服务端编译正文独立长度准入、功能尺寸解析、全景FastFlux2目录/原尺寸与Flux后置超分/双图请求构造器
+ * [INPUT]: 依赖分析图功能识别、OneAPI Banana Pro 十比例/1K-4K 与当前 preview ID、Banana 2.1 官方十四比例/1K-4K、GPT Image 2/2.5 官方 16px 网格/像素/边长约束与公司模型准入矩阵、Seedream 5.0 Lite/Pro 与 5.5 独立九比例1K/2K及实测2:1尺寸合同、Flux2 Klein 原图比例 1K/2K 推理与同图 2K→KS直入4K/6K超分与历史攸行冻结契约、普通/旧房独立负向 Prompt 及参考图安全校验
+ * [OUTPUT]: 含GPT2.6 Sunburst/Flare独立模型身份与complexity能力/严格准入、Sunburst全景2:1专属尺寸及 全景档位校验及已知降档的 Banana 2、GPT Image 2 规格收敛； 对外提供模型目录/Provider、用户词长度边界与服务端编译正文独立长度准入、功能尺寸解析、全景FastFlux2目录/原尺寸与Flux后置超分/双图请求构造器
  * [POS]: src 的模型参数真源，被自由生图 API、白模合法比例适配与双 Provider 路由共同消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -16,6 +16,7 @@ import {
   imageUpscaleTargetDimensions,
 } from "./image-upscale-workflow.mjs";
 import { normalizeReferenceImages } from "./reference-image.mjs";
+import { ANALYSIS_DIAGRAM_MODE } from "../public/analysis-diagram-presets.js";
 
 export const USER_PROMPT_LENGTH = Object.freeze({ min: 3, max: 8000 });
 const FLUX_POST_UPSCALE_WORKFLOW = imageUpscaleWorkflow(FLUX_POST_UPSCALE_WORKFLOW_KEY);
@@ -156,6 +157,7 @@ export const MODEL_CONFIGS = Object.freeze({
     label: "Banana 2",
     qualityOptions: [],
     sizes: BANANA_2_SIZES,
+    featureSizeOverrides: { panoramaEnhancement: { "2:1": { "512": null, "2K": null, "4K": null } } },
   },
   banana21: {
     accent: "purple",
@@ -191,6 +193,7 @@ export const MODEL_CONFIGS = Object.freeze({
     formats: ["png", "jpeg", "webp"],
     id: "gpt-image-2",
     label: "GPT Image 2",
+    featureSizeOverrides: { panoramaEnhancement: { "2:1": { "4K": null } } },
     qualityOptions: ["auto", "low", "medium", "high"],
     sizes: GPT_IMAGE_SIZES,
   },
@@ -273,7 +276,7 @@ export const MODEL_CONFIGS = Object.freeze({
     defaultFormat: "png",
     defaultRatio: "4:3",
     defaultResolution: "2K",
-    description: "结构与文字遵循更稳，通用 1K/2K，全景 4K 实验档",
+    description: "结构与文字遵循更稳，全景支持 3040×1520 自定义尺寸",
     featureSizeOverrides: {
       panoramaEnhancement: {
         "2:1": { "4K": "3040x1520" },
@@ -417,7 +420,7 @@ export function normalizeImageComplexity(modelId, value) {
 export function normalizeFluxPostUpscaleInput(input, { legacy = false } = {}) {
   const hasKey = input.postUpscaleWorkflowKey !== undefined;
   const hasVersion = input.postUpscaleWorkflowVersion !== undefined;
-  const ordinary = ["free", "whiteModel", "emptyRoom", "roomRenovation", "styleTransfer", "refinedModel",
+  const ordinary = ["free", ANALYSIS_DIAGRAM_MODE, "whiteModel", "emptyRoom", "roomRenovation", "styleTransfer", "refinedModel",
     "effectEnhancement", "effectBeautification", "textureEnhancement"].includes(input.featureMode || "free");
   const enabled = input.modelKey === "aiTextureEnhancement" && ["4K", "6K"].includes(input.resolution)
     && ordinary && !isRefinedFluxReference(input);
@@ -508,6 +511,7 @@ export function createGenerationRequest(
       : panorama ? { text: panoramaNegative, mode: panoramaNegative ? "custom" : "empty-panorama" }
       : resolveAiTextureNegativePrompt(input.negativePrompt, {
       designScenario: input.designScenario,
+      featureMode: input.featureMode,
     });
     if (negativePrompt.text.length > 8000) throw Object.assign(new Error("负向提示词不能超过8000字符"), { statusCode: 400 });
     const size = `${outputDimensions.width}x${outputDimensions.height}`;

@@ -1,0 +1,202 @@
+/**
+ * [INPUT]: 依赖共享参数内距、工作台银灰令牌及 analysis-diagram-controls 的单选组和原始色块
+ * [OUTPUT]: 提供类型、风格和色板的紧凑选择器和提示词预览及键盘焦点
+ * [POS]: public 的分析图参数样式，适配工作台参数栏与首页参数弹窗
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+
+.analysis-diagram-field {
+  border: 0;
+  margin: 0;
+  min-inline-size: 0;
+  padding: 0;
+}
+
+.analysis-diagram-field + .analysis-diagram-field {
+  margin-block-start: 16px;
+}
+
+.analysis-diagram-field legend {
+  color: var(--text);
+  font-size: var(--parameter-section-heading-size, 13px);
+  font-weight: 600;
+  margin-block-end: var(--parameter-section-heading-gap, 12px);
+  padding: 0;
+}
+
+.analysis-diagram-field label {
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+  display: block;
+  min-inline-size: 0;
+  position: relative;
+}
+
+.analysis-diagram-radio {
+  block-size: 1px;
+  clip-path: inset(50%);
+  inline-size: 1px;
+  overflow: hidden;
+  pointer-events: none;
+  position: absolute;
+}
+
+:is(.analysis-diagram-choice-surface, .analysis-palette-summary) {
+  align-items: center;
+  border-radius: var(--choice-control-radius, 6px);
+  color: var(--small-ink);
+  display: grid;
+  font-size: 12px;
+  line-height: 16px;
+  min-block-size: 44px;
+  padding: 6px 8px;
+}
+
+.analysis-palette-summary,
+.analysis-palette-choice .analysis-diagram-choice-surface {
+  column-gap: 10px;
+  grid-template-columns: minmax(0, 1fr) minmax(56px, 42%) 16px;
+  padding-inline: 10px 8px;
+}
+
+.analysis-text-picker > .analysis-palette-summary,
+.analysis-text-choice .analysis-diagram-choice-surface {
+  grid-template-columns: minmax(0, 1fr) 16px;
+}
+
+.analysis-palette-summary {
+  -webkit-tap-highlight-color: transparent;
+  background: var(--panel-soft);
+  border: 1px solid var(--line);
+  cursor: pointer;
+  list-style: none;
+}
+
+.analysis-palette-summary::-webkit-details-marker {
+  display: none;
+}
+
+.analysis-palette-summary::after {
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  block-size: 6px;
+  content: "";
+  inline-size: 6px;
+  justify-self: center;
+  pointer-events: none;
+  transform: translateY(-1px) rotate(45deg);
+}
+
+.analysis-palette-picker[open] .analysis-palette-summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+
+.analysis-picker-panel {
+  border: 1px solid var(--line);
+  border-radius: var(--choice-control-radius, 6px);
+  margin-block-start: 6px;
+  max-block-size: min(258px, 45dvh);
+  overflow: auto;
+  padding: 3px;
+}
+
+.analysis-palette-swatches {
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  display: grid;
+  forced-color-adjust: none;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  min-block-size: 14px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.analysis-diagram-choice-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.analysis-diagram-radio:checked + .analysis-diagram-choice-surface {
+  background: var(--panel-soft);
+}
+
+.analysis-diagram-radio:checked + .analysis-diagram-choice-surface::after {
+  block-size: 9px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  content: "";
+  inline-size: 5px;
+  justify-self: center;
+  pointer-events: none;
+  transform: translateY(-1px) rotate(45deg);
+}
+
+.analysis-aux-details {
+  color: var(--small-ink);
+  font-size: 12px;
+  margin-block-start: 8px;
+  min-inline-size: 0;
+}
+
+.analysis-aux-details > summary {
+  -webkit-tap-highlight-color: transparent;
+  align-content: center;
+  cursor: pointer;
+  min-block-size: 44px;
+}
+
+.analysis-aux-details > summary:focus-visible,
+.analysis-palette-summary:focus-visible,
+.analysis-diagram-radio:focus-visible + .analysis-diagram-choice-surface {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+
+.analysis-prompt-text {
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.analysis-prompt-copy {
+  background: var(--panel-soft);
+  border: 1px solid var(--line);
+  border-radius: var(--choice-control-radius, 6px);
+  color: var(--text);
+  cursor: pointer;
+  margin-block-start: 6px;
+  min-block-size: 44px;
+  padding-inline: 10px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .analysis-palette-summary:hover,
+  .analysis-diagram-field label:hover > .analysis-diagram-radio:not(:checked) + .analysis-diagram-choice-surface {
+    background: var(--surface-hover);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .analysis-diagram-choice-surface {
+    transition: background-color 150ms ease-out, color 150ms ease-out;
+  }
+
+  .analysis-palette-summary {
+    transition: background-color 150ms ease-out, transform 150ms ease-out;
+  }
+
+  .analysis-palette-summary:active {
+    transform: scale(0.97);
+  }
+}
+
+@media (forced-colors: active) {
+  .analysis-diagram-radio:checked + .analysis-diagram-choice-surface {
+    outline: 1px solid Highlight;
+  }
+
+  .analysis-diagram-radio:focus-visible + .analysis-diagram-choice-surface {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+}

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖美化/白模纯词光影功能守卫、GPT打光及独立飞书Prompt准备服务、光影转换双图/独立Prompt、R5_4全景专用客户端及可注入的飞书光影槽读取器、独立质感增强Prompt读取与共享工作流、模型/批次契约、OneAPI客户端和注入目录/同步调度
- * [OUTPUT]: 提供各功能生成路由、自由生图实际送模提示词、打光快照、光影准入及模型权限与飞书校验
+ * [INPUT]: 依赖分析图色板及单底图请求合同、美化/白模纯词光影功能守卫、GPT打光及独立飞书Prompt准备服务、光影转换双图/独立Prompt、R5_4全景专用客户端及可注入的飞书光影槽读取器、独立质感增强Prompt读取与共享工作流、模型/批次契约、OneAPI客户端和注入目录/同步调度
+ * [OUTPUT]: 提供各功能生成路由、自由生图和分析图实际送模提示词、逐图色板快照、打光快照、光影准入及模型权限与飞书校验
  * [POS]: src 的日常生图应用服务，从 HTTP 入口拆出 Provider 与工作流编排
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -28,6 +28,8 @@ import { executeLightingTransferWorkflow } from "./lighting-transfer-workflow.mj
 import { executeWhiteModelWorkflow } from "./white-model-workflow.mjs";
 import { assertWhiteModelLightingFeature } from "./white-model-lighting.mjs";
 import { assertEffectBeautificationLightingFeature } from "./effect-beautification-lighting.mjs";
+import { ANALYSIS_DIAGRAM_MODE } from "../public/analysis-diagram-presets.js";
+import { ANALYSIS_DIAGRAM_ARCHIVE_FEATURE, assertAnalysisDiagramFeature, createAnalysisDiagramRequest } from "./analysis-diagram.mjs";
 
 export function createGenerationService({
   getSessionModelCatalog,
@@ -54,12 +56,7 @@ export function createGenerationService({
   scheduleGenerationSync,
   archiveImageUpscale = false,
 }) {
-  async function executeFree(input) {
-    assertWhiteModelLightingFeature(input, "free");
-    assertEffectBeautificationLightingFeature(input, "free");
-    const generation = createGenerationRequest({ ...input, featureMode: "free" }, {
-      preferSourceAspect: input.ratioMode === "auto",
-    });
+  async function executeImageGeneration(input, generation, workflow) {
     const client = imageClientForModel(input.modelKey);
     const startedAt = Date.now();
     const result = await client.generateImage(generation.request);
@@ -90,7 +87,7 @@ export function createGenerationService({
       sourcePrompt: String(input.prompt || "").trim(),
       workflow: {
         ...normalizeGenerationBatch(input),
-        feature: "free-image-generation",
+        ...workflow,
         provider: generation.provider,
         ...(generation.workflowMetadata || {}),
         ...(result.metadata || {}),
@@ -109,6 +106,16 @@ export function createGenerationService({
         transport: result.transport,
       },
     };
+  }
+
+  async function executeFree(input) {
+    assertWhiteModelLightingFeature(input, "free");
+    assertEffectBeautificationLightingFeature(input, "free");
+    assertAnalysisDiagramFeature(input, "free");
+    const generation = createGenerationRequest({ ...input, featureMode: "free" }, {
+      preferSourceAspect: input.ratioMode === "auto",
+    });
+    return executeImageGeneration(input, generation, { feature: "free-image-generation" });
   }
 
   async function executeRefined(input) {
@@ -191,6 +198,13 @@ export function createGenerationService({
     const input = { ...requestInput, featureMode };
     assertWhiteModelLightingFeature(input, featureMode);
     assertEffectBeautificationLightingFeature(input, featureMode);
+    assertAnalysisDiagramFeature(input, featureMode);
+    if (featureMode === ANALYSIS_DIAGRAM_MODE) {
+      const generation = createAnalysisDiagramRequest(input);
+      return executeImageGeneration(input, generation, {
+        feature: ANALYSIS_DIAGRAM_ARCHIVE_FEATURE, ...generation.analysis,
+      });
+    }
     if (featureMode === "imageRelight") {
       const imageClient = imageClientForModel(input.modelKey || RELIGHT_MODEL_KEY);
       return executeImageRelight(input, { imageClient, onProgress: options.onProgress,

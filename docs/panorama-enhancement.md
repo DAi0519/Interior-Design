@@ -1,11 +1,27 @@
 <!--
 [INPUT]: 依赖楚雄FastFlux2全景工作流、飞书默认Prompt/独立光影槽规则及共享卡片、Main/Beta共享服务与冻结归档合同
-[OUTPUT]: 提供全景 2:1 模型规格、主工作台与 Beta 准入、历史共享卡片交接与全景提示词合同
+[OUTPUT]: 提供全景 2:1 目标像素、实际成图证据、主工作台与 Beta 准入、历史共享卡片交接与全景提示词合同
 [POS]: docs 的全景图美化与光影转换使用入口，与精模双图渲染说明分工
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
 
 # 全景图美化与光影转换
+
+## 2026-12-02 全景分辨率核查
+
+主工作台和 Beta 以宽×高显示全景请求尺寸，混选时显示各模型的目标像素。主工作台成图卡从原图读取实际像素，并单列请求尺寸。Beta 飞书「尺寸」来自成品附件。新任务校验所选档位，旧任务的生成参数和结果附件可继续读取。
+
+| 模型 | 当前全景目标 | 实图证据 |
+| --- | --- | --- |
+| Banana 2 | 1440×720 | Beta 50 张请求 2K 的成品均为 1440×720，请求 4K 的批次也降档。直接请求 1440×720 未找到归档。移除 2K、4K 和无实图证据的 512。 [Beta 2K 成品](https://lq9n5lvfn2i.feishu.cn/base/ORwJbt5EYauNORsrhqJcpetLnEb?table=tblrue5KUj7VNDD2&record=reczz28gCMMvKtAQ) |
+| GPT Image 2 | 1536×768、2048×1024 | Beta 最近 50 张 2K 都是 2048×1024，1536×768 未找到实图。历史 4K 回落至约 1774×887，移除该档。 [Beta 4K 成品](https://lq9n5lvfn2i.feishu.cn/base/ORwJbt5EYauNORsrhqJcpetLnEb?table=tblrue5KUj7VNDD2&record=reczz28MqqtMcXVz) |
+| GPT Image 2.6 Sunburst | 1536×768、2880×1440、3840×1920 | 12 月 1 日三档实图与请求一致。 [回包说明](gpt26-integration.md) |
+| Seedream 5.0 Lite | 2880×1440、4352×2176、5760×2880 | 4K 有两次 5760×2880 回包。2K 和 3K 为配置目标，未找到全景原件验证。 [全景直跑](../outputs/panorama-seam-3x3-20261119/review.md) |
+| Seedream 5.0 Pro | 1440×720、2880×1440、3040×1520 | Beta 各有 50 张匹配后两档。原「4K」以 3040×1520 显示，保留内部键供旧任务读取。1440×720 未找到实图。 [自定义尺寸成品](https://lq9n5lvfn2i.feishu.cn/base/ORwJbt5EYauNORsrhqJcpetLnEb?table=tblrue5KUj7VNDD2&record=reczz28gcHoWrc2X) |
+| Seedream 5.5 | 1440×720、2880×1440 | 两档均有原生图生图。 [1K 回执](../outputs/seedream55-integration-20261119/live-edit-receipt.json) · [2K 六张全景](../outputs/panorama-seedream55-seam-stability-20261119/review.md) |
+| Flux2 Klein | 原图尺寸 | Beta 419 张成功成品与参考图像素一致。 [归档样本](https://lq9n5lvfn2i.feishu.cn/base/ORwJbt5EYauNORsrhqJcpetLnEb?table=tblrue5KUj7VNDD2&record=reczz28bo7Cnp1vh) |
+
+本机日常入口 4192 已从开发目录重载。运行目录回读核对七款模型，浏览器确认主工作台 Seedream 5.0 Pro 显示 3040×1520、Beta Banana 2 仅显示 1440×720，2328 项回归通过。本次核查使用历史实图和回执。
 
 ## 2026-12-01 模型规格
 

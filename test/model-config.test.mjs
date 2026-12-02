@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、src/model-config.mjs 请求构造器，以及浏览器出图模型目录与 Provider 能力解释器
- * [OUTPUT]: 验证十一个 OneAPI 模型和 Flux 工作流的目录、Seedream 5.5 独立身份、Banana Pro preview 与尺寸准入、GPT 质量、思考强度和 Sunburst 专属全景档、Seedream Pro 全景 4K 实验档、单图工作流与数量提示及 KS 后置超分尺寸合同
+ * [OUTPUT]: 验证十一个 OneAPI 模型和 Flux 工作流的目录、Seedream 5.5 独立身份、Banana Pro preview 与尺寸准入、GPT 质量、思考强度和 Sunburst 专属全景档、Seedream Pro 全景自定义像素标签、单图工作流与数量提示及 KS 后置超分尺寸合同
  * [POS]: test 的模型参数契约测试，不触发任何真实图片生成或公司额度消耗
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -711,7 +711,7 @@ test("Seedream 5.0 Pro 使用独立 ID 与 1K/2K 像素合同", () => {
   assert.equal(generation.request.size, "1440x720");
 });
 
-test("Seedream 5.0 Pro 仅在全景图美化开放 3040x1520 的 4K 实验档", () => {
+test("Seedream 5.0 Pro 仅在全景图美化开放 3040x1520 并显示实际请求规格", () => {
   const model = publicModelCatalog().find((entry) => entry.key === "seedream5Pro");
   const controls = sizeControlState({
     currentRatio: "2:1",
@@ -723,9 +723,9 @@ test("Seedream 5.0 Pro 仅在全景图美化开放 3040x1520 的 4K 实验档", 
     sourceImage: { height: 1000, width: 2000 },
   });
   assert.deepEqual(controls.resolutionOptions, [
-    { label: "1K", value: "1K" },
-    { label: "2K", value: "2K" },
-    { label: "4K", value: "4K" },
+    { label: "1440×720", value: "1K" },
+    { label: "2880×1440", value: "2K" },
+    { label: "3040×1520", value: "4K" },
   ]);
   assert.equal(sizeSummary({
     featureMode: "panoramaEnhancement",

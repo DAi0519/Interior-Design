@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖家具宣传图的当前及历史场景、拍摄参数和共享模型 2K 画幅约定
- * [OUTPUT]: 提供三个可选场景、极简影棚默认值、历史场景及共用拍摄与画幅选项
+ * [OUTPUT]: 提供三个可选场景、景观户外场景 ID、极简影棚默认值、历史场景及共用拍摄与画幅选项
  * [POS]: public 的家具宣传图公开能力合同，由独立工作区和服务端共用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -8,11 +8,12 @@
 export const FURNITURE_SHOWCASE_MODE = "furnitureShowcase";
 export const FURNITURE_SHOWCASE_LABEL = "家具宣传图";
 export const FURNITURE_FALLBACK_SCENE = "minimal_studio";
+export const FURNITURE_LANDSCAPE_OUTDOOR_SCENE = "landscape_outdoor";
 
 export const FURNITURE_ACTIVE_SCENES = Object.freeze([
   { id: FURNITURE_FALLBACK_SCENE, label: "极简影棚", group: "indoor", description: "极致纯粹光影" },
   { id: "indoor_life", label: "室内生活", group: "indoor", description: "富有生活气息" },
-  { id: "natural_outdoors", label: "自然户外", group: "outdoor", description: "富有野趣跟休闲感" },
+  { id: FURNITURE_LANDSCAPE_OUTDOOR_SCENE, label: "景观户外", group: "outdoor", description: "经设计的露天景观空间" },
 ].map(Object.freeze));
 
 function legacyScene(id, label, group) {
@@ -21,6 +22,8 @@ function legacyScene(id, label, group) {
 
 export const FURNITURE_SCENES = Object.freeze([
   ...FURNITURE_ACTIVE_SCENES,
+  Object.freeze({ id: "semi_outdoor", label: "半室外", group: "outdoor" }),
+  Object.freeze({ id: "natural_outdoors", label: "自然户外", group: "outdoor" }),
   legacyScene("sunlit_living_room", "暖阳客厅", "indoor"),
   legacyScene("modern_apartment", "现代公寓", "indoor"),
   legacyScene("wood_dining_room", "原木餐厅", "indoor"),

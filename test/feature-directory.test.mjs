@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、node:fs 与生图工作台入口/主题 CSS、共享画布控件样式
- * [OUTPUT]: 验证静态首页、默认目录、底栏、生成记录、参数草稿、精模分区、画布退场与参数栏展开箭头
+ * [OUTPUT]: 验证静态首页、默认目录和分析图归组、底栏、生成记录、参数草稿、精模分区、画布退场与参数栏展开箭头
  * [POS]: test 的生图工作台信息架构回归测试，不创建 DOM 或发送请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -11,7 +11,7 @@ import test from "node:test";
 import { bindFeatureDrafts } from "../public/app-config-controls.js";
 import { bindHomeComposerFeatures } from "../public/home-image-chat.js";
 
-test("功能只在四组内嵌目录中出现一次，家具宣传图与添加人物/宠物归AI渲染", async () => {
+test("功能在四组目录中各出现一次，分析图归AI设计，家具宣传图与添加人物/宠物归AI渲染", async () => {
   const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
   const directory = html.match(/<nav id="featureModeList"[\s\S]*?<\/nav>/)?.[0] || "";
 
@@ -21,12 +21,13 @@ test("功能只在四组内嵌目录中出现一次，家具宣传图与添加�
     assert.ok(directory.includes(`id="ai${key}Features" class="feature-directory-items"`));
   }
   const modes = [...html.matchAll(/data-feature-mode="([^"]+)"/g)].map(match => match[1]);
-  assert.equal(modes.length, 22);
+  assert.equal(modes.length, 23);
   assert.equal(new Set(modes).size, modes.length);
   const designGroup = directory.match(/<section[^>]*aria-labelledby="aiDesignTitle"[\s\S]*?<\/section>/)?.[0] || "";
   assert.deepEqual([...designGroup.matchAll(/data-feature-mode="([^"]+)"/g)].map((match) => match[1]), [
-    "housePlanLayout", "emptyRoom", "roomRenovation", "styleTransfer",
+    "housePlanLayout", "analysisDiagram", "emptyRoom", "roomRenovation", "styleTransfer",
   ]);
+  assert.match(designGroup, /data-feature-mode="analysisDiagram"[^>]*>分析图<\/button>/);
   assert.match(directory, /data-feature-mode="effectBeautification"[^>]*>效果图美化<\/button>/);
   assert.match(directory, /data-feature-mode="effectEnhancement"[^>]*>效果图氛围转换<\/button>/);
   assert.match(directory, /data-feature-mode="textureEnhancement"[^>]*>质感增强<\/button>/);

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 model-capabilities 的按功能、全景准入及精模Flux双图尺寸合同、共享多角度尺寸、公开模型目录与 Beta 当前功能/尺寸选择
- * [OUTPUT]: 提供包含人宠合成等任务的功能目录与旧进程门禁、逐样本后置KS预检、目录驱动的分辨率与全景2:1/R5_4原尺寸隔离
+ * [OUTPUT]: 提供包含人宠合成等任务的功能目录与旧进程门禁、逐样本后置KS预检、目录驱动的分辨率、全景逐模型目标像素与R5_4原尺寸
  * [POS]: public 的 Beta 功能与模型纯规则层，供页面编排、持久配置和测试复用，不读取 DOM 或图片正文
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -77,15 +77,14 @@ export function betaSizeOptions({ models, featureMode, refinedLighting, currentR
     : ratioOptions.some((option) => option.value === currentRatio) ? currentRatio
       : automatic ? "auto" : models[0]?.defaultRatio;
   const effectiveRatio = ratio === "auto" ? models[0]?.defaultRatio : ratio;
-  const resolutionSets = models.map((model) => sizeControlState({
+  const controls = models.map((model) => sizeControlState({
     currentRatio: effectiveRatio,
-    currentResolution,
     featureMode, refinedLighting,
     model,
-    preserveResolution: true,
     ratioMode: "manual",
     sourceImage: null,
-  }).resolutionOptions.map((option) => option.value));
+  }));
+  const resolutionSets = controls.map(({ resolutionOptions }) => resolutionOptions.map(({ value }) => value));
   const commonResolutions = intersection(resolutionSets);
   const resolutions = commonResolutions.length ? commonResolutions : [...new Set(resolutionSets.flat())];
   return {
@@ -94,6 +93,12 @@ export function betaSizeOptions({ models, featureMode, refinedLighting, currentR
     ratioOptions,
     resolution: resolutions.includes(currentResolution) ? currentResolution : resolutions.includes(models[0]?.defaultResolution) ? models[0]?.defaultResolution : resolutions[0],
     resolutionOptions: resolutions.map((value) => {
+      if (panorama) {
+        const sizes = controls.map(({ resolution, resolutionOptions }) =>
+          (resolutionOptions.find(option => option.value === value)
+            || resolutionOptions.find(option => option.value === resolution))?.label);
+        return { label: [...new Set(sizes.filter(Boolean))].join(" / "), value };
+      }
       const post = models.find(model => model.postUpscale?.[value])?.postUpscale[value];
       return { label: value === "original" ? "原图尺寸 · R5_4 全景" : post
         ? `${value} · ${models.length > 1 ? "Flux " : ""}${post.sourceResolution}→${post.workflowLabel || "攸行超分"}` : value, value };

@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 依赖主工作台主题、上传/参数/START 组件、共享模型多选与结果画廊、家具取景控制器
-[OUTPUT]: 提供家具素材、照片原图预览、GLB 机位编辑、场景及多模型出图设置、逐图飞书状态、实际生图提示词与成片参数复用
+[INPUT]: 依赖主工作台主题、上传/参数/START 组件、共享多选与结果画廊、家具取景控制器
+[OUTPUT]: 提供家具素材、照片原图预览、GLB 机位编辑、场景与模型多选及组合张数、逐图飞书状态、实际生图提示词与成片参数复用
 [POS]: public 的 AI 渲染「家具宣传图」保活工作区，支持参数与 START 迁入主工作台
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -55,12 +55,11 @@
       <section class="panel-section" aria-labelledby="furnitureSceneTitle">
         <div class="section-heading"><h2 id="furnitureSceneTitle">场景设置</h2></div>
         <div class="furniture-fields">
-          <label class="field" for="furnitureScene">
-            <span>场景</span>
-            <select id="furnitureScene" disabled>
-              <option value="minimal_studio">极简影棚</option>
-            </select>
-          </label>
+          <div class="field">
+            <span>场景 <small id="furnitureSceneComparisonHint" class="optional" hidden>可多选</small></span>
+            <div id="furnitureScene"></div>
+            <p id="furnitureSceneError" class="studio-error" role="status" hidden></p>
+          </div>
           <label id="furnitureModelViewField" class="field" for="furnitureView" hidden>
             <span>视角</span>
             <select id="furnitureView" disabled><option value="source">原图视角</option></select>
@@ -160,6 +159,6 @@
     </div>
   </section>
 </main>
-<script type="module" src="/furniture-showcase.js?v=31"></script>
+<script type="module" src="/furniture-showcase.js?v=36"></script>
 </body>
 </html>

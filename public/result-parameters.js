@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖逐图任务回执和同任务冻结的提交设置
- * [OUTPUT]: 将已记录的生成参数映射为成片面板的可读标签和值
+ * [OUTPUT]: 将生成参数映射成回执，全景保留请求像素，分析图展示冻结的类型、表现风格、色板和 HEX
  * [POS]: public 的主工作台结果参数映射层，供当前和历史成片共用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -8,6 +8,7 @@
 import { EFFECT_BEAUTIFICATION_ATMOSPHERES } from "./effect-beautification-controls.js";
 import { REFINED_LIGHTING_EXECUTION_LABELS } from "./refined-flux-reference.js";
 import { describeRefinedRender, REFINED_RENDER_TIMES, REFINED_RENDER_WEATHERS } from "./refined-render-presets.js";
+import { findAnalysisDiagramPalette, findAnalysisDiagramStyle, findAnalysisDiagramType } from "./analysis-diagram-presets.js";
 
 const DESIGN_FEATURES = new Set(["whiteModel", "emptyRoom", "roomRenovation", "styleTransfer"]);
 const DESIGN_MODES = { "smart-default": "智能默认", "style-dna": "平台风格", "style-reference": "参考图风格" };
@@ -44,6 +45,9 @@ export function generationResultParameters(result, input = {}, featureMode, spec
   const sizeMode = input.ratioMode || (request.sizeMode?.startsWith("source-") ? "auto" : request.sizeMode === "preset" ? "manual" : undefined);
   const requestedSize = typeof request.size === "string" ? request.size.replace(/\s*[x×]\s*/i, " × ") : undefined;
   const agent = result.promptAgent;
+  const analysisType = featureMode === "analysisDiagram" ? findAnalysisDiagramType(request.analysisType ?? input.analysisType) : null;
+  const analysisPalette = featureMode === "analysisDiagram" ? findAnalysisDiagramPalette(request.analysisPaletteId ?? input.analysisPaletteId) : null;
+  const analysisStyle = featureMode === "analysisDiagram" ? findAnalysisDiagramStyle(request.analysisStyleId ?? input.analysisStyleId) : null;
   const pose = metadata.pose || input.pose;
   const expansion = request.expansion;
   const expansionLabel = expansion ? [["上", expansion.top], ["右", expansion.right], ["下", expansion.bottom], ["左", expansion.left]]
@@ -53,9 +57,13 @@ export function generationResultParameters(result, input = {}, featureMode, spec
     ...(result.receiptParameters || []),
     ["画幅设置", sizeMode === "auto" ? "跟随原图" : sizeMode === "manual" ? "手动选择" : undefined],
     ["请求画幅", input.ratio && input.ratio !== specs.ratio ? input.ratio : undefined],
-    ["请求尺寸", requestedSize !== specs.size ? requestedSize : undefined],
-    ["分辨率", request.resolution || input.resolution],
+    ["请求尺寸", featureMode === "panoramaEnhancement" || requestedSize !== specs.size ? requestedSize : undefined],
+    ["分辨率", featureMode === "panoramaEnhancement" ? undefined : request.resolution || input.resolution],
     ["生成质量", request.quality || input.quality],
+    ["分析类型", request.analysisTypeLabel || analysisType?.label],
+    ["表现风格", request.analysisStyleLabel || analysisStyle?.label],
+    ["色板", request.analysisPaletteLabel || analysisPalette?.label],
+    ["色值", (request.analysisColors || analysisPalette?.colors)?.join(" · ")],
     ["设计模式", DESIGN_MODES[mode]],
     ["设计风格", namedVersion(result.style) || (DESIGN_FEATURES.has(featureMode) ? input.styleCode : undefined)],
     ["房间类型", result.roomTypeDetail || input.roomTypeDetail || result.roomType || input.roomType],

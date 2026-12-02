@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 node:fs/os/path/crypto/util、模型/空房/遮罩/打光归档真源、图片产物/尺寸/飞书 CLI、生图结果及原图/实际提交的引导图附件、已创建飞书 Base
- * [OUTPUT]: 提供主工作台独立功能归档范围、可复用的飞书字段/记录/附件I/O和强回读供独立渲染台归档消费；原始/最终Prompt及真实尺寸同步；二次编辑新标签/字段写入及历史模型标签规范化，包含光影转换/质感增强功能标签准入，二次编辑与打光独立scope校验附件，字段/token/字节双回读后成功
+ * [INPUT]: 依赖 node:fs/os/path/crypto/util、模型/空房/遮罩/打光/分析图归档真源、图片产物/尺寸/飞书 CLI、生图结果及原图/实际提交的引导图附件、已创建飞书 Base
+ * [OUTPUT]: 提供主工作台独立功能归档范围、可复用的飞书字段/记录/附件I/O和强回读供独立渲染台归档消费；分析图类型、表现风格和色板写入生成参数，表现风格写入既有风格选择字段，现有枚举支持时写分析图标签；原始/最终Prompt及真实尺寸同步；二次编辑新标签/字段写入及历史模型标签规范化，包含光影转换/质感增强功能标签准入，二次编辑与打光独立scope校验附件，字段/token/字节双回读后成功
  * [POS]: src 的飞书同步边界，将生成输入、模型选择与实际出图结果归档成一条 Base 记录
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -29,6 +29,7 @@ import { MULTI_ANGLE_ARCHIVE_FIELDS, MULTI_ANGLE_ARCHIVE_MODEL_LABELS, MULTI_ANG
 import { IMAGE_OUTPAINT_ARCHIVE_MODEL_LABELS } from "./image-outpaint-archive.mjs";
 import { IMAGE_MASK_FILL_ARCHIVE_FIELDS, IMAGE_MASK_FILL_ARCHIVE_FEATURE_LABEL, IMAGE_MASK_FILL_ARCHIVE_MODEL_LABEL, IMAGE_MASK_FILL_ARCHIVE_MODE_LABELS, maskFillRecordFields } from "./image-mask-fill-archive.mjs";
 import { IMAGE_RELIGHT_ARCHIVE_FEATURE_LABEL, relightArchiveManifest } from "./image-relight-archive.mjs";
+import { ANALYSIS_DIAGRAM_ARCHIVE_FEATURE, ANALYSIS_DIAGRAM_ARCHIVE_LABEL } from "./analysis-diagram.mjs";
 
 export const LARK_SYNC_CONFIG = Object.freeze({
   baseToken:
@@ -111,9 +112,12 @@ function furnitureSelectionText(selection) {
     .filter(Boolean).join("；");
 }
 
-function workflowRecordFields(workflow) {
+function workflowRecordFields(workflow, featureOptions) {
   if (!workflow) return {};
-  const feature = workflowFeatureLabel(workflow);
+  const analysis = workflow.feature === ANALYSIS_DIAGRAM_ARCHIVE_FEATURE;
+  const feature = analysis
+    ? featureOptions.includes(ANALYSIS_DIAGRAM_ARCHIVE_LABEL) ? ANALYSIS_DIAGRAM_ARCHIVE_LABEL : null
+    : workflowFeatureLabel(workflow);
   const renderMode = RENDER_MODE_LABELS[workflow.renderMode];
   const roomType = normalizeEmptyRoomType(workflow.roomType);
   const roomTypeDetail = roomType === "其他"
@@ -124,9 +128,10 @@ function workflowRecordFields(workflow) {
   const styleName = String(workflow.styleName || "").trim();
   const selectionName = String(workflow.selectionName || "").trim();
   const styleVersion = Number(workflow.styleVersion);
-  const styleSelection = styleName && Number.isInteger(styleVersion)
-    ? `${styleName} · v${styleVersion}`
-    : styleName || selectionName;
+  const styleSelection = analysis
+    ? String(workflow.analysisStyleLabel || "").trim()
+    : styleName && Number.isInteger(styleVersion) ? `${styleName} · v${styleVersion}`
+      : styleName || selectionName;
 
   return {
     ...(feature ? { "功能": feature } : {}),
@@ -145,6 +150,7 @@ function workflowRecordFields(workflow) {
 export function buildRecordFields({
   actualSize,
   durationMs,
+  featureOptions = [],
   finalPrompt,
   modelLabel,
   preview,
@@ -161,10 +167,13 @@ export function buildRecordFields({
     transport: preview.transport || "images-generations",
     ...(workflow ? { workflow } : {}),
   };
+  const title = workflow?.feature === ANALYSIS_DIAGRAM_ARCHIVE_FEATURE
+    ? [ANALYSIS_DIAGRAM_ARCHIVE_LABEL, workflow.analysisTypeLabel, workflow.analysisPaletteLabel].filter(Boolean).join(" · ")
+    : finalPrompt || workflowFeatureLabel(workflow) || "";
 
   return {
-    "标题": titleFromPrompt(finalPrompt || workflowFeatureLabel(workflow) || ""),
-    ...workflowRecordFields(workflow),
+    "标题": titleFromPrompt(title),
+    ...workflowRecordFields(workflow, featureOptions),
     ...multiAngleRecordFields(workflow),
     ...maskFillRecordFields(workflow),
     "生图模型": workflow?.feature === "image-mask-fill" && modelLabel === "Flux2 Klein 9B · 遮罩填充"
@@ -504,13 +513,16 @@ export async function syncGenerationToLark(input, config = LARK_SYNC_CONFIG, { r
   try {
     const maskFill = input.workflow?.feature === "image-mask-fill";
     const relight = input.workflow?.feature === "image-relight";
+    const analysis = input.workflow?.feature === ANALYSIS_DIAGRAM_ARCHIVE_FEATURE;
     const readback = maskFill || relight;
     const label = relight ? "打光" : "遮罩";
-    const schema = readback ? await verifyLarkSyncSchema(config, { scope: maskFill ? "imageMaskFill" : "imageRelight", run }) : null;
+    const scope = maskFill ? "imageMaskFill" : relight ? "imageRelight" : null;
+    const schema = readback || analysis ? await verifyLarkSyncSchema(config, { scope, run }) : null;
     const resultBytes = await loadImageBytes(input.resultImage.url);
     const manifest = maskFill ? await maskFillManifest(input, resultBytes) : relight ? relightArchiveManifest(input, resultBytes) : null;
     const fields = buildRecordFields({
       ...input,
+      ...(analysis ? { featureOptions: schema.featureOptions } : {}),
       ...(readback ? { workflow: { ...input.workflow, outputSha256: manifest["结果图"][0].sha256, attachmentManifest: manifest } } : {}),
       actualSize: actualImageSize(resultBytes),
     });

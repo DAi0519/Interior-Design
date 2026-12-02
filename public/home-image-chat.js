@@ -1,16 +1,16 @@
 /**
  * [INPUT]: 依赖首页首帧、共享功能目录、当前功能的原图与参数、原生画布停用及同源工作区输入挂载和任务
- * [OUTPUT]: 提供单行底栏、宽度适配的原参数快捷项、手机规格、按需画布、原图预览与删除以及按任务展示的生成记录。从结果卡恢复自由生图模型和输入正文。
+ * [OUTPUT]: 提供单行底栏、宽度适配的原参数快捷项、手机规格、按需画布、原图预览与删除以及按任务展示的生成记录。分析图复用原表单，包括类型、色板与补充要求。
  * [POS]: public 的首页生图视图，由 app.js 注入同一套自由生图能力
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { fillSelect } from "./workbench-utils.js";
-import { bindHomeChatParameters } from "./home-image-chat-parameters.js?v=11";
+import { bindHomeChatParameters } from "./home-image-chat-parameters.js?v=13";
 import { bindHomeNativeTools } from "./home-image-chat-native-tools.js?v=10";
 import { bindHomeImageCamera } from "./home-image-chat-camera.js?v=8";
 import { bindHomeCanvasPanel } from "./home-image-chat-canvas-panel.js";
 import { bindHomeWorkspaceInputs } from "./home-image-chat-workspace-inputs.js?v=13";
-import { bindEmbeddedWorkspaceQuickParameters } from "./workspace-quick-parameters.js?v=15";
+import { bindEmbeddedWorkspaceQuickParameters } from "./workspace-quick-parameters.js?v=16";
 import { bindResultImageViewer } from "./result-image-viewer.js?v=4";
 import { bindHomeChatToolbar } from "./home-image-chat-toolbar.js?v=3";
 

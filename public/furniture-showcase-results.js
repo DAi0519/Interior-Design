@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖家具任务的冻结参数、逐图模型和飞书回执、共享成图卡片与画廊、家具场景和机位合同
- * [OUTPUT]: 提供可用张数、按提交顺序的成片及失败卡片，逐图展示实际模型、规格和提示词，支持下载、归档、对比和复用
+ * [INPUT]: 依赖家具任务的冻结参数、逐图场景和模型、各场景送模回执及共享成图卡片与画廊
+ * [OUTPUT]: 提供可用张数、按提交顺序的成片及失败卡片，逐图展示实际场景、模型、规格和提示词，支持下载、归档、对比和复用
  * [POS]: public 的家具成片显示，由家具工作区传入任务快照与场景、机位和模型文案
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -9,6 +9,11 @@ import { comparisonMedia, prepareBrowserImageDownload } from "./generation-resul
 import { createImageResultCard, resultOutputSpecs, showResultGallery } from "./result-receipt.js";
 import { furnitureCameraLabel, furniturePhotoTargetLabel } from "./furniture-showcase-camera.js";
 import { FURNITURE_COMPOSITIONS, FURNITURE_LIGHTING, FURNITURE_SCENES } from "./furniture-showcase-config.js";
+
+const hasMultipleScenes = request => request.scenes?.length > 1;
+const optionLabel = (options, id) => options.find(option => option.id === id)?.label;
+const sceneLabel = ({ scene, resolvedScene }) =>
+  optionLabel(FURNITURE_SCENES, resolvedScene) ?? optionLabel(FURNITURE_SCENES, scene);
 
 export function bindFurnitureCount(field, select) {
   let allowed = [];
@@ -31,35 +36,41 @@ export function furnitureOutputs(result, request, readUrl) {
   const images = result?.images ?? [];
   const total = request.totalImages ?? request.imageCount ?? images.length + (result?.failures?.length ?? 0);
   const batchMetadata = result?.upstream?.metadata;
+  const multiScene = hasMultipleScenes(request);
   return images.map((image, index) => {
     const url = readUrl(image.url);
     if (!url) throw new Error("任务结果缺少可展示的成片。");
-    const { modelKey, model, modelLabel, quality } = image;
+    const { modelKey, model, modelLabel, quality, scene, resolvedScene } = image;
+    const sceneReceipt = result?.sceneReceipts?.[resolvedScene ?? scene];
+    const director = multiScene || sceneReceipt ? sceneReceipt?.director : batchMetadata?.director;
     const { actualOutputWidth, actualOutputHeight, requestedSize } = image.upstream?.metadata ?? batchMetadata ?? {};
     const size = actualOutputWidth > 0 && actualOutputHeight > 0 ? `${actualOutputWidth} × ${actualOutputHeight}` : undefined;
     const durationMs = image.durationMs ?? (total === 1 ? result.durationMs : null);
     const comparisonSource = result?.comparisonImages?.[modelKey]?.dataUrl;
     const comparisonUrl = comparisonSource && readUrl(comparisonSource);
     return { url, index: image.index ?? index + 1, size, durationMs, sync: image.sync,
-      modelKey, model, modelLabel, quality: quality === undefined ? request.quality : quality,
+      scene, resolvedScene, modelKey, model, modelLabel, quality: quality === undefined ? request.quality : quality,
       comparisonImage: comparisonUrl ? { dataUrl: comparisonUrl } : undefined,
       requestedSize: requestedSize ?? batchMetadata?.requestedSize, sourceFileName: batchMetadata?.fileName,
-      directorPromptVersion: batchMetadata?.director?.asset?.version };
+      prompt: multiScene ? sceneReceipt?.prompt : sceneReceipt?.prompt ?? batchMetadata?.prompt,
+      directorModelLabel: director?.model?.label, directorPromptVersion: director?.asset?.version };
   });
 }
 
 function furnitureReceiptParameters(request, output) {
-  const optionLabel = (options, id) => options.find(option => option.id === id)?.label;
-  const scene = optionLabel(FURNITURE_SCENES, request.resolvedScene) || optionLabel(FURNITURE_SCENES, request.scene);
+  const scene = sceneLabel(output) ?? (!hasMultipleScenes(request) ? sceneLabel(request) : undefined);
   const camera = furniturePhotoTargetLabel(request.cameraPose) || furnitureCameraLabel(request.view, request.viewHeight);
   const sourceKind = { image: "图片", model: "GLB 模型" }[request.sourceKind];
   const requestedSize = output.requestedSize?.replace("x", " × ");
+  const multiScene = hasMultipleScenes(request);
+  const multiModel = request.modelKeys?.length > 1;
+  const countLabel = multiScene && multiModel ? "每组张数" : multiScene ? "每场景张数" : multiModel ? "每模型张数" : "生成张数";
   return [["素材来源", sourceKind], ["参考图", output.sourceFileName], ["场景", scene], ["镜头", camera],
     ["正面偏移", sourceKind === "GLB 模型" && Number.isFinite(request.front) ? `${request.front}°` : undefined],
     ["构图", optionLabel(FURNITURE_COMPOSITIONS, request.composition)], ["细节目标", request.detailTarget],
     ["光照", optionLabel(FURNITURE_LIGHTING, request.lighting)],
-    [request.modelKeys?.length > 1 ? "每模型张数" : "生成张数", request.imageCount],
-    ["推理模型", request.directorModelLabel || request.directorModelKey],
+    [countLabel, request.imageCount],
+    ["推理模型", output.directorModelLabel || request.directorModelLabel || request.directorModelKey],
     ["导演提示词版本", output.directorPromptVersion != null ? `v${output.directorPromptVersion}` : undefined],
     ["补充要求", request.requirements], ["请求尺寸", requestedSize !== output.size ? requestedSize : undefined]];
 }
@@ -81,14 +92,20 @@ export function bindFurnitureResultGallery(root, { viewer, modelLabel, createSyn
     return output.modelLabel || modelLabel(output.modelKey || output.model ? output : request);
   }
 
+  function cardIdentity(request, output) {
+    const scene = hasMultipleScenes(request) ? sceneLabel(output) : undefined;
+    return [scene, resultModelLabel(request, output)].filter(Boolean);
+  }
+
   async function download(button, errorNote, result, output) {
     if (button.hasAttribute("aria-busy")) return;
     button.setAttribute("aria-busy", "true");
     errorNote.hidden = true;
     try {
-      const model = resultModelLabel(result.request, output);
+      const identity = cardIdentity(result.request, output);
+      if (result.total > 1) identity.push(output.index);
       const { objectUrl, fileName } = await prepareBrowserImageDownload({
-        imageUrl: output.url, modelLabel: result.total > 1 ? `${model}-${output.index}` : model,
+        imageUrl: output.url, modelLabel: identity.join("-"),
         outputFormat: result.request.outputFormat || "png",
       });
       const link = element("a");
@@ -108,7 +125,9 @@ export function bindFurnitureResultGallery(root, { viewer, modelLabel, createSyn
 
   function outputCard(result, output) {
     const image = element("img");
-    image.alt = result.total > 1 ? `第 ${output.index} 张家具宣传图` : "生成的家具宣传图";
+    const title = cardTitle(result, output);
+    image.alt = hasMultipleScenes(result.request) ? title
+      : result.total > 1 ? `第 ${output.index} 张家具宣传图` : "生成的家具宣传图";
     image.src = output.url;
     const comparison = output.comparisonImage ?? result.comparisonImage;
     const { media, toggle } = comparisonMedia(image, comparison, image.alt, false, true);
@@ -155,8 +174,9 @@ export function bindFurnitureResultGallery(root, { viewer, modelLabel, createSyn
     const request = { ...result.request, quality: output.quality };
     const specs = resultOutputSpecs({ request, image: { url: output.url } });
     specs.size = output.size;
-    const card = createImageResultCard(doc, { media, title: cardTitle(result, output), modelLabel: resultModelLabel(request, output),
-      duration, actions, prompt: result.prompt, specs, parameters: furnitureReceiptParameters(request, output) });
+    const prompt = hasMultipleScenes(request) ? output.prompt : output.prompt ?? result.prompt;
+    const card = createImageResultCard(doc, { media, title, modelLabel: resultModelLabel(request, output),
+      duration, actions, prompt, specs, parameters: furnitureReceiptParameters(request, output) });
     const caption = card.querySelector(".result-receipt");
     captions.push({ output, title: caption.querySelector(".result-card-title strong") });
     caption.append(errorNote);
@@ -165,8 +185,8 @@ export function bindFurnitureResultGallery(root, { viewer, modelLabel, createSyn
 
   function failedTitle(result, failure) {
     const title = `第 ${failure.index} 张失败`;
-    return failure.modelLabel || failure.modelKey || failure.model
-      ? `${resultModelLabel(result.request, failure)} · ${title}` : title;
+    if (!(hasMultipleScenes(result.request) || failure.modelLabel || failure.modelKey || failure.model)) return title;
+    return [...cardIdentity(result.request, failure), title].join(" · ");
   }
 
   function failedCard(result, failure) {
@@ -180,8 +200,9 @@ export function bindFurnitureResultGallery(root, { viewer, modelLabel, createSyn
   }
 
   function cardTitle(result, output) {
-    const model = resultModelLabel(result.request, output);
-    return result.total > 1 ? `${model} · 第 ${output.index} 张` : model;
+    const identity = cardIdentity(result.request, output);
+    if (result.total > 1) identity.push(`第 ${output.index} 张`);
+    return identity.join(" · ");
   }
 
   function refreshMetadata() {

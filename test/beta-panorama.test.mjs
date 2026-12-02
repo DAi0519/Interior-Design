@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、sharp 真实图片夹具、Beta 样本/批次/归档边界、独立全景工作流、飞书规则冻结夹具、共享设计模式判定和浏览器模型尺寸规则
- * [OUTPUT]: 提供全景真实2:1、ID惰性取图、多光影逐样本模型展开/计数/标签/身份冻结、GPT2.6 Sunburst和Seedream 5.5的2:1准入、Flare/Banana 2.1/Pro非2:1阻断、冻结Prompt版本、重试归档、Seedream全景4K与全景Flux触发词最前请求合同
+ * [OUTPUT]: 提供全景真实2:1、ID惰性取图、多光影逐样本模型展开/计数/标签/身份冻结、GPT2.6 Sunburst和Seedream 5.5的2:1准入、Flare/Banana 2.1/Pro非2:1阻断、冻结Prompt版本、重试归档、Seedream全景4K、全景像素文案、混选回退与抑制降档规格与全景Flux触发词最前请求合同
  * [POS]: test 的 Beta 全景跨层合同测试，使用内存 Store/模型替身，不调用真实模型或飞书
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -14,8 +14,9 @@ import { betaConfigSnapshot, buildBetaRunFields } from "../src/beta-base.mjs";
 import { createBetaRunnerService } from "../src/beta-runner.mjs";
 import { normalizeBetaSampleImage } from "../src/beta-sample-store.mjs";
 import { executeEffectRenderEnhancementWorkflow as executeWorkflow } from "../src/effect-render-enhancement-workflow.mjs";
-import { publicModelCatalog } from "../src/model-config.mjs";
+import { createGenerationRequest, publicModelCatalog } from "../src/model-config.mjs";
 import { adaptGenerationInputForModel } from "../public/generation-batch.js";
+import { sizeControlState } from "../public/model-capabilities.js";
 import { isEmptyRoomDesign } from "../public/room-renovation.js";
 import { panoramaItemsForSelection, panoramaLightingRequestSelection } from "../public/generation-task-request.js";
 import { preparePanoramaLightingInput as prepareLighting } from "../src/panorama-lighting.mjs";
@@ -193,7 +194,9 @@ test("全景 ID 批次入队不取原图，固定 2:1 和独立版本进入每�
   assert.deepEqual(queue.snapshots.at(-1).stages, { generated: modelKeys.length, synced: modelKeys.length });
 });
 
-test("无全景尺寸的模型与未冻结版本在入队前失败，零下载零生成", async () => {
+test("无全景尺寸的模型、档位与未冻结版本在入队前失败，零下载零生成", async () => {
+  const unsupportedResolution = batch({ modelKeys: ["banana2"] });
+  unsupportedResolution.items[0].input.resolution = "4K";
   const missingVersion = batch();
   delete missingVersion.items[0].input.panoramaPromptVersion;
   for (const input of [
@@ -202,6 +205,7 @@ test("无全景尺寸的模型与未冻结版本在入队前失败，零下载�
     batch({ modelKeys: ["gptImage26Flare"] }),
     batch({ modelKeys: ["banana21"] }),
     batch({ modelKeys: ["bananaPro"] }),
+    unsupportedResolution,
     missingVersion,
     batch({ version: 0 }),
     batch({ version: -2 }),
@@ -214,7 +218,7 @@ test("无全景尺寸的模型与未冻结版本在入队前失败，零下载�
       generationService: { async executeForMode() { generations += 1; } },
       jobs: queue.jobs,
     });
-    await assert.rejects(Promise.resolve().then(() => service.start(input)), /2:1|版本/);
+    await assert.rejects(Promise.resolve().then(() => service.start(input)), /2:1|版本|分辨率档位/);
     assert.equal(queue.enqueues, 0);
     assert.equal(downloads, 0);
     assert.equal(generations, 0);
@@ -369,6 +373,44 @@ test("浏览器全景规则固定 2:1，允许专属全景档并排除不支持�
   const input = adaptGenerationInputForModel({ ratio: "2:1", ratioMode: "manual", resolution: "4K", outputFormat: "png" }, seedream, { featureMode: FEATURE_MODE });
   assert.equal(input.ratio, "2:1");
   assert.equal(input.resolution, "4K");
+});
+
+test("全景只显示目标像素，禁用已知降档规格并保留请求档位", () => {
+  const findModel = key => models.find(model => model.key === key);
+  const banana = findModel("banana2");
+  const gpt = findModel("gptImage2");
+  const sunburst = findModel("gptImage26Sunburst");
+  const lite = findModel("seedream5");
+  const pro = findModel("seedream5Pro");
+  const options = { featureMode: FEATURE_MODE, currentRatio: "2:1", currentResolution: "4K" };
+  const mainOptions = model => sizeControlState({ ...options, model, ratioMode: "manual", preserveResolution: true });
+  const batchOptions = (selected, currentResolution = "4K") =>
+    betaSizeOptions({ ...options, models: selected, currentResolution });
+  const bananaSize = [{ label: "1440×720", value: "1K" }];
+
+  assert.deepEqual(mainOptions(banana).resolutionOptions, bananaSize);
+  assert.equal(mainOptions(banana).resolution, "1K");
+  assert.deepEqual(batchOptions([banana]).resolutionOptions, bananaSize);
+  assert.deepEqual(batchOptions([pro, banana]).resolutionOptions, bananaSize);
+  assert.deepEqual(batchOptions([sunburst, banana]).resolutionOptions, [{ label: "1536×768 / 1440×720", value: "1K" }]);
+  assert.equal(batchOptions([sunburst, banana]).resolution, "1K");
+  assert.deepEqual(mainOptions(pro).resolutionOptions.at(-1), { label: "3040×1520", value: "4K" });
+  assert.deepEqual(batchOptions([sunburst, pro]).resolutionOptions.at(-1),
+    { label: "3840×1920 / 3040×1520", value: "4K" });
+  assert.deepEqual(batchOptions([banana, lite], "3K").resolutionOptions[0],
+    { label: "1440×720 / 2880×1440", value: "1K" });
+  assert.deepEqual(batchOptions([gpt, sunburst], "2K").resolutionOptions.at(-1),
+    { label: "2048×1024 / 2880×1440", value: "2K" });
+
+  const input = { featureMode: FEATURE_MODE, outputFormat: "png", prompt: "保持完整全景", ratio: "2:1" };
+  for (const [modelKey, resolution] of [["banana2", "512"], ["banana2", "2K"], ["banana2", "4K"], ["gptImage2", "4K"]]) {
+    assert.throws(() => createGenerationRequest({ ...input, modelKey, resolution }),
+      { message: /不支持这个分辨率档位/, statusCode: 400 });
+  }
+  assert.equal(createGenerationRequest({ ...input, modelKey: "banana2", resolution: "1K" }).request.size, "1440x720");
+  assert.equal(createGenerationRequest({ ...input, modelKey: "seedream5Pro", resolution: "4K" }).request.size, "3040x1520");
+  assert.equal(createGenerationRequest({ ...input, modelKey: "seedream5", resolution: "4K" }).request.size, "5760x2880");
+  assert.equal(createGenerationRequest({ ...input, modelKey: "banana2", featureMode: "free", ratio: "4:3", resolution: "4K" }).request.size, "4800x3584");
 });
 
 const lightingPresets = [

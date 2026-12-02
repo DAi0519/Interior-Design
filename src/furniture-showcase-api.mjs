@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖家具宣传图服务、飞书摄影导演上架版本和公开提示词身份、OneAPI 会话、共享任务注册表、飞书逐图归档调度和 HTTP JSON 边界
- * [OUTPUT]: 提供本机模型和多选张数能力、摄影导演提示词版本主动刷新、幂等提交、逐图进度、按 ID 查询和按实际模型及参考图归档的回执
+ * [OUTPUT]: 提供场景和模型组合能力、提示词版本刷新、幂等提交、逐图进度、按 ID 查询及单图送模归档
  * [POS]: src 的家具宣传图 HTTP 路由，按提交的参考图和机位冻结同一批生成
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -20,7 +20,7 @@ export function createFurnitureShowcaseApiHandler({ getImageClient, getOneApiMod
   const pending = new Map();
   const admitted = new Map();
 
-  function archiveReferences({ source, perspective }) {
+  function archiveReferences(source) {
     const sameSource = source.originalSha256 === source.submittedSha256;
     const referenceImages = [{ imageUrl: source.originalUrl, fileName: source.fileName,
       mimeType: source.originalMimeType, sha256: source.originalSha256 }];
@@ -30,24 +30,20 @@ export function createFurnitureShowcaseApiHandler({ getImageClient, getOneApiMod
         mimeType: source.submittedMimeType, sha256: source.submittedSha256 });
       referenceRoles.push("submitted");
     }
-    if (perspective) {
-      const { guide } = perspective;
-      referenceImages.push({ imageUrl: guide.submittedUrl, fileName: guide.fileName,
-        mimeType: guide.submittedMimeType, sha256: guide.submittedSha256 });
-      referenceRoles.push("perspective-guide");
-    }
     return { referenceImages, referenceRoles };
   }
 
   function attachArchives(jobId, prepared, result) {
     const plans = new Map(prepared.modelPlans.map(plan => [plan.modelKey, plan]));
-    const { director, prompt, submittedPromptSha256 } = result.upstream.metadata;
     const request = { ...result.request, syncMode: "lark" };
     return { ...result, request, images: result.images.map(image => {
       const plan = plans.get(image.modelKey ?? request.modelKey);
-      const { source, perspective, model, modelKey, size, quality } = plan;
-      const imageRequest = { ...request, model: model.id, modelKey, size, quality };
-      const { referenceImages, referenceRoles } = archiveReferences(plan);
+      const { source, model, modelKey, size, quality } = plan;
+      const scene = image.scene ?? request.scene;
+      const resolvedScene = image.resolvedScene ?? request.resolvedScene;
+      const { director, prompt, submittedPromptSha256 } = result.sceneReceipts?.[resolvedScene] ?? result.upstream.metadata;
+      const imageRequest = { ...request, scene, resolvedScene, model: model.id, modelKey, size, quality };
+      const { referenceImages, referenceRoles } = archiveReferences(source);
       const index = image.index ?? 1;
       const generationId = `furniture-showcase-${createHash("sha256").update(JSON.stringify([jobId, index])).digest("hex")}`;
       const upstream = image.upstream ?? result.upstream;
@@ -56,13 +52,13 @@ export function createFurnitureShowcaseApiHandler({ getImageClient, getOneApiMod
         generationId, modelLabel: model.label, durationMs: image.durationMs ?? result.durationMs,
         sourcePrompt: imageRequest.requirements, finalPrompt: prompt,
         preview: { outputFormat: imageRequest.outputFormat, quality, ratio: imageRequest.ratio,
-          referenceImageCount: perspective ? 2 : 1, resolution: imageRequest.resolution, transport: upstream.transport },
+          referenceImageCount: 1, resolution: imageRequest.resolution, transport: upstream.transport },
         referenceImages, resultImage: { url: image.url, mimeType: "image/png", sha256: outputSha256 },
         workflow: { feature: result.workflow.key, workflowVersion: result.workflow.version,
           jobId, imageIndex: index, total: request.totalImages ?? request.imageCount, request: imageRequest,
           agentModelLabel: director?.model.label, agentCode: director?.asset.code, agentVersion: director?.asset.version,
           referenceRoles, originalSha256: source.originalSha256, submittedSha256: source.submittedSha256,
-          perspectiveGuideSha256: perspective?.guide.submittedSha256, submittedPromptSha256,
+          submittedPromptSha256,
           outputSha256, receipts: { director, image: { requestId: upstream.requestId, usageCost: upstream.usageCost,
             transport: upstream.transport, requestedSize: upstream.metadata.requestedSize, nativeFormat: upstream.metadata.nativeFormat,
             nativeSha256: upstream.metadata.nativeSha256, actualOutputWidth: upstream.metadata.actualOutputWidth,

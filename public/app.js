@@ -1,16 +1,18 @@
 /**
- * [INPUT]: 依赖生成尺寸控制器的后置KS输入/旧进程门禁、共享全景模型准入、效果图美化六氛围/新增纯词光影控制器、ai-render-studio-host保活宿主、白模光影、质感Prompt、精模光影、图片工具、任务/飞书状态、首页对话及设计/模型/上传/结果与连接中心
- * [OUTPUT]: 恢复任务原图和冻结的逐图全部参数。绑定当前功能布局并切换首帧隔离与错误态；提供首页自由生图、同对话完整历史卡片、已选功能原表单、内嵌画布与独立原图/模型/尺寸/张数草稿、共享任务；提供AI渲染人物宠物独立功能导航；异步普通模型刷新不覆盖图片工具尺寸与参数；提供效果图美化六档/九卡混合多选×模型×每模板张数、逐项标签与旧进程门禁；提供AI渲染台正式目录分流与保活宿主，隔离旧START且保留输入任务；白模默认自动/单卡纯词光影、能力门禁及Prompt复用指纹隔离；AI渲染光影转换卡片双图迁移/独立补充要求与规则冻结；运行进程不支持新功能时阻止START/重试；全景R5_4多光影×模型独立对比/逐卡标签与旧进程多选门禁、自定义要求； 对外提供质感增强飞书固定Prompt版本冻结/可用性门禁及单图入口、GPT点线面打光/逐灯两模式、二次编辑与URL功能直达、按功能任务恢复与飞书记录、生图/二次编辑与三引擎扩图的飞书同步合同阻断、超分保留本机路径；旧房独立Prompt配置/版本记忆与共享单流程、精模默认Banana2.1/其余默认Flux2 Klein、多角度生成与飞书同步、连接/换Key后的权限刷新、任务恢复与图片工具画布/进度/准入、效果图/全景美化、房型家具、精模预设/上传参考及Flux双图尺寸切换、白模/空房/旧房/风格转换设计配置、双参考图、旧房独立Flux负向草稿、模型×精模模式展开/单模型每模式多张与独立飞书反馈，多模型时显示当前参数来源。成功成片与首页历史可复用冻结的素材和参数，图片工具可按运行配置选张数。
+ * [INPUT]: 依赖分析图参数控制器和目录版本、生成尺寸控制器的后置KS输入/旧进程门禁、共享全景模型准入、效果图美化六氛围/新增纯词光影控制器、ai-render-studio-host保活宿主、白模光影、质感Prompt、精模光影、图片工具、任务/飞书状态、首页对话及设计/模型/上传/结果与连接中心
+ * [OUTPUT]: 接管 AI设计分析图入口、色板输入及独立生图任务，恢复任务原图和冻结的逐图全部参数。绑定当前功能布局并切换首帧隔离与错误态；提供首页自由生图、同对话完整历史卡片、已选功能原表单、内嵌画布与独立原图/模型/尺寸/张数草稿、共享任务；提供AI渲染人物宠物独立功能导航；异步普通模型刷新不覆盖图片工具尺寸与参数；提供效果图美化六档/九卡混合多选×模型×每模板张数、逐项标签与旧进程门禁；提供AI渲染台正式目录分流与保活宿主，隔离旧START且保留输入任务；白模默认自动/单卡纯词光影、能力门禁及Prompt复用指纹隔离；AI渲染光影转换卡片双图迁移/独立补充要求与规则冻结；运行进程不支持新功能时阻止START/重试；全景R5_4多光影×模型独立对比/逐卡标签与旧进程多选门禁、自定义要求； 对外提供质感增强飞书固定Prompt版本冻结/可用性门禁及单图入口、GPT点线面打光/逐灯两模式、二次编辑与URL功能直达、按功能任务恢复与飞书记录、生图/二次编辑与三引擎扩图的飞书同步合同阻断、超分保留本机路径；旧房独立Prompt配置/版本记忆与共享单流程、精模默认Banana2.1/其余默认Flux2 Klein、多角度生成与飞书同步、连接/换Key后的权限刷新、任务恢复与图片工具画布/进度/准入、效果图/全景美化、房型家具、精模预设/上传参考及Flux双图尺寸切换、白模/空房/旧房/风格转换设计配置、双参考图、旧房独立Flux负向草稿、模型×精模模式展开/单模型每模式多张与独立飞书反馈，多模型时显示当前参数来源。成功成片与首页历史可复用冻结的素材和参数，图片工具可按运行配置选张数。
  * [POS]: public 的生成状态编排器，不接触 OneAPI Key、ComfyUI 地址、Prompt 正文或 SeedVR2 工作流正文
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { isEmptyRoomDesign } from "./room-renovation.js";
+import { bindAnalysisDiagramControls } from "./analysis-diagram-controls.js?v=4";
+import { ANALYSIS_DIAGRAM_PRESET_CATALOG_VERSION } from "./analysis-diagram-prompt.js";
 import { bindAiRenderStudioHost } from "./ai-render-studio-host.js?v=18";
 import { SCENE_CAST_MODE } from "./scene-cast-handoff.js";
 import { FURNITURE_SHOWCASE_MODE } from "./furniture-showcase-config.js";
 import { bindConfigRefresh, effectEnhancementPromptStatus } from "./config-refresh.js";
 import { bindConnectionCenter } from "./connection-center.js?v=11";
-import { createAppElements } from "./app-elements.js?v=2";
+import { createAppElements } from "./app-elements.js?v=3";
 import { bindFeatureDrafts, designPromptConfiguration, designSourceValidation, loadWorkbenchStartup, platformStyleAvailability, renderConnectionAvailability, renderModelParameterNote, renderPromptAgentContext as renderAgentContext, renderPromptAgentModels as renderAgentControls, renderQualityControl, updateReferenceRequirements as renderReferenceControls } from "./app-config-controls.js?v=6";
 import { bindDesignInputs } from "./design-inputs.js?v=5";
 import { bindPanoramaLightingControls } from "./panorama-lighting-controls.js";
@@ -19,14 +21,14 @@ import { bindEffectBeautificationControls } from "./effect-beautification-contro
 import { bindFluxNegativePrompt } from "./flux-negative-prompt.js";
 import { bindGenerationCount } from "./generation-count.js";
 import { bindGenerationSizeControls, SOURCE_ASPECT_OPTION } from "./generation-size-controls.js?v=2";
-import { bindWorkbenchGenerationDraft, workbenchGenerationInput } from "./workbench-generation-draft.js";
-import { bindGenerationActions } from "./generation-actions.js?v=3";
-import { bindGenerationResults } from "./generation-results.js?v=17";
+import { bindWorkbenchGenerationDraft, workbenchGenerationInput } from "./workbench-generation-draft.js?v=3";
+import { bindGenerationActions } from "./generation-actions.js?v=4";
+import { bindGenerationResults } from "./generation-results.js?v=19";
 import { bindGenerationTaskController } from "./generation-task-controller.js?v=6";
-import { bindHomeComposerFeatures, bindHomeImageChat } from "./home-image-chat.js?v=54";
+import { bindHomeComposerFeatures, bindHomeImageChat } from "./home-image-chat.js?v=56";
 import { bindImageTools } from "./image-tools.js?v=8";
 import { beautificationItemsForSelection, buildGenerationJobRequest, generationItemsForSelection, generationLoadingCopy, panoramaItemsForSelection } from "./generation-task-request.js";
-import { createGenerationTask } from "./generation-task-state.js";
+import { createGenerationTask } from "./generation-task-state.js?v=2";
 import { describeFinalModelOption, finalModelCatalogStatus } from "./final-model-availability.js";
 import { bindModelMultiSelect } from "./model-multi-select.js?v=5";
 import { bindPromptAgentVersionSelect } from "./prompt-agent-version-select.js?v=2";
@@ -35,7 +37,7 @@ import { bindRefinedModelControls, createRefinedModelSelection } from "./refined
 import { bindStyleDnaChat } from "./style-dna-chat.js?v=4";
 import { bindWhiteModelRenderMode } from "./white-model-render-mode.js";
 import { bindWhiteModelLighting } from "./white-model-lighting.js";
-import { generationFeatureUnavailableReason, panoramaModelSelectable, referenceCapability, referenceSubject, singleReferenceValidation } from "./model-capabilities.js?v=3";
+import { generationFeatureUnavailableReason, panoramaModelSelectable, referenceCapability, referenceSubject, singleReferenceValidation } from "./model-capabilities.js?v=5";
 import { api } from "./workbench-utils.js";
 import "./custom-select.js?v=11";
 const state = {
@@ -64,6 +66,7 @@ const refinedModelSelection = createRefinedModelSelection();
 let referenceUpload;
 let styleReferenceUpload;
 const elements = createAppElements();
+const analysisDiagram = bindAnalysisDiagramControls({ root: elements.analysisDiagramSection, promptInput: elements.analysisPromptInput, showToast });
 const featureDrafts = bindFeatureDrafts({ elements, state });
 const aiRenderStudioHost = bindAiRenderStudioHost();
 const homeChat = bindHomeImageChat({
@@ -171,7 +174,7 @@ function selectFeatureMode(featureMode, { navigation = false, home = homeChat.ac
   if (["aiRenderStudio", SCENE_CAST_MODE, FURNITURE_SHOWCASE_MODE].includes(featureMode)) { aiRenderStudioHost.show(featureMode); return; }
   if (aiRenderStudioHost.isActive() && !navigation) return;
   const supported = [
-    "effectEnhancement", "effectBeautification", "textureEnhancement", "lightingTransfer", "emptyRoom", "roomRenovation", "free",
+    "analysisDiagram", "effectEnhancement", "effectBeautification", "textureEnhancement", "lightingTransfer", "emptyRoom", "roomRenovation", "free",
     "imageUpscale", "imageOutpaint", "imageMultiAngle", "imageMaskFill", "imageRelight", "panoramaEnhancement", "refinedModel", "styleDna", "styleTransfer", "whiteModel",
   ];
   if (!supported.includes(featureMode)) return;
@@ -189,6 +192,7 @@ function selectFeatureMode(featureMode, { navigation = false, home = homeChat.ac
     if (!state.modelKeys.length) state.modelKeys = ["aiTextureEnhancement"];
   }
   const isWhiteModel = featureMode === "whiteModel";
+  const isAnalysisDiagram = featureMode === "analysisDiagram";
   const isEmptyRoom = isEmptyRoomDesign(featureMode);
   const isStyleTransfer = featureMode === "styleTransfer";
   const isDesignModel = isWhiteModel || isEmptyRoom || isStyleTransfer;
@@ -239,6 +243,8 @@ function selectFeatureMode(featureMode, { navigation = false, home = homeChat.ac
   elements.effectBeautificationSection.classList.toggle("hidden", !isEffectBeautification);
   elements.textureEnhancementSection.classList.toggle("hidden", !isTextureEnhancement);
   elements.emptyRoomTypeSection.classList.toggle("hidden", !isEmptyRoom);
+  analysisDiagram.setVisible(isAnalysisDiagram);
+  elements.analysisPromptSection.classList.toggle("hidden", !isAnalysisDiagram);
   emptyRoomType.setFeatureMode(featureMode);
   elements.styleReferenceSection.classList.toggle("hidden", !isDesignModel);
   elements.styleTitle.textContent = isStyleTransfer ? "目标风格" : isEmptyRoom ? "设计风格" : "风格选择";
@@ -249,7 +255,7 @@ function selectFeatureMode(featureMode, { navigation = false, home = homeChat.ac
   lightingTransfer.setVisible(featureMode === "lightingTransfer");
   panoramaLighting.setVisible(isPanoramaEnhancement);
   elements.promptSection.classList.toggle(
-    "hidden", featureMode === "lightingTransfer" || isRefinedModel || isEffectEnhancement || isEffectBeautification || isTextureEnhancement || isPanoramaEnhancement || Boolean(imageTool),
+    "hidden", isAnalysisDiagram || featureMode === "lightingTransfer" || isRefinedModel || isEffectEnhancement || isEffectBeautification || isTextureEnhancement || isPanoramaEnhancement || Boolean(imageTool),
   );
   elements.ratioField.classList.toggle("hidden", Boolean(imageTool));
   if (imageTool) generationCount.setSingleModel(toolCountAvailable, draft?.count);
@@ -288,7 +294,7 @@ function selectModels(modelKeys) {
 }
 const draftContext = () => ({ elements, state, homeChat, imageTools, referenceUpload, styleReferenceUpload,
   activeLighting, selectedModel, generationSize, generationCount, fluxNegativePrompt, promptAgentVersionSelect,
-  emptyRoomType, whiteModelRenderMode, whiteModelLighting, panoramaLighting, refinedModel, effectBeautification, lightingTransfer,
+  analysisDiagram, emptyRoomType, whiteModelRenderMode, whiteModelLighting, panoramaLighting, refinedModel, effectBeautification, lightingTransfer,
   selectModels, selectPromptAgent, configurePrimaryModel, isDesignPromptFlow, showToast,
   refresh: generationActions.refresh, view: generationTasks.view,
   selectFeature: mode => homeChat.active()
@@ -387,7 +393,8 @@ function resetModelAvailability() {
 async function generate({ forcePromptRegeneration = false, homePrompt } = {}) {
   if (aiRenderStudioHost.isActive()) return;
   const featureMode = state.featureMode;
-  const freePrompt = homePrompt ?? (homeChat.active() && featureMode === "free" ? homeChat.lastPrompt() : elements.promptInput.value.trim());
+  const promptField = featureMode === "analysisDiagram" ? elements.analysisPromptInput : elements.promptInput;
+  const freePrompt = homePrompt ?? (homeChat.active() && featureMode === "free" ? homeChat.lastPrompt() : promptField.value.trim());
   const unavailableReason = generationUnavailableReason();
   if (unavailableReason) { showToast(unavailableReason); return; }
   const imageTool = imageTools.forMode(featureMode);
@@ -399,6 +406,10 @@ async function generate({ forcePromptRegeneration = false, homePrompt } = {}) {
     return;
   }
   const models = localImageRequest ? [imageTool.currentItem()] : selectedModels();
+  if (featureMode === "analysisDiagram" && referenceImages().length !== 1) {
+    showToast(singleReferenceValidation(featureMode, referenceImages().length));
+    return;
+  }
   const whiteModelRequest = featureMode === "whiteModel";
   const emptyRoomRequest = isEmptyRoomDesign(featureMode);
   const styleTransferRequest = featureMode === "styleTransfer";
@@ -577,6 +588,9 @@ async function generate({ forcePromptRegeneration = false, homePrompt } = {}) {
 }
 function generationUnavailableReason() {
   if (state.featureMode === "imageUpscale") return imageUpscale.availabilityReason();
+  if (state.featureMode === "analysisDiagram" && state.generationFeatureCapabilities?.analysisDiagram?.presetCatalogVersion !== ANALYSIS_DIAGRAM_PRESET_CATALOG_VERSION) {
+    return state.generationFeatureModes === null ? "正在加载分析图配置…" : "当前工作台服务版本较旧。重启工作台后可生成分析图。";
+  }
   return generationSize.unavailableReason(selectedModels()) || generationFeatureUnavailableReason(state.featureMode, state.generationFeatureModes, selectedModels())
     || (state.featureMode === "lightingTransfer" ? lightingTransfer.validation() : state.featureMode === "refinedModel" ? refinedModel.validation()
       : state.featureMode === "whiteModel" ? whiteModelLighting.validation()

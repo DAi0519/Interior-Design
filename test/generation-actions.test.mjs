@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 node:test/assert、node:fs 与浏览器生成动作模块、入口 HTML及版本化主题引用、动作/主题 CSS 和内嵌 Smiley Sans 字体资产
  * [OUTPUT]: 对外提供白模/空房首次单按钮、提示词复用双按钮、输入失效、自由生图隔离、START/RUNNING… 视觉文案、中文 aria-label/aria-busy、静态运行态、无图标展示字体、精密键帽反馈、含伸缩标题栏的桌面内嵌目录/独立滚动区与不遮挡配置的底部动作栏、窄屏自然流布局回归保障
- * [POS]: test 的生成动作状态、保焦与静态视觉合同测试，使用最小 DOM 替身
+ * [POS]: test 的生成动作状态、拦截提示、保焦与静态视觉合同测试，使用最小 DOM 替身
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
@@ -66,23 +66,28 @@ test("生成期间主按钮显示 RUNNING 并保留中文忙碌语义", () => {
   });
 });
 
-test("运行中保留提交按钮的焦点与忙碌反馈，并拦截再次触发", (context) => {
+test("生成动作在运行中保焦并拦截重复触发，分析图配置拦截就地提示并可恢复", (context) => {
   function element() {
     const attributes = new Map();
     return Object.assign(new EventTarget(), {
       classList: { toggle() {} },
       setAttribute: (name, value) => attributes.set(name, value),
       getAttribute: (name) => attributes.get(name),
+      removeAttribute: (name) => attributes.delete(name),
     });
   }
   const primary = Object.assign(element(), { querySelector: () => ({}) });
   const secondary = element();
-  const nodes = { "#generationActions": element(), "#generateButton": primary, "#regeneratePromptButton": secondary };
+  const reason = { id: "generationBlockReason", hidden: true, textContent: "" };
+  const nodes = { "#generationActions": element(), "#generateButton": primary, "#regeneratePromptButton": secondary,
+    "#generationBlockReason": reason };
   const previousDocument = globalThis.document;
   globalThis.document = { activeElement: primary, querySelector: (selector) => nodes[selector] };
   context.after(() => { globalThis.document = previousDocument; });
   let calls = 0;
-  const actions = bindGenerationActions({ getPromptIdentity: () => "current", onGenerate: () => { calls += 1; }, onRegenerate() {} });
+  let unavailable = null;
+  const actions = bindGenerationActions({ getUnavailableReason: () => unavailable,
+    getPromptIdentity: () => "current", onGenerate: () => { calls += 1; }, onRegenerate() {} });
   actions.setBusy(true);
   assert.equal(primary.disabled, false);
   assert.equal(primary.getAttribute("aria-disabled"), "true");
@@ -92,6 +97,19 @@ test("运行中保留提交按钮的焦点与忙碌反馈，并拦截再次触�
   actions.setBusy(false);
   primary.dispatchEvent(new Event("click"));
   assert.equal(calls, 1);
+  unavailable = "当前工作台服务版本较旧。重启工作台后可生成分析图。";
+  actions.setFeatureMode("analysisDiagram");
+  assert.equal(primary.disabled, true);
+  assert.equal(primary.getAttribute("aria-describedby"), reason.id);
+  assert.equal(reason.textContent, unavailable);
+  assert.equal(reason.hidden, false);
+  actions.setFeatureMode("free");
+  assert.equal(reason.hidden, true);
+  unavailable = null;
+  actions.setFeatureMode("analysisDiagram");
+  assert.equal(primary.disabled, false);
+  assert.equal(primary.getAttribute("aria-describedby"), undefined);
+  assert.equal(reason.textContent, "");
 });
 
 test("主动作使用项目内嵌展示字体且不包含装饰图标", async () => {

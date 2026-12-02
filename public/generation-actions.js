@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖生成动作DOM、可选当前功能不可用原因、调用方的设计Prompt输入指纹与生成/强制重新生成回调
- * [OUTPUT]: 提供提示词复用、运行态与配置门禁，保留提交时的键盘焦点并提示首页输入区重新校验
+ * [OUTPUT]: 提供提示词复用、运行态与配置门禁，分析图按钮旁显示拦截原因，保留提交焦点并通知首页重新校验
  * [POS]: public 的生成动作状态层，负责首次单按钮与提示词可复用后的双按钮切换
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -42,6 +42,7 @@ export function bindGenerationActions({
   const root = document.querySelector("#generationActions");
   const generateButton = document.querySelector("#generateButton");
   const regenerateButton = document.querySelector("#regeneratePromptButton");
+  const blockReason = document.querySelector("#generationBlockReason");
   const label = generateButton.querySelector(".button-label span");
   let busy = false;
   let featureMode = "whiteModel";
@@ -71,6 +72,13 @@ export function bindGenerationActions({
       button.disabled = blocked && !(busy && document.activeElement === button);
     }
     generateButton.title = unavailableReason || "";
+    if (blockReason) {
+      const message = featureMode === "analysisDiagram" && !busy ? unavailableReason || "" : "";
+      if (blockReason.textContent !== message) blockReason.textContent = message;
+      if (blockReason.hidden !== !message) blockReason.hidden = !message;
+      if (message) generateButton.setAttribute("aria-describedby", blockReason.id);
+      else generateButton.removeAttribute("aria-describedby");
+    }
     onStateChange();
   }
 

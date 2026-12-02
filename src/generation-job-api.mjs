@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖美化六档规范化/白模纯词/光影转换/精模及全景光影版本SHA准备、独立超分双噪声合同、GPT打光/多光源准入、生成服务、任务注册表、Flux后置超分身份及尺寸规划、模型目录、Schema与JSON读写
- * [OUTPUT]: 提供可按任务查询的历史精模归档恢复、独立超分数值冻结、GPT2.6 Sunburst/Flare 模型身份、Flux 后置超分准入、局部消除和打光身份、全景与美化多光影能力与任务入队/查询。图片工具同一配置可生成 1–4 张，保留逐张结果与归档身份。
+ * [INPUT]: 依赖分析图色板和底图准入、美化六档规范化/白模纯词/光影转换/精模及全景光影版本SHA准备、独立超分双噪声合同、GPT打光/多光源准入、生成服务、任务注册表、Flux后置超分身份及尺寸规划、模型目录、Schema与JSON读写
+ * [OUTPUT]: 提供可按任务查询的历史精模归档恢复、分析图目录版本及类型/表现风格/色板校验、独立超分数值冻结、GPT2.6 Sunburst/Flare 模型身份、Flux 后置超分准入、局部消除和打光身份、全景与美化多光影能力与任务入队/查询。图片工具同一配置可生成 1–4 张，保留逐张结果与归档身份。
  * [POS]: src 的日常生图 HTTP 适配层，从 server.mjs 抽离以给 Beta跑图独立 API 留出根入口边界，并作为前台提交到飞书同步的后端准入门
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -26,10 +26,14 @@ import { REFINED_LIGHTING_PRESET_EXECUTIONS } from "../public/refined-flux-refer
 import { prepareLightingTransferInput, validateLightingTransferInput } from "./lighting-transfer-workflow.mjs";
 import { normalizeImageUpscaleNoise } from "./image-upscale-workflow.mjs";
 import { GENERATION_COUNT_VALUES } from "../public/generation-count.js";
+import { ANALYSIS_DIAGRAM_MODE } from "../public/analysis-diagram-presets.js";
+import { ANALYSIS_DIAGRAM_PRESET_CATALOG_VERSION } from "../public/analysis-diagram-prompt.js";
+import { assertAnalysisDiagramFeature, createAnalysisDiagramRequest } from "./analysis-diagram.mjs";
 
 const REPEATABLE_IMAGE_TOOLS = ["imageUpscale", "imageOutpaint", "imageMultiAngle", "imageMaskFill", "imageRelight"];
 
 const FEATURE_MODES = new Set([
+  ANALYSIS_DIAGRAM_MODE,
   "effectEnhancement",
   "effectBeautification",
   "emptyRoom",
@@ -54,6 +58,7 @@ export function supportedGenerationFeatureModes() {
 export function supportedGenerationFeatureCapabilities() {
   return Object.freeze({
     ...Object.fromEntries(REPEATABLE_IMAGE_TOOLS.map(mode => [mode, Object.freeze({ multipleOutputs: true })])),
+    [ANALYSIS_DIAGRAM_MODE]: Object.freeze({ presetCatalogVersion: ANALYSIS_DIAGRAM_PRESET_CATALOG_VERSION }),
     panoramaEnhancement: Object.freeze({ multipleLightingSelections: true }),
     whiteModel: Object.freeze({ promptLighting: true }),
     effectBeautification: Object.freeze({ promptLighting: true, multipleLightingSelections: true }),
@@ -141,6 +146,9 @@ export function createGenerationJobApiHandler({
       sendJson(response, 400, { error: "美化光影氛围仅适用于效果图美化" });
       return true;
     }
+    try {
+      for (const input of [sharedInput, ...items.map(item => item?.input)]) assertAnalysisDiagramFeature(input, featureMode);
+    } catch (error) { sendJson(response, 400, { error: error.message }); return true; }
     if (items.length < 1) {
       sendJson(response, 400, { error: "生成任务至少需要 1 个生成项" });
       return true;
@@ -155,7 +163,7 @@ export function createGenerationJobApiHandler({
         for (const item of items) {
           const input = normalizeFluxPostUpscaleInput({ ...sharedInput, ...item.input, featureMode });
           if (!input.postUpscaleWorkflowKey) continue;
-          createGenerationRequest(input);
+          if (featureMode !== ANALYSIS_DIAGRAM_MODE) createGenerationRequest(input);
           item.input = { ...item.input, postUpscaleWorkflowKey: input.postUpscaleWorkflowKey,
             postUpscaleWorkflowVersion: input.postUpscaleWorkflowVersion };
         }
@@ -229,6 +237,11 @@ export function createGenerationJobApiHandler({
         sendJson(response, 400, { error: "多模型生成时每个模型只允许 1 个生成项" });
         return true;
       }
+    }
+    if (featureMode === ANALYSIS_DIAGRAM_MODE) {
+      try {
+        for (const item of items) createAnalysisDiagramRequest({ ...sharedInput, ...item.input });
+      } catch (error) { sendJson(response, error.statusCode || 400, { error: error.message }); return true; }
     }
     if (featureMode === "imageUpscale" && items.length > 4) {
       sendJson(response, 400, { error: "图片超分每次只允许 1–4 个生成项" });

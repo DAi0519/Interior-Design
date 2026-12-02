@@ -1,18 +1,19 @@
 /**
  * [INPUT]: 依赖生图任务 ID、冻结的送模请求、本机草稿缓存、工作台原表单及图片和独立工具控制器
- * [OUTPUT]: 为成功结果保留任务对比原图，复用对应单张的参考图、用户正文、模型规格和功能参数
+ * [OUTPUT]: 为成功结果保留任务对比原图、用户正文和规格，复用时恢复分析图类型、风格和色板
  * [POS]: public 的主工作台和首页对话共用参数复用，提交仍走原生成入口
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import { buildGenerationInput } from "./generation-input.js";
+import { buildGenerationInput } from "./generation-input.js?v=3";
 import { createGenerationDraftStore } from "./generation-draft-store.js";
 import { isEmptyRoomDesign } from "./room-renovation.js";
 
 export function workbenchGenerationInput(context, freePrompt) {
-  const { state, elements, lightingTransfer, effectBeautification, panoramaLighting, refinedModel,
+  const { state, elements, analysisDiagram, lightingTransfer, effectBeautification, panoramaLighting, refinedModel,
     whiteModelRenderMode, whiteModelLighting, emptyRoomType, fluxNegativePrompt, promptAgentVersionSelect,
     generationSize, activeLighting, selectedModel, referenceUpload, styleReferenceUpload } = context;
   return buildGenerationInput({
+    analysisDiagram: state.featureMode === "analysisDiagram" ? analysisDiagram.value() : undefined,
     effectBeautification: effectBeautification.value(),
     effectBeautificationLighting: effectBeautification.lightingValue(),
     effectBeautificationPromptVersion: state.effectBeautificationPrompt.version,
@@ -145,6 +146,9 @@ export function bindWorkbenchGenerationDraft(getContext, { store = createGenerat
         context.refinedModel.restore({ ...draft.lighting, refinedLighting: item?.lightingSelection || draft.lighting?.refinedLighting || resolved.refinedLighting,
           promptVersion: resolved.promptVersion });
         setField(elements.refinedPromptInput, saved.prompt, "input");
+      } else if (draft.mode === "analysisDiagram") {
+        context.analysisDiagram.restore(saved);
+        setField(elements.analysisPromptInput, saved.prompt, "input");
       } else if (!["panoramaEnhancement", "lightingTransfer"].includes(draft.mode)) {
         setField(elements.promptInput, saved.prompt, "input");
       }

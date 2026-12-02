@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖room-renovation 的旧房/空房模式判定、 image-ratio.js，接收公开模型能力、功能模式、参考图、Seedream 5.0 Pro 全景 4K 实验档、Flux 1K/2K 原生档与 2K→4K/6K 后置超分档及当前尺寸选择
- * [OUTPUT]: 对外提供主工作台、Beta 与服务端共用的功能尺寸合并和全景模型准入、Flux后置KS目录文案/身份冻结及真实2K输入限制预检、参考图主题与数量及单图校验、全景原尺寸与精模/光影转换双图1K/2K隔离和最终尺寸摘要
- * [POS]: public 的模型能力解释层，隔离 app.js DOM 控制器与 OneAPI/ComfyUI 差异
+ * [INPUT]: 依赖room-renovation 的旧房/空房模式判定、 image-ratio.js，接收公开模型能力、功能模式、参考图、Seedream 5.0 Pro 全景自定义尺寸、Flux 1K/2K 原生档与 2K→4K/6K 后置超分档及当前尺寸选择
+ * [OUTPUT]: 对外提供主工作台、Beta 与服务端共用的功能尺寸合并、过滤禁用档位、全景目标像素标签和模型准入、Flux后置KS目录文案/身份冻结及真实2K输入限制预检、参考图主题与数量及单图校验、全景原尺寸与精模/光影转换双图1K/2K隔离和最终尺寸摘要
+ * [POS]: public 的模型能力解释层，隔离 DOM 与模型能力差异，统一分析图单底图和服务版本准入
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
@@ -10,6 +10,7 @@ import { isEmptyRoomDesign } from "./room-renovation.js";
 import { nearestSupportedRatio, sourceAspectLabel } from "./image-ratio.js";
 
 export function generationFeatureUnavailableReason(featureMode, supportedModes, models = []) {
+  if (featureMode === "analysisDiagram" && (!Array.isArray(supportedModes) || !supportedModes.includes(featureMode))) return "当前服务尚未加载分析图，请重新启动工作台";
   if (featureMode === "lightingTransfer" && (!Array.isArray(supportedModes) || !supportedModes.includes(featureMode))) return "当前服务尚未加载光影转换，请使用已更新的工作台入口";
   if (featureMode === "panoramaEnhancement" && (!Array.isArray(supportedModes) || !supportedModes.includes(featureMode)
     || models.some(model => model.key === "aiTextureEnhancement" && model.panoramaWorkflow?.id !== "panorama-r5-4"))) return "当前服务尚未加载R5_4全景链路，请使用已更新的工作台入口";
@@ -29,7 +30,11 @@ export function sizesForFeature(model, featureMode) {
   const overrides = model.featureSizeOverrides?.[featureMode];
   if (featureMode === "panoramaEnhancement" && model.sizingMode !== "source") {
     const panoramaSizes = { ...model.sizes["2:1"], ...overrides?.["2:1"] };
-    if (Object.keys(panoramaSizes).length) return { "2:1": panoramaSizes };
+    // --- 全景尺寸覆盖中用 null 移除通用目录里的档位。 ---
+    const supportedSizes = Object.entries(panoramaSizes).filter(([, size]) => size !== null);
+    if (Object.keys(panoramaSizes).length) {
+      return supportedSizes.length ? { "2:1": Object.fromEntries(supportedSizes) } : {};
+    }
   }
   if (!overrides) return model.sizes;
   return {
@@ -58,7 +63,7 @@ function sourceInferenceDimensions(model, resolution, sourceImage) {
 }
 
 export function fluxPostUpscaleState({ featureMode, refinedLighting, model, resolution, sourceImage }) {
-  const modes = ["free", "whiteModel", "emptyRoom", "roomRenovation", "styleTransfer", "refinedModel",
+  const modes = ["free", "analysisDiagram", "whiteModel", "emptyRoom", "roomRenovation", "styleTransfer", "refinedModel",
     "effectEnhancement", "effectBeautification", "textureEnhancement"];
   if (!model || featureMode && !modes.includes(featureMode)) return { reason: null, requestFields: {} };
   model = refinedReferenceModel(model, featureMode, refinedLighting);
@@ -78,7 +83,7 @@ export function fluxPostUpscaleState({ featureMode, refinedLighting, model, reso
 }
 
 export function referenceSubject(featureMode) {
-  return ({ whiteModel: "白模图", emptyRoom: "空房图", roomRenovation: "旧房照片", styleTransfer: "待转换空间图", refinedModel: "精模图",
+  return ({ analysisDiagram: "分析底图", whiteModel: "白模图", emptyRoom: "空房图", roomRenovation: "旧房照片", styleTransfer: "待转换空间图", refinedModel: "精模图",
     effectEnhancement: "待转换效果图", lightingTransfer: "待转换效果图", effectBeautification: "待美化效果图", textureEnhancement: "待增强效果图",
     panoramaEnhancement: "待美化全景图", imageOutpaint: "待扩图图片",
     imageMultiAngle: "多角度原图", imageMaskFill: "待编辑原图", imageRelight: "打光原图", imageUpscale: "待超分图片" })[featureMode] || "参考图";
@@ -100,7 +105,7 @@ export function referenceCapability({ featureMode, model, policy }) {
   const isEffectBeautification = featureMode === "effectBeautification";
   const isPanoramaEnhancement = featureMode === "panoramaEnhancement";
   const fixedSingleImage = isWhiteModel || isEmptyRoom || isStyleTransfer || isRefinedModel
-    || isEffectEnhancement || isEffectBeautification || isPanoramaEnhancement || ["lightingTransfer", "textureEnhancement", "imageMultiAngle", "imageRelight"].includes(featureMode);
+    || isEffectEnhancement || isEffectBeautification || isPanoramaEnhancement || ["analysisDiagram", "lightingTransfer", "textureEnhancement", "imageMultiAngle", "imageRelight"].includes(featureMode);
   const subject = referenceSubject(featureMode);
   const requiresSingleImage =
     fixedSingleImage || model?.requiresReferenceImage === true;
@@ -166,11 +171,11 @@ export function sizeControlState({
     resolution,
     resolutionDisabled: resolutions.length <= 1,
     resolutionOptions: resolutions.map((value) => ({
-      label: value === "source"
-        ? "原图尺寸"
-        : model.postUpscale?.[value]
-          ? `${value} · ${model.postUpscale[value].sourceResolution}→${model.postUpscale[value].workflowLabel || "攸行超分"}`
-          : value,
+      label: fixedPanoramaRatio ? model.sizes[ratio][value].replace("x", "×")
+        : value === "source" ? "原图尺寸"
+          : model.postUpscale?.[value]
+            ? `${value} · ${model.postUpscale[value].sourceResolution}→${model.postUpscale[value].workflowLabel || "攸行超分"}`
+            : value,
       value,
     })),
   };

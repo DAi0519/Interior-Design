@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖家具成片画廊、任务参数、提示词与同步回执及可观测的最小 DOM
- * [OUTPUT]: 验证多模型成片和失败原序、逐图模型及规格、送图对比、下载、同步、复用、实际生图词及旧回执兼容
+ * [OUTPUT]: 验证多场景和多模型成片及失败原序、逐图场景与模型、规格、送图、下载、同步、复用及提示词回执兼容
  * [POS]: test 的家具成片表现层回归，使用本地回执，不调用生图服务
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -135,15 +135,16 @@ test("家具成片按生成位置直接排列，每张成功图有自己的查�
 });
 
 test("家具宣传图新任务显示场景选择，旧场景可复用至当前配置", async () => {
-  const [page, controller] = await Promise.all([
+  const [page, controller, scenes] = await Promise.all([
     readFile(new URL("../public/furniture-showcase.html", import.meta.url), "utf8"),
     readFile(new URL("../public/furniture-showcase.js", import.meta.url), "utf8"),
+    readFile(new URL("../public/furniture-showcase-scenes.js", import.meta.url), "utf8"),
   ]);
-  assert.match(page, /<label\b[^>]*\bfor="furnitureScene"/);
-  assert.match(page, /<select\b[^>]*\bid="furnitureScene"/);
+  assert.match(page, /<div\b[^>]*\bid="furnitureScene"/);
   assert.doesNotMatch(page, /自动搭配/);
-  assert.match(controller, /\bFURNITURE_ACTIVE_SCENES\b/);
-  assert.match(controller, /sceneById\.get\(request\.resolvedScene\) \?\? sceneById\.get\(request\.scene\)/);
+  assert.match(controller, /scenePicker\.restore\(request\)/);
+  assert.match(scenes, /\bFURNITURE_ACTIVE_SCENES\b/);
+  assert.match(scenes, /sceneById\.has\(request\.resolvedScene\) \? request\.resolvedScene : request\.scene/);
 });
 
 test("家具多模型按原序展示，成功和失败使用各自的模型与规格", () => {
@@ -178,4 +179,50 @@ test("家具多模型按原序展示，成功和失败使用各自的模型与�
     assert.equal(card.querySelector("pre").textContent, "共享提示词");
   }
   assert.deepEqual(archives.map(archive => archive.receipts), [[firstSync], [lastSync]]);
+});
+
+test("多场景逐图展示对应场景、最终提示词和飞书回执", () => {
+  const { root, gallery, archives } = resultGalleryFixture();
+  const request = { scenes: ["minimal_studio", "natural_outdoors"], scene: "minimal_studio", resolvedScene: "minimal_studio",
+    modelKeys: ["banana21", "seedream5Pro"], imageCount: 1, totalImages: 4, directorModelLabel: "已选推理" };
+  const studio = { scene: "minimal_studio", resolvedScene: "minimal_studio" };
+  const outdoors = { scene: "natural_outdoors", resolvedScene: "natural_outdoors" };
+  const banana = { modelKey: "banana21", modelLabel: "Banana 2.1" };
+  const seedream = { modelKey: "seedream5Pro", modelLabel: "Seedream 5.0 Pro" };
+  const failures = [{ ...outdoors, ...banana, index: 3, error: "请求超时" }];
+  const studioSync = { generationId: "studio-ban", status: "success" };
+  const outdoorSync = { generationId: "outdoor-seed", status: "pending" };
+  const result = { images: [
+    { ...outdoors, ...seedream, index: 4, url: "/outdoor-seed.png", sync: outdoorSync },
+    { ...studio, ...seedream, index: 2, url: "/studio-seed.png" },
+    { ...studio, ...banana, index: 1, url: "/studio-ban.png", sync: studioSync },
+  ], failures, sceneReceipts: {
+    minimal_studio: { prompt: "影棚最终词", director: { model: { label: "影棚推理" }, asset: { version: 9 } } },
+    natural_outdoors: { prompt: "户外最终词", director: { model: { label: "户外推理" }, asset: { version: 10 } } },
+  } };
+  const outputs = furnitureOutputs(result, request, url => url);
+  gallery.render({ request, outputs, failures, total: request.totalImages, prompt: "旧批次词" });
+  const [first, second, failed, last] = root.children;
+  assert.equal(first.querySelector("strong").textContent, "极简影棚 · Banana 2.1 · 第 1 张");
+  assert.equal(second.querySelector("strong").textContent, "极简影棚 · Seedream 5.0 Pro · 第 2 张");
+  assert.equal(failed.querySelector("strong").textContent, "自然户外 · Banana 2.1 · 第 3 张失败");
+  assert.equal(last.querySelector("strong").textContent, "自然户外 · Seedream 5.0 Pro · 第 4 张");
+  for (const [card, scene, prompt, director, version] of [
+    [first, "极简影棚", "影棚最终词", "影棚推理", "v9"],
+    [second, "极简影棚", "影棚最终词", "影棚推理", "v9"],
+    [last, "自然户外", "户外最终词", "户外推理", "v10"],
+  ]) {
+    const cells = card.querySelector("dl").children.map(child => child.textContent);
+    const parameters = Object.fromEntries(cells.filter((_, i) => i % 2 === 0).map((label, i) => [label, cells[i * 2 + 1]]));
+    assert.equal(parameters.场景, scene);
+    assert.equal(parameters.每组张数, "1");
+    assert.equal(parameters.推理模型, director);
+    assert.equal(parameters.导演提示词版本, version);
+    assert.equal(card.querySelector("pre").textContent, prompt);
+  }
+  assert.deepEqual(archives.map(archive => archive.receipts), [[studioSync], [outdoorSync]]);
+  const incomplete = { ...result, sceneReceipts: { minimal_studio: result.sceneReceipts.minimal_studio } };
+  const missingPrompt = furnitureOutputs(incomplete, request, url => url);
+  gallery.render({ request, outputs: missingPrompt, failures, total: request.totalImages, prompt: "影棚最终词" });
+  assert.equal(root.children[3].querySelector("pre"), null);
 });

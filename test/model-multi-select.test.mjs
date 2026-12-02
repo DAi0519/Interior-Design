@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、共享搜索单选/模型多选与全选/取消纯规则及内存 DOM/Popover 替身
- * [OUTPUT]: 对外提供模型选择与参数来源提示、键盘导航、触屏、输入法及共享浮层布局回归
+ * [OUTPUT]: 验证模型选择、无搜索复选浮层、参数来源、键盘、触屏、输入法及共享浮层布局
  * [POS]: test 的 Main/Beta 模型与设计风格共享选择测试，不调用网络、真实浏览器或模型
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -254,6 +254,29 @@ test("不同工作区的浮层跳过当前文档已占用的ID", () => {
   assert.notEqual(second.panel.id, occupied);
   assert.equal(second.trigger.attributes.get("aria-controls"), second.panel.id);
   assert.equal(second.trigger.attributes.get("popovertarget"), second.panel.id);
+});
+
+test("无搜索多选用有名称的复选对话，并保留选择顺序及键盘归焦", () => {
+  const ui = fixture({ choiceOptions: { searchable: false } });
+  assert.equal(ui.trigger.attributes.get("role"), undefined);
+  assert.equal(ui.trigger.attributes.get("aria-haspopup"), "dialog");
+  assert.equal(ui.panel.attributes.get("role"), "dialog");
+  assert.equal(ui.panel.attributes.get("aria-label"), "选择出图模型");
+  assert.equal(ui.row("banana2").attributes.get("role"), "checkbox");
+  assert.equal(ui.panel.children[0].hidden, true);
+  assert.equal(ui.selectAll, undefined);
+  ui.trigger.emit("keydown", { key: "ArrowDown" });
+  assert.equal(ui.doc.activeElement, ui.row("flux"));
+  ui.panel.emit("keydown", { key: "Home" });
+  assert.equal(ui.doc.activeElement, ui.row("banana2"));
+  ui.panel.emit("keydown", { key: " ", repeat: true });
+  assert.deepEqual(ui.changes, []);
+  ui.panel.emit("keydown", { key: " " });
+  assert.deepEqual(JSON.parse(ui.container.dataset.choiceSelected), ["flux", "banana2"]);
+  assert.deepEqual(ui.changes, [["flux", "banana2"]]);
+  ui.panel.emit("keydown", { key: "Escape" });
+  assert.equal(ui.doc.activeElement, ui.trigger);
+  assert.equal(ui.trigger.attributes.get("aria-expanded"), "false");
 });
 
 test("共享浮层只保留搜索同行全选和平铺复选，摘要显示首选加其余数量", () => {
