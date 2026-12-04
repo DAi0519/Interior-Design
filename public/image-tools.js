@@ -1,16 +1,17 @@
 /**
  * [INPUT]: 依赖 GPT 光照模板/可选光源编辑与遮罩画布控制器、共享摄影机球、多角度/超分/扩图控制器、共享大画布、同源 API、单图和任务状态回调
- * [OUTPUT]: 提供图片工具控制器、原图与尺寸摘要、能力刷新、标注目标识别及单处发送回调
+ * [OUTPUT]: 提供图片工具控制器、能力刷新、标注识别、单处发送及指令区域揭示
  * [POS]: public 的图片工具组合层，从主 app 编排器隔离控制器初始化细节
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-import { bindImageMultiAngle } from "./image-multi-angle.js";
-import { bindImageMaskFill } from "./image-mask-fill.js?v=4";
-import { bindImageRelight } from "./image-relight.js";
+import { bindImageMultiAngle } from "./image-multi-angle.js?v=13";
+import { bindImageMaskFill } from "./image-mask-fill.js?v=9";
+import { bindWorkspacePanel } from "./workspace-panel.js?v=18";
+import { bindImageRelight } from "./image-relight.js?v=5";
 import { bindImageUpscale } from "./image-upscale.js?v=4";
-import { bindImageOutpaint } from "./image-outpaint.js?v=2";
-import { bindImageOutpaintWorkspace, bindImageToolWorkspace } from "./image-outpaint-workspace.js?v=3";
+import { bindImageOutpaint } from "./image-outpaint.js?v=3";
+import { bindImageOutpaintWorkspace, bindImageToolWorkspace } from "./image-outpaint-workspace.js?v=4";
 
 export async function refreshImageOutpaintConfig(api, controller) {
   try {
@@ -36,7 +37,7 @@ export function bindImageTools({ api, elements, getSourceImage, onChange, showTo
   let angleWorkspace = null;
   const multiAngle = bindImageMultiAngle({ ...shared("imageMultiAngle"), root: elements.imageMultiAngleSection,
     uploadInput: elements.referenceInput, onSourceChange: source => angleWorkspace?.setSource(source) });
-  angleWorkspace = bindImageToolWorkspace({ root: elements.imageMultiAngleSection, prefix: "imageMultiAngle", label: "多角度工作区", previewLabel: "机位预览", previewSelector: ".cs-stage", footerSelectors: [".multi-angle-output"] });
+  angleWorkspace = bindImageToolWorkspace({ root: elements.imageMultiAngleSection, prefix: "imageMultiAngle", label: "多角度工作区", previewLabel: "机位预览", previewSelector: ".cs-stage", footerSelectors: [] });
   const upscale = bindImageUpscale({
     ...shared("imageUpscale"),
     availability: elements.imageUpscaleAvailability,
@@ -52,6 +53,12 @@ export function bindImageTools({ api, elements, getSourceImage, onChange, showTo
   workspace = bindImageOutpaintWorkspace({ root: elements.imageOutpaintSection, onHide: outpaint.closeSettings });
   let maskWorkspace = null;
   const maskFill = bindImageMaskFill({ ...shared("imageMaskFill"), root: elements.imageMaskFillSection, showToast,
+    revealComposer(editor) {
+      if (!editor.closest("#configurationPanel")) return;
+      const panel = bindWorkspacePanel();
+      const state = panel?.state();
+      if (state && (state.mobile ? !state.drawerOpen : state.parametersClipping)) panel.open();
+    },
     onMarkModeChange(active) {
       maskWorkspace?.setPreviewLabel(active ? "标注画布" : "绘制遮罩");
       if (active) maskWorkspace?.showPreview();

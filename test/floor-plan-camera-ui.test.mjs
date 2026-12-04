@@ -125,7 +125,8 @@ test('提交响应未知保留原任务，检查及会话恢复只GET不再POST'
   assert.equal(restored.resultDetails().children[0].textContent, '全部参数');
   assert.equal(resultParameters(restored).机位, '50%, 50%');
   assert.equal(restored.resultPrompt(), undefined);
-  assert.equal(restored.resultSpecs(), '2048 × 1152 · PNG');
+  await restored.loadResultImage();
+  assert.equal(restored.resultSpecs(), '16:9 · 2048 × 1152 · PNG');
   const download = restored.findCardContent(restored.resultCards()[0], node => node.tagName === 'a');
   download.click(); assert.equal(restored.downloads[0].href, rendered(camera).image.url);
 });
@@ -244,9 +245,10 @@ test('张数乘模型数预告本批总数，超过上限不提交，合法批�
   assert.equal(saved.imageCount, 3);
 });
 
-test('四张同规格成片只在逐图全部参数中显示规格，保留各自耗时和飞书记录', async () => {
+test('四张同规格成片逐图显示实测像素，保留各自耗时和飞书记录', async () => {
   const model = { key: 'gptImage26Sunburst', label: 'GPT Image 2.6 Sunburst' };
-  const picture = { ...rendered({ x: .5, y: .5, heading: 0, fov: 60 }), aspectRatio: '16:9', resolution: '2K' };
+  const picture = { ...rendered({ x: .5, y: .5, heading: 0, fov: 60 }),
+    actual: { requestedSize: '2048x1152', outputResolution: '2K' } };
   const compiledPrompt = '  实际发送的完整提示词 <b>包括机位约束</b>。\n';
   const recordUrl = 'https://example.feishu.cn/base/camera';
   const items = [1, 2, 3, 4].map(index => ({ model, index, status: 'success', result: {
@@ -265,8 +267,10 @@ test('四张同规格成片只在逐图全部参数中显示规格，保留各�
     assert.equal(f.resultSpecs(card), '');
     assert.equal(f.resultDetails(card).open, false);
     assert.equal(f.resultPrompt(card), compiledPrompt);
-    const { 画幅, 分辨率, 成图尺寸, 格式 } = resultParameters(f, card);
-    assert.deepEqual({ 画幅, 分辨率, 成图尺寸, 格式 }, { 画幅: '16:9', 分辨率: '2K', 成图尺寸: '2048 × 1152', 格式: 'PNG' });
+    await f.loadResultImage(card, 1920, 1080);
+    assert.equal(f.resultSpecs(card), '16:9 · 1920 × 1080');
+    const { 画幅, 请求档位, 成图尺寸, 请求尺寸, 格式 } = resultParameters(f, card);
+    assert.deepEqual({ 画幅, 请求档位, 成图尺寸, 请求尺寸, 格式 }, { 画幅: '16:9', 请求档位: '2K', 成图尺寸: '1920 × 1080', 请求尺寸: '2048 × 1152', 格式: 'PNG' });
   }
   assert.equal(f.posts().length, 0);
 });
@@ -305,8 +309,10 @@ test('混合结果顺序展示，支持逐图下载和复用，刷新只读取�
   assert.equal(restored.node('imageCount').value, '2');
   assert.deepEqual(restored.models(), [gpt.key, banana.key]);
   assert.deepEqual(restored.reveals, []);
-  const restoredSecond = resultParameters(restored, restored.resultCards()[3]);
-  assert.equal(restoredSecond.出图模型, 'Banana 2.1');
+  const restoredCard = restored.resultCards()[3];
+  await restored.loadResultImage(restoredCard, 1920, 1080);
+  const restoredSecond = resultParameters(restored, restoredCard);
+  assert.equal(restoredSecond.请求模型, 'Banana 2.1');
   assert.equal(restoredSecond.成图尺寸, '1920 × 1080');
   assert.equal(restoredSecond.风格, '北欧风');
   assert.equal(restoredSecond.风格版本, '3');
@@ -339,8 +345,10 @@ test('混合结果顺序展示，支持逐图下载和复用，刷新只读取�
   assert.match(f.downloads[0].download, /Banana 2\.1-2\.png$/);
   assert.deepEqual(f.node('resultGallery').children, f.resultCards());
   assert.equal(f.findCardContent(bananaSecondCard, node => node.className === 'result-card-duration').textContent, '46.2 秒');
-  assert.equal(f.resultSpecs(bananaFirstCard), '2048 × 1152');
-  assert.equal(f.resultSpecs(bananaSecondCard), '1920 × 1080');
+  await f.loadResultImage(bananaFirstCard);
+  await f.loadResultImage(bananaSecondCard, 1920, 1080);
+  assert.equal(f.resultSpecs(bananaFirstCard), '16:9 · 2048 × 1152');
+  assert.equal(f.resultSpecs(bananaSecondCard), '16:9 · 1920 × 1080');
   assert.equal(resultParameters(f, bananaFirstCard).格式, 'PNG');
   assert.equal(resultParameters(f, bananaSecondCard).格式, 'PNG');
   assert.equal(f.resultPrompt(bananaFirstCard), result.compiledPrompt);
@@ -429,8 +437,8 @@ test('恢复批次独立查每张图片的飞书记录，失败仅重试该张�
   assert.equal(secondCard.children[0].children[0].src, source('camera-second').dataUrl);
   assert.equal(f.node('canvasFooter').hidden, true);
   await f.click('showSource');
-  assert.equal(f.node('canvasFooter').hidden, false);
-  assert.notEqual(f.node('drawingHint').textContent, '');
+  assert.equal(f.node('canvasFooter').hidden, true);
+  assert.equal(f.node('empty').hidden, false);
   await f.click('showResult');
   assert.equal(f.node('canvasFooter').hidden, true);
   assert.equal(secondLink.href, success.recordUrl);

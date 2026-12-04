@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖原图/目标尺寸、扩图控制器提供的连续视觉规划/缩放边界，以及现有画布和底部定位 DOM
- * [OUTPUT]: 对外提供独立于模型整数对齐的浮点视觉规划、合帧队列、固定对角锚点变换与可取消/提交的缩放绑定
+ * [OUTPUT]: 对外提供独立于模型整数对齐的浮点视觉规划、合帧队列、固定对角锚点变换及底部工具栏的原图大小控制
  * [POS]: public 的扩图构图变换层，由 image-outpaint.js 驱动状态，不改变目标画幅、分辨率或生成链路
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -122,7 +122,7 @@ export function bindImageOutpaintTransform({ canvas, sourceImage, positionRoot, 
   status.setAttribute("aria-live", "polite");
   status.setAttribute("aria-atomic", "true");
   canvas.append(frame, status);
-  const settings = create("button", "image-outpaint-settings", "imageOutpaintSettings");
+  const settings = create("button", "image-outpaint-settings canvas-toolbar-button", "imageOutpaintSettings");
   settings.type = "button";
   settings.setAttribute("aria-haspopup", "dialog");
   settings.setAttribute("aria-expanded", "false");
@@ -167,7 +167,9 @@ export function bindImageOutpaintTransform({ canvas, sourceImage, positionRoot, 
   maximum.textContent = "放大";
   rangeEnds.append(minimum, maximum);
   popover.append(presetLabel, presets, rangeLabel, range, rangeEnds);
-  positionRoot.append(settings, popover);
+  const settingsGroup = create("div", "canvas-toolbar-group");
+  settingsGroup.append(settings);
+  positionRoot.append(settingsGroup, popover);
   if (!popover.showPopover) popover.hidden = true;
   let drag = null;
   let rangeState = null;

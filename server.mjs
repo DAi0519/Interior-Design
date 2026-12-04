@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖http-response的统一响应写入；依赖floor-plan-camera-service的机位墙线分析、裁剪送模预览、渲染与任务张数计算；依赖house-plan-service的布局张数计算与beta-house-plan的主服务适配；依赖floor-plan-api的独立识图/任务、floor-plan-retired-route的旧入口拦截、ai-render-studio-api的生成/同步、scene-cast-api的模特任务与http-security的同源嵌入策略，以及独立精模光影基础目录、光影库同源预览/精模Flux双图与R5_4全景专用客户端、GPT打光Prompt/强制刷新与Flux/Qwen/Sunburst遮罩服务、ComfyUI/OneAPI目录、HTTP/静态文件、更新/安装、本机设置、飞书Schema及日常/Beta/Benchmark工作流
- * [OUTPUT]: 提供飞书分析图模板和家具场景模板及同源封面、工作台任务恢复和逐图飞书归档、二次编辑标注识别、历史精模成片原图只读恢复、家具宣传图与同源 Three.js 模块、户型平面布局及平面图机位和送模预览。组合主工作台、AI 渲染台、人物宠物、Beta、评测、更新、连接、额度与下载接口。
+ * [OUTPUT]: 提供飞书分析图模板和家具场景模板及同源封面、工作台任务恢复和逐图飞书归档、二次编辑标注识别、历史精模成片原图只读恢复、家具宣传图与同源 Three.js 模块、户型平面布局及平面图机位和送模预览。组合主工作台、AI 渲染台、人物宠物、支持家具宣传图的 Beta、评测、更新、连接、额度与下载接口。
  * [POS]: 项目根 HTTP 组合入口，隔离浏览器、本机凭据、OneAPI、ComfyUI 超分与生图、新旧飞书 Base 及三套工作台边界；为主工作台机位配置注入共享风格目录和 Qwen 生图
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -26,6 +26,7 @@ import { readBetaUpscaleConfig } from "./src/beta-upscale.mjs";
 import { createBetaApiHandler, createBetaRunnerService } from "./src/beta-runner.mjs";
 import { createBetaFloorPlanCameraService } from "./src/beta-floor-plan-camera.mjs";
 import { createBetaSceneCastService } from "./src/beta-scene-cast.mjs";
+import { createBetaFurnitureShowcaseService } from "./src/beta-furniture-showcase.mjs";
 import { readGenerationConfig } from "./src/generation-config.mjs";
 import { createGenerationJobApiHandler, supportedGenerationFeatureCapabilities, supportedGenerationFeatureModes } from "./src/generation-job-api.mjs";
 import { createAnalysisDiagramPromptLibrary } from "./src/analysis-diagram-prompt-library.mjs";
@@ -321,11 +322,14 @@ const handleSceneCastApi = createSceneCastApiHandler({
   getImageClient: getSceneCastClient, scheduleGenerationSync,
   getOneApiModels: () => getSessionModelCatalog(createOneApiClient(requireApiKey())), readJson, sendJson,
 });
+const furnitureShowcaseRuntime = {
+  getClient: () => createOneApiClient(requireApiKey()), getModels: getSessionModelCatalog,
+  getDirectorPrompt: getFurnitureShowcaseDirectorPrompt, getSceneTemplates: getFurnitureSceneTemplates,
+};
 const handleFurnitureShowcaseApi = createFurnitureShowcaseApiHandler({
-  getImageClient: () => createOneApiClient(requireApiKey()),
-  getDirectorPrompt: getFurnitureShowcaseDirectorPrompt, scheduleGenerationSync,
-  getSceneTemplates: getFurnitureSceneTemplates, readSceneCover: readFurnitureSceneCover,
-  getOneApiModels: () => getSessionModelCatalog(createOneApiClient(requireApiKey())), readJson, sendJson,
+  ...furnitureShowcaseRuntime, getImageClient: furnitureShowcaseRuntime.getClient,
+  getOneApiModels: () => furnitureShowcaseRuntime.getModels(furnitureShowcaseRuntime.getClient()),
+  scheduleGenerationSync, readSceneCover: readFurnitureSceneCover, readJson, sendJson,
 });
 const floorPlanRuntime = { getClient: () => createOneApiClient(requireApiKey()), requireKey: requireApiKey, readJson, sendJson,
   getModels: ({ forceRefresh } = {}) => getSessionModelCatalog(createOneApiClient(requireApiKey()), { force: forceRefresh }) };
@@ -348,6 +352,7 @@ const betaRunner = createBetaRunnerService({
   housePlanService: createBetaHousePlanService(floorPlanRuntime),
   floorPlanCameraService: createBetaFloorPlanCameraService(floorPlanRuntime),
   sceneCastService: createBetaSceneCastService({ getClient: getSceneCastClient }),
+  furnitureShowcaseService: createBetaFurnitureShowcaseService(furnitureShowcaseRuntime),
   getMultiAngleConfig: getImageMultiAngleConfig,
   getOutpaintConfig: getImageOutpaintConfig,
   getUpscaleConfig: () => readBetaUpscaleConfig(imageUpscaleClient),

@@ -72,6 +72,33 @@ test("飞书尺寸从生成结果图片头读取", () => {
   assert.equal(actualImageSize(bytes), "1774x887");
 });
 
+test("飞书参数独立记录输入、请求和真实交付，省略未验证的图像信息", () => {
+  const fields = buildRecordFields({ actualSize: "1440x720", actualOutputFormat: "png", durationMs: 200,
+    modelLabel: "Banana 2", finalPrompt: "Keep the existing panorama", preview: {
+      outputFormat: "jpeg", requestedSize: "5760x2880", size: "1440x720", resolution: "4K", ratio: "2:1",
+      requestedQuality: "high", quality: "medium", referenceImageCount: 2,
+      referenceImages: [{ width: 2880, height: 1440, mimeType: "image/webp", imageUrl: "not-for-archive" }, { width: 64 }],
+    } });
+  const parameters = JSON.parse(fields["生成参数"]);
+  assert.equal(fields["尺寸"], "1440x720");
+  assert.equal(parameters.requestedSize, "5760x2880");
+  assert.equal(parameters.outputFormat, "jpeg");
+  assert.equal(parameters.actualOutputFormat, "png");
+  assert.equal(parameters.quality, "high");
+  assert.deepEqual(parameters.referenceImages, [{ width: 2880, height: 1440, mimeType: "image/webp" }]);
+  assert.doesNotMatch(fields["生成参数"], /not-for-archive/);
+});
+
+test("超分归档从独立请求宽高取目标尺寸，未知时不借用成图尺寸", () => {
+  const preview = { size: "960x540", outputFormat: "png" };
+  for (const [dimensions, expected] of [[{ requestedOutputWidth: 1024, requestedOutputHeight: 576 }, "1024x576"], [{}, undefined]]) {
+    const fields = buildRecordFields({ actualSize: "960x540", durationMs: 200, modelLabel: "KS", finalPrompt: "",
+      preview, workflow: { feature: "image-upscale", ...dimensions } });
+    assert.equal(JSON.parse(fields["生成参数"]).requestedSize, expected);
+    assert.equal(fields["尺寸"], "960x540");
+  }
+});
+
 test("生成记录将白模参考图与风格参考图归档到独立附件列", () => {
   assert.equal(LARK_SYNC_CONFIG.referenceFieldId, "fldhktY1vR");
   assert.equal(LARK_SYNC_CONFIG.styleReferenceFieldId, "fldFxH3Sxj");
@@ -281,6 +308,7 @@ test("生成结果映射为飞书可写字段且不写只读和附件字段", ()
     ratio: "16:9",
     referenceImageCount: 2,
     resolution: "4K",
+    requestedSize: "3840x2160",
     sizeMode: "preset",
     transport: "responses",
     workflow: {

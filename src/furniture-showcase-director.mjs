@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖视觉 Agent 目录、飞书摄影母提示词与带小节或自然段的场景提示词、商品参考图、GLB 取景数值和文字要求
- * [OUTPUT]: 提供摄影导演能力、布景简报、v2/v3 中文结构化方案、旧回包兼容和实际系统词摘要
+ * [OUTPUT]: 提供摄影导演能力、飞书母词配置的首句、v4 英文与历史结构化摄影方案、实际系统词摘要
  * [POS]: src 的家具宣传图摄影导演边界，由家具宣传图服务编排实际生图
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -10,11 +10,15 @@ import { agentModelOrThrow, checkAgentModelAvailability } from "./agent-model-co
 const FEATURE = "furnitureShowcase";
 const DEFAULT_DIRECTOR_MODEL_KEY = "gemini3pro";
 const MAX_OUTPUT_TOKENS = 8192;
-const STRUCTURED_DIRECTOR_VERSIONS = new Set([2, 3]);
+const ENGLISH_DIRECTOR_VERSION = 4;
+const STRUCTURED_DIRECTOR_VERSIONS = new Set([2, 3, ENGLISH_DIRECTOR_VERSION]);
+const IMAGE_PROMPT_OPENING = /^# 生图首句[ \t]*\r?\n([\s\S]*?)(?=^#{1,6}[ \t]+|(?![\s\S]))/mu;
 const EMBEDDED_SCENE_GUIDE = /^# 布景设计[ \t]*\r?\n[\s\S]*?(?=^# 摄影[ \t]*\r?$)/mu;
 const SCENE_TEMPLATE_GUIDE = "# 布景设计\n按本次场景提示词布景。结合商品和画幅，把[场景风格与基调]、[陈设搭配与空间关系]及可见的氛围细节写进「布景」，把[用光与场景氛围]中的光线写进「光影」。自然段形式的提示词沿用同一原则。服从参考图中的商品视角和透视。\n\n";
 const DIRECTION_FIELDS = Object.freeze({ 布景: "setting", 光影: "lighting", 摄影风格: "style", 摄影器材: "equipment",
   细节目标: "detailTarget", 补充要求: "requirements" });
+export const FURNITURE_ENGLISH_DIRECTION_LABELS = Object.freeze({ setting: "Setting", lighting: "Lighting",
+  style: "Photography style", equipment: "Camera and lens", detailTarget: "Detail target", requirements: "Additional requirements" });
 const REQUIRED_DIRECTION_FIELDS = ["布景", "光影", "摄影风格", "摄影器材"];
 const DIRECTION_HEADING = /^[ \t]*(?:#{1,6}[ \t]+)?(?:\*\*)?(布景|光影|摄影风格|摄影器材|细节目标|补充要求)(?:\*\*)?[ \t]*(?:[：:](?:\*\*)?[ \t]*|(?=\r?$))/gmu;
 const V7_COMPOSITION_BRIEF = `# 本次拍摄的构图规则
@@ -34,8 +38,13 @@ const FRAMING_BY_COMPOSITION = Object.freeze({
   detail: "围绕指定的可见细节安排焦点和边缘，裁切只发生在已确认视角内。",
 });
 const ASSET_UNAVAILABLE = "无法读取已启用的飞书摄影母提示词，请检查表格和授权";
+const ENGLISH_REFERENCE_VIEW = "Strictly preserve the furniture's viewpoint and perspective from the reference image.";
 const fail = (message, statusCode) => Object.assign(new Error(message), { statusCode });
 const sha256 = value => createHash("sha256").update(value).digest("hex");
+
+function isEnglishText(value) {
+  return typeof value === "string" && /\p{Script=Latin}/u.test(value) && !/[^\P{Letter}\p{Script_Extensions=Latin}]/u.test(value);
+}
 
 function directorModels(catalog) {
   return checkAgentModelAvailability(Array.isArray(catalog) ? catalog.filter(Boolean) : [], FEATURE)
@@ -61,7 +70,10 @@ async function readAsset(getDirectorPrompt, forceRefresh) {
       || typeof asset.prompt !== "string" || !asset.prompt.trim() || sha256(asset.prompt) !== asset.sha256) {
       throw new Error("furniture director asset identity invalid");
     }
-    return Object.freeze({ ...promptIdentity(asset), prompt: asset.prompt });
+    const configuredOpening = IMAGE_PROMPT_OPENING.exec(asset.prompt)?.[1].trim().split(/\r?\n/u, 1)[0];
+    const englishOutput = Number(asset.version) === ENGLISH_DIRECTOR_VERSION;
+    const openingLine = englishOutput && !isEnglishText(configuredOpening) ? ENGLISH_REFERENCE_VIEW : configuredOpening;
+    return Object.freeze({ ...promptIdentity(asset), prompt: asset.prompt, openingLine, englishOutput });
   } catch {
     throw fail(ASSET_UNAVAILABLE, 409);
   }
@@ -149,7 +161,7 @@ function readStructuredFields(body) {
     body.slice(headings[index].index + heading.length, headings[index + 1]?.index)]));
 }
 
-function parseStructuredDirection(text, plan) {
+function parseStructuredDirection(text, plan, englishOutput) {
   const body = readDirectionText(text);
   if (!body) throw fail("摄影导演未返回摄影方案，请重试", 502);
   const values = readStructuredFields(body);
@@ -162,7 +174,13 @@ function parseStructuredDirection(text, plan) {
   const entries = REQUIRED_DIRECTION_FIELDS.map(label => [label, fields[label]]);
   if (plan.detailTarget) entries.push(["细节目标", fields.细节目标 || plan.detailTarget.replace(/\s+/gu, " ")]);
   if (plan.requirements) entries.push(["补充要求", fields.补充要求 || plan.requirements.replace(/\s+/gu, " ")]);
-  const prompt = entries.map(([label, value]) => `${label}：${value}`).join("\n");
+  if (englishOutput) {
+    const invalid = entries.filter(([, value]) => !isEnglishText(value)).map(([label]) => label);
+    if (invalid.length) throw fail(`摄影导演未提供完整的英文${invalid.join("、")}，请重试`, 502);
+  }
+  const prompt = entries.map(([label, value]) => englishOutput
+    ? `${FURNITURE_ENGLISH_DIRECTION_LABELS[DIRECTION_FIELDS[label]]}: ${value}`
+    : `${label}：${value}`).join("\n");
   const direction = Object.freeze(Object.fromEntries(entries.map(([label, value]) => [DIRECTION_FIELDS[label], value])));
   return { prompt, direction };
 }
@@ -196,9 +214,11 @@ export async function executeFurnitureDirector({ director, source, scene, plan, 
         scene: scene.template ? { name: scene.label, category: scene.group, template: scene.prompt } : { direction: scene.direction },
         composition: plan.composition, framing: framingBrief(plan), detail_target: plan.detailTarget || null,
         explicit_lighting: lightingOverride ?? null, user_requirements: plan.requirements || null,
-        output_format: structuredOutput
-          ? "只输出一个简体中文 JSON 对象。按顺序填写布景、光影、摄影风格、摄影器材四个非空字符串，再按输入填写细节目标、补充要求。省略空的可选字段。布景聚焦可见空间和家具陈设，视角与透视由最终送模首句统一约束。"
-          : "用自然的简体中文写出摄影方案，结构自定。把细节目标和补充要求写进中文方案，保留专有名称及器材型号。",
+        output_format: asset.englishOutput
+          ? "Return one JSON object. Use the exact keys 布景, 光影, 摄影风格, 摄影器材 with nonempty English strings. Preserve the scene template's visual intent. When explicit_lighting is supplied, apply it in 光影. When detail_target or user_requirements is supplied, translate it completely into English under 细节目标 or 补充要求, respectively. Omit absent optional fields. All values must be English. Use Latin spellings for names and model numbers."
+          : structuredOutput
+            ? "只输出一个简体中文 JSON 对象。按顺序填写布景、光影、摄影风格、摄影器材四个非空字符串，再按输入填写细节目标、补充要求。省略空的可选字段。布景聚焦可见空间和家具陈设。"
+            : "用自然的简体中文写出摄影方案，结构自定。把细节目标和补充要求写进中文方案，保留专有名称及器材型号。",
       }),
     });
   } catch (error) {
@@ -206,7 +226,7 @@ export async function executeFurnitureDirector({ director, source, scene, plan, 
       : "摄影导演未完成分析，请检查模型权限或连接后重试";
     throw fail(message, 502);
   }
-  const { prompt, direction } = structuredOutput ? parseStructuredDirection(response?.text, plan) : parseDirection(response?.text);
+  const { prompt, direction } = structuredOutput ? parseStructuredDirection(response?.text, plan, asset.englishOutput) : parseDirection(response?.text);
   return Object.freeze({ model, asset: promptIdentity(asset), requestId: response.requestId ?? null,
     usageCost: response.usageCost ?? null, systemPromptSha256: sha256(systemPrompt), prompt, promptSha256: sha256(prompt), direction });
 }

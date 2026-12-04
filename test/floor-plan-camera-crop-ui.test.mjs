@@ -67,6 +67,7 @@ test('送模预览仅按点击读取，共用生成机位并携带旧版标记�
   assert.equal(f.node('sourceView').hidden, true);
   assert.equal(f.node('inputPreviewView').hidden, false);
   assert.equal(f.node('showInputPreview').attributes.get('aria-selected'), 'true');
+  assert.equal(f.node('canvasFooter').hidden, true);
   assert.equal(f.node('inputPreview').src, preview('裁剪图').imageUrl);
   assert.match(f.node('previewMeta').textContent, /600 × 300.*矩形/);
   assert.equal(f.node('inputPreviewView').attributes.get('aria-busy'), 'false');

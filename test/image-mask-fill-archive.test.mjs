@@ -54,6 +54,7 @@ async function archiveFor(mode = "reference", { inferenceTier = "2k", inferenceE
     upstream: { outputFormat: "png", transport: validated.provider === "oneapi" ? hasMask ? "images-edits" : "responses-background" : "comfyui-workflow", metadata: {
       prompt: prepared?.request.prompt || (validated.provider === "oneapi" ? sunburstMaskPrompt(validated) : actualPrompt(mode)),
       sourcePrompt: validated.prompt, mode, inferenceTier, inferenceSize, hasMask,
+      inferenceDimensionSource: inferenceEvidence ? "history" : inference ? "configured-target" : "not-captured",
       ...(validated.fillReferencePurpose ? { fillReferencePurpose: validated.fillReferencePurpose } : {}),
       ...(validated.provider === "oneapi" ? { upstreamAsync: !hasMask } : {}),
       ...(prepared ? { editRegion: validated.editRegion, editRegionPixels: prepared.editRegionPixels, regionAnnotation: prepared.regionAnnotation,
@@ -184,7 +185,8 @@ test("两模式归档区分完整实际提示词和用户原文，主图/遮罩/
     const fields = buildRecordFields({ ...archive, actualSize: "96x64" });
     assert.equal(fields["功能"], "二次编辑");
     assert.equal(fields["二次编辑模式"], mode === "prompt" ? "提示词编辑" : "参考图编辑");
-    assert.equal(fields["局部推理尺寸（px）"], 2048);
+    assert.equal(fields["局部推理尺寸（px）"], null);
+    assert.equal(archive.workflow.requestedInferenceSize, 2048);
     assert.equal(fields["遮罩扩展（px）"], mode === "prompt" ? 10 : 80);
     assert.equal(fields["二次编辑工作流版本"], "test-executed-version");
     assert.equal(fields["最终 Prompt"], actualPrompt(mode));
@@ -221,7 +223,8 @@ test("原图档位仅归档有证据的实际crop尺度，未知时数值列留�
   const fourK = await archiveFor("reference", { inferenceTier: "4k" });
   const fourKFields = buildRecordFields({ ...fourK.archive, actualSize: "96x64" });
   assert.equal(fourK.archive.workflow.inferenceTier, "4k");
-  assert.equal(fourKFields["局部推理尺寸（px）"], 4096);
+  assert.equal(fourKFields["局部推理尺寸（px）"], null);
+  assert.equal(fourK.archive.workflow.requestedInferenceSize, 4096);
 });
 
 test("参考模式四类附件按真实字段ID和实际字节上传，两次完整回读后才成功", async () => {

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 theme.css/beta.css/benchmark.css 的中性令牌、product-navigation.css 的当前页语义，以及三页控件写入的 selected/active/loading/focus 状态
- * [OUTPUT]: 对外提供跨工作台的中性按钮、反色选择与弹层配色、盒橙执行按钮的实线边框与低对比上沿，以及减少动态/透明度与增强对比度的系统偏好降级
+ * [OUTPUT]: 对外提供跨工作台的中性按钮、反色选择与弹层配色、已选控件按压时保留纯色且无装饰阴影、盒橙执行按钮的实线边框与低对比上沿，以及系统偏好降级
  * [POS]: public 的跨工作台最终颜色层，最后加载以统一生图与评测界面的颜色氛围而不改变中性表面、业务布局和控件语义
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -456,7 +456,7 @@ body {
 .room-type-option.selected:active:not(:disabled) {
   background: var(--brand-key-selected-active-bg);
   border-color: var(--brand-key-selected-active-border);
-  box-shadow: inset 0 2px 4px rgb(20 20 24 / 26%);
+  box-shadow: var(--brand-selected-shadow);
   color: var(--brand-key-selected-ink);
 }
 
@@ -483,7 +483,7 @@ body {
 .step.active:active {
   background: var(--brand-key-selected-active-bg);
   border-color: var(--brand-key-selected-active-border);
-  box-shadow: inset 0 2px 4px rgb(20 20 24 / 26%);
+  box-shadow: var(--brand-selected-shadow);
 }
 
 .empty-specs i {

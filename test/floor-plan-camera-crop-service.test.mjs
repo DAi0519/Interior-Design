@@ -53,7 +53,7 @@ function submittedPixel(crop, x, y) {
 test('相机使用数字原值、上零顺时针、坐标边界明确；拒绝隐式转换/未知字段/越界', () => {
   const camera = { x: .4, y: .6, heading: 90, fov: 60, height: 1.5 };
   assert.deepEqual(validateFloorPlanCamera(camera), camera);
-  for (const guideDepth of [.05, .4333333333, 1.5]) {
+  for (const guideDepth of [.05, .2333333333, .35]) {
     const pose = { ...camera, x: 0, y: 1, fov: 100, height: .8, guideDepth };
     assert.deepEqual(validateFloorPlanCamera(pose), pose);
   }
@@ -63,7 +63,7 @@ test('相机使用数字原值、上零顺时针、坐标边界明确；拒绝�
   }
   for (const invalid of [{ x: '0.4' }, { x: -.01 }, { y: 1.01 }, { heading: 360 }, { heading: -1 }, { fov: 34 },
     { fov: 101 }, { height: .7 }, { height: 2.3 }, { fov: NaN }, { yaw: 0 }, { height: Infinity },
-    ...[.049, 1.501, '.3', null, Infinity].map(guideDepth => ({ guideDepth })),
+    ...[.049, .351, .5, 1.5, '.3', null, Infinity].map(guideDepth => ({ guideDepth })),
     ...['false', 0, null, undefined].map(showFrame => ({ showFrame }))]) {
     assert.throws(() => validateFloorPlanCamera({ ...camera, ...invalid }));
   }
@@ -133,7 +133,7 @@ test('按无限射线交集的外接矩形裁边，保留左右角域外的原�
 test('视野裁剪不受取景三角远边长度影响，边界朝外的空交集在模型调用前阻断', async () => {
   const input = await request({ cropToView: true });
   const near = await prepareFloorPlanCameraInput({ ...input, camera: { ...input.camera, guideDepth: .05 } }, deps);
-  const far = await prepareFloorPlanCameraInput({ ...input, camera: { ...input.camera, guideDepth: 1.5 } }, deps);
+  const far = await prepareFloorPlanCameraInput({ ...input, camera: { ...input.camera, guideDepth: .35 } }, deps);
   assert.deepEqual(near.guide.crop, far.guide.crop);
   assert.notEqual(near.guide.imageUrl, far.guide.imageUrl, '标注三角仍保留其独立交互含义');
   await assert.rejects(previewFloorPlanCameraInput({ referenceImage: input.referenceImage,

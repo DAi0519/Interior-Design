@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:fs/os/path/crypto/util、模型/空房/遮罩/打光/分析图归档真源、图片产物/尺寸/飞书 CLI、生图结果及原图/实际提交的引导图附件、已创建飞书 Base
- * [OUTPUT]: 提供主工作台独立功能归档范围、可复用的飞书字段/记录/附件I/O和强回读供独立渲染台归档消费；分析图类型、表现风格和色板写入生成参数，表现风格写入既有风格选择字段，现有枚举支持时写分析图标签；原始/最终Prompt及真实尺寸同步；二次编辑新标签/字段写入及历史模型标签规范化，包含光影转换/质感增强功能标签准入，二次编辑与打光独立scope校验附件，编号引导图核验实际提交摘要，字段/token/字节双回读后成功
+ * [OUTPUT]: 提供主工作台独立功能归档范围、可复用的飞书字段/记录/附件I/O和强回读供独立渲染台归档消费；分析图类型、表现风格和色板写入生成参数，表现风格写入既有风格选择字段，现有枚举支持时写分析图标签；原始/最终Prompt、请求尺寸与真实产物格式和尺寸同步；二次编辑新标签/字段写入及历史模型标签规范化，包含光影转换/质感增强功能标签准入，二次编辑与打光独立scope校验附件，编号引导图核验实际提交摘要，字段/token/字节双回读后成功
  * [POS]: src 的飞书同步边界，将生成输入、模型选择与实际出图结果归档成一条 Base 记录
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -17,7 +17,7 @@ import {
   extensionForImageFormat,
   loadImageBytes,
 } from "./image-artifact.mjs";
-import { readImageDimensions } from "./image-dimensions.mjs";
+import { readImageDimensions, readImageHeader } from "./image-dimensions.mjs";
 import {
   EMPTY_ROOM_TYPES,
   normalizeEmptyRoomType,
@@ -150,6 +150,7 @@ function workflowRecordFields(workflow, featureOptions) {
 
 export function buildRecordFields({
   actualSize,
+  actualOutputFormat,
   durationMs,
   featureOptions = [],
   finalPrompt,
@@ -158,12 +159,24 @@ export function buildRecordFields({
   sourcePrompt = "",
   workflow,
 }) {
+  const requestedOutput = [workflow?.requestedOutputWidth, workflow?.requestedOutputHeight];
+  const legacyRequestSize = workflow?.feature === "image-upscale" ? undefined : preview.size;
+  const configuredSize = requestedOutput.every(value => Number.isSafeInteger(value) && value > 0)
+    ? requestedOutput.join("x") : legacyRequestSize;
+  const requestedSize = preview.requestedSize ?? workflow?.requestedSize ?? configuredSize;
+  const referenceImages = (Array.isArray(preview.referenceImages) ? preview.referenceImages : []).flatMap(image => {
+    if (![image?.width, image?.height].every(value => Number.isSafeInteger(value) && value > 0)) return [];
+    return [{ width: image.width, height: image.height, mimeType: image.mimeType }];
+  });
   const parameters = {
     outputFormat: preview.outputFormat,
-    quality: preview.quality,
+    actualOutputFormat,
+    quality: preview.requestedQuality ?? preview.quality,
     ratio: preview.ratio,
     referenceImageCount: preview.referenceImageCount,
+    ...(referenceImages.length ? { referenceImages } : {}),
     resolution: preview.resolution,
+    requestedSize: /^\d+[x×]\d+$/.test(requestedSize || "") ? requestedSize : undefined,
     sizeMode: preview.sizeMode || "preset",
     transport: preview.transport || "images-generations",
     ...(workflow ? { workflow } : {}),
@@ -523,12 +536,16 @@ export async function syncGenerationToLark(input, config = LARK_SYNC_CONFIG, { r
     const scope = maskFill ? "imageMaskFill" : relight ? "imageRelight" : null;
     const schema = readback || analysis ? await verifyLarkSyncSchema(config, { scope, run }) : null;
     const resultBytes = await loadImageBytes(input.resultImage.url);
+    const output = readImageHeader(resultBytes);
+    if (!output) throw new Error("无法读取生成结果的真实尺寸");
+    const actualOutputFormat = output.type.slice(6);
     const manifest = maskFill ? await maskFillManifest(input, resultBytes) : relight ? relightArchiveManifest(input, resultBytes) : null;
     const fields = buildRecordFields({
       ...input,
       ...(analysis ? { featureOptions: schema.featureOptions } : {}),
       ...(readback ? { workflow: { ...input.workflow, outputSha256: manifest["结果图"][0].sha256, attachmentManifest: manifest } } : {}),
-      actualSize: actualImageSize(resultBytes),
+      actualSize: `${output.width}x${output.height}`,
+      actualOutputFormat,
     });
     const created = await createRecord(config, fields, run);
     recordId = recordIdFrom(created);
@@ -537,7 +554,7 @@ export async function syncGenerationToLark(input, config = LARK_SYNC_CONFIG, { r
     temporaryDirectory = await mkdtemp(join(tmpdir(), "canvas-lab-lark-"));
 
     const resultFileName =
-      `result.${extensionForImageFormat(input.preview.outputFormat)}`;
+      `result.${extensionForImageFormat(actualOutputFormat)}`;
     const resultPath = join(temporaryDirectory, resultFileName);
     await writeFile(resultPath, resultBytes);
     await uploadAttachments(

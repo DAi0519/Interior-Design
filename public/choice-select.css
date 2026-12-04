@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 choice-select.js 唯一菜单结构、共享主题令牌及 selected/disabled/expanded 状态
- * [OUTPUT]: 全站下拉组件视觉真源：统一选项、纯黑选中、收起后恢复常态底色及键盘箭头反馈，支持侧开与行内布局
+ * [OUTPUT]: 全站下拉组件视觉真源：同心菜单与选项圆角、无描边纯黑选中、收起归焦箭头反馈，支持侧开与行内布局
  * [POS]: public 共享下拉组件库样式，由 custom-select.css 统一引入，业务不得另写选中配色
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -97,9 +97,13 @@
 }
 
 .model-picker-popover {
+  --select-menu-radius: 9px;
+  --select-menu-border: 1px;
+  --select-menu-inset: 4px;
+  --select-option-radius: calc(var(--select-menu-radius) - var(--select-menu-border) - var(--select-menu-inset));
   background: var(--select-menu-bg);
-  border: 1px solid var(--line-strong, #d1d1d5);
-  border-radius: 6px;
+  border: var(--select-menu-border) solid var(--line-strong, #d1d1d5);
+  border-radius: var(--select-menu-radius);
   box-shadow: var(--select-menu-shadow);
   box-sizing: border-box;
   color: var(--text, #202024);
@@ -111,7 +115,7 @@
   max-width: calc(100vw - 24px);
   min-width: 0;
   overflow: hidden;
-  padding: 4px;
+  padding: var(--select-menu-inset);
   position: fixed;
   z-index: 80;
 }
@@ -179,7 +183,7 @@
 }
 
 .model-picker-search:focus-visible {
-  border-radius: 4px;
+  border-radius: var(--select-option-radius);
 }
 
 .model-picker-search::placeholder {
@@ -190,7 +194,7 @@
 .model-picker-action {
   background: transparent;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--select-option-radius);
   color: var(--muted, #67676d);
   flex: 0 0 auto;
   font-size: 10px;
@@ -221,7 +225,7 @@
   align-items: center;
   background: transparent;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--select-option-radius);
   color: var(--text, #202024);
   display: flex;
   flex: 0 0 auto;

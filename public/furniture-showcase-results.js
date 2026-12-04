@@ -1,12 +1,12 @@
 /**
  * [INPUT]: 依赖家具任务的冻结参数、逐图场景和模型、各场景送模回执及共享成图卡片与画廊
- * [OUTPUT]: 提供可用张数及按提交顺序的成片和失败卡片，逐图展示场景、模型、含 512 档的出图规格和实际提示词
+ * [OUTPUT]: 提供可用张数及按提交顺序的成片和失败卡片，逐图展示场景、模型、实测成图像素、请求规格及实际提示词
  * [POS]: public 的家具成片显示，由家具工作区传入任务快照与场景、机位和模型文案
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { fillSelect } from "./workbench-utils.js";
-import { comparisonMedia, prepareBrowserImageDownload } from "./generation-results.js?v=15";
-import { createImageResultCard, resultOutputSpecs, showResultGallery } from "./result-receipt.js";
+import { comparisonMedia, prepareBrowserImageDownload } from "./generation-results.js?v=27";
+import { createImageResultCard, resultOutputSpecs, showResultGallery } from "./result-receipt.js?v=3";
 import { furnitureCameraLabel, furniturePhotoTargetLabel } from "./furniture-showcase-camera.js";
 import { FURNITURE_COMPOSITIONS, FURNITURE_LIGHTING, FURNITURE_SCENES } from "./furniture-showcase-config.js";
 
@@ -38,21 +38,23 @@ export function furnitureOutputs(result, request, readUrl) {
   const total = request.totalImages ?? request.imageCount ?? images.length + (result?.failures?.length ?? 0);
   const batchMetadata = result?.upstream?.metadata;
   const multiScene = hasMultipleScenes(request);
+  const singleModel = (request.modelKeys?.length ?? 1) === 1;
   return images.map((image, index) => {
     const url = readUrl(image.url);
     if (!url) throw new Error("任务结果缺少可展示的成片。");
     const { modelKey, model, modelLabel, quality, scene, resolvedScene } = image;
     const sceneReceipt = result?.sceneReceipts?.[resolvedScene ?? scene];
     const director = multiScene || sceneReceipt ? sceneReceipt?.director : batchMetadata?.director;
-    const { actualOutputWidth, actualOutputHeight, requestedSize } = image.upstream?.metadata ?? batchMetadata ?? {};
-    const size = actualOutputWidth > 0 && actualOutputHeight > 0 ? `${actualOutputWidth} × ${actualOutputHeight}` : undefined;
+    const requestedSize = image.upstream?.metadata?.requestedSize ?? (singleModel ? batchMetadata?.requestedSize ?? request.size : undefined);
     const durationMs = image.durationMs ?? (total === 1 ? result.durationMs : null);
     const comparisonSource = result?.comparisonImages?.[modelKey]?.dataUrl;
     const comparisonUrl = comparisonSource && readUrl(comparisonSource);
-    return { url, index: image.index ?? index + 1, size, durationMs, sync: image.sync,
-      scene, resolvedScene, modelKey, model, modelLabel, quality: quality === undefined ? request.quality : quality,
+    const { originalWidth, originalHeight } = batchMetadata ?? {};
+    const originalSize = originalWidth > 0 && originalHeight > 0 ? `${originalWidth} × ${originalHeight}` : undefined;
+    return { url, index: image.index ?? index + 1, durationMs, sync: image.sync, originalSize,
+      scene, resolvedScene, modelKey, model, modelLabel, quality: quality === undefined && singleModel ? request.quality : quality,
       comparisonImage: comparisonUrl ? { dataUrl: comparisonUrl } : undefined,
-      requestedSize: requestedSize ?? batchMetadata?.requestedSize, sourceFileName: batchMetadata?.fileName,
+      requestedSize, sourceFileName: batchMetadata?.fileName,
       prompt: multiScene ? sceneReceipt?.prompt : sceneReceipt?.prompt ?? batchMetadata?.prompt,
       directorModelLabel: director?.model?.label, directorPromptVersion: director?.asset?.version };
   });
@@ -67,7 +69,7 @@ function furnitureReceiptParameters(request, output) {
   const multiScene = hasMultipleScenes(request);
   const multiModel = request.modelKeys?.length > 1;
   const countLabel = multiScene && multiModel ? "每组张数" : multiScene ? "每场景张数" : multiModel ? "每模型张数" : "生成张数";
-  return [["素材来源", sourceKind], ["参考图", output.sourceFileName], ["场景", scene], ["镜头", camera],
+  return [["素材来源", sourceKind], ["参考图", output.sourceFileName], ["原图尺寸", output.originalSize], ["场景", scene], ["镜头", camera],
     ["场景模板版本", template ? `v${template.version}` : undefined],
     ["正面偏移", sourceKind === "GLB 模型" && Number.isFinite(request.front) ? `${request.front}°` : undefined],
     ["构图", optionLabel(FURNITURE_COMPOSITIONS, request.composition)], ["细节目标", request.detailTarget],
@@ -75,7 +77,8 @@ function furnitureReceiptParameters(request, output) {
     [countLabel, request.imageCount],
     ["推理模型", output.directorModelLabel || request.directorModelLabel || request.directorModelKey],
     ["导演提示词版本", output.directorPromptVersion != null ? `v${output.directorPromptVersion}` : undefined],
-    ["补充要求", request.requirements], ["请求尺寸", requestedSize !== output.size ? requestedSize : undefined]];
+    ["补充要求", request.requirements], ["请求尺寸", requestedSize], ["请求档位", request.resolution],
+    ["请求格式", request.outputFormat?.toUpperCase()], ["请求质量", output.quality]];
 }
 
 export function bindFurnitureResultGallery(root, { viewer, modelLabel, createSync, onReuse }) {
@@ -174,13 +177,11 @@ export function bindFurnitureResultGallery(root, { viewer, modelLabel, createSyn
     reuse.addEventListener("click", onReuse);
     actions.append(reuse);
     const duration = Number.isFinite(output.durationMs) ? `${(output.durationMs / 1000).toFixed(1)} 秒` : null;
-    const request = { ...result.request, quality: output.quality };
-    const specs = resultOutputSpecs({ request, image: { url: output.url } });
-    if (request.resolution === "512") specs.resolution = request.resolution;
-    specs.size = output.size;
+    const request = result.request;
+    const specs = resultOutputSpecs({ image: { url: output.url } });
     const prompt = hasMultipleScenes(request) ? output.prompt : output.prompt ?? result.prompt;
     const card = createImageResultCard(doc, { media, title, modelLabel: resultModelLabel(request, output),
-      duration, actions, prompt, specs, parameters: furnitureReceiptParameters(request, output) });
+      duration, actions, prompt, specs, measureImage: image, parameters: furnitureReceiptParameters(request, output) });
     const caption = card.querySelector(".result-receipt");
     captions.push({ output, title: caption.querySelector(".result-card-title strong") });
     caption.append(errorNote);

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、node:fs 与 Benchmark 实验配置的 HTML/CSS/ID 生成契约
- * [OUTPUT]: 对外提供实验 ID、智能分辨率、八类因子、因子上置、选择器与计数同组、隐藏重复候选标题及按工作区宽度重排参数和候选项的回归保障
+ * [OUTPUT]: 验证实验 ID、因子切换后重算分辨率和格式、出图参数共用布局及按工作区重排候选项
  * [POS]: test 的 Benchmark 实验前端标识与排版护栏，不访问 DOM、Base 或模型
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -10,6 +10,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import {
+  createExperimentDraftController,
   createExperimentId,
   experimentResolutionOptions,
 } from "../public/benchmark-experiment.js";
@@ -36,7 +37,7 @@ test("每个新实验生成带秒级时间戳和随机后缀的独立 ID", () =>
 test("Flux2 Klein 与固定分辨率模型同组时按各模型默认 2K 智能适配", () => {
   assert.deepEqual(
     experimentResolutionOptions(experimentModels, "source"),
-    [{ label: "智能适配 · 各模型 2K", value: "adaptive" }],
+    [{ label: "智能适配 · 各模型 2K", compactLabel: "各模型 2K", value: "adaptive" }],
   );
 });
 
@@ -47,7 +48,43 @@ test("没有 Flux2 Klein 时继续使用共同固定分辨率", () => {
   );
 });
 
-test("实验因子上置且固定参数栅格按工作区宽度重排", async () => {
+test("从模型对比切到固定模型时更新规格和分辨率候选", (t) => {
+  const elements = new Map();
+  const byId = (id) => {
+    if (!elements.has(id)) {
+      elements.set(id, {
+        children: [], value: "", classList: { toggle() {} },
+        replaceChildren(...children) { this.children = children; },
+        addEventListener(type, handler) { this.change = handler; },
+        set innerHTML(value) {
+          this.children = [...value.matchAll(/<input\s+type="checkbox"\s+checked[^>]*data-experiment-variant-value="([^"]+)"/g)]
+            .map(([, candidate]) => ({ dataset: { experimentVariantValue: candidate } }));
+        },
+      });
+    }
+    return elements.get(id);
+  };
+  const document = globalThis.document;
+  t.after(() => { if (document) globalThis.document = document; else delete globalThis.document; });
+  globalThis.document = {
+    createElement: () => ({ dataset: {} }),
+    querySelectorAll: () => byId("configOptions").children,
+  };
+  const models = experimentModels.map((model, index) => ({ ...model, key: `model-${index}`, label: `Model ${index}`,
+    formats: index ? ["png"] : ["png", "webp"], qualityOptions: [] }));
+  const controller = createExperimentDraftController({ byId, escapeHtml: String, onChange() {} });
+  controller.load({ catalog: { models, agentModels: [] }, configs: [], promptAgent: {}, styles: [],
+    supportedImageModelLabels: models.map(({ label }) => label) });
+  assert.equal(byId("experimentResolutionSelect").value, "adaptive");
+  assert.equal(byId("experimentFormatSelect").children.length, 1);
+
+  byId("experimentVariableSelect").change({ target: { value: "resolution" } });
+  assert.equal(byId("experimentResolutionSelect").value, "2K");
+  assert.deepEqual(controller.input().variantValues, ["2K"]);
+  assert.deepEqual(byId("experimentFormatSelect").children.map(({ value }) => value), ["png", "webp"]);
+});
+
+test("实验因子上置，固定出图字段复用共享组件", async () => {
   const [html, css, workspaceCss] = await Promise.all([
     readFile(new URL("../public/benchmark.html", import.meta.url), "utf8"),
     readFile(new URL("../public/benchmark-experiment.css", import.meta.url), "utf8"),
@@ -56,8 +93,14 @@ test("实验因子上置且固定参数栅格按工作区宽度重排", async ()
 
   assert.match(html, /class="experiment-meta-grid"/);
   assert.match(html, /class="parameter-grid foundation"/);
-  assert.match(html, /class="parameter-grid output"/);
-  assert.match(html, /class="parameter-grid volume"/);
+  assert.match(html, /href="\/parameter-section\.css\?v=\d+"/);
+  const output = html.match(/<section class="panel-section output-parameters benchmark-output-parameters"[\s\S]*?<\/section>/)?.[0] || "";
+  assert.match(output, /<h2 id="benchmarkOutputTitle">出图参数<\/h2>/);
+  assert.match(output, /class="output-parameter-fields"/);
+  assert.deepEqual([...output.matchAll(/data-output-parameter="([^"]+)"/g)].map(([, field]) => field),
+    ["model", "ratio", "resolution", "count", "format", "quality"]);
+  assert.match(output, /id="perBatchImagesInput"[^>]*min="1"[^>]*max="20"[^>]*value="4"/);
+  assert.doesNotMatch(output, /id="(?:promptBatchesInput|configOptions)"/);
   assert.ok(html.indexOf("experiment-variable") < html.indexOf("experiment-section-heading"));
   assert.doesNotMatch(html, /experimentVariableHint|variable-lock|experimentIdHelp|对比维度/);
   assert.match(html, /class="experiment-variable-toolbar"[\s\S]*experimentVariableSelect[\s\S]*variantSelectionMeta/);

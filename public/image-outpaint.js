@@ -6,7 +6,7 @@
  */
 
 import { OUTPAINT_RESOLUTION, outpaintCanvasPlan, outpaintScaleBounds } from "./image-outpaint-geometry.js?v=2";
-import { bindImageOutpaintTransform, createOutpaintFrameQueue, outpaintVisualPlan } from "./image-outpaint-transform.js";
+import { bindImageOutpaintTransform, createOutpaintFrameQueue, outpaintVisualPlan } from "./image-outpaint-transform.js?v=2";
 
 const SIDES = ["left", "top", "right", "bottom"];
 const SIDE_LABELS = { left: "左边", top: "上边", right: "右边", bottom: "下边" };

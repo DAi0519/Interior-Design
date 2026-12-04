@@ -1,12 +1,14 @@
 /**
  * [INPUT]: 依赖原图解码尺寸、原生Canvas2D、指针捕获与缩放坐标/矩形/多边形规则、共享蓝色及点数上限，以及画笔/擦除/框选/圈选/清空/撤销控件
- * [OUTPUT]: 对外提供bindMaskFillCanvas、受模型能力约束的setTool、始终可见且非GPT禁用提示的蓝色矩形/自由圈选入口、归一化坐标、三份历史、触屏取消和原图等尺寸黑底白编辑区PNG。冻结与恢复可编辑的笔迹、矩形和圈选。
+ * [OUTPUT]: 对外提供bindMaskFillCanvas、受模型能力约束的setTool、蓝色矩形/自由圈选入口及可选遮罩和圈选状态提示、归一化坐标、三份历史、触屏取消和原图等尺寸黑底白编辑区PNG。冻结与恢复可编辑的笔迹、矩形和圈选。
  * [POS]: public 的区域编辑画布层，当前工具决定遮罩或矩形/多边形，切换保留各自完成状态，不重新编码或发送原图
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { MASK_FILL_MAX_SELECTION_POINTS, MASK_FILL_SELECTION_COLOR,
   maskBoxRegion, maskCanvasPoint, maskFillImageIssue, maskLassoRegion } from "./image-mask-fill-geometry.js";
+
+const EMPTY_COPY = "上传原图开始编辑";
 
 export function bindMaskFillCanvas({ preview, toolbar, getBrushSize, onChange = () => {} }) {
   const canvas = preview.querySelector("[data-mask-canvas]");
@@ -31,7 +33,6 @@ export function bindMaskFillCanvas({ preview, toolbar, getBrushSize, onChange = 
   let dirty = true;
   let nonEmpty = false;
   let maskOptional = false;
-  const emptyCopy = () => maskOptional ? "上传原图，可涂抹、框选或圈选编辑物体，也可直接填写指令" : "上传原图，在这里涂抹需要编辑的区域";
   const isBoxSelection = () => tool === "box";
   const isLassoSelection = () => tool === "lasso";
   const isSelection = () => isBoxSelection() || isLassoSelection();
@@ -105,11 +106,12 @@ export function bindMaskFillCanvas({ preview, toolbar, getBrushSize, onChange = 
     canvas.setAttribute("aria-label", isLassoSelection() ? "按住画笔圈选需要编辑的物体，松开自动闭合，支持鼠标和触屏"
       : isBoxSelection() ? "拖动框选需要编辑的物体，支持鼠标和触屏" : "用画笔涂白需要编辑的区域，支持鼠标和触屏");
     toolbar.querySelector(".mask-fill-brush").hidden = isSelection();
-    status.textContent = source ? `${source.width} × ${source.height} · ${isBoxSelection()
-      ? "拖动框选编辑物体，生成后移除圈选标记；可不框选仅用指令"
-      : isLassoSelection() ? "按住圈选编辑物体，松开自动闭合，生成后移除圈选标记；可不圈选仅用指令"
-      : maskOptional ? "可不涂抹，仅按编辑指令修改；涂抹后会发送遮罩" : "白色区域将被编辑"}`
-      : maskOptional ? "上传原图后，可直接填写编辑指令" : "上传原图后，涂抹需要编辑的区域";
+    let nextStatus = "";
+    if (source && !history.length) {
+      if (isLassoSelection()) nextStatus = maskOptional ? "松开后闭合选区，也可直接填写编辑指令。" : "松开后闭合选区。";
+      else if (maskOptional) nextStatus = isBoxSelection() ? "也可直接填写编辑指令。" : "可不涂抹，直接填写编辑指令。";
+    }
+    if (status.textContent !== nextStatus) status.textContent = nextStatus;
     toolbar.querySelectorAll("[data-mask-tool]").forEach(button => {
       if (["box", "lasso"].includes(button.dataset.maskTool)) {
         button.hidden = false;
@@ -248,14 +250,13 @@ export function bindMaskFillCanvas({ preview, toolbar, getBrushSize, onChange = 
     },
     setMaskOptional(value) {
       maskOptional = Boolean(value);
-      if (!source) empty.textContent = emptyCopy();
       renderControls();
     },
     setSource(nextSource) {
       const valid = !maskFillImageIssue(nextSource);
       const nextKey = valid ? nextSource.id || nextSource.dataUrl : null;
       if (sourceKey === nextKey) {
-        if (!valid) empty.textContent = nextSource ? maskFillImageIssue(nextSource) : emptyCopy();
+        if (!valid) empty.textContent = nextSource ? maskFillImageIssue(nextSource) : EMPTY_COPY;
         return;
       }
       finish(); sourceKey = nextKey; source = valid ? nextSource : null; strokes = []; boxHistory = []; lassoHistory = [];
@@ -265,7 +266,7 @@ export function bindMaskFillCanvas({ preview, toolbar, getBrushSize, onChange = 
       frame.hidden = !source;
       frame.style.setProperty("--mask-ratio", source ? source.width / source.height : 1);
       empty.hidden = Boolean(source);
-      if (!source) empty.textContent = nextSource ? maskFillImageIssue(nextSource) : emptyCopy();
+      if (!source) empty.textContent = nextSource ? maskFillImageIssue(nextSource) : EMPTY_COPY;
       repaint();
     },
     hasMask() {

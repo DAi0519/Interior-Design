@@ -7,7 +7,7 @@
 
 import { isEmptyRoomDesign } from "./room-renovation.js";
 import { MULTI_ANGLE_IMAGE_POLICY } from "./image-multi-angle-geometry.js";
-import { referenceCapability } from "./model-capabilities.js";
+import { QUALITY_LABELS, referenceCapability } from "./model-capabilities.js";
 import { referenceUploadHint } from "./reference-upload.js";
 import { fillSelect } from "./workbench-utils.js";
 
@@ -158,24 +158,9 @@ export function updateReferenceRequirements(elements, { featureMode, model, poli
 export function renderQualityControl(elements, model, preferred = elements.qualitySelect.value) {
   if (model.qualityOptions.length > 0) {
     elements.qualityField.classList.remove("hidden");
-    elements.qualityLabel.textContent = "生成质量";
     fillSelect(
       elements.qualitySelect,
-      model.qualityOptions.map((quality) => ({
-        label:
-          quality === "auto"
-            ? "自动"
-            : quality === "low"
-              ? "低"
-              : quality === "medium"
-                ? "中"
-                : quality === "high"
-                  ? "高"
-                  : quality === "xhigh"
-                    ? "极高"
-                    : "最高",
-        value: quality,
-      })),
+      model.qualityOptions.map((value) => ({ value, label: QUALITY_LABELS[value] || value })),
       model.qualityOptions.includes(preferred) ? preferred : model.defaultQuality || "auto",
     );
   } else {

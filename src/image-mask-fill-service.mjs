@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 sharp、共享模型/尺寸/参考用途与局部消除操作规则、编号标注、Flux/Qwen执行图、Sunburst编辑适配器、归档、权限目录与同步调度
- * [OUTPUT]: 三类模型二次编辑目录、局部消除与GPT标注准入、单目标识别、实际送模辅助图归档、原生交付及执行前权限/Schema复核
+ * [OUTPUT]: 三类模型二次编辑目录、局部消除与GPT标注准入、单目标识别、实际送模辅助图归档、实际文本条件、原生交付及执行前权限/Schema复核
  * [POS]: src 的二次编辑应用服务，复用后台任务与飞书同步，禁止自动缩放遮罩掩盖错位
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -234,6 +234,7 @@ export async function executeImageMaskFill(input, { imageClient, onProgress = nu
   const expected = maskFillOutputSize(source);
   if (width !== expected.width || height !== expected.height) throw Object.assign(new Error(`二次编辑实际输出尺寸与原比例最高2K合同不符（应为${expected.width}×${expected.height}）`), { statusCode: 502 });
   const completed = { durationMs: Date.now() - startedAt, images: result.images,
+    ...(typeof metadata.prompt === "string" && metadata.prompt.trim() ? { finalPrompt: metadata.prompt } : {}),
     request: { outputFormat: result.outputFormat, referenceImageCount: reference ? 2 : 1, maskFillMode: mode, ...removalFields, inferenceTier,
       inferenceSize: metadata.inferenceSize ?? inferenceSize, inferenceWidth: metadata.inferenceWidth ?? validated.inferenceWidth,
       inferenceHeight: metadata.inferenceHeight ?? validated.inferenceHeight, maskExpand,

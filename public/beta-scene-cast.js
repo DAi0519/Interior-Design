@@ -6,7 +6,7 @@
  */
 import { bindImageDrop, readBetaImage, renderBetaSingleReference } from "./beta-upload.js?v=2";
 import { createBetaRunId } from "./beta-run-id.js?v=3";
-import { CAST_PRESETS, MAX_SCENE_CAST_PEOPLE, sceneCastOutputOptions } from "./scene-cast-presets.js?v=3";
+import { CAST_PRESETS, MAX_SCENE_CAST_PEOPLE, sceneCastOutputOptions } from "./scene-cast-presets.js?v=4";
 import { formatBytes } from "./workbench-utils.js";
 
 const MAX_SUBJECTS = MAX_SCENE_CAST_PEOPLE + 1;
@@ -140,7 +140,7 @@ export function createBetaSceneCastConfiguration({ elements, initialState, fillS
     ratioSelect.disabled = false;
     fillSelect(resolutionSelect, options.resolutionOptions, options.resolution);
     qualityField.classList.toggle("hidden", !options.qualityModelCount);
-    qualityLabel.textContent = options.qualityModelCount < models.length ? "质量（仅 GPT）" : "质量档";
+    qualityLabel.textContent = options.qualityModelCount < models.length ? "质量档（仅 GPT）" : "质量档";
     fillSelect(qualitySelect, options.qualityOptions, options.quality);
   }
 

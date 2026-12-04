@@ -520,6 +520,9 @@ html:not(.image-chat-home) .home-image-chat,
 .home-image-chat [data-parameter-fixed],
 .home-image-chat-feature-parameters :is(.model-picker[data-choice-fixed], :is(label, .compact-config-field):has(> .model-picker[data-choice-fixed])),
 .home-image-chat-feature-parameters [role="radiogroup"]:not(.model-picker-list):has(> [role="radio"][aria-checked="true"]):not(:has(> [role="radio"]:not(:disabled, [hidden], .hidden, [aria-disabled="true"], [aria-checked="true"]))),
+.home-image-chat-feature-parameters [data-output-parameter]:has(> [role="radiogroup"]:not(.model-picker-list) > [role="radio"][aria-checked="true"]):not(
+  :has(> [role="radiogroup"] > [role="radio"]:not(:disabled, [hidden], .hidden, [aria-disabled="true"], [aria-checked="true"]))
+),
 :is(.home-image-chat-settings, .home-image-chat-inline-parameters):not(:has(> :not([hidden], [data-toolbar-overflow], [data-parameter-fixed], .hidden, .custom-select-native))) {
   display: none !important;
 }

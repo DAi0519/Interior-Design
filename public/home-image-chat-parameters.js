@@ -1,12 +1,12 @@
 /**
  * [INPUT]: 依赖工作台原参数、画布工具参数、共用选择器及右侧工作区
- * [OUTPUT]: 底栏快捷项和规格摘要、共用弹窗的出图规格分组、参数和附件原节点挂接及关闭归位。分析图挂载飞书模板、刷新和变量控件。
+ * [OUTPUT]: 底栏快捷项、规格摘要和全部参数。原生字段及分辨率说明临时挂接并归位，嵌入工具沿用自己的出图参数整组及可调规格。
  * [POS]: public 的首页生图参数宿主，复用各功能控制器和表单
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { bindParameterPopover } from "./parameter-popover.js";
-import { restoreWorkspacePopoverFields } from "./workspace-quick-parameters.js?v=6";
+import { restoreWorkspacePopoverFields } from "./workspace-quick-parameters.js?v=22";
 import { hasOutputChoice } from "./home-image-chat-toolbar.js?v=3";
 
 const designPrompt = "#promptInput";
@@ -31,10 +31,7 @@ const tools = {
   lightingTransfer: { prompt: "[data-transfer-prompt]", quick: [["#lightingTransferSection", "光影与参考图", { expand: true }]] },
   imageUpscale: { quick: [["#imageUpscaleWorkflowList", "超分工作流", { single: "[role='radio']", hideFixed: true }]] },
 };
-const workspaceSpecifications = {
-  floorPlanCamera: ["camera-aspectRatio", "camera-resolution", "camera-imageCount"],
-  sceneCast: ["castRatio", "castResolution"],
-};
+const specificationFields = ':is([data-output-parameter="ratio"], [data-output-parameter="resolution"], [data-output-parameter="count"]) select';
 const imageSpecifications = ["ratioSelect", "resolutionSelect", "generationCountSelect"];
 
 function parameterLabel(section, fallback) {
@@ -69,7 +66,10 @@ export function bindHomeChatParameters(root) {
   const allSettings = root.querySelector(".home-image-chat-parameter-trigger.home-image-chat-advanced-trigger");
   const allToolSettings = root.querySelector(".home-image-chat-tool-parameter-trigger");
   const sizeTrigger = root.querySelector(".home-image-chat-size-trigger");
-  const sizeOptions = root.querySelector(".home-image-chat-size-options");
+  const outputSection = root.querySelector(".home-image-chat-size-options");
+  const outputFields = outputSection.querySelector(".output-parameter-fields");
+  const originalOutput = doc.getElementById("parameterSection");
+  const modelRow = doc.getElementById("modelSection");
   const title = dialog.querySelector("h2");
   let originalPrompt;
   let feature;
@@ -103,8 +103,8 @@ export function bindHomeChatParameters(root) {
   }
 
   function outputSelects() {
-    const ids = root.dataset.tool ? workspaceSpecifications[feature] || [] : imageSpecifications;
-    return ids.map(id => root.querySelector(`#${id}`)).filter(Boolean);
+    if (root.dataset.tool) return [...toolSettings.querySelectorAll(`.output-parameter-fields ${specificationFields}`)];
+    return imageSpecifications.map(id => root.querySelector(`#${id}`)).filter(Boolean);
   }
 
   function specificationSelects() {
@@ -129,16 +129,18 @@ export function bindHomeChatParameters(root) {
 
   function placeSpecifications(content) {
     const restore = [];
-    const currentFields = content === toolSettings && feature !== "floorPlanCamera" ? [] : outputSelects()
-      .map(select => select.closest("label")).filter(Boolean);
+    if (content !== scroll || feature === "imageUpscale") return restore;
+    const currentFields = outputSelects().map(select => select.closest("label")).filter(Boolean);
     const freeModel = feature === "free" && settings.querySelector(".home-image-chat-free-model");
-    if (freeModel && !freeModel.querySelector("select")?.hidden) {
-      restore.push(moveToDialog(freeModel, field => sizeOptions.prepend(field)));
-    }
+    const model = freeModel || modelRow;
+    if (!model.matches("[hidden], .hidden")) restore.push(moveToDialog(model, field => outputFields.prepend(field)));
     for (const field of currentFields) {
-      if (field.parentElement !== sizeOptions) restore.push(moveToDialog(field, node => sizeOptions.append(node)));
+      if (field.parentElement !== outputFields) restore.push(moveToDialog(field, node => outputFields.append(node)));
     }
-    if (sizeOptions.querySelector("label")) host.append(sizeOptions);
+    restore.push(moveToDialog(doc.getElementById("qualityField"), field => outputFields.append(field)));
+    originalOutput.setAttribute("data-home-chat-moved", "");
+    restore.push(() => originalOutput.removeAttribute("data-home-chat-moved"));
+    if (outputFields.childElementCount) host.append(outputSection);
     return restore;
   }
 
@@ -152,7 +154,7 @@ export function bindHomeChatParameters(root) {
     view.visualViewport?.removeEventListener("resize", positionAdvanced);
     view.visualViewport?.removeEventListener("scroll", positionAdvanced);
     for (const restore of fields) restore();
-    parking.append(sizeOptions, content);
+    parking.append(outputSection, content);
     opener.setAttribute("aria-expanded", "false");
     if (opener.getClientRects().length) opener.focus({ preventScroll: true });
   }

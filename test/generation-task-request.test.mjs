@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖效果图美化新增光影身份投影、node:test/assert、node:fs、工作台入口/状态编排器/连接中心飞书同步合同状态/生成输入映射器、模型目录与 generation-task-request.js 的加载文案/批任务请求组装
- * [OUTPUT]: 校验空房标注的任务隔离、单份共享与回执；保障美化六档/九卡混选×模型/每模板张数逐项投影与标签、空选及共享底图去重，全景多光影展开、飞书准入、默认模型/PNG、各功能参数隔离与精确总张数文案
+ * [OUTPUT]: 校验空房图形、彩色笔画逐笔粗细和文字的版本门禁、草稿恢复、任务隔离、单份共享与回执；保障美化六档/九卡混选×模型/每模板张数逐项投影与标签、空选及共享底图去重，全景多光影展开、飞书准入、默认模型/PNG、各功能参数隔离与精确总张数文案
  * [POS]: test 的生成任务请求测试，不发送真实生图请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -20,12 +20,19 @@ import { publicModelCatalog } from "../src/model-config.mjs";
 import { buildGenerationInput } from "../public/generation-input.js";
 import { generationResultParameters } from "../public/result-parameters.js";
 import { EFFECT_BEAUTIFICATION_ATMOSPHERES } from "../public/effect-beautification-controls.js";
+import { emptyRoomAnnotationAvailability } from "../public/empty-room-annotation-control.js";
+import { bindWorkbenchGenerationDraft } from "../public/workbench-generation-draft.js";
 
-test("只给空房设计提交一份标注，原图仍是独立附件", () => {
+test("只给空房设计提交一份图形、涂色和文字标注，原图仍是独立附件", () => {
   const models = publicModelCatalog().filter(({ key }) => ["aiTextureEnhancement", "gptImage26Sunburst"].includes(key));
   const image = { dataUrl: "data:image/png;base64,AA==", name: "room.png", type: "image/png", size: 1 };
-  const emptyRoomAnnotations = [{ kind: "polygon", points: [{ x: 0.1, y: 0.3 }, { x: 0.65, y: 0.4 }, { x: 0.6, y: 0.8 }],
-    name: "备餐区", label: "靠墙放餐边柜" }];
+  const emptyRoomAnnotations = [
+    { kind: "polygon", points: [{ x: 0.1, y: 0.3 }, { x: 0.65, y: 0.4 }, { x: 0.6, y: 0.8 }],
+      name: "备餐区", label: "靠墙放餐边柜" },
+    { kind: "freehand", color: "blue", strokes: [[{ x: 0.1, y: 0.4 }, { x: 0.2, y: 0.5 }], [{ x: 0.6, y: 0.8 }]],
+      strokeWidths: [0.01, 0.09], name: "照明", label: "放两盏落地灯" },
+    { kind: "text", points: [{ x: 0.25, y: 0.5 }], label: "保留窗前动线" },
+  ];
   const common = { model: models[0], referenceImages: [image], prompt: { free: "留出走道" },
     renderMode: { mode: "smart-default" }, ratio: "4:3", ratioMode: "manual", resolution: "1K" };
   const baseInput = buildGenerationInput({ ...common, featureMode: "emptyRoom", emptyRoomAnnotations });
@@ -40,9 +47,71 @@ test("只给空房设计提交一份标注，原图仍是独立附件", () => {
   assert.ok(!("emptyRoomAnnotations" in buildGenerationInput({ ...common, featureMode: "emptyRoom", emptyRoomAnnotations: [] })));
 
   const result = { emptyRoomAnnotations, request: { emptyRoomAnnotationGuide: { usedForImageGeneration: false } } };
-  const receipt = Object.fromEntries(generationResultParameters(result, {}, "emptyRoom"));
-  assert.equal(receipt["空房标注"], "1. 多边形 · 备餐区 · 靠墙放餐边柜");
+  const receipt = Object.fromEntries(generationResultParameters(result, { emptyRoomAnnotations: [] }, "emptyRoom"));
+  assert.equal(receipt["空房标注"], "多边形 · 备餐区 · 靠墙放餐边柜；蓝色涂色 · 2 笔 · 照明 · 放两盏落地灯；文字 · 保留窗前动线");
   assert.equal(receipt["标注用法"], "Prompt Agent 将标注转为位置描述");
+});
+
+test("空房旧涂色草稿按原形恢复，新色组保留所有笔画并按服务版本提交", async t => {
+  const featureMode = "emptyRoom";
+  const source = { id: "source-1", dataUrl: "data:image/png;base64,AA==" };
+  const firstStroke = [{ x: 0.2, y: 0.5 }, { x: 0.3, y: 0.5 }];
+  const secondStroke = [{ x: 0.6, y: 0.7 }, { x: 0.7, y: 0.7 }];
+  const legacy = { kind: "freehand", points: firstStroke, label: "保留桌面" };
+  const group = { kind: "freehand", color: "orange", strokes: [firstStroke, secondStroke], label: "更换墙面" };
+  const dots = { ...group, color: "purple", strokes: [[{ x: 0.5, y: 0.3 }]], label: "增加壁灯" };
+  const note = { kind: "text", points: [{ x: 0.55, y: 0.6 }], label: "保留窗前动线" };
+  const varied = { ...group, strokeWidths: [0.01, 0.09] };
+  assert.equal(emptyRoomAnnotationAvailability([]), null);
+  assert.match(emptyRoomAnnotationAvailability([legacy]), /重新启动/);
+  assert.equal(emptyRoomAnnotationAvailability([legacy], 2), null);
+  assert.match(emptyRoomAnnotationAvailability([legacy, group], 2), /彩色涂色标注.*重启/);
+  assert.equal(emptyRoomAnnotationAvailability([legacy, group], 3), null);
+  assert.match(emptyRoomAnnotationAvailability([legacy, group, dots], 2), /点状涂色标注.*重启/);
+  assert.match(emptyRoomAnnotationAvailability([legacy, group, dots], 3), /点状涂色标注.*重启/);
+  assert.equal(emptyRoomAnnotationAvailability([legacy, group, dots], 4), null);
+  assert.match(emptyRoomAnnotationAvailability([legacy, group, dots, note], 4), /文字标注.*重启/);
+  assert.equal(emptyRoomAnnotationAvailability([legacy, group, dots, note], 5), null);
+  assert.match(emptyRoomAnnotationAvailability([legacy, dots, varied], 4), /粗细.*重启/);
+  assert.match(emptyRoomAnnotationAvailability([legacy, dots, note, varied], 5), /粗细.*重启/);
+  assert.equal(emptyRoomAnnotationAvailability([legacy, dots, note, varied], 6), null);
+
+  const drafts = new Map([["legacy", { mode: featureMode, baseInput: { emptyRoomAnnotations: [legacy] },
+    request: { sharedInput: { featureMode }, items: [{}] }, comparisonImage: source, references: [source], styles: [] }]]);
+  const promptInput = new EventTarget();
+  const previousDocument = globalThis.document;
+  globalThis.document = { querySelector: () => new EventTarget() };
+  t.after(() => { globalThis.document = previousDocument; });
+  const restoreCalls = [];
+  const getContext = () => ({
+    state: { featureMode }, elements: { promptInput }, imageTools: { forMode: () => null },
+    referenceUpload: { images: () => [source], restore: images => restoreCalls.push(images) },
+    styleReferenceUpload: { images: () => [], restore() {} },
+    emptyRoomType: { restore() {} }, emptyRoomAnnotation: { restore: marks => restoreCalls.push(marks) },
+    view: () => ({ stage: "results" }), homeChat: { active: () => false },
+    isDesignPromptFlow: () => false, selectFeature() {}, selectModels() {}, configurePrimaryModel() {}, refresh() {}, showToast() {},
+    generationCount: { value: () => 1 }, activeLighting: () => ({ requestFields: () => ({}) }),
+    promptAgentVersionSelect: { value: () => null },
+  });
+  const store = {
+    async put(id, draft) { drafts.set(id, structuredClone(draft)); },
+    async get(id) { return structuredClone(drafts.get(id)); },
+  };
+  const request = { jobId: "grouped", sharedInput: { emptyRoomAnnotations: [group] }, items: [{}] };
+  const original = bindWorkbenchGenerationDraft(getContext, { store });
+  await original.remember(request, { featureMode }, [], source);
+  await original.remember({ ...request, jobId: "varied", sharedInput: { emptyRoomAnnotations: [varied] } },
+    { featureMode }, [], source);
+  const restored = bindWorkbenchGenerationDraft(getContext, { store });
+  for (const [jobId, expected] of [["legacy", legacy], ["grouped", group], ["varied", varied]]) {
+    assert.deepEqual(await restored.restore({ jobId, featureMode }), source);
+    const saved = restored.savedInput({ jobId, outcome: { index: 0 } });
+    assert.deepEqual(saved.emptyRoomAnnotations, [expected]);
+    restored.reuse({ jobId, outcome: { index: 0 } });
+    const receipt = Object.fromEntries(generationResultParameters({}, saved, featureMode));
+    assert.equal(receipt["空房标注"], jobId === "legacy" ? "涂色 · 保留桌面" : "橙色涂色 · 2 笔 · 更换墙面");
+  }
+  assert.deepEqual(restoreCalls, [[source], [legacy], [source], [group], [source], [varied]]);
 });
 
 test("主工作台美化十五模板按模型独立展开，旧六档显式清除共享卡片且主图只传一份", () => {

@@ -1,71 +1,15 @@
 /**
- * [INPUT]: 依赖主工作台宿主、渲染台表单、共享刷新按钮尺寸令牌、画布视图控件和结果画廊样式
- * [OUTPUT]: 继承共享参数布局并提供场景封面与名称、照片原图、GLB 取景、送模预览和成片画廊样式
+ * [INPUT]: 依赖主工作台宿主、渲染台表单、共享折叠图卡、刷新按钮和结果画廊样式
+ * [OUTPUT]: 提供两列场景图卡、照片原图、GLB 取景与底部机位读数、送模预览和成片画廊样式
  * [POS]: public 的家具宣传图工作区及挂载到主工作台的参数和 START 样式
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 .furniture-settings .furniture-fields { display: grid; gap: 12px; }
 .furniture-settings .furniture-fields[hidden] { display: none; }
-.furniture-scene-cards {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-.furniture-scene-cards[hidden] { display: none; }
-.furniture-scene-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-  padding: 5px 5px 7px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text);
-  cursor: pointer;
-  text-align: start;
-}
-.furniture-scene-card:hover:not(:disabled) { background: var(--surface-hover); }
-.furniture-scene-card:disabled { cursor: default; }
-.furniture-scene-card[aria-pressed="true"]::after {
-  position: absolute;
-  inset-block-start: 9px;
-  inset-inline-end: 9px;
-  display: grid;
-  place-items: center;
-  width: 19px;
-  height: 19px;
-  border-radius: 50%;
-  color: white;
-  background: #18181b;
-  content: "✓" / "";
-  font-size: 12px;
-}
-.furniture-scene-preview {
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  overflow: hidden;
-  border-radius: 5px;
-  background: var(--surface-hover);
-}
-.furniture-scene-preview img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.furniture-scene-title {
-  display: block;
-  width: 100%;
-  overflow: hidden;
-  padding-inline: 2px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-  font-weight: 600;
-}
+.furniture-scene-picker .refined-lighting-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.furniture-scene-picker [hidden], .furniture-scene-picker [data-scene-selected-preview].is-unavailable { display: none; }
+.furniture-scene-picker .refined-lighting-card img.is-unavailable { visibility: hidden; }
 .furniture-director-heading {
   color: var(--muted);
   font-size: 12px;
@@ -91,25 +35,9 @@
   padding-inline: 8px;
 }
 .furniture-text-button:hover:not(:disabled), .furniture-text-button:focus-visible { background: var(--surface-hover); }
-.furniture-settings :is(button, summary, input):focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.furniture-settings :is(button, summary, input):focus-visible:not(.refined-lighting-card[aria-pressed="true"]) { outline: 2px solid var(--text); outline-offset: 2px; }
 
 .furniture-docked .furniture-workspace { grid-template-columns: minmax(0, 1fr); }
-.furniture-view-actions {
-  align-items: center;
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: flex-end;
-  padding: 6px 20px;
-}
-.furniture-docked:not(.furniture-conversation) .furniture-view-actions {
-  border-block-end: 1px solid var(--line);
-  box-sizing: border-box;
-  min-block-size: var(--workbench-header-height, 52px);
-  padding-block: 3px;
-}
-.studio-page .furniture-view-actions .canvas-view-button:focus-visible { outline: none; }
 .furniture-stage {
   box-sizing: border-box;
   display: grid;
@@ -164,8 +92,8 @@
 .furniture-orbit-frame.is-orbitable > img[role="button"] { cursor: inherit; }
 .furniture-orbit-frame.is-orbiting { cursor: grabbing; }
 .furniture-preview > figcaption { color: var(--muted); font-size: 12px; line-height: 1.5; text-align: start; }
+.furniture-camera-readout { color: var(--muted); font-size: 12px; line-height: 1.5; text-align: center; }
 :is(#furnitureInputPreview, #furnitureLivePreview.is-photo) > figcaption { text-align: center; }
-.furniture-orbit-hint { margin-inline-start: 8px; }
 
 /* --- 三维视口铺满画布，送图 PNG 作为点击和键盘入口 --- */
 .furniture-stage.has-model-viewport {
@@ -216,9 +144,6 @@
 }
 .furniture-result:has(.result-receipt-details[open]) { align-self: start; }
 
-@media (max-width: 900px), (any-pointer: coarse) {
-  .furniture-view-actions { padding-inline: 16px; }
-}
 @media (pointer: coarse) {
   .furniture-settings .furniture-text-button { min-height: 44px; }
 }

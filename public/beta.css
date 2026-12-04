@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖共享分区、工作台外壳、颜色，以及 beta.html 的样本集、批量设置和双阶段监控
- * [OUTPUT]: 提供批量分区适配、三栏工作区和窄屏切换、固定底栏、样本读取与搜索、异常及功能字段样式
+ * [INPUT]: 依赖共享分区、工作台外壳、颜色、画布工具栏圆角令牌，以及 beta.html 的样本集、批量设置和双阶段监控
+ * [OUTPUT]: 提供批量分区、共享出图参数的宿主样式、家具场景图卡、三栏与窄屏切换、固定底栏、样本读取搜索及异常样式
  * [POS]: public 的批量跑图配置与任务监控视觉层，承接共享外壳分配的工作区并保持全部配置和监控动作可达
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -42,13 +42,15 @@ body {
 button, input, select, textarea { color: inherit; font: inherit; }
 button { cursor: pointer; }
 .hidden { display: none !important; }
-.beta-settings-fields, .beta-task-field-group, .beta-ordinary-output, .beta-outpaint-fields, .beta-upscale-fields,
-.beta-output-controls { display: grid; gap: var(--beta-field-gap); grid-template-columns: minmax(0, 1fr); }
-.output-grid, .beta-camera-output-fields { display: contents; }
-.beta-output-controls #modelOptions.model-picker { width: 100%; }
+.beta-settings-fields, .beta-task-field-group, .beta-ordinary-output, .beta-outpaint-fields, .beta-upscale-fields { display: grid; gap: var(--beta-field-gap); grid-template-columns: minmax(0, 1fr); }
+.output-parameter-fields #modelOptions.model-picker { width: 100%; }
 .beta-outpaint-hint, .beta-outpaint-availability, .beta-upscale-hint, .beta-upscale-availability { color: var(--muted); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
 .beta-outpaint-availability, .beta-upscale-availability { color: var(--danger); }
 #betaSceneCastFields[hidden], #betaSceneCastFields [hidden] { display: none !important; }
+#betaFurnitureFields[hidden], #betaFurnitureFields [hidden],
+#betaFurnitureScenes [data-scene-selected-preview].is-unavailable { display: none; }
+#betaFurnitureScenes [data-scene-grid] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#betaFurnitureScenes .refined-lighting-card img.is-unavailable { visibility: hidden; }
 .beta-scene-cast-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: end; }
 .beta-scene-cast-choices [data-trait="species"] { grid-column: 1 / -1; }
 .beta-scene-cast-pet { display: flex; align-items: center; gap: 6px; min-height: var(--beta-control-height); font-size: 12px; }
@@ -218,7 +220,6 @@ button { cursor: pointer; }
   grid-template-columns: minmax(0, 560px);
 }
 .beta-output-settings { --parameter-section-divider: 0; }
-.beta-config-scroll:has(#taskSettingsSection.hidden) .beta-output-settings > .section-heading { display: none; }
 .beta-settings small:empty:not(.config-refresh-status) { display: none; }
 .beta-task-field-group > .section-heading { --parameter-section-heading-gap: 0px; }
 .section-heading { flex-wrap: wrap; column-gap: 12px; }
@@ -303,14 +304,14 @@ button { cursor: pointer; }
 .field input, .field select, .field textarea {
   background: rgb(244 244 246 / 94%);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--canvas-toolbar-key-radius, 6px);
   outline: 0;
   width: 100%;
 }
 .field input, .field select { min-height: 38px; padding: 0 11px; }
 .field textarea { font-size: 13px; line-height: 1.65; min-height: 88px; padding: 10px 11px; resize: vertical; }
 .field :is(input, select, textarea):hover { border-color: var(--line-strong); }
-.field :is(input, select, textarea):focus-visible {
+.field :is(input, select, textarea):focus-visible:not(:where(.canvas-toolbar *)) {
   background: #fff;
   border-color: #77777e;
   box-shadow: 0 0 0 3px rgb(32 32 36 / 7%), var(--control-shadow);
@@ -332,7 +333,7 @@ button { cursor: pointer; }
 :is(.beta-config-scroll .section-heading, .sample-set-toolbar, .sample-set-actions) .quiet-button,
 .reference-item > .quiet-button { min-block-size: var(--beta-control-height); }
 :is(.beta-config-scroll, .beta-sample-scroll) :is(.model-picker-trigger, .quiet-button, .config-refresh-button, summary):focus-visible,
-.beta-settings .refined-lighting-executions .feature-choice-option:focus-visible:enabled {
+.beta-settings .refined-lighting-executions .feature-choice-option:focus-visible:enabled:not([aria-checked="true"]) {
   outline: 2px solid var(--small-ink);
   outline-offset: 2px;
 }
@@ -764,9 +765,5 @@ body:has(.beta-grid[data-beta-progress-state="error"]) .beta-monitor-alert { col
 #betaCameraCanvas[data-depth-drag="active"] { cursor: grabbing; }
 #betaCameraCanvas:focus-visible { outline: 1px dashed var(--muted); outline-offset: -1px; }
 #betaCameraHelp, #betaCameraPosition { color: var(--muted); font-size: 12px; }
-.beta-camera-tools { align-items: end; }
-.beta-camera-tools .field { width: 105px; }
-.beta-camera-tools .house-plan-beta-space { min-block-size: var(--beta-control-height); }
-.beta-camera-tools .house-plan-beta-save { margin-left: auto; }
 
 .sample-list .reference-item { align-content: start; }

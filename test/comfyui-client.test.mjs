@@ -51,7 +51,7 @@ test("共享楚雄环境的编辑器定位不会进入健康检查与节点目�
   ]);
 });
 
-test("ComfyUI 客户端原子提交 Base64 单图、执行工作流并返回统一 data URL", async () => {
+test("ComfyUI 原子提交单图并读取真实回包尺寸和 MIME", async () => {
   let queuedWorkflow;
   let historyRequests = 0;
   let outputRequests = 0;
@@ -99,8 +99,8 @@ test("ComfyUI 客户端原子提交 Base64 单图、执行工作流并返回统�
         "CanvasLab_Flux2Klein_request-abc_00001_.png",
       );
       if (outputRequests <= 25) return new Response("missing", { status: 404 });
-      return new Response(new Uint8Array([137, 80, 78, 71]), {
-        headers: { "Content-Type": "image/png" },
+      return new Response(Buffer.from(onePixelPng.split(",", 2)[1], "base64"), {
+        headers: { "Content-Type": "image/jpeg" },
       });
     }
     throw new Error(`unexpected request: ${parsed.pathname}`);
@@ -144,7 +144,8 @@ test("ComfyUI 客户端原子提交 Base64 单图、执行工作流并返回统�
     queuedWorkflow[AI_TEXTURE_WORKFLOW.outputNodeId].inputs.filename_prefix,
     "CanvasLab_Flux2Klein_request-abc",
   );
-  assert.match(result.images[0].url, /^data:image\/png;base64,/);
+  assert.deepEqual(result.images[0], { url: onePixelPng, type: "image/png", width: 1, height: 1 });
+  assert.equal(result.outputFormat, "png");
   assert.equal(result.transport, "comfyui-workflow");
   assert.equal(result.metadata.promptId, "prompt-1");
   assert.equal(result.metadata.artifactKey, "request-abc");

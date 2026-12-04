@@ -5,7 +5,7 @@
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { MULTI_ANGLE_ELEVATION_RANGE } from "./image-multi-angle-geometry.js";
-import { bindModelMultiSelect } from "./model-multi-select.js?v=5";
+import { bindModelMultiSelect } from "./model-multi-select.js?v=7";
 import { createBetaRunId } from "./beta-run-id.js?v=2";
 
 const [minElevation, maxElevation] = MULTI_ANGLE_ELEVATION_RANGE;

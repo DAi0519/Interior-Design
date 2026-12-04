@@ -1,11 +1,12 @@
 /**
- * [INPUT]: 依赖飞书公开场景卡片、运行能力、历史场景目录及共享多选下拉
- * [OUTPUT]: 渲染带名称和封面的可多选场景模板，按选中顺序提交并复用历史参数
+ * [INPUT]: 依赖飞书公开场景卡片、运行能力、历史场景目录及共享折叠图卡和多选下拉
+ * [OUTPUT]: 渲染带当前选择摘要的可展开场景卡片，按选中顺序提交并复用历史参数
  * [POS]: public 的家具宣传图场景控件，主参数与首页快捷项使用同一份选择
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import { bindChoiceSelect } from "./choice-select.js?v=4";
+import { bindChoiceSelect } from "./choice-select.js?v=6";
 import { toggleModelSelection } from "./model-multi-select.js";
+import { bindTemplateDisclosure, createTemplateCard, templatePickerMarkup } from "./template-picker.js";
 import { FURNITURE_ACTIVE_SCENES, FURNITURE_FALLBACK_SCENE, FURNITURE_SCENES,
   FURNITURE_LANDSCAPE_OUTDOOR_SCENE } from "./furniture-showcase-config.js?v=6";
 
@@ -22,13 +23,21 @@ function reusableSceneId(id) {
 export function bindFurnitureScenes(container, { onChange, onMessage }) {
   const doc = container.ownerDocument;
   const legacy = doc.createElement("div");
-  const cards = doc.createElement("div");
-  cards.className = "furniture-scene-cards";
-  cards.setAttribute("role", "group");
-  cards.setAttribute("aria-label", "场景模板");
-  cards.hidden = true;
-  container.append(legacy, cards);
-  const buttons = new Map();
+  const templatePicker = doc.createElement("div");
+  templatePicker.className = "furniture-scene-picker";
+  templatePicker.innerHTML = templatePickerMarkup("scene", "场景模板", "选择场景模板");
+  templatePicker.hidden = true;
+  container.append(legacy, templatePicker);
+  const toggle = templatePicker.querySelector("[data-scene-toggle]");
+  const grid = templatePicker.querySelector("[data-scene-grid]");
+  const selectedName = templatePicker.querySelector("[data-scene-selected-name]");
+  const selectedPreview = templatePicker.querySelector("[data-scene-selected-preview]");
+  selectedPreview.addEventListener("error", () => selectedPreview.classList.add("is-unavailable"));
+  grid.id = `${container.id}-templates`;
+  toggle.setAttribute("aria-controls", grid.id);
+  let expanded = false;
+  const disclosure = bindTemplateDisclosure({ toggle, grid, onExpandedChange(value) { expanded = value; render(); } });
+  const cards = new Map();
   let templates = null;
   let sceneReason = "";
   let locked = false;
@@ -56,38 +65,36 @@ export function bindFurnitureScenes(container, { onChange, onMessage }) {
 
   function selectCard(id) {
     const keys = selected().filter(key => available.includes(key));
-    if (!comparison) update([id]);
-    else if (keys.length === 1 && keys[0] === id) {
+    if (!comparison) {
+      expanded = false;
+      update([id]);
+      toggle.focus({ preventScroll: true });
+    } else if (keys.length === 1 && keys[0] === id) {
       if (selected().length > 1) update(keys);
       else onMessage("至少保留 1 个场景");
     } else update(keys.includes(id) ? keys.filter(key => key !== id) : [...keys, id]);
     render();
   }
 
+  function coverUrl(template) {
+    return template?.previewUrl?.startsWith("/api/furniture-showcase/scene-cover/") ? template.previewUrl : "";
+  }
+
   function fillCards() {
-    buttons.clear();
-    cards.replaceChildren();
-    for (const { id, label, previewUrl } of templates ?? []) {
-      const button = doc.createElement("button");
-      button.type = "button";
-      button.className = "furniture-scene-card";
-      button.dataset.scene = id;
-      button.addEventListener("click", () => selectCard(id));
-      const preview = doc.createElement("span");
-      preview.className = "furniture-scene-preview";
-      if (previewUrl?.startsWith("/api/furniture-showcase/scene-cover/")) {
-        const image = doc.createElement("img");
-        image.alt = "";
-        image.src = previewUrl;
-        image.addEventListener("error", () => image.remove(), { once: true });
-        preview.append(image);
-      }
-      const title = doc.createElement("span");
-      title.className = "furniture-scene-title";
-      title.textContent = label;
-      button.append(preview, title);
-      buttons.set(id, button);
-      cards.append(button);
+    cards.clear();
+    grid.replaceChildren();
+    for (const template of templates ?? []) {
+      const { id, label } = template;
+      const card = createTemplateCard(doc);
+      card.name.textContent = label;
+      card.button.dataset.scene = id;
+      card.button.addEventListener("click", () => selectCard(id));
+      const url = coverUrl(template);
+      if (url) card.image.src = url;
+      else card.image.classList.add("is-unavailable");
+      card.image.addEventListener("error", () => card.image.classList.add("is-unavailable"), { once: true });
+      cards.set(id, card);
+      grid.append(card.button);
     }
   }
 
@@ -104,9 +111,22 @@ export function bindFurnitureScenes(container, { onChange, onMessage }) {
   function render() {
     const keys = selected();
     if (templates) {
-      for (const [id, button] of buttons) {
-        button.setAttribute("aria-pressed", String(keys.includes(id)));
-        button.disabled = locked;
+      disclosure.render(expanded);
+      toggle.disabled = locked || !templates.length;
+      const entries = keys.map(id => templates.find(item => item.id === id));
+      const active = keys.length === 1 ? entries[0] : null;
+      selectedName.textContent = keys.length > 1 ? `已选 ${keys.length} 个场景`
+        : active?.label ?? (keys.length ? "重新选择场景模板" : "选择场景模板");
+      toggle.title = entries.map(item => item?.label ?? "已下架场景").join("、");
+      const url = coverUrl(active);
+      selectedPreview.hidden = !url;
+      if (url && selectedPreview.getAttribute("src") !== url) {
+        selectedPreview.classList.remove("is-unavailable");
+        selectedPreview.src = url;
+      } else if (!url) selectedPreview.removeAttribute("src");
+      for (const [id, card] of cards) {
+        card.setSelected(keys.includes(id));
+        card.button.disabled = locked;
       }
       return;
     }
@@ -125,7 +145,8 @@ export function bindFurnitureScenes(container, { onChange, onMessage }) {
       sceneReason = config?.sceneReason ?? "";
       if (templates && preferred) preferred = [...new Set(preferred.map(restoreSceneId).filter(Boolean))];
       legacy.hidden = Boolean(templates);
-      cards.hidden = !templates || !templates.length;
+      templatePicker.hidden = !templates || !templates.length;
+      if (templatePicker.hidden) expanded = false;
       fillCards();
       render();
     },
@@ -134,12 +155,14 @@ export function bindFurnitureScenes(container, { onChange, onMessage }) {
       const scene = templates ? request.resolvedScene ?? request.scene : legacyId;
       const ids = Array.isArray(request.scenes) && request.scenes.length ? request.scenes : [scene];
       preferred = [...new Set(ids.map(restoreSceneId).filter(Boolean))];
+      expanded = false;
       render();
     },
     setLocked(value) {
       locked = value;
       picker.setDisabled(locked || (available.length < 2 && selected().length < 2));
-      for (const button of buttons.values()) button.disabled = locked;
+      toggle.disabled = locked || !templates?.length;
+      for (const card of cards.values()) card.button.disabled = locked;
     },
     get count() { return selected().length; },
     issue() {

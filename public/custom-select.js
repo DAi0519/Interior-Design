@@ -1,11 +1,11 @@
 /**
  * [INPUT]: 依赖原生 select 的值/change/禁用/动态选项，以及 choice-select 共享组件库
- * [OUTPUT]: 原生 select 渐进增强、搜索/普通单选共用渲染器，显式或隐式标签打开同一个组件菜单，保持表单值和变更事件合同
+ * [OUTPUT]: 原生 select 渐进增强、搜索/普通单选共用渲染器，option 的 data-compact-label 只缩短收起文案，保留原值、变更事件及标签打开菜单
  * [POS]: public 表单适配层；所有页面及动态插入 select 统一接入组件，不维护第二套下拉
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import { bindChoiceSelect } from "./choice-select.js?v=3";
-export { stabilizePointerFocus } from "./choice-select.js?v=3";
+import { bindChoiceSelect } from "./choice-select.js?v=6";
+export { stabilizePointerFocus } from "./choice-select.js?v=6";
 
 export function enhanceSearchableSelect(select, bindChoice = bindChoiceSelect, { searchable = true } = {}) {
   const doc = select.ownerDocument || document;
@@ -20,7 +20,7 @@ export function enhanceSearchableSelect(select, bindChoice = bindChoiceSelect, {
     multiple: false,
     placeholder: select.dataset.placeholder || "请选择",
     searchPlaceholder: select.dataset.searchPlaceholder || "搜索选项名称",
-    presentOption: (option) => ({ label: option.label, selectable: !option.disabled }),
+    presentOption: (option) => ({ label: option.label, compactLabel: option.compactLabel, selectable: !option.disabled }),
     onChange(keys) {
       const option = [...select.options].find((entry) => entry.value === keys[0]);
       if (!option || (searchable && !option.value) || option.disabled || option.parentElement?.disabled === true || select.disabled) return;
@@ -39,7 +39,7 @@ export function enhanceSearchableSelect(select, bindChoice = bindChoiceSelect, {
 
   function sync() {
     const catalog = [...select.options].filter((option) => (!searchable || option.value) && !option.hidden)
-      .map((option) => ({ key: option.value, label: option.textContent,
+      .map((option) => ({ key: option.value, label: option.textContent, compactLabel: option.dataset?.compactLabel,
         disabled: option.disabled || option.parentElement?.disabled === true }));
     root.hidden = select.hidden || select.classList.contains("hidden");
     const description = select.getAttribute("aria-describedby");

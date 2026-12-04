@@ -294,19 +294,25 @@ test("完成结果提取 Prompt 版本与非负费用", () => {
     upstream: { metadata: { workflowVersion: "actual-version" } } }), "image-outpaint@actual-version");
 });
 
-test("完成 Run 必须回读到飞书成功状态与结果附件", async () => {
+test("完成 Run 按结果字节命名附件并回读实际尺寸", async () => {
   const commands = [];
   const config = { ...BETA_BASE_CONFIG };
-  const resultSize = Buffer.from(onePixelPng.split(",", 2)[1], "base64").length;
+  const resultBytes = await sharp(onePixelPngBytes).resize(12, 8).jpeg().toBuffer();
+  const resultSize = resultBytes.length;
   const written = {};
-  const run = async (_config, args) => {
+  const run = async (_config, args, { cwd } = {}) => {
     commands.push(args);
     if (args.includes("+record-upsert")) Object.assign(written, JSON.parse(args[args.indexOf("--json") + 1]));
+    if (args.includes("+record-upload-attachment")) {
+      const file = args[args.indexOf("--file") + 1];
+      assert.equal(file, "result.jpg");
+      assert.deepEqual(await readFile(join(cwd, file)), resultBytes);
+    }
     if (args.includes("+record-get")) {
       return recordEnvelope("rec-result", {
           ...written, "结果图": [{
             file_token: "file-result",
-            name: "result.png",
+            name: "result.jpg",
             size: resultSize,
           }],
       });
@@ -318,13 +324,17 @@ test("完成 Run 必须回读到飞书成功状态与结果附件", async () => 
   assert.match(store.config.baseUrl, /[?&]view=vewGYQGQ1U(?:&|$)/);
   const archived = await store.completeRun("rec-result", {
     durationMs: 1200,
-    images: [{ url: onePixelPng }],
+    images: [{ url: `data:image/png;base64,${resultBytes.toString("base64")}` }],
     request: { outputFormat: "png" },
+    sync: { archiveFields: { "生成参数": JSON.stringify({ outputFormat: "png", requestedSize: "1440x720" }) } },
   });
 
   assert.equal(archived.recordId, "rec-result");
   assert.equal(archived.attachment.fileToken, "file-result");
+  assert.equal(archived.attachment.name, "result.jpg");
   assert.equal(archived.attachment.size, resultSize);
+  assert.equal(written["尺寸"], "12x8");
+  assert.deepEqual(JSON.parse(written["生成参数"]), { outputFormat: "png", requestedSize: "1440x720", actualOutputFormat: "jpeg" });
   assert.match(archived.previewUrl, /^data:image\/webp;base64,/);
   assert.match(archived.recordUrl, /[?&]view=vewGYQGQ1U(?:&|$)/);
   assert.match(archived.recordUrl, /[?&]record=rec-result(?:&|$)/);
@@ -381,7 +391,7 @@ test("飞书回读附件字节数不一致时拒绝把 Run 判为成功", async 
 test("Beta 接住正式工作流原文与场景元数据，不保留附件副本", () => {
   const receipt = captureBetaGenerationArchive({
     finalPrompt: "Actual final prompt\nwith exact whitespace.", sourcePrompt: "需求",
-    durationMs: 1000, modelLabel: "Flux2 Klein", preview: { outputFormat: "png", resolution: "2K" },
+    durationMs: 1000, modelLabel: "Flux2 Klein", preview: { outputFormat: "png", resolution: "2K", size: "2880x1440" },
     referenceImages: [{ imageUrl: "private-image" }], resultImage: { url: "private-result" },
     workflow: { feature: "empty-room-design", roomType: "其他", roomTypeDetail: "衣帽间",
       renderMode: "smart-default", selectionName: "智能默认", agentCode: "empty-room-smart-default",
@@ -392,6 +402,7 @@ test("Beta 接住正式工作流原文与场景元数据，不保留附件副本
   assert.equal(receipt.archiveFields["设计方式"], "智能默认");
   assert.equal(receipt.archiveFields["Agent 版本"], 30);
   assert.equal(receipt.archiveFields["Prompt融合"], "Gemini 3.1 Pro");
+  assert.equal(JSON.parse(receipt.archiveFields["生成参数"]).requestedSize, "2880x1440");
   assert.doesNotMatch(JSON.stringify(receipt), /private-image|private-result/);
 });
 

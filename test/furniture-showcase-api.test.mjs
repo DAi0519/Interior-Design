@@ -74,7 +74,8 @@ test("飞书场景模板只公开卡片信息，逐场景发送单列提示词�
       setting: "阅读灯放在扶手旁。", lighting: "柔光照亮书页。" },
   ].map((scene, index) => ({ ...scene, version: 2, recordId: `recScene${index}`, fileToken: `private-cover-token-${index}` }));
   const fields = ["场景名称", "场景编码", "场景分类", "封面图", "场景提示词", "版本", "排序", "上架状态"];
-  const seedPrompt = "# 参考图\n保持商品视角\n\n# 布景设计\n母词自带旧的场景规则\n\n# 摄影\n写明用光手法\n";
+  const openingLine = "沿用商品原图的水平视角。";
+  const seedPrompt = `# 生图首句\n\n${openingLine}\n\n# 参考图\n保持商品视角\n\n# 布景设计\n母词自带旧的场景规则\n\n# 摄影\n写明用光手法\n`;
   const image = pngUrl(await png(2048, 2048));
   const directorCalls = [];
   const imageCalls = [];
@@ -123,7 +124,7 @@ test("飞书场景模板只公开卡片信息，逐场景发送单列提示词�
   }
   for (const [index, options] of imageCalls.entries()) {
     assert.equal(options.images.length, 1);
-    assert.match(options.prompt, /^严格保持参考图的物品视角和透视，不要改变/u);
+    assert.equal(options.prompt.split("\n")[0], openingLine);
     assert.ok(options.prompt.includes(`布景：${submitted[index].setting}`));
     assert.ok(options.prompt.includes(`光影：${submitted[index].lighting}`));
   }
@@ -187,7 +188,7 @@ test("冻结 GLB 取景原始 PNG 和角度，同一任务并发只发一次", a
   assert.deepEqual(sent[0].images, [{ image_url: sourceImage.dataUrl }]);
   assert.doesNotMatch(sent[0].prompt, /front_right_45|slight_top_down|Confirmed input view|庭院花园|garden_courtyard|Setting type/);
   assert.doesNotMatch(sent[0].prompt, /^Camera:/m);
-  assert.match(sent[0].prompt, /^严格保持参考图的物品视角和透视，不要改变\n商品：[^\n]+\n布景：[^\n]+\n光影：/);
+  assert.match(sent[0].prompt, /^商品：[^\n]+\n布景：[^\n]+\n光影：/);
   assert.match(sent[0].prompt, /柔和漫射日光/);
   assert.equal(job.result.request.scene, "garden_courtyard");
   assert.equal(job.result.request.resolvedScene, "garden_courtyard");
@@ -357,7 +358,7 @@ test("多模型共用一次摄影推理，按真实送图、模型和原序号�
   assert.equal(bananaCalls, 2);
   assert.equal(calls.length, 3);
   assert.ok(calls.every(body => body.n === 1 && body.prompt === result.upstream.metadata.prompt));
-  assert.equal(result.upstream.metadata.prompt.split("\n")[0], "严格保持参考图的物品视角和透视，不要改变");
+  assert.match(result.upstream.metadata.prompt, /^商品：/);
   assert.match(result.upstream.metadata.prompt, /^商品：.*原有轮廓、比例、构件、材质和颜色/m);
   assert.doesNotMatch(result.upstream.metadata.prompt, /^构图：/m);
   assert.doesNotMatch(result.upstream.metadata.prompt, /^Camera:/m);
@@ -545,7 +546,7 @@ test("自定义视角冻结实际 PNG、水平角和俯仰角，回查保留机�
   assert.equal(job.status, "success", job.error);
   assert.deepEqual(submitted.images, [{ image_url: sourceImage.dataUrl }]);
   assert.doesNotMatch(submitted.prompt, /custom orbit|yaw -180|elevation 40|Confirmed input view/);
-  assert.equal(submitted.prompt.split("\n")[0], "严格保持参考图的物品视角和透视，不要改变");
+  assert.match(submitted.prompt, /^商品：/);
   assert.equal(job.result.request.view, "custom");
   assert.equal(job.result.request.viewHeight, null);
   assert.equal(job.result.request.front, 90);

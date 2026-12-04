@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖生成动作DOM、可选当前功能不可用原因、调用方的设计Prompt输入指纹与生成/强制重新生成回调
- * [OUTPUT]: 提供提示词复用、运行态与配置门禁，分析图按钮旁显示拦截原因，保留提交焦点并通知首页重新校验
+ * [OUTPUT]: 提供提示词复用、运行态与配置门禁，分析图与空房设计按钮旁显示拦截原因，保留提交焦点并通知首页重新校验
  * [POS]: public 的生成动作状态层，负责首次单按钮与提示词可复用后的双按钮切换
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -73,7 +73,7 @@ export function bindGenerationActions({
     }
     generateButton.title = unavailableReason || "";
     if (blockReason) {
-      const message = featureMode === "analysisDiagram" && !busy ? unavailableReason || "" : "";
+      const message = ["analysisDiagram", "emptyRoom"].includes(featureMode) && !busy ? unavailableReason || "" : "";
       if (blockReason.textContent !== message) blockReason.textContent = message;
       if (blockReason.hidden !== !message) blockReason.hidden = !message;
       if (message) generateButton.setAttribute("aria-describedby", blockReason.id);

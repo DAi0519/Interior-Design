@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖光照模板/Prompt脱敏版本与飞书入口/整体原灯和可选新增光源及单灯精修状态、共享大画布工作区及工作台银灰控件令牌
- * [OUTPUT]: 对外提供生成设置、光照模板与光源标注分区、渲染台内嵌设置、原灯和局部精修、等比画布、窄屏工具及选择和焦点样式
+ * [INPUT]: 依赖光照模板/Prompt脱敏版本与飞书入口/整体原灯和可选新增光源及单灯精修状态、共享画布工作区、工具栏间距及工作台银灰控件令牌
+ * [OUTPUT]: 提供生成设置、光照模板与光源分区、渲染台内嵌设置、原灯和局部精修、等比画布及按需提示的底部工具栏
  * [POS]: public 的AI编辑打光视觉层，沿用38px共享控件与黑白选中态，光源彩色标记仅用于定位
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -30,32 +30,33 @@
 .relight-properties legend { color: var(--text); font-size: 12px; font-weight: 600; margin-bottom: 12px; padding: 0; }
 .relight-brighten-fields { display: grid; gap: 16px; min-width: 0; }
 .relight-mode-field, .relight-temperature { display: grid; gap: 8px; min-width: 0; }
-.relight-modes, .relight-presets, .relight-drawing-actions { display: flex; gap: 8px; }
+.relight-modes, .relight-presets { display: flex; gap: 8px; }
 .relight-modes > button { flex: 1; padding: 0 5px; }
 .relight-presets { gap: 4px; }
 .relight-presets > button { flex: 1; font-size: 10px; padding: 0 2px; }
-.relight-template-grid > button, .relight-light-item, .relight-modes > button, .relight-presets > button, .relight-drawing-actions > button {
+.relight-template-grid > button, .relight-light-item, .relight-modes > button, .relight-presets > button {
   background: var(--panel-soft, #f5f5f7); border: 1px solid var(--line, #ddd); border-radius: 6px;
   color: var(--text); cursor: pointer; font-family: inherit; font-size: 12px; min-height: 38px; padding: 0 10px;
 }
 .relight-modes > button { padding-inline: 5px; }
 .relight-presets > button { font-size: 10px; padding-inline: 2px; }
-.relight-template-grid > button.selected, .relight-light-item.selected, .relight-modes > button.selected, .relight-presets > button.selected, .relight-drawing-actions > button.selected {
+.relight-template-grid > button.selected, .relight-light-item.selected, .relight-modes > button.selected, .relight-presets > button.selected {
   background: #000; border-color: #000; color: #fff;
 }
 @media (prefers-reduced-motion: no-preference) {
-  :is(.relight-template-grid > button, .relight-light-item, .relight-modes > button, .relight-presets > button, .relight-drawing-actions > button):active:enabled {
+  :is(.relight-template-grid > button, .relight-light-item, .relight-modes > button, .relight-presets > button):active:enabled {
     transform: scale(.985);
   }
 }
 @media (hover: hover) and (pointer: fine) {
-  :is(.relight-template-grid > button, .relight-light-item, .relight-modes > button, .relight-presets > button, .relight-drawing-actions > button):hover:enabled:not(.selected) {
+  :is(.relight-template-grid > button, .relight-light-item, .relight-modes > button, .relight-presets > button):hover:enabled:not(.selected) {
     background: var(--graphite);
   }
 }
-.relight-settings button:focus-visible, .relight-toolbar button:focus-visible, .relight-frame canvas:focus-visible { outline: 2px solid var(--brand-key-focus, #6d6e75); outline-offset: 2px; }
+.relight-settings button:focus-visible:not(.selected), .relight-frame canvas:focus-visible { outline: 2px solid var(--brand-key-focus, #6d6e75); outline-offset: 2px; }
+.relight-settings button.selected:focus-visible { outline: none; -webkit-text-stroke: .5px currentColor; }
 .relight-settings input:focus-visible, .relight-settings textarea:focus-visible { outline: 2px solid var(--brand-key-focus, #6d6e75); outline-offset: 2px; }
-.relight-settings button:disabled, .relight-toolbar button:disabled { cursor: default; opacity: .4; }
+.relight-settings button:disabled { cursor: default; opacity: .4; }
 .relight-settings input[type="number"] { min-height: 38px; width: 100%; }
 .relight-intensity { display: grid; gap: 8px; font-size: 12px; }
 .relight-intensity > span { display: flex; justify-content: space-between; }
@@ -67,20 +68,13 @@
 .relight-frame { aspect-ratio: var(--relight-ratio, 1); isolation: isolate; position: relative; width: min(100cqw, calc(100cqh * var(--relight-ratio, 1))); }
 .relight-frame img { display: block; height: 100%; object-fit: fill; pointer-events: none; width: 100%; }
 .relight-frame canvas { cursor: crosshair; height: 100%; inset: 0; position: absolute; touch-action: none; user-select: none; width: 100%; }
-.outpaint-workspace-footer:has(.relight-toolbar) { display: block; }
 .outpaint-workspace-footer:has(.relight-toolbar[hidden]), .relight-toolbar[hidden] { display: none; }
-.relight-toolbar { display: grid; gap: 8px; min-width: 0; width: 100%; }
-.relight-drawing-actions { flex-wrap: wrap; gap: 6px; }
-.relight-toolbar p { margin: 0; }
-.relight-keyboard-hint { color: var(--muted); font-size: 10px; line-height: 1.6; }
+.relight-toolbar { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--canvas-toolbar-above); justify-items: center; min-width: 0; width: 100%; }
+.relight-toolbar p { margin: 0; text-align: center; text-wrap: balance; }
+.relight-toolbar p:empty { position: absolute; }
 /* ---- 打光工具栏优先保留可操作高度，预览使用剩余空间 ---- */
 @media (max-width: 760px) {
-  #imageRelightWorkspace .outpaint-workspace-canvas { flex: 1 1 0; height: auto; min-height: 0; overflow: hidden; }
-  #imageRelightWorkspace .outpaint-workspace-footer { flex-shrink: 1; max-height: 65%; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-}
-@media (max-width: 560px) {
-  .relight-drawing-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .relight-drawing-actions > button { padding-inline: 3px; }
+  #imageRelightWorkspace .outpaint-workspace-canvas { overflow: hidden; }
 }
 @media (prefers-reduced-motion: reduce) {
   .relight-settings *, .relight-toolbar * { transition: none; }

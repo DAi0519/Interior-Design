@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖首页对话、原画布、参数下拉及既有 Style DNA 界面
- * [OUTPUT]: 工具参数边距通过共享布局令牌控制； 提供按需画布、由内容撑开的人宠等待与对话结果、共用原图附件行、工作区单行底栏与窄屏工具输入
+ * [OUTPUT]: 工具参数边距通过共享布局令牌控制；提供按需画布、由内容撑开的人宠等待与对话结果、共用原图附件行、对话画布贴底工具与窄屏工具输入
  * [POS]: public 的首页内嵌工具适配层，仅在对话选择工具时生效
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -631,14 +631,9 @@
   font-weight: 500;
 }
 
-#homeImageChat #imageMaskFillWorkspace:has(.mask-fill-frame[hidden]) > .outpaint-workspace-footer,
+#homeImageChat #imageMaskFillWorkspace:not(:has(:is(.mask-fill-frame, .image-mark-edit-frame):not([hidden]))) > .outpaint-workspace-footer,
 #homeImageChat #imageOutpaintWorkspace:has(#imageOutpaintPreviewEmpty:not(.hidden)) > .outpaint-workspace-footer {
   display: none;
-}
-
-#homeImageChat #imageMaskFillWorkspace .mask-fill-drawing-actions button:focus-visible {
-  outline: none;
-  -webkit-text-stroke: .5px currentColor;
 }
 
 #homeImageChat[data-tool="style"]:not(:has(#styleDnaThread > *, #styleDnaReferenceList > *)) #styleDnaResetButton {
@@ -695,11 +690,6 @@
   opacity: .5;
 }
 
-#homeImageChat .home-image-chat-canvas-panel :is(#imageOutpaintWorkspace, #imageMaskFillWorkspace) > .outpaint-workspace-canvas {
-  flex: 1;
-  block-size: auto;
-}
-
 @media (max-width: 480px) {
   #homeImageChat[data-tool="image"] .home-image-chat-tool-quick .model-picker-trigger {
     min-block-size: 44px;
@@ -713,18 +703,5 @@
   #homeImageChat .home-image-chat-tools [data-mask-reference-drop]:not(.hidden) {
     min-block-size: 44px;
     min-inline-size: 44px;
-  }
-
-  #homeImageChat #imageMaskFillWorkspace .mask-fill-drawing-actions {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
-    gap: 4px;
-    inline-size: 100%;
-  }
-
-  #homeImageChat #imageMaskFillWorkspace .mask-fill-drawing-actions button {
-    min-block-size: 44px;
-    padding: 0 4px;
-    white-space: nowrap;
   }
 }

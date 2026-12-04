@@ -1,19 +1,19 @@
 /**
  * [INPUT]: 依赖分析图冻结参数回执和统一 API、共享成片卡片和画廊、同步状态、安全图片 URL、当前任务标识及原图、成片解码、浏览器下载、二维大图和全景预览器
- * [OUTPUT]: 提供当前与历史结果画廊、逐图全部参数与空房标注用法、全景成图真实像素、实际送模提示词、图片下载、飞书记录、对比和复用
+ * [OUTPUT]: 提供当前与历史结果画廊、逐图全部参数与空房标注用法、原图与请求规格，以及从成品读取的实际像素与文件格式、实际送模提示词、图片下载、飞书记录、对比和复用
  * [POS]: public 的生成结果呈现层，承接单模型最多四张或任意数量模型的成功与部分失败结果，隔离下载传输并按功能限定滑动对比与沉浸式预览
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { resultSyncLabel, secureImageUrl } from "./workbench-utils.js";
-import { createImageResultCard, resultOutputSpecs, showResultGallery, submittedImagePrompt } from "./result-receipt.js?v=1";
-import { generationResultParameters } from "./result-parameters.js?v=8";
+import { createImageResultCard, inlineResultFormat, resultOutputSpecs, showResultGallery, submittedImagePrompt } from "./result-receipt.js?v=3";
+import { generationResultParameters } from "./result-parameters.js?v=12";
 import { bindResultImageViewer } from "./result-image-viewer.js?v=4";
 import { cancelGenerationReveal, revealGenerationImage } from "./generation-feedback.js?v=4";
 import {
   bindPanoramaViewer,
   isPanoramaPreviewFeature,
-} from "./panorama-viewer.js?v=2";
+} from "./panorama-viewer.js?v=3";
 
 const DOWNLOAD_EXTENSIONS = Object.freeze({
   jpeg: "jpg",
@@ -100,7 +100,8 @@ export function inlineImageBlob(
     }
     chunks.push(bytes);
   }
-  return new BlobType(chunks, { type: match[1].toLowerCase() });
+  const format = inlineResultFormat(value);
+  return new BlobType(chunks, { type: format ? `image/${format}` : match[1].toLowerCase() });
 }
 
 export async function prepareBrowserImageDownload(
@@ -113,8 +114,10 @@ export async function prepareBrowserImageDownload(
   } = {},
 ) {
   if (isInlineImageUrl(imageUrl)) {
+    const format = inlineResultFormat(imageUrl);
+    if (!format) throw new Error("无法从成品读取可下载的图片格式");
     return {
-      fileName: generatedClientImageFileName(modelLabel, outputFormat, now),
+      fileName: generatedClientImageFileName(modelLabel, format, now),
       objectUrl: createObjectUrl(createInlineBlob(imageUrl)),
       transport: "inline",
     };
@@ -362,7 +365,7 @@ export function bindGenerationResults({
       const download = await prepareBrowserImageDownload({
         imageUrl: result.images[0].url,
         modelLabel,
-        outputFormat: result.request.outputFormat,
+        outputFormat: result.request?.outputFormat,
       });
       const link = (button.ownerDocument || document).createElement("a");
       link.download = download.fileName;
@@ -416,6 +419,9 @@ export function bindGenerationResults({
     }
 
     const result = outcome.value;
+    const panoramaResult = featureMode === "panoramaEnhancement" || result.featureMode === "panoramaEnhancement"
+      || Boolean(result.request?.panoramaLighting) || result.request?.sizeMode === "panorama-source";
+    const resultFeatureMode = panoramaResult ? "panoramaEnhancement" : featureMode;
     const image = doc.createElement("img");
     image.alt = `${outcome.item.label} 生成结果`;
     image.src = secureImageUrl(result.images[0].url);
@@ -460,7 +466,7 @@ export function bindGenerationResults({
         void panorama.open({
           imageUrl: result.images[0].url,
           modelLabel: outcome.item.label,
-          outputFormat: result.request.outputFormat,
+          outputFormat: result.request?.outputFormat,
         });
       });
       actions.append(preview);
@@ -468,8 +474,7 @@ export function bindGenerationResults({
     const context = { outcome, featureMode, jobId };
     const reuse = reuseButton(doc, context);
     if (reuse) actions.append(reuse);
-    const panoramaResult = featureMode === "panoramaEnhancement";
-    const specs = resultOutputSpecs(result, { panorama: panoramaResult });
+    const specs = resultOutputSpecs(result);
     const card = createImageResultCard(doc, {
       media: comparison.media,
       title: outcome.item.label,
@@ -477,8 +482,8 @@ export function bindGenerationResults({
       actions,
       prompt: submittedImagePrompt(result),
       specs,
-      measureImage: panoramaResult ? image : undefined,
-      parameters: generationResultParameters(result, resultInput(context), featureMode, specs),
+      measureImage: image,
+      parameters: generationResultParameters(result, resultInput(context), resultFeatureMode),
     });
     const download = doc.createElement("button");
     download.type = "button";

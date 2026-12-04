@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖生图任务 ID、冻结的送模请求、本机草稿缓存、工作台原表单及图片和独立工具控制器
- * [OUTPUT]: 冻结设计提示词身份、成片原图与参数，恢复空房标注、分析图模板或实际提交的二次编辑标注，支持标注任务重试
+ * [OUTPUT]: 冻结设计提示词身份、成片原图与参数，从提交快照恢复空房图形与色组、分析图模板或实际提交的二次编辑标注，支持标注任务重试
  * [POS]: public 的主工作台和首页对话共用参数复用，提交仍走原生成入口
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -182,7 +182,7 @@ export function bindWorkbenchGenerationDraft(getContext, { store = createGenerat
         if (draft.agentVersion) setField(elements.promptAgentVersionSelect, draft.agentVersion);
       }
       if (isEmptyRoomDesign(draft.mode)) context.emptyRoomType.restore(saved);
-      if (draft.mode === "emptyRoom") context.emptyRoomAnnotation.restore(saved.emptyRoomAnnotations);
+      if (draft.mode === "emptyRoom") context.emptyRoomAnnotation.restore(resolved.emptyRoomAnnotations);
       if (draft.mode === "whiteModel") context.whiteModelLighting.setValue(saved.whiteModelLighting);
       if (draft.mode === "effectBeautification" && item?.beautificationSelection) context.effectBeautification.restoreSelections([item.beautificationSelection]);
       if (draft.mode === "panoramaEnhancement") context.panoramaLighting.restore(item?.panoramaLightingSelection ? [item.panoramaLightingSelection] : [], saved.prompt);

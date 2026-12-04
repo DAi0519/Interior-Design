@@ -258,7 +258,7 @@ test('Beta 机位直出保留原词、只向生图模型发送同一标注图并
   });
   const prompt = '  蓝点为机位，按箭头出图。\n保持窗边日光。  ';
   const body = batch(['gptImage26Sunburst', 'banana21'], prompt);
-  for (const { input } of body.items) Object.assign(input.camera, { guideDepth: .4, showFrame: false });
+  for (const { input } of body.items) Object.assign(input.camera, { guideDepth: .3, showFrame: false });
   await service.start(body);
   const job = await done(service, body.jobId);
   assert.equal(job.status, 'success');
@@ -281,7 +281,7 @@ test('Beta 机位直出保留原词、只向生图模型发送同一标注图并
     assert.equal(frozen['输入文本'], prompt);
     const storedSnapshot = JSON.parse(frozen['配置快照']);
     assert.equal(storedSnapshot.floorPlanCameraGenerationMode, 'direct');
-    assert.deepEqual(storedSnapshot.camera, { ...pose, guideDepth: .4, showFrame: false });
+    assert.deepEqual(storedSnapshot.camera, { ...pose, guideDepth: .3, showFrame: false });
     assert.equal(storedSnapshot.floorPlanCameraDirectPromptSha256, hash(prompt));
     assert.equal(storedSnapshot.floorPlanCameraSubmittedSha256, hash(guideBytes));
     const sourceItem = body.items.find(start => start.runId === recordId);
@@ -303,7 +303,7 @@ test('Beta 机位直出保留原词、只向生图模型发送同一标注图并
     const options = { imageBytes: decodeImageDataUrl(result.images[0].url), submittedBytes: guideBytes, completion };
     assert.doesNotThrow(() => verifyFloorPlanCameraArchive(fields, storedSnapshot, options));
     assert.throws(() => verifyFloorPlanCameraArchive(fields,
-      { ...storedSnapshot, camera: { ...storedSnapshot.camera, guideDepth: .5 } }, options), /实际机位/);
+      { ...storedSnapshot, camera: { ...storedSnapshot.camera, guideDepth: .31 } }, options), /实际机位/);
     assert.throws(() => verifyFloorPlanCameraArchive(fields,
       { ...storedSnapshot, camera: { ...storedSnapshot.camera, showFrame: true } }, options), /实际机位/);
     const changedPrompt = prompt.trim();

@@ -1,13 +1,15 @@
 /**
  * [INPUT]: 依赖各功能提供的成片媒体、操作节点及逐图参数回执
- * [OUTPUT]: 提供成片卡片与共享画廊，默认收起逐图全部参数，全景与标注编辑显示实际成图尺寸
+ * [OUTPUT]: 提供成片卡片与共享画廊，默认收起逐图全部参数，所有结果的画幅、实际像素和可识别文件格式，独立于请求规格
  * [POS]: public 的共享成片呈现层，不负责生图、结果恢复或归档
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-import { MASK_FILL_ANNOTATION_MODE } from "./image-mask-fill-geometry.js";
+import { sourceAspectLabel } from "./image-ratio.js";
 
-const OUTPUT_FIELDS = ["ratio", "resolution", "size", "format", "quality"];
+const OUTPUT_FIELDS = ["ratio", "size", "format"];
+const PNG_SIGNATURE = "\x89PNG\r\n\x1a\n";
+const MEASURED_OUTPUT_FIELDS = ["ratio", "size"];
 const receiptSpecs = new WeakMap();
 
 function element(doc, tag, className, text) {
@@ -19,41 +21,51 @@ function element(doc, tag, className, text) {
 
 export function submittedImagePrompt(result) {
   const metadata = result?.upstream?.metadata;
-  return [result?.finalPrompt, result?.compiledPrompt, metadata?.prompt,
-    metadata?.finalPromptCaptured === true ? metadata.finalPrompt : undefined]
+  const submittedSha = metadata?.submittedPromptSha256 || metadata?.promptSha256;
+  return [result?.finalPrompt, result?.compiledPrompt,
+    metadata?.finalPromptCaptured === true ? metadata.finalPrompt : undefined,
+    /^[a-f0-9]{64}$/i.test(submittedSha || "") ? metadata.prompt : undefined]
     .find(value => typeof value === "string" && value.trim());
 }
 
-function outputSize(width, height, fallback) {
-  const actual = [Number(width), Number(height)];
-  if (actual.every(value => Number.isSafeInteger(value) && value > 0)) return actual.join(" × ");
-  return /^\s*(\d+)\s*[x×]\s*(\d+)\s*$/i.exec(fallback || "")?.slice(1).join(" × ");
+function validDimensions(image) {
+  return [image?.width, image?.height].every(value => Number.isSafeInteger(value) && value > 0);
 }
 
-export function resultOutputSpecs(result = {}, { panorama = false } = {}) {
-  const { request = {}, actual = {} } = result;
+export function inlineResultFormat(url) {
+  const dataStart = /^data:image\/(?:png|jpe?g|webp);base64,/i.exec(url || "")?.[0].length;
+  if (!dataStart) return undefined;
+  const prefix = url.slice(dataStart, dataStart + 64).replace(/\s+/g, "").slice(0, 16);
+  if (!/^[a-z0-9+/]{16}$/i.test(prefix)) return undefined;
+  const header = atob(prefix);
+  if (header.startsWith(PNG_SIGNATURE)) return "png";
+  if (header.startsWith("\xff\xd8\xff")) return "jpeg";
+  if (header.startsWith("RIFF") && header.slice(8) === "WEBP") return "webp";
+  return undefined;
+}
+
+export function resultOutputSpecs(result = {}) {
+  const { actual = {} } = result;
   const metadata = result.upstream?.metadata || {};
   const image = result.image || result.images?.[0] || {};
-  const format = (image.type?.startsWith("image/") ? image.type.slice(6) : null)
-    || metadata.actualOutputFormat || actual.outputFormat || request.outputFormat
-    || /^data:image\/([a-z]+);base64,/i.exec(image.url || "")?.[1];
-  const ratio = actual.aspectRatio || result.aspectRatio
-    || (panorama ? undefined : request.resolvedRatio || request.ratio || request.aspectRatio);
-  const resolution = panorama || request.maskFillMode === MASK_FILL_ANNOTATION_MODE ? undefined
-    : actual.outputResolution || metadata.outputResolution || result.resolution || request.resolution;
-  const quality = actual.quality || request.quality;
+  const dimensions = [image, { width: metadata.actualOutputWidth, height: metadata.actualOutputHeight },
+    { width: actual.actualOutputWidth, height: actual.actualOutputHeight }].find(validDimensions);
+  const format = image.url?.startsWith("data:") ? inlineResultFormat(image.url)
+    : /^image\/(png|jpeg|webp)$/i.exec(image.type || "")?.[1] || metadata.actualOutputFormat;
   return {
-    ratio: /^\d+:\d+$/.test(ratio || "") ? ratio : undefined,
-    resolution: typeof resolution === "string" && /^\d+(?:\.\d+)?K$/i.test(resolution) ? resolution.toUpperCase() : undefined,
-    size: outputSize(image.width || metadata.actualOutputWidth || actual.actualOutputWidth,
-      image.height || metadata.actualOutputHeight || actual.actualOutputHeight, panorama ? undefined : request.size),
-    format: typeof format === "string" ? format.toUpperCase() : undefined,
-    quality: typeof quality === "string" && quality !== "auto" ? `画质 ${quality}` : undefined,
+    ratio: dimensions ? sourceAspectLabel(dimensions) : undefined,
+    size: dimensions ? `${dimensions.width} × ${dimensions.height}` : undefined,
+    format: /^(png|jpeg|webp)$/i.test(format || "") ? format.toUpperCase() : undefined,
   };
 }
 
 function formatSpecs(specs, keys) {
   return keys.map(key => specs[key]).filter(Boolean).join(" · ");
+}
+
+function renderIndividualSpecs({ individual, keys, specs }) {
+  individual.textContent = formatSpecs(specs, keys);
+  individual.hidden = !individual.textContent;
 }
 
 function createResultReceipt(doc, { title, modelLabel = title, duration, actions, prompt, specs = {}, parameters = [], measureImage }) {
@@ -69,9 +81,12 @@ function createResultReceipt(doc, { title, modelLabel = title, duration, actions
   const individual = element(doc, "span", "result-receipt-specs");
   individual.hidden = true;
   receipt.append(summary);
+  const measuredValue = measureImage ? "未读取" : undefined;
+  const state = { specs: { ...specs }, individual, keys: OUTPUT_FIELDS, measuresImage: Boolean(measureImage) };
+  const cells = new Map();
   const rows = new Map();
-  for (const [label, value] of [["出图模型", modelLabel], ["画幅", specs.ratio], ["分辨率", specs.resolution],
-    ["成图尺寸", specs.size || (measureImage ? "未读取" : undefined)], ["格式", specs.format], ["生成质量", specs.quality?.replace(/^画质 /, "")], ...parameters]) {
+  for (const [label, value] of [["请求模型", modelLabel], ["画幅", measureImage ? measuredValue : specs.ratio],
+    ["成图尺寸", measureImage ? measuredValue : specs.size], ["格式", specs.format], ...parameters]) {
     if (label && !rows.has(label) && (typeof value === "string" && value.trim() || Number.isFinite(value) || typeof value === "boolean")) {
       rows.set(label, typeof value === "boolean" ? (value ? "是" : "否") : String(value));
     }
@@ -86,14 +101,7 @@ function createResultReceipt(doc, { title, modelLabel = title, duration, actions
       for (const [name, value] of rows) {
         const cell = element(doc, "dd", "", value);
         list.append(element(doc, "dt", "", name), cell);
-        if (measureImage && name === "成图尺寸") {
-          const readSize = () => {
-            const size = outputSize(measureImage.naturalWidth, measureImage.naturalHeight);
-            if (size) cell.textContent = size;
-          };
-          measureImage.addEventListener("load", readSize, { once: true });
-          readSize();
-        }
+        if (measureImage && (name === "成图尺寸" || name === "画幅")) cells.set(name, cell);
       }
       body.append(list);
     }
@@ -110,7 +118,28 @@ function createResultReceipt(doc, { title, modelLabel = title, duration, actions
     individual.className += " result-receipt-specs-standalone";
     receipt.append(individual);
   }
-  receiptSpecs.set(receipt, { specs, individual });
+  receiptSpecs.set(receipt, state);
+  if (measureImage) {
+    // ---- 摘要与展开参数从同一张成品图读取 ----
+    for (const key of MEASURED_OUTPUT_FIELDS) delete state.specs[key];
+    const readSize = () => {
+      const { naturalWidth: width, naturalHeight: height } = measureImage;
+      if (!validDimensions({ width, height })) return;
+      const size = `${width} × ${height}`;
+      const ratio = sourceAspectLabel({ width, height });
+      Object.assign(state.specs, { size, ratio });
+      cells.get("成图尺寸").textContent = size;
+      cells.get("画幅").textContent = ratio;
+      renderIndividualSpecs(state);
+    };
+    measureImage.addEventListener("load", readSize);
+    measureImage.addEventListener("error", () => {
+      for (const key of MEASURED_OUTPUT_FIELDS) delete state.specs[key];
+      for (const cell of cells.values()) cell.textContent = "读取失败";
+      renderIndividualSpecs(state);
+    });
+    readSize();
+  }
   return receipt;
 }
 
@@ -124,12 +153,13 @@ export function showResultGallery(gallery, cards) {
   const receipts = cards.map(card => receiptSpecs.get(card.querySelector(".result-receipt"))).filter(Boolean);
   const shared = receipts.length > 1 ? OUTPUT_FIELDS.filter(key => {
     const value = receipts[0].specs[key];
-    return value && receipts.every(({ specs }) => specs[key] === value);
+    return value && receipts.every(({ specs, measuresImage }) =>
+      !(measuresImage && MEASURED_OUTPUT_FIELDS.includes(key)) && specs[key] === value);
   }) : [];
   const individualKeys = OUTPUT_FIELDS.filter(key => !shared.includes(key));
-  for (const { specs, individual } of receipts) {
-    individual.textContent = formatSpecs(specs, individualKeys);
-    individual.hidden = !individual.textContent;
+  for (const receipt of receipts) {
+    receipt.keys = individualKeys;
+    renderIndividualSpecs(receipt);
   }
   gallery.replaceChildren(...cards);
   gallery.classList.toggle("multiple", cards.length > 1);

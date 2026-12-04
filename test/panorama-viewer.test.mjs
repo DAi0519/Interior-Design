@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖全景预览纯功能判定、页面/结果层接线源码与静态资源模块及共享HTTP安全策略
- * [OUTPUT]: 对外提供仅全景图美化可用、360° dialog 和本地 Pannellum 资产接入的回归保障
+ * [OUTPUT]: 校验全景图美化专属 360° 预览、本地 Pannellum 与底部工具条
  * [POS]: test 的全景预览专项测试，不加载真实图片或启动 WebGL
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { isPanoramaPreviewFeature } from "../public/panorama-viewer.js";
+import { bindPanoramaViewer, isPanoramaPreviewFeature } from "../public/panorama-viewer.js";
 import { SECURITY_HEADERS } from "../src/http-security.mjs";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
@@ -41,7 +41,7 @@ test("360°预览按需从本地加载 Pannellum 并提供可关闭 dialog", asy
   assert.match(html, /id="panoramaViewerDialog"/);
   assert.match(html, /id="panoramaViewerReset"/);
   assert.match(html, /id="panoramaViewerClose"/);
-  assert.match(html, /panorama-viewer\.css\?v=2/);
+  assert.match(html, /panorama-viewer\.css\?v=3/);
   assert.match(staticSource, /"\/vendor\/pannellum\.js"/);
   assert.match(staticSource, /"\/vendor\/pannellum\.css"/);
   assert.match(SECURITY_HEADERS["Content-Security-Policy"], /img-src 'self' data: blob: https:/);
@@ -49,7 +49,10 @@ test("360°预览按需从本地加载 Pannellum 并提供可关闭 dialog", asy
   assert.match(css, /var\(--panel, #fcfcfd\)/);
   assert.match(css, /var\(--brand-key-bg, #fff\)/);
   assert.match(css, /var\(--functional-action-bg, #f37021\)/);
-  assert.match(css, /\.panorama-viewer-canvas \.pnlm-controls/);
+  assert.match(html, /id="panoramaViewerDock"[^>]*canvas-toolbar-dock/);
+  assert.match(viewer, /showControls: false/);
+  assert.match(viewer, /container\.append\(dock\)/);
+  assert.match(css, /\.panorama-viewer-dock \.canvas-toolbar/);
 });
 
 test("结果层按 featureMode 决定是否渲染 360°入口", async () => {
@@ -61,4 +64,71 @@ test("结果层按 featureMode 决定是否渲染 360°入口", async () => {
   assert.match(results, /panorama\.open/);
   assert.match(controller, /comparisonImage: comparisonImages\.get\(currentTask\.jobId\) \|\| null/);
   assert.match(controller, /featureMode,/);
+});
+
+test("底部工具在全景容器内保留缩放、复位和全屏，关闭后回收控件", async () => {
+  class Node extends EventTarget {
+    children = [];
+    attributes = new Map();
+    hidden = false;
+    open = false;
+    parentNode = null;
+    append(child) {
+      if (child.parentNode) child.parentNode.children = child.parentNode.children.filter(node => node !== child);
+      child.parentNode = this;
+      this.children.push(child);
+    }
+    replaceChildren() {
+      for (const child of this.children) child.parentNode = null;
+      this.children = [];
+    }
+    setAttribute(name, value) { this.attributes.set(name, value); }
+    showModal() { this.open = true; }
+    close() { this.open = false; this.dispatchEvent(new Event("close")); }
+    click() { this.dispatchEvent(new Event("click")); }
+  }
+  const elements = new Map(["Dialog", "Canvas", "Close", "Reset", "Title", "Dock", "Fullscreen", "ZoomIn", "ZoomOut"]
+    .map(name => [name, new Node()]));
+  const document = Object.assign(new EventTarget(), { fullscreenEnabled: true });
+  const canvas = elements.get("Canvas");
+  canvas.ownerDocument = document;
+  const dock = elements.get("Dock");
+  const shell = new Node();
+  shell.append(dock);
+  const fullscreenLabel = { textContent: "全屏" };
+  elements.get("Fullscreen").querySelector = () => fullscreenLabel;
+  let hfov = 100;
+  let reset;
+  let destroyed = false;
+  const controller = bindPanoramaViewer({
+    root: { querySelector: selector => elements.get(selector.replace("#panoramaViewer", "")) },
+    prepareImage: async () => ({ objectUrl: "blob:panorama-fixture" }),
+    showToast: assert.fail,
+    viewerFactory(node, options) {
+      assert.equal(node, canvas);
+      assert.equal(options.showControls, false);
+      return {
+        destroy() { destroyed = true; },
+        getHfov: () => hfov,
+        setHfov(value) { hfov = value; },
+        lookAt(...view) { reset = view; },
+        toggleFullscreen() { document.fullscreenElement = canvas; document.dispatchEvent(new Event("fullscreenchange")); },
+      };
+    },
+  });
+  await controller.open({ modelLabel: "模拟模型" });
+  assert.equal(dock.parentNode, canvas);
+  assert.equal(dock.hidden, false);
+  elements.get("ZoomIn").click();
+  assert.equal(hfov, 95);
+  elements.get("ZoomOut").click();
+  assert.equal(hfov, 100);
+  elements.get("Reset").click();
+  assert.deepEqual(reset, [0, 0, 100, 500]);
+  elements.get("Fullscreen").click();
+  assert.equal(fullscreenLabel.textContent, "退出全屏");
+  controller.close();
+  assert.equal(destroyed, true);
+  assert.equal(dock.parentNode, shell);
+  assert.equal(dock.hidden, true);
 });

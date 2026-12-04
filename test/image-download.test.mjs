@@ -32,12 +32,12 @@ test("生成结果下载使用模型名、UTC 时间和真实扩展名", () => {
 });
 
 test("内嵌大图在浏览器本地转为 Blob，不回传图片下载接口", async () => {
-  const imageUrl = `data:image/png;base64,${"A".repeat(31 * 1024 * 1024)}`;
+  const imageUrl = `data:image/webp;base64,iVBORw0KGgoAAAAN${"A".repeat(31 * 1024 * 1024)}`;
   const blob = { size: 23 * 1024 * 1024, type: "image/png" };
   const result = await prepareBrowserImageDownload({
     imageUrl,
     modelLabel: "SeedVR2 6K",
-    outputFormat: "png",
+    outputFormat: "webp",
   }, {
     createObjectUrl: (value) => {
       assert.equal(value, blob);
@@ -106,29 +106,32 @@ test("远程图片仍由同源接口代理下载", async () => {
   });
 });
 
-test("下载边界透传受限读取的字节并生成浏览器附件响应", async () => {
-  const bytes = Buffer.from("image");
+test("下载边界用原件字节决定扩展名和 MIME，忽略来源 URL 和请求格式", async () => {
+  const bytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jBrsAAAAASUVORK5CYII=", "base64");
+  const imageUrl = "https://example.com/result.webp";
   let loadedUrl;
-  const result = await prepareGeneratedImageDownload({
-    imageUrl: "https://example.com/result.png",
-    modelLabel: "Seedream 5.0",
-    outputFormat: "png",
-  }, {
-    load: async (url) => {
+  const options = {
+    load: async url => {
       loadedUrl = url;
       return bytes;
     },
     now: new Date("2026-08-06T12:34:56.000Z"),
-  });
-
-  assert.equal(loadedUrl, "https://example.com/result.png");
-  assert.equal(result.bytes, bytes);
-  assert.equal(result.contentType, "image/png");
-  assert.match(result.contentDisposition, /^attachment; filename\*=UTF-8''/);
+  };
+  for (const outputFormat of ["jpeg", undefined]) {
+    const result = await prepareGeneratedImageDownload({ imageUrl, modelLabel: "Seedream 5.0", outputFormat }, options);
+    assert.equal(loadedUrl, imageUrl);
+    assert.equal(result.bytes, bytes);
+    assert.equal(result.contentType, "image/png");
+    assert.equal(result.fileName, "Seedream-5.0-2026-08-06T12-34-56Z.png");
+    assert.match(result.contentDisposition, /^attachment; filename\*=UTF-8''.*\.png$/);
+  }
 });
 
-test("拒绝空地址和非图片输出格式", async () => {
+test("拒绝空地址和无法识别的图片字节", async () => {
   await assert.rejects(prepareGeneratedImageDownload({ outputFormat: "png" }), /不能为空/);
+  await assert.rejects(prepareGeneratedImageDownload({ imageUrl: "https://example.com/result.png", outputFormat: "png" }, {
+    load: async () => Buffer.from("image"),
+  }), /无法识别/);
   assert.throws(() => generatedImageFileName("model", "gif"), /不支持下载/);
 });
 

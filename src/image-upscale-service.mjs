@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖真实单图安全校验、双噪声数值合同、KS固定5K或20MP整图计划/冻结版本、共享超分能力核验与时限、专用ComfyUI客户端与阶段回调
- * [OUTPUT]: 提供主/Beta共用整图目录和executeImageUpscale、双噪声原值送模与请求记录、5分钟排队/KS或8K的15分钟执行、Prompt追踪及最终尺寸核验
+ * [OUTPUT]: 记录发送给工作流的目标宽高，保留后端实际成品元数据。 提供主/Beta共用整图目录和executeImageUpscale、双噪声原值送模与请求记录、5分钟排队/KS或8K的15分钟执行、Prompt追踪及最终尺寸核验
  * [POS]: src 的图片超分应用服务，隔离页面输入、工作流参数、分辨率级时限与 ComfyUI 传输层
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -102,8 +102,10 @@ export async function executeImageUpscale(input, { imageClient, onProgress = nul
       ...noise,
       outputFormat: result.outputFormat,
       referenceImageCount: 1,
-      resolution: input.resolution,
-      size: `${outputWidth}x${outputHeight}`,
+      resolution,
+      size: `${target.width}x${target.height}`,
+      requestedSize: `${target.width}x${target.height}`,
+      referenceImages: [{ fileName: source.fileName, width: source.width, height: source.height }],
       syncMode: "local-only",
     },
     sync: { generationId: null, status: "skipped" },

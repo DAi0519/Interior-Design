@@ -1,18 +1,19 @@
 /**
  * [INPUT]: 依赖首页首帧、共享功能目录、当前功能的原图与参数、原生画布停用及同源工作区输入挂载和任务
- * [OUTPUT]: 提供单行底栏、原参数快捷项、手机规格、按需画布、可注入操作的原图缩略图与删除、按任务展示的生成记录。分析图复用飞书模板与变量表单。
+ * [OUTPUT]: 共享画布、出图参数底栏与弹窗字段迁移、生成记录与原生输入提交；当前与归档消息保留编号引用
  * [POS]: public 的首页生图视图，由 app.js 注入同一套自由生图能力
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { fillSelect } from "./workbench-utils.js";
-import { bindHomeChatParameters } from "./home-image-chat-parameters.js?v=14";
-import { bindHomeNativeTools } from "./home-image-chat-native-tools.js?v=10";
+import { bindHomeChatParameters } from "./home-image-chat-parameters.js?v=23";
+import { bindHomeNativeTools } from "./home-image-chat-native-tools.js?v=16";
 import { bindHomeImageCamera } from "./home-image-chat-camera.js?v=8";
 import { bindHomeCanvasPanel } from "./home-image-chat-canvas-panel.js";
 import { bindHomeWorkspaceInputs } from "./home-image-chat-workspace-inputs.js?v=13";
-import { bindEmbeddedWorkspaceQuickParameters } from "./workspace-quick-parameters.js?v=17";
+import { bindEmbeddedWorkspaceQuickParameters } from "./workspace-quick-parameters.js?v=22";
 import { bindResultImageViewer } from "./result-image-viewer.js?v=4";
 import { bindHomeChatToolbar } from "./home-image-chat-toolbar.js?v=3";
+import { MARK_REFERENCE_TOKEN } from "./image-mark-edit.js?v=4";
 
 const DEFAULT_TEXT_MODEL = "banana2";
 const canvasLabels = {
@@ -20,6 +21,53 @@ const canvasLabels = {
   floorPlanCamera: "机位画布", imageOutpaint: "扩图画布",
   imageMultiAngle: "多角度画布", imageMaskFill: "编辑画布", imageRelight: "打光画布",
 };
+
+export function renderHomeImageChatMessage(node, message, markDraft) {
+  if (!markDraft?.annotations?.length) {
+    node.textContent = message;
+    return;
+  }
+  const doc = node.ownerDocument;
+  const marks = new Map(markDraft.annotations.map(mark => [String(mark.number), mark]));
+  const rendered = new Set();
+  const text = (markDraft.prompt || "").trim();
+  const content = doc.createDocumentFragment();
+  function appendMark(mark, { inline = false, followingText = "" } = {}) {
+    const number = String(mark.number);
+    const chip = doc.createElement("span");
+    chip.className = "image-mark-edit-chip";
+    chip.dataset.chatMarkReference = number;
+    const body = doc.createElement("span");
+    body.dataset.locate = "";
+    const badge = doc.createElement("span");
+    badge.textContent = number;
+    const label = doc.createElement("span");
+    label.textContent = mark.label || `目标 ${number}`;
+    body.append(badge, " ", label);
+    chip.append(body);
+    content.append(chip);
+    const description = mark.description?.trim();
+    if (!rendered.has(number) && description && !followingText.trimStart().startsWith(description)) {
+      content.append(inline ? `（${description}）` : ` ${description}`);
+    }
+    rendered.add(number);
+  }
+  let offset = 0;
+  for (const match of text.matchAll(MARK_REFERENCE_TOKEN)) {
+    content.append(text.slice(offset, match.index));
+    offset = match.index + match[0].length;
+    const mark = marks.get(match[1]);
+    if (mark) appendMark(mark, { inline: true, followingText: text.slice(offset) });
+    else content.append(`#${match[1]}`);
+  }
+  content.append(text.slice(offset));
+  for (const [number, mark] of marks) {
+    if (rendered.has(number)) continue;
+    if (text || rendered.size) content.append("\n");
+    appendMark(mark);
+  }
+  node.replaceChildren(content);
+}
 
 export function bindHomeComposerFeatures({ homeChat, host, state, view, render, selectFeatureMode }) {
   function open({ featureMode, label }) {
@@ -83,7 +131,7 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
   let closeQuick;
   const settings = root.querySelector(".home-image-chat-settings");
   const sizeTrigger = root.querySelector(".home-image-chat-size-trigger");
-  const sizeOptions = root.querySelector(".home-image-chat-size-options");
+  const sizeOptions = root.querySelector(".home-image-chat-size-options .output-parameter-fields");
   const parameterDialog = root.querySelector("#homeImageChatParameterDialog");
   const parameterButton = () => [sizeTrigger, advancedTrigger, toolTrigger].find(button => !button.hidden);
   bindHomeChatToolbar(root, { dialog: parameterDialog, parameterButton });
@@ -178,6 +226,12 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
     field.before(anchor);
     return { field, anchor };
   });
+  const standardOutput = doc.getElementById("parameterSection");
+
+  function usesHomeToolbar({ field }) {
+    const fields = field.closest(".output-parameter-fields");
+    return !fields || fields === sizeOptions || standardOutput.contains(fields);
+  }
 
   function syncParameterControls() {
     const available = parameters.hasAdvanced();
@@ -197,22 +251,23 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
     }).join("·") || "参数";
     if (sizeTrigger.firstElementChild.textContent !== label) sizeTrigger.firstElementChild.textContent = label;
     sizeTrigger.title = fullLabel || "全部参数";
-    sizeTrigger.setAttribute("aria-label", fullLabel ? `出图规格 ${fullLabel}` : "全部参数");
+    sizeTrigger.setAttribute("aria-label", fullLabel ? `出图参数 ${fullLabel}` : "全部参数");
   }
 
   function placeOutputFields() {
     root.toggleAttribute("data-compact", phoneComposer.matches);
-    if (!active) return;
+    if (!active || parameterDialog.open) return;
     const compact = phoneComposer.matches && !root.dataset.tool && composerMode !== "imageUpscale";
     const target = compact ? sizeOptions : settings;
-    if (generationFields[0].field.parentElement !== target) {
+    const fields = generationFields.filter(usesHomeToolbar);
+    if (fields.some(({ field }) => field.parentElement !== target)) {
       const focused = doc.activeElement;
-      const focusField = generationFields.find(({ field }) => field.contains(focused))?.field;
-      for (const { field } of generationFields) target.append(field);
+      const focusField = fields.find(({ field }) => field.contains(focused))?.field;
+      for (const { field } of fields) target.append(field);
       syncParameterControls();
       if (compact && focusField) sizeTrigger.focus({ preventScroll: true });
       if (!compact && (focusField || focused === sizeTrigger)) {
-        (focusField || generationFields[0].field).querySelector(".model-picker-trigger")?.focus({ preventScroll: true });
+        (focusField || fields[0]?.field)?.querySelector(".model-picker-trigger")?.focus({ preventScroll: true });
       }
     }
   }
@@ -241,7 +296,7 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
     const workspaceSend = workspaceInputs.sendControl();
     const hasStandaloneActions = root.dataset.tool === "style" ||
       (root.dataset.tool === "workspace" && !camera.active());
-    const text = activeInput()?.value.trim() || "";
+    const text = promptText();
     const issue = active && ready && !busy && !uploading && !hasStandaloneActions && !camera.active()
       ? getBlockReason(text) : null;
     const note = (issue?.field === "reference" || composerMode !== "free" || text) &&
@@ -304,7 +359,7 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
 
   function resizeInput() {
     const field = activeInput();
-    if (!field) return;
+    if (field?.tagName !== "TEXTAREA") return;
     field.style.height = "auto";
     field.style.height = `${Math.min(field.scrollHeight, 176)}px`;
   }
@@ -317,12 +372,7 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
     if (!outputs.childElementCount) return;
     const turn = doc.createElement("article");
     turn.className = "home-image-chat-turn";
-    if (lastTurn) {
-      const copy = doc.createElement("p");
-      copy.className = "home-image-chat-prompt";
-      copy.textContent = lastTurn;
-      turn.append(copy);
-    }
+    if (!prompt.hidden) turn.append(prompt.cloneNode(true));
     turn.append(outputs);
     history.append(turn);
   }
@@ -341,14 +391,21 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
     return camera.textField() || workspaceInputs.textField() || nativeTools.textField() ||
       parameters.textField() || (composerMode === "free" ? input : null);
   }
+  function promptText() {
+    const value = activeInput()?.value;
+    return typeof value === "string" ? value.trim() : "";
+  }
+  function sendDisabled() {
+    return submit.disabled || activeInput()?.getAttribute("aria-disabled") === "true";
+  }
   composer.addEventListener("input", event => {
     if (event.target === activeInput()) { resizeInput(); syncComposer(); }
   });
   composer.addEventListener("keydown", event => {
-    if (event.target !== activeInput() || workspaceInputs.active()) return;
+    if (event.defaultPrevented || event.target !== activeInput() || workspaceInputs.active()) return;
     if (event.key !== "Enter" || event.shiftKey || event.altKey || event.isComposing || event.keyCode === 229) return;
     event.preventDefault();
-    if (!event.repeat && !submit.disabled) composer.requestSubmit();
+    if (!event.repeat && !sendDisabled()) composer.requestSubmit();
   });
   composer.addEventListener("paste", event => {
     if (event.target !== activeInput()) return;
@@ -384,11 +441,11 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
   model.addEventListener("change", () => { homeModelKey = model.value; selectModel(homeModelKey); });
   composer.addEventListener("submit", event => {
     event.preventDefault();
-    if (submit.disabled) return;
+    if (sendDisabled()) return;
     revealTaskCanvas();
     if (camera.active()) camera.send();
     else if (workspaceInputs.active()) workspaceInputs.sendControl()?.click();
-    else send(activeInput()?.value.trim() || "");
+    else send(promptText());
   });
   toolSlots.actions.addEventListener("click", event => {
     if (event.target.closest(".generate-button:enabled")) revealTaskCanvas();
@@ -413,7 +470,7 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
     active: () => active,
     owns,
     lastPrompt: () => lastTurn,
-    promptText: () => activeInput()?.value.trim() || "",
+    promptText,
     restoreFreeDraft({ prompt: text, modelKey }) {
       input.value = text;
       homeModelKey = modelKey;
@@ -489,7 +546,6 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
       doc.documentElement.classList.add("image-chat-home");
       doc.querySelector("#workspacePanelDialog[open]")?.close();
       current.append(stage);
-      for (const { field } of generationFields) settings.append(field);
       parameters.setFeature("free");
       placeOutputFields();
       root.hidden = false;
@@ -506,9 +562,10 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
       root.hidden = true;
       doc.documentElement.classList.remove("image-chat-home");
       panel.insertBefore(stage, root);
-      for (const { field, anchor } of generationFields) {
+      for (const entry of generationFields) {
+        const { field, anchor } = entry;
         field.hidden = false;
-        anchor.after(field);
+        if (usesHomeToolbar(entry)) anchor.after(field);
       }
     },
     models(catalog, checked) {
@@ -564,13 +621,13 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
     showStartupError() {
       showConversation(true);
     },
-    start(jobId, message, previous, fromHome) {
+    start(jobId, message, previous, fromHome, markDraft) {
       revealTaskCanvas();
       if (homeJobId !== null) archive(previous);
       homeJobId = jobId;
       lastTurn = message;
-      prompt.textContent = message;
-      prompt.hidden = !message;
+      renderHomeImageChatMessage(prompt, message, markDraft);
+      prompt.hidden = !prompt.textContent;
       if (fromHome && composerMode === "free") {
         input.value = "";
         resizeInput();

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖工作台银灰/选择控件令牌、共享摄影机球结构、绘制位置与多角度对话画布面板
- * [OUTPUT]: 镜头设置标题和内距继承共享参数分区，提供多角度机位编辑、触屏微调、首页画布自适应及输出读数
+ * [INPUT]: 依赖工作台银灰/选择控件令牌、共享摄影机球与底部工具栏、绘制位置与多角度对话画布面板
+ * [OUTPUT]: 提供共享镜头参数与按名称宽度重排的等宽模型选项、多角度机位画布、随可用高度贴底的微调与重置、输出读数及已选项文字焦点
  * [POS]: public 的银灰摄影机球样式，由 AI 编辑多角度使用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -9,10 +9,8 @@
   --camera-muted: #6b6d74;
   --camera-surface: #f2f3f5;
 }
-:is(#imageMultiAngleSection, #imageMultiAngleWorkspace) button { font:inherit; color:var(--text); cursor:pointer; }
+:is(#imageMultiAngleSection, #imageMultiAngleWorkspace) button:not(.canvas-toolbar-button) { font:inherit; color:var(--text); cursor:pointer; }
 :is(#imageMultiAngleSection, #imageMultiAngleWorkspace) svg { flex:none; vertical-align:middle; pointer-events:none; }
-#imageMultiAngleSection .cs-reset { display:inline-flex; align-items:center; gap:5px; border:0; background:transparent; padding:4px 0 4px 8px; color:var(--camera-muted); font-size:12px; }
-#imageMultiAngleSection .cs-reset svg { width:13px; height:13px; }
 #imageMultiAngleSection .cs-label { margin-bottom:8px; color:var(--text); font-size:12px; font-weight:500; }
 #imageMultiAngleSection :is(.cs-presets,.cs-framing,.cs-models) { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; }
 #imageMultiAngleSection :is(.cs-presets,.cs-framing,.cs-models) button {
@@ -51,27 +49,17 @@
 #imageMultiAngleSection .compact-config-note { margin-top:13px; font-size:11px; line-height:1.6; color:var(--camera-muted); }
 #imageMultiAngleSection .error { color:var(--danger); }
 #imageMultiAngleSection [hidden] { display:none; }
-:is(#imageMultiAngleSection, #imageMultiAngleWorkspace) :is(button,input):focus-visible { outline:2px solid #555b67; outline-offset:3px; }
-:is(#imageMultiAngleSection, #imageMultiAngleWorkspace) button:disabled { opacity:.5; cursor:not-allowed; }
+:is(#imageMultiAngleSection, #imageMultiAngleWorkspace) :is(button:not(.canvas-toolbar-button), input):focus-visible { outline:2px solid #555b67; outline-offset:3px; }
+#imageMultiAngleSection button[aria-pressed="true"]:focus-visible { outline:none; -webkit-text-stroke:.5px currentColor; }
+:is(#imageMultiAngleSection, #imageMultiAngleWorkspace) button:not(.canvas-toolbar-button):disabled { opacity:.5; cursor:not-allowed; }
 
 /* -------- 舞台自带空间感，摄影机/原图/视锥承担主要视觉层级 -------- */
 #imageMultiAngleWorkspace .outpaint-workspace-canvas { padding:0; }
 #imageMultiAngleWorkspace .cs-stage {
-  position:relative; flex:1; width:100%; height:auto; min-height:350px; overflow:hidden;
+  position:relative; flex:1; width:100%; height:auto; min-block-size:0; overflow:hidden;
   touch-action:none; cursor:grab; isolation:isolate;
   background:radial-gradient(ellipse at 50% 44%,#fff 0%,#f7f8fa 58%,#f0f1f4 100%);
   border-radius:8px;
-}
-#homeImageChat .home-image-chat-canvas-window #imageMultiAngleWorkspace .outpaint-workspace-canvas {
-  block-size: auto;
-  flex: 1;
-}
-#homeImageChat .home-image-chat-canvas-window #imageMultiAngleWorkspace .cs-stage {
-  min-block-size: 0;
-}
-#homeImageChat .home-image-chat-canvas-window #imageMultiAngleWorkspace .outpaint-workspace-footer {
-  grid-template-columns: minmax(0, 1fr);
-  padding: 8px var(--home-chat-composer-inset);
 }
 #imageMultiAngleWorkspace .cs-stage.is-dragging { cursor:grabbing; }
 #imageMultiAngleWorkspace canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
@@ -94,57 +82,24 @@
 #imageMultiAngleWorkspace .cs-photo > span svg { width:24px; height:24px; }
 #imageMultiAngleWorkspace .cs-stage-meta { position:absolute; z-index:4; top:18px; left:20px; right:20px; display:flex; align-items:center; justify-content:space-between; gap:10px; pointer-events:none; font-size:12px; color:#555a65; font-variant-numeric:tabular-nums; }
 #imageMultiAngleWorkspace .cs-reference-label { font-size:11px; color:var(--camera-muted); }
-#imageMultiAngleWorkspace .cs-nudge { position:absolute; z-index:3; display:grid; place-items:center; width:40px; height:40px; padding:0; border:1px solid transparent; border-radius:6px; background:transparent; color:#555c68; transition:background-color 140ms ease-out,color 140ms ease-out; }
-#imageMultiAngleWorkspace .cs-nudge svg { width:24px; height:24px; stroke-width:1.8; }
-#imageMultiAngleWorkspace .cs-up { top:calc(50% - var(--orbit-radius,150px) - 46px); left:calc(50% - 20px); }
-#imageMultiAngleWorkspace .cs-down { top:calc(50% + var(--orbit-radius,150px) + 8px); left:calc(50% - 20px); }
-#imageMultiAngleWorkspace .cs-left { top:calc(50% - 20px); left:calc(50% - var(--orbit-radius,150px) - 58px); }
-#imageMultiAngleWorkspace .cs-right { top:calc(50% - 20px); left:calc(50% + var(--orbit-radius,150px) + 18px); }
-#imageMultiAngleWorkspace .cs-stage-label { position:absolute; bottom:17px; left:0; right:0; display:flex; align-items:center; justify-content:center; gap:7px; font-size:11px; color:var(--camera-muted); pointer-events:none; }
-#imageMultiAngleWorkspace .cs-key-hint { margin-left:-3px; }
-#imageMultiAngleWorkspace .multi-angle-output { display:flex; width:100%; justify-content:space-between; align-items:center; gap:12px; color:var(--camera-muted); font-size:11px; }
-#imageMultiAngleWorkspace .multi-angle-output output { margin-left:12px; font-size:12px; font-variant-numeric:tabular-nums; color:var(--text); }
-#homeImageChat .home-image-chat-canvas-window .multi-angle-output > span:first-child { display:inline-flex; align-items:baseline; gap:8px; }
-#homeImageChat .home-image-chat-canvas-window .multi-angle-output output { margin-inline-start:0; }
-#homeImageChat .home-image-chat-canvas-window #imageMultiAngleWorkspace .cs-left {
-  inset-inline-start: max(4px, calc(50% - var(--orbit-radius, 150px) - 58px));
-}
-#homeImageChat .home-image-chat-canvas-window #imageMultiAngleWorkspace .cs-right {
-  inset-inline-start: min(calc(100% - 44px), calc(50% + var(--orbit-radius, 150px) + 18px));
-}
-@media (max-height: 420px) and (min-width: 561px) {
-  #homeImageChat .home-image-chat-canvas-window #imageMultiAngleWorkspace .cs-up {
-    inset-block-start: max(4px, calc(50% - var(--orbit-radius, 150px) - 46px));
-  }
-  #homeImageChat .home-image-chat-canvas-window #imageMultiAngleWorkspace .cs-down {
-    inset-block-start: min(calc(100% - 44px), calc(50% + var(--orbit-radius, 150px) + 8px));
-  }
-  #homeImageChat .home-image-chat-canvas-window #imageMultiAngleWorkspace .cs-stage-label {
-    inset-block-end: 10px;
-    inset-inline: 14px auto;
-  }
-}
+#imageMultiAngleWorkspace .cs-toolbar-dock { position:absolute; inset:auto 0 0; z-index:4; pointer-events:none; }
+#imageMultiAngleWorkspace .cs-toolbar-dock > .canvas-toolbar { pointer-events:auto; }
+#imageMultiAngleWorkspace .multi-angle-output { display:flex; max-width:100%; justify-content:center; align-items:center; gap:8px 12px; color:var(--camera-muted); font-size:11px; }
+#imageMultiAngleWorkspace .multi-angle-output > span:first-child { display:inline-flex; align-items:baseline; gap:8px; }
+#imageMultiAngleWorkspace .multi-angle-output output { font-size:12px; font-variant-numeric:tabular-nums; color:var(--text); }
 @media (hover: hover) and (pointer: fine) {
   #imageMultiAngleSection :is(.cs-presets,.cs-framing,.cs-models) button:not([aria-pressed="true"]):hover { background:#eceef1; border-color:#bfc2ca; }
-  #imageMultiAngleSection .cs-reset:hover { color:var(--text); }
-  #imageMultiAngleWorkspace .cs-nudge:hover { background:#e5e7ec; color:var(--text); }
   #imageMultiAngleWorkspace .cs-photo.has-image:hover { box-shadow:0 2px 4px rgb(30 35 45 / 12%),0 7px 14px rgb(30 35 45 / 12%); }
 }
-#imageMultiAngleSection :is(.cs-presets,.cs-framing,.cs-models) button:active:enabled { box-shadow:inset 0 1px 3px rgb(20 20 24 / 15%); }
+#imageMultiAngleSection :is(.cs-presets,.cs-framing,.cs-models) button:active:enabled:not([aria-pressed="true"]) { box-shadow:inset 0 1px 3px rgb(20 20 24 / 15%); }
+#imageMultiAngleSection .cs-models { grid-template-columns:repeat(auto-fit,minmax(min(100%,104px),1fr)); }
+#imageMultiAngleSection .cs-models button { min-height:40px; font-size:12px; padding:5px 6px; }
 @media (any-pointer:coarse) {
   #imageMultiAngleSection :is(.cs-presets,.cs-framing,.cs-models) button { min-height:44px; }
-  #imageMultiAngleWorkspace .cs-nudge::before { content:""; position:absolute; inset:-3px; }
 }
 @media (max-width:760px) {
-  #imageMultiAngleWorkspace .cs-stage { min-height:380px; }
   #imageMultiAngleWorkspace .cs-stage-meta { top:14px; left:14px; right:14px; font-size:11px; }
   #imageMultiAngleWorkspace .cs-reference-label { display:none; }
   #imageMultiAngleWorkspace .multi-angle-output { flex-wrap:wrap; row-gap:6px; }
 }
 @media (prefers-reduced-motion:reduce) { :is(#imageMultiAngleSection, #imageMultiAngleWorkspace) * { transition:none!important; } }
-
-/* -------- 模型选择沿用镜头控件状态，完整名称通过title/ARIA保留 -------- */
-#imageMultiAngleSection .cs-model-group { margin-bottom:18px; }
-#imageMultiAngleSection .cs-quality-group:not([hidden]) { display:block; margin-bottom:18px; }
-#imageMultiAngleSection .cs-quality-group .cs-label { display:block; }
-#imageMultiAngleSection .cs-models button { min-height:36px; font-size:11px; padding:5px 3px; }

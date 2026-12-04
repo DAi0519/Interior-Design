@@ -99,7 +99,7 @@ export async function executeImageMultiAngle(input, { imageClient, getOneApiMode
   const output = {
     durationMs: Date.now() - startedAt, finalPrompt, images: result.images,
     request: { outputFormat: result.outputFormat, referenceImageCount: 1, resolution: "2K-max",
-      size: `${plan.outputWidth}x${plan.outputHeight}`, syncMode: "local-only" },
+      size: `${plan.outputWidth}x${plan.outputHeight}`, requestedSize: `${plan.outputWidth}x${plan.outputHeight}`, syncMode: "local-only" },
     sync: { generationId: null, status: "skipped" }, workflow,
     upstream: { created: result.created, outputFormat: result.outputFormat, transport: result.transport,
       metadata: { ...metadata, ...plan, pose, postUpscaled: false, version: MULTI_ANGLE.version } },

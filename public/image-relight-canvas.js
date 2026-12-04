@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享光源编辑/历史保护动作参数及几何校验、原图比例与图片URL、Canvas2D、显示尺寸/DPR变化、指针捕获及键盘事件
- * [OUTPUT]: 对外提供bindRelightCanvas及按显示像素密度独立重绘的清晰标注、新增/原灯绘制动作切换，支持点线面混用、原灯减弱/关闭同类转换及历史保护只读恢复、独立编辑开关及照射目标/整体位移、稳定身份与连续编号、撤销/删除/清空及换图清除
+ * [OUTPUT]: 对外提供bindRelightCanvas及按显示像素密度独立重绘的标注、新增/原灯绘制动作与按需定位提示，支持点线面混用、原灯减弱/关闭同类转换、历史保护恢复、撤销/删除/清空及换图清除
  * [POS]: public 打光工具的多对象标注交互层，只绘制定位标记，不模拟最终光照或修改原图
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -127,8 +127,13 @@ export function bindRelightCanvas({ preview, toolbar, maxLights = RELIGHT_LIMITS
       const active = button.dataset.relightTool === tool;
       button.classList.toggle("selected", active); button.setAttribute("aria-pressed", String(active));
       button.disabled = locked() || !source;
-      if (button.dataset.relightTool !== "select") button.textContent = drawingAction === "brighten" ? TYPE_LABELS[button.dataset.relightTool]
-        : { point: "点标记", line: "线标记", area: "面标记" }[button.dataset.relightTool];
+      if (button.dataset.relightTool !== "select") {
+        const label = drawingAction === "brighten" ? TYPE_LABELS[button.dataset.relightTool]
+          : { point: "点标记", line: "线标记", area: "面标记" }[button.dataset.relightTool];
+        const labelNode = button.querySelector?.("[data-relight-tool-label]") || button;
+        labelNode.textContent = button.title = label;
+        button.setAttribute("aria-label", label);
+      }
     });
     for (const [selector, isDisabled] of [["[data-relight-undo]", !history.length], ["[data-relight-clear]", !lights.length],
       ["[data-relight-delete]", !selected()], ["[data-relight-add]", !source || lights.length >= maxLights || tool === "select"]]) {
@@ -139,11 +144,19 @@ export function bindRelightCanvas({ preview, toolbar, maxLights = RELIGHT_LIMITS
     canvas.setAttribute("aria-disabled", String(locked()));
     const original = drawingAction !== "brighten";
     canvas.setAttribute("aria-label", `光源编辑画布，${locked() ? "当前仅预览" : `当前${original ? "调整原灯" : "新增光源"}，${tool === "select" ? "选择" : TYPE_LABELS[tool]}工具`}。`);
-    status.textContent = !source ? "上传原图后，在图上添加光源。"
-      : actionKey(selected() || {}) === "preserve" ? "历史保持标注仅可查看或删除。"
-      : tool === "select" ? `${lights.length} 处光照标注 · 选中后调整参数，拖动可移动标注。`
-      : original ? `${drawingAction === "darken" ? "减弱原灯" : "关闭原灯"}：${tool === "point" ? "点选已有灯具" : tool === "line" ? "沿已有灯带或线形灯描线" : "框住已有灯具的发光面"}，不标受光区域。`
-      : `${TYPE_LABELS[tool]}：${tool === "point" ? "从光源位置拖向受光目标" : tool === "line" ? "拖出线段，再拖动箭头调整目标" : "拖出区域，再拖动四角和箭头调整"}。`;
+    const selectedLight = selected();
+    const draftingId = drag?.action === "create" ? selectedId : null;
+    const drawnWithTool = lights.some(light => light.id !== draftingId && light.type === tool && actionKey(light) === drawingAction);
+    const placingOriginal = original && selectedLight?.type === tool && actionKey(selectedLight) === drawingAction;
+    let nextStatus = "";
+    if (source && selectedLight && actionKey(selectedLight) === "preserve") nextStatus = "历史保持标注仅可查看或删除。";
+    else if (source && !locked() && tool !== "select" && (!drawnWithTool || placingOriginal)) {
+      const instruction = original ? { point: "点选已有灯具", line: "沿已有灯带或线形灯描线", area: "框住已有灯具的发光面" }
+        : { point: "从光源位置拖向受光目标", line: "拖出线段，再用箭头指定受光目标", area: "拖出区域，再用箭头指定受光目标" };
+      const action = drawingAction === "darken" ? "减弱原灯" : "关闭原灯";
+      nextStatus = `${original ? `${action}，` : ""}${instruction[tool]}。`;
+    }
+    if (status.textContent !== nextStatus) status.textContent = nextStatus;
   }
 
   function hitTest(point) {

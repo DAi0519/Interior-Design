@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 house-plan-annotation 共享标注绘制、共享 API、文件与下拉、归一化标注画布、共享成图卡片与画廊、大图预览、户型布局和归档状态接口
- * [OUTPUT]: 提供户型原图与空间标注、Agent 生图及含提交参数与实际提示词的逐图卡片，支持参数复用、预览、下载和归档重试
+ * [OUTPUT]: 提供户型原图、可移除的空间标注标签、Agent 生图及含实测像素、请求规格与实际送模词的逐图卡片，支持参数复用、预览、下载和归档重试
  * [POS]: public 的户型平面布局控制器，与实验室会话和收费任务隔离
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -8,9 +8,9 @@ import { drawHousePlanAnnotation } from './house-plan-annotation.js?v=1';
 import { api, readFileAsInput, fillSelect } from './workbench-utils.js';
 import { bindGenerationSync } from './generation-sync.js?v=1';
 import { cancelGenerationReveal, revealGenerationImage } from './generation-feedback.js?v=4';
-import { inlineImageBlob } from './generation-results.js?v=12';
+import { inlineImageBlob } from './generation-results.js?v=27';
 import { bindResultImageViewer } from './result-image-viewer.js?v=4';
-import { createImageResultCard, resultOutputSpecs, showResultGallery } from './result-receipt.js';
+import { createImageResultCard, resultOutputSpecs, showResultGallery } from './result-receipt.js?v=3';
 
 // --- 缓存节点引用，嵌入时将参数和START交给主工作台原容器管理 ---
 const nodes = new Map([...document.querySelectorAll('[id]')].map(node => [node.id, node]));
@@ -22,7 +22,7 @@ if (window.parent !== window) {
     const settings = parentDoc.getElementById('housePlanSettingsMount');
     const actions = parentDoc.getElementById('housePlanActionsMount');
     if (settings && actions) {
-      const stylesheet = '/house-plan.css?v=17';
+      const stylesheet = '/house-plan.css?v=22';
       if (!parentDoc.querySelector(`link[href="${stylesheet}"]`)) {
         const link = parentDoc.createElement('link'); link.rel = 'stylesheet'; link.href = stylesheet; parentDoc.head.append(link);
       }
@@ -33,7 +33,7 @@ if (window.parent !== window) {
     }
   } catch { /* 独立打开或不同源时保持完整页面。 */ }
 }
-void import('./custom-select.js?v=11');
+void import('./custom-select.js?v=13');
 const SESSION = 'canvas-lab:house-plan:v1';
 const state = { config: null, source: null, bitmap: null, annotations: [], history: [], mode: '主卧', drag: null,
   sourceReading: false, busy: false, pending: null, batch: null, jobId: null,
@@ -87,13 +87,12 @@ function update() {
     archive.show(showResults ? receipt : null);
     if (reuse) reuse.disabled = locked || state.sourceReading || !supportsDraftPrompt(resultDraft);
   }
-  $('drawingTools').hidden = loading || state.view !== 'source';
+  $('drawingTools').hidden = loading || state.view !== 'source' || !state.source;
   $('undo').disabled = locked || !state.history.length;
   $('clear').disabled = locked || !state.annotations.length;
   $('spaceType').disabled = locked || !state.source;
   $('spaceName').disabled = locked || !state.source;
   $('sourceCount').textContent = state.source ? '1 / 1' : '0 / 1';
-  $('drawingHint').textContent = locked ? '正在处理当前户型，标注已锁定' : !state.source ? '上传原图后，拖动框选主卧' : state.mode ? `拖动框选${state.mode} · Esc 取消` : '先填写空间名称，再拖动框选';
   if (!locked && state.config?.available && !state.batch) status(!state.source ? '上传户型图开始' : state.annotations.some(item => item.label === '主卧') ? `已标注 ${state.annotations.length} 个空间，可以开始生成` : '请先在画布上框选主卧');
   $('status').hidden = loading || !locked;
   renderAnnotations();
@@ -101,7 +100,9 @@ function update() {
 function renderAnnotations() {
   $('annotations').replaceChildren(...state.annotations.map((item, index) => {
     const li = document.createElement('li'), label = document.createElement('span'), remove = document.createElement('button');
-    label.textContent = item.label; remove.textContent = '×'; remove.type = 'button'; remove.disabled = state.busy || Boolean(state.pending);
+    label.textContent = item.label;
+    remove.type = 'button'; remove.disabled = state.busy || Boolean(state.pending);
+    remove.innerHTML = '<svg viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="m2 2 8 8m0-8-8 8"/></svg>';
     remove.setAttribute('aria-label', `删除${item.label}标注`);
     remove.addEventListener('click', () => { saveAnnotations(); state.annotations.splice(index, 1); update(); draw(); });
     li.append(label, remove); return li;
@@ -194,14 +195,18 @@ function cancelResultReveal() {
   for (const { image } of resultCards) cancelGenerationReveal(image);
 }
 function layoutResultParameters(result, imageCount) {
-  const { source, agent, prompt, annotations, userRequirements } = result;
+  const { source, agent, prompt, annotations, userRequirements, actual = {}, request = {} } = result;
   const sourceFile = [source?.fileName, source?.submittedWidth > 0 && source?.submittedHeight > 0
     ? `${source.submittedWidth} × ${source.submittedHeight}` : null].filter(Boolean).join(' · ');
   const spaces = (Array.isArray(annotations) ? annotations : []).map(({ label, x, y, width, height }) => {
     const box = [x, y, width, height];
     return label && box.every(Number.isFinite) ? `${label} · ${box.join(', ')}` : label;
   }).filter(Boolean).join('\n');
-  return [['参考图', sourceFile], ['空间标注（x, y, 宽, 高）', spaces], ['布局分析模型', agent?.label || agent?.id],
+  const originalSize = source?.width > 0 && source?.height > 0 ? `${source.width} × ${source.height}` : undefined;
+  const requestedSize = /^\s*(\d+)\s*[x×]\s*(\d+)\s*$/i.exec(actual.requestedSize || request.size || '')?.slice(1).join(' × ');
+  return [['参考图', sourceFile], ['原图尺寸', originalSize], ['空间标注（x, y, 宽, 高）', spaces], ['布局分析模型', agent?.label || agent?.id],
+    ['请求尺寸', requestedSize], ['请求档位', request.resolution ?? actual.outputResolution],
+    ['请求格式', (request.outputFormat ?? actual.outputFormat)?.toUpperCase()], ['请求质量', request.quality ?? actual.quality],
     ['布局提示词版本', prompt?.version != null ? `v${prompt.version}` : undefined], ['补充要求', userRequirements], ['生成张数', imageCount]];
 }
 
@@ -233,7 +238,7 @@ function layoutResultCard({ index, status, result, error }, batch) {
   reuse.hidden = !resultDraft;
   reuse.addEventListener('click', action(reuseResult));
   const card = createImageResultCard($('housePlanResults').ownerDocument, { media, title, modelLabel: result.model?.label, duration, actions,
-    prompt: result.compiledPrompt ?? batch.compiledPrompt, specs: resultOutputSpecs(result),
+    prompt: result.compiledPrompt ?? batch.compiledPrompt, specs: resultOutputSpecs(result), measureImage: image,
     parameters: layoutResultParameters(result, batch.imageCount) });
   resultCards.push({ image, archive, receipt: result.sync, reuse });
   return card;

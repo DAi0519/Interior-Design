@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖添加人物/宠物的真实页面、控制器、参数与模型目录、scene-cast-ui-document 的内存 DOM、共享画廊及任务 API 替身
- * [OUTPUT]: 验证角色、参考图、出图规格和张数、多模型提交、逐图参数与实际生图词回执、单张成片复用及旧任务恢复
+ * [OUTPUT]: 验证角色、参考图、共享出图参数布局与默认值、多模型提交、逐图参数与实际生图词回执、单张成片复用及旧任务恢复
  * [POS]: test 的添加人物/宠物前端交互回归，不访问网络或收费模型
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -11,7 +11,9 @@ import { setImmediate } from "node:timers/promises";
 import test from "node:test";
 import vm from "node:vm";
 import { createBetaRunId } from "../public/beta-run-id.js";
-import { createImageResultCard, resultOutputSpecs, showResultGallery, submittedImagePrompt } from "../public/result-receipt.js";
+import { generationResultParameters } from "../public/result-parameters.js";
+import { createImageResultCard, inlineResultFormat, resultOutputSpecs, showResultGallery, submittedImagePrompt } from "../public/result-receipt.js";
+import { renderResultSceneCastPayload } from "../public/scene-cast-handoff.js";
 import * as presets from "../public/scene-cast-presets.js";
 import { MODEL_CONFIGS } from "../src/model-config.mjs";
 import { readSceneCastTestDocument } from "./scene-cast-ui-document.mjs";
@@ -76,14 +78,19 @@ async function fixture({ restoredResult, submittedResult, configuration = config
         values: () => [...picker.keys],
       };
     },
+    inlineResultFormat,
     bindGenerationResults({ elements, canReuse, onReuse }) {
       return {
         showEmpty() {}, showError() {}, showLoading() {},
         showResults(outcomes, options) {
-          const cards = outcomes.filter(outcome => outcome.status === "fulfilled").map(outcome => createImageResultCard(document, {
-            media: document.createElement("div"), title: outcome.item.label, parameters: outcome.value.receiptParameters,
-            prompt: submittedImagePrompt(outcome.value), specs: resultOutputSpecs(outcome.value),
-          }));
+          const cards = outcomes.filter(outcome => outcome.status === "fulfilled").map(({ item, value }) => {
+            const media = document.createElement("div"), image = document.createElement("img");
+            image.src = value.images[0].url;
+            media.append(image);
+            const specs = resultOutputSpecs(value);
+            return createImageResultCard(document, { media, title: item.label, measureImage: image, specs,
+              parameters: generationResultParameters(value, {}, options.featureMode, specs), prompt: submittedImagePrompt(value) });
+          });
           showResultGallery(elements.gallery, cards);
           const context = index => ({ outcome: outcomes[index], featureMode: options.featureMode, jobId: options.jobId });
           galleryShows.push({ outcomes, options, cards, canReuse: index => canReuse(context(index)), reuse: index => onReuse(context(index)) });
@@ -142,10 +149,43 @@ async function fixture({ restoredResult, submittedResult, configuration = config
 }
 
 const descriptor = ({ name, dataUrl }) => ({ name, dataUrl });
+function loadResultImage(card, naturalWidth, naturalHeight) {
+  const image = card.querySelector("img");
+  Object.assign(image, { naturalWidth, naturalHeight });
+  image.fire("load");
+}
 const outputOptions = (fixture, id) => fixture.node(id).options.filter(option => !option.disabled).map(option => option.value);
 const ageSelector = 'select[data-trait="age"]';
 const genderSelector = 'select[data-trait="gender"]';
 const speciesSelector = 'select[data-trait="species"]';
+
+test("人宠交接分别保留上游请求与原成图实测尺寸，只带有回执的送模词", () => {
+  const imageUrl = "data:image/png;base64,iVBORw0KGgoAAAAN";
+  const context = { featureMode: "aiRenderStudio", jobId: "render-source", draft: { prompt: "界面草稿" } };
+  const request = { size: "5760x2880", resolution: "4K", quality: "high", outputFormat: "jpeg" };
+  const upstream = { metadata: { prompt: "未核对的候选词" } };
+  const unknown = renderResultSceneCastPayload({ ...context, result: { request, upstream, images: [{ url: imageUrl }] } });
+  assert.equal(unknown.sourceRender.size, undefined);
+  assert.equal(unknown.sourceRender.width, undefined);
+  assert.equal(unknown.sourceRender.actualPrompt, undefined);
+  assert.equal(unknown.outputFormat, "png");
+  assert.equal(unknown.sourceRender.parameters.requestedSize, "5760x2880");
+  assert.equal(unknown.sourceRender.parameters.requestedResolution, "4K");
+  assert.equal(unknown.sourceRender.parameters.requestedOutputFormat, "jpeg");
+  const remote = renderResultSceneCastPayload({ ...context, result: { request, upstream: { ...upstream, outputFormat: "jpeg" },
+    images: [{ url: "https://assets.example.invalid/result" }] } });
+  assert.equal(remote.outputFormat, undefined);
+  assert.equal(remote.sourceRender.origin.outputFormat, undefined);
+
+  const captured = renderResultSceneCastPayload({ ...context, result: { request, finalPrompt: "实际送模词",
+    images: [{ url: imageUrl, width: 1440, height: 720 }] } });
+  assert.equal(captured.imageUrl, imageUrl);
+  assert.equal(captured.sourceRender.size, "1440x720");
+  assert.equal(captured.sourceRender.width, 1440);
+  assert.equal(captured.sourceRender.height, 720);
+  assert.equal(captured.sourceRender.sourcePrompt, "界面草稿");
+  assert.equal(captured.sourceRender.actualPrompt, "实际送模词");
+});
 
 test("场景图和角色按顺序显示，可选 0–3 人并添加一只猫或狗", async () => {
   const f = await fixture();
@@ -270,7 +310,7 @@ test("逐人上传绑定准确位置，隐藏各自随机参数，人数还原�
   assert.equal(f.node("castPerson1RefThumb").src, personOne.dataUrl);
 });
 
-test("补充要求和出图设置直接显示，出图字段均有明确标签和默认值", async () => {
+test("补充要求和共享出图参数直接显示，出图字段均有明确标签和默认值", async () => {
   const f = await fixture();
   const requirements = f.node("castRequirements");
   assert.equal(requirements.tagName, "TEXTAREA");
@@ -281,22 +321,25 @@ test("补充要求和出图设置直接显示，出图字段均有明确标签�
 
   const output = f.node("castModel").closest("section");
   const outputTitle = f.node(output.getAttribute("aria-labelledby"));
-  assert.equal(outputTitle.textContent.trim(), "出图设置");
+  assert.equal(outputTitle.textContent.trim(), "出图参数");
+  assert.equal(output.classList.contains("output-parameters"), true);
   const header = outputTitle.closest(".section-heading");
-  assert.ok(header && f.node("castRefresh").closest(".section-heading") === header, "刷新按钮应与出图设置标题同行");
+  assert.ok(header && f.node("castRefresh").closest(".section-heading") === header, "刷新按钮应与出图参数标题同行");
   const fields = [
-    ["castModel", "模型", config.defaultModelKey],
-    ["castRatio", "画幅", "auto"],
-    ["castResolution", "分辨率", "2K"],
-    ["castQuality", "质量", "medium"],
-    ["castImageCount", "每模型张数", "1"],
+    ["castModel", "模型", config.defaultModelKey, "model"],
+    ["castRatio", "比例", "auto", "ratio"],
+    ["castResolution", "分辨率", "2K", "resolution"],
+    ["castImageCount", "张数", "1", "count"],
+    ["castQuality", "质量", "medium", "quality"],
   ];
-  const grid = output.querySelector(".field-grid");
-  assert.deepEqual(grid.children.filter(field => field.matches(".field"))
-    .map(field => field.querySelector("#castModel, select")?.id), fields.map(([id]) => id));
+  const grid = output.querySelector(".output-parameter-fields");
+  const layout = grid.children.filter(field => field.matches(".field")).map(field => [
+    field.querySelector("#castModel, select")?.id, field.getAttribute("data-output-parameter"),
+  ]);
+  assert.deepEqual(layout, fields.map(([id, , , kind]) => [id, kind]));
   for (const [id, title, defaultValue] of fields) {
     const field = f.node(id);
-    assert.ok(field.closest("section") === output, `${title}应属于出图设置`);
+    assert.ok(field.closest("section") === output, `${title}应属于出图参数`);
     assert.ok(!field.closest("details"), `${title}应直接显示`);
     const label = f.document.querySelector(`label[for="${id}"]`) ?? field.closest(".field");
     assert.match(label?.textContent ?? "", new RegExp(title));
@@ -381,7 +424,7 @@ test("GPT 与两种 Seedream 混选时质量只对 GPT，切换模型时保留�
 
   f.selectModels([seedreamLiteModel, seedream55Model, gptModel]);
   assert.equal(f.node("castQualityField").hidden, false);
-  assert.equal(f.node("castQualityLabel").textContent.trim(), "质量（仅 GPT）");
+  assert.equal(f.node("castQualityLabel").textContent.trim(), "质量档（仅 GPT）");
   assert.deepEqual(outputOptions(f, "castQuality"), gptModel.qualityOptions);
   assert.equal(f.node("castQuality").value, "high");
   assert.deepEqual(outputOptions(f, "castResolution"), ["2K"]);
@@ -437,7 +480,7 @@ test("逐图回执收起已提交角色和参考图参数，最终词独立保�
   const f = await fixture({ restoredResult: {
     images: [{ url: source.dataUrl }], request: { size: "2048x1536", requirements: "用户补充要求", referenceSubjects: ["person", "person", "pet"],
       cast: { people: [{ age: "青年" }, {}], pets: [{ species: "猫" }], interaction: "no" } },
-    upstream: { metadata: { prompt: actualPrompt, referenceImages: [
+    upstream: { metadata: { prompt: actualPrompt, submittedPromptSha256: "a".repeat(64), referenceImages: [
       { role: "person", subjectIndex: 1, fileName: personOne.name },
       { role: "person", subjectIndex: 2, fileName: personTwo.name, width: 800, height: 600 },
       { role: "pet", fileName: pet.name },
@@ -471,7 +514,7 @@ test("旧任务恢复只查询原任务并保留旧参数与来源，不用来�
   const { outcomes: [legacy], options, cards: [card] } = f.galleryShows.at(-1);
   assert.equal(legacy.status, "fulfilled");
   assert.equal(legacy.value.images[0].url, source.dataUrl);
-  assert.equal(legacy.value.request.outputFormat, "png");
+  assert.equal(legacy.value.request.outputFormat, undefined);
   assert.equal(options.featureMode, "sceneCast");
   assert.ok(!options.comparisonImage);
   assert.equal(f.node("castSourceDetails").hidden, false);
@@ -492,15 +535,15 @@ test("旧任务恢复只查询原任务并保留旧参数与来源，不用来�
 function completedOutput(model, image, request = {}) {
   return {
     modelKey: model.key, model: model.key, modelLabel: model.label, status: "success",
-    result: { images: [{ url: image.dataUrl }], request: { modelKey: model.key, size: "2048x1536", ...request }, durationMs: 32 },
+    result: { images: [{ url: image.dataUrl }], request: { modelKey: model.key, size: "2048x1536", outputFormat: "png", ...request }, durationMs: 32 },
   };
 }
 
 test("同批次的成功图与失败原因进入共享画廊，使用本次上传原图滑动对比", async () => {
   const requestedSize = bananaModel.sizes["4:3"]["2K"];
   const success = completedOutput(bananaModel, personTwo, { requirements: "人物面向窗边", size: requestedSize });
-  success.result.upstream = { metadata: { requestedSize, actualOutputWidth: 2304, actualOutputHeight: 1728, sizeMatched: false,
-    prompt: "将实际人物合成到画面中" } };
+  success.result.upstream = { metadata: { requestedSize, actualOutputWidth: 4096, actualOutputHeight: 3072, sizeMatched: false,
+    prompt: "将实际人物合成到画面中", submittedPromptSha256: "a".repeat(64) } };
   const f = await fixture({ configuration: extendedConfig, submittedResult: { outputs: [
     success,
     { modelKey: gptModel.key, model: gptModel.id, modelLabel: gptModel.label, status: "failed", error: "测试模型失败" },
@@ -515,13 +558,15 @@ test("同批次的成功图与失败原因进入共享画廊，使用本次上�
   ]);
   assert.equal(outcomes[0].value.images[0].url, personTwo.dataUrl);
   assert.equal(outcomes[0].value.request.outputFormat, "png");
-  assert.equal(outcomes[0].value.request.size, "2304x1728");
+  assert.equal(outcomes[0].value.request.size, requestedSize);
   assert.equal(success.result.request.size, requestedSize);
   assert.equal(outcomes[1].reason.message, "测试模型失败");
   assert.equal(options.comparisonImage.dataUrl, source.dataUrl);
   assert.equal(options.jobId, payload.jobId);
   assert.equal(options.reveal, true);
   assert.equal(cards[0].querySelector("pre").textContent, "将实际人物合成到画面中");
+  assert.doesNotMatch(cards[0].querySelector("summary").textContent, /4096|2400/);
+  loadResultImage(cards[0], 2304, 1728);
   assert.match(cards[0].querySelector("summary").textContent, /2304 × 1728/);
   assert.equal(outcomes[0].value.request.requirements, "人物面向窗边");
   assert.equal(outcomes[0].value.upstream.metadata.requestedSize, requestedSize);
@@ -546,11 +591,14 @@ test("只读恢复把不同模型的结果和回执交给同一画廊，原图�
   assert.equal(gallery.querySelector(".result-batch-meta"), null);
   assert.ok(!gallery.nextElementSibling?.classList.contains("result-specs-dock"));
   for (const [index, card] of cards.entries()) {
-    const size = index === 0 ? "2048 × 1536" : "4096 × 3072";
+    const width = index === 0 ? 1920 : 3840, height = index === 0 ? 1440 : 2880;
+    const size = `${width} × ${height}`;
     const details = card.querySelector("details");
+    loadResultImage(card, width, height);
     assert.ok(details.querySelector("summary").textContent.includes(size));
     const values = details.querySelectorAll("dd").map(node => node.textContent);
-    for (const value of [size, index === 0 ? "2K" : "4K", "PNG", "medium"]) assert.ok(values.includes(value));
+    const requested = index === 0 ? "2048 × 1536" : "4096 × 3072";
+    for (const value of [size, requested, index === 0 ? "2K" : "4K", "PNG", "medium"]) assert.ok(values.includes(value));
   }
   assert.deepEqual(f.calls.map(({ method, path }) => [method, path]), [
     ["GET", "/api/scene-cast/config"], ["GET", "/api/scene-cast/jobs/saved-scene-cast"],
@@ -681,7 +729,7 @@ test("Beta人宠场景按样本乘模型建档，编号参考图只进共享配�
   await uploads.get("添加宠物参考图")([pet]);
   elements.commonPromptInput.value = "  坐在沙发旁  ";
   cast.renderOutput(selected);
-  assert.equal(elements.qualityLabel.textContent, "质量（仅 GPT）");
+  assert.equal(elements.qualityLabel.textContent, "质量档（仅 GPT）");
   assert.equal(elements.resolutionSelect.value, "2K");
   assert.deepEqual(Array.from(elements.resolutionSelect.options, option => option.value), ["1K", "2K"]);
   assert.equal(cast.reason(selected), "");

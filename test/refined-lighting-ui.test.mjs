@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖精模常显图卡控制器、实际模型目录与请求投影，以及内存DOM/上传替身
- * [OUTPUT]: 验证光影选择与渲染方式独立分区、纯词身份、共享小勾、失效阻断、光影×方式分流和上传互斥
+ * [OUTPUT]: 验证光影选择与渲染方式独立分区、纯词身份、共享小勾、选中无描边、失效阻断、光影×方式分流和上传互斥
  * [POS]: test 的精模光影库浏览器合同验证，不访问飞书或调用图像模型
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -363,8 +363,10 @@ test("图卡默认收在选择入口，栏内三列展开，选后以缩略图�
   assert.doesNotMatch(f.root.innerHTML, /data-config-refresh/, "Beta无全局刷新处理器时不渲染死按钮");
   const css = await readFile(new URL("../public/refined-lighting-controls.css", import.meta.url), "utf8");
   assert.match(css, /grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
-  assert.doesNotMatch(css, /\[aria-pressed="true"\][^{]*\{[^}]*(?:border|outline|box-shadow|background)/s);
-  assert.doesNotMatch(css, /\[aria-checked="true"\][^{]*\{[^}]*(?:border|outline|box-shadow|background)/s);
+  // 只禁止画出选中框，允许已选卡片显式清除浏览器焦点描边。
+  const selectedStyles = css.replace(/:not\(\[aria-(?:pressed|checked)="true"\]\)|outline:\s*none\s*;/g, "");
+  assert.doesNotMatch(selectedStyles, /\[aria-(?:pressed|checked)="true"\][^{]*\{[^}]*(?:border|outline|box-shadow|background)/s);
+  assert.match(css, /\.refined-lighting-card\[aria-pressed="true"\]:focus-visible\s*\{\s*outline:\s*none;/);
 });
 
 test("同一预设切换两种渲染方式保持卡片和模型，键盘可操作且不向浏览器复制卡图", () => {

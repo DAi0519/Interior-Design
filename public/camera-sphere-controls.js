@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享多角度俯仰范围、包含原图数据与尺寸的上传结果
- * [OUTPUT]: cameraSphereMarkup 提供可分开挂载的镜头标题、摄像机球和镜头控件；setCameraSpherePhoto 更新球心原图及比例
+ * [OUTPUT]: cameraSphereMarkup 提供可分开挂载的镜头标题、摄像机球、可访问操作提示和镜头控件；setCameraSpherePhoto 更新球心原图及比例
  * [POS]: public 的摄影机球界面模板，由多角度图片取景使用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -35,7 +35,6 @@ const STAGE = `
     <button class="cs-nudge cs-down" type="button" data-nudge="down" aria-label="降低机位">${icon('<path d="m8 10 4 4 4-4"/>')}</button>
     <button class="cs-nudge cs-left" type="button" data-nudge="left" aria-label="向左旋转摄影机">${icon('<path d="m14 8-4 4 4 4"/>')}</button>
     <button class="cs-nudge cs-right" type="button" data-nudge="right" aria-label="向右旋转摄影机">${icon('<path d="m10 8 4 4-4 4"/>')}</button>
-    <span class="cs-stage-label">${icon('<rect x="7" y="2" width="10" height="16" rx="5"/><path d="M12 5v3M3 18l-2 2 2 2m18-4 2 2-2 2M5 20h14"/>')}拖动旋转<span class="cs-key-hint"> · 方向键微调</span></span>
   </div>
 `;
 

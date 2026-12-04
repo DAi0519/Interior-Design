@@ -82,7 +82,7 @@ test('配置仅含资产身份、默认2K/medium，全部生图模型独立按�
   assert.equal(config.available, true); assert.equal(config.workflowVersion, FLOOR_PLAN_CAMERA_WORKFLOW);
   assert.equal(config.workflowVersion, '2026-11-07.floor-plan-camera.9');
   assert.deepEqual(config.batch, { imageCounts: [1, 2, 3, 4], maxImages: 12 });
-  assert.deepEqual(config.cameraLimits.guideDepth, [.05, 1.5]);
+  assert.deepEqual(config.cameraLimits.guideDepth, [.05, .35]);
   assert.equal(config.cameraLimits.showFrame, true);
   assert.equal(Object.hasOwn(config.cameraDefaults, 'guideDepth'), false);
   assert.equal(Object.hasOwn(config.cameraDefaults, 'showFrame'), false);

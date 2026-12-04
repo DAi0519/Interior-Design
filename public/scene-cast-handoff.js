@@ -1,9 +1,11 @@
 /**
- * [INPUT]: 依赖工作台已完成的各类渲染结果、参数白名单与同源嵌入消息
- * [OUTPUT]: 提供图像交接描述、只读原渲染参数快照、嵌入和独立入口的发送逻辑
+ * [INPUT]: 依赖工作台已完成的各类渲染结果、共享图片格式与送模词回执校验、参数白名单与同源嵌入消息
+ * [OUTPUT]: 提供图像交接、区分请求设置和原成品属性的只读快照、嵌入和独立入口的发送逻辑
  * [POS]: public 的渲染结果到添加人物/宠物的传递边界，不读取私有提示词与令牌
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+
+import { inlineResultFormat, submittedImagePrompt } from "./result-receipt.js?v=3";
 
 export const SCENE_CAST_MODE = "sceneCast";
 export const SCENE_CAST_PAGE = "/scene-cast.html?embedded=1";
@@ -28,7 +30,7 @@ const pick = (value, keys) => present(Object.fromEntries(keys.map(key => [key, v
 const nonempty = value => Object.keys(value).length ? value : undefined;
 const labelForStyle = { photoreal: "写实摄影", soft: "柔和表现", cinematic: "电影质感", film: "胶片质感" };
 const LIGHTING_FIELDS = ["id", "presetId", "name", "presetName", "code", "mode", "execution", "version", "sha256", "promptSha256", "ruleVersion", "ruleSha256", "atmosphere", "intensity", "tone", "time", "weather"];
-const REQUEST_FIELDS = ["ratio", "sizeMode", "outputFormat", "provider", "transport", "negativePromptMode", "referenceImageCount",
+const REQUEST_FIELDS = ["ratio", "sizeMode", "provider", "transport", "negativePromptMode", "referenceImageCount",
   "lightCount", "templateKey", "blendMode", "originalLights", "effectBeautification"];
 const METADATA_FIELDS = ["engine", "provider", "seed", "steps", "cfg", "sampler", "scheduler", "denoise", "upscaleResolution",
   "upscaleWorkflowKey", "upscaleWorkflowLabel", "nativeOutputWidth", "nativeOutputHeight", "lightingPlanSha256", "originalLights",
@@ -46,12 +48,17 @@ export function renderResultSceneCastPayload({ featureMode, jobId, index, modelK
   const request = result?.request || {};
   const metadata = result?.upstream?.metadata || {};
   const actual = result?.actual || {};
-  const image = result?.image || result?.images?.[0];
+  const image = result?.images?.[0] || result?.image;
   if (!image?.url) return null;
   const featureLabel = FEATURE_LABELS[featureMode];
-  const outputFormat = (request.outputFormat || image.type?.slice(6) || result.upstream?.outputFormat || "png").toLowerCase();
-  const size = request.size || actual.size || (image.width && image.height ? `${image.width}x${image.height}` : undefined);
-  const dimensions = typeof size === "string" ? size.match(/^(\d+)x(\d+)$/i) : null;
+  const recordedFormat = /^image\/(png|jpeg|webp)$/i.exec(image.type || "")?.[1] || metadata.actualOutputFormat;
+  const outputFormat = image.url.startsWith("data:") ? inlineResultFormat(image.url)
+    : /^(png|jpeg|webp)$/i.test(recordedFormat || "") ? recordedFormat.toLowerCase() : undefined;
+  const [width, height] = [[image.width, image.height], [actual.actualOutputWidth, actual.actualOutputHeight],
+    [metadata.actualOutputWidth, metadata.actualOutputHeight]].find(pair => pair.every(value => Number.isSafeInteger(value) && value > 0)) ?? [];
+  const size = width && height ? `${width}x${height}` : undefined;
+  const actualPrompt = submittedImagePrompt(result);
+  const actualPromptSha256 = actualPrompt && (result.compiledPromptSha256 || metadata.submittedPromptSha256 || metadata.promptSha256);
   const lighting = request.lightingPreset || result.refinedLighting || request.effectBeautificationLighting
     || result.whiteModelLighting || result.refinedRender || request.effectBeautification;
   const lightingPreset = nonempty(pick(lighting, LIGHTING_FIELDS))
@@ -67,7 +74,11 @@ export function renderResultSceneCastPayload({ featureMode, jobId, index, modelK
     promptAgent: nonempty(pick(result.promptAgent || result.agent, ["key", "id", "model", "label", "name", "version"])),
     camera: nonempty(pick(result.camera || actual.camera, ["x", "y", "heading", "fov", "height", "guideDepth", "showFrame"])),
     requestedComplexity: result.requestedComplexity,
-    actualPromptSha256: result.compiledPromptSha256 || metadata.submittedPromptSha256,
+    actualPromptSha256,
+    requestedSize: actual.requestedSize || metadata.requestedSize || request.size,
+    requestedResolution: request.resolution || request.outputResolution,
+    requestedQuality: request.quality,
+    requestedOutputFormat: request.outputFormat,
   }));
   const workflow = nonempty(present({
     ...pick(result.workflow, ["key", "label", "version"]),
@@ -78,18 +89,14 @@ export function renderResultSceneCastPayload({ featureMode, jobId, index, modelK
     featureMode, featureLabel, jobId,
     modelKey: request.modelKey || result.model?.key || metadata.modelKey || modelKey,
     model: modelLabel || result.model?.label || request.model || metadata.model,
-    resolution: request.resolution || request.outputResolution || result.resolution || metadata.outputResolution,
-    quality: request.quality ?? actual.quality ?? metadata.quality,
-    size,
-    width: image.width || actual.actualOutputWidth || metadata.actualOutputWidth || (dimensions ? Number(dimensions[1]) : undefined),
-    height: image.height || actual.actualOutputHeight || metadata.actualOutputHeight || (dimensions ? Number(dimensions[2]) : undefined),
+    size, width, height,
     renderStyle: labelForStyle[style] || style,
     materialMode: request.materialMode || metadata.materialMode,
     lightingPreset,
     sourcePrompt: result.userRequirements ?? metadata.sourcePrompt ?? draft.prompt,
-    actualPrompt: result.compiledPrompt || result.finalPrompt || metadata.prompt,
+    actualPrompt,
     promptVersion: result.prompt?.version || result.promptAgent?.version || metadata.promptVersion,
-    promptSha256: result.prompt?.sha256 || metadata.promptSha256 || result.compiledPromptSha256,
+    promptSha256: actualPromptSha256,
     outputSha256: image.sha256 || actual.outputSha256 || metadata.outputSha256,
     requestId: result.requestId || result.upstream?.requestId || metadata.requestId,
     parameters, workflow, origin: present({ kind: "render-result", index, outputFormat, modelId: request.model || result.model?.id || metadata.model }),

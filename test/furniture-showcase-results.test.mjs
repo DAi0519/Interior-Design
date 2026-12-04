@@ -63,6 +63,12 @@ function resultGalleryFixture() {
   return { root, gallery, compared, archives, reuses };
 }
 
+function loadResultImage(card, naturalWidth, naturalHeight) {
+  const image = card.querySelector(".result-output-image");
+  Object.assign(image, { naturalWidth, naturalHeight });
+  image.listeners.get("load")();
+}
+
 test("家具成片按生成位置直接排列，每张成功图有自己的查看和下载入口", () => {
   const { root, gallery, compared, archives, reuses } = resultGalleryFixture();
   const request = { size: "2000x2000", imageCount: 3, outputFormat: "png", ratio: "1:1", sourceKind: "model",
@@ -74,6 +80,7 @@ test("家具成片按生成位置直接排列，每张成功图有自己的查�
   const firstSync = { generationId: "archive-first", status: "pending" };
   const thirdSync = { generationId: "archive-third", status: "failed" };
   const outputs = furnitureOutputs({ durationMs: 90000, upstream: { metadata: { fileName: "原始家具.png", requestedSize: request.size,
+    originalWidth: 1472, originalHeight: 896,
     director: { asset: { version: 6 } } } }, images: [{ index: 3, url: "/third.png", sync: thirdSync, upstream: thirdOutput },
     { index: 1, url: "/first.png", durationMs: 25000, sync: firstSync, upstream: firstOutput }] }, request, url => url);
   gallery.render({ request, outputs, failures: [{ index: 2, error: "请求超时" }], total: 3, prompt: finalPrompt });
@@ -100,19 +107,22 @@ test("家具成片按生成位置直接排列，每张成功图有自己的查�
     assert.equal(actions.children[0].className, "result-card-sync");
     assert.equal(disclosure.tag, "details");
     assert.equal(disclosure.querySelector("summary").textContent, "全部参数");
+    loadResultImage(card, index === 1 ? 2048 : 1920, index === 1 ? 2048 : 1920);
     assert.equal(disclosure.querySelector("pre").textContent, finalPrompt);
     const cells = disclosure.querySelector("dl").children.map(child => child.textContent);
     const parameters = Object.fromEntries(cells.filter((_, i) => i % 2 === 0).map((label, i) => [label, cells[i * 2 + 1]]));
-    assert.equal(parameters.出图模型, "Banana 2.1");
+    assert.equal(parameters.请求模型, "Banana 2.1");
     assert.equal(parameters.场景, "原木餐厅");
     assert.equal(parameters.镜头, "正面 · 平视");
     assert.equal(parameters.参考图, "原始家具.png");
+    assert.equal(parameters.原图尺寸, "1472 × 896");
     assert.equal(parameters.补充要求, "用户提交要求");
     assert.equal(parameters.导演提示词版本, "v6");
     assert.equal(parameters.请求尺寸, "2000 × 2000");
     assert.equal(parameters.画幅, "1:1");
-    assert.equal(parameters.格式, "PNG");
-    assert.equal(disclosure.querySelector(".result-receipt-specs").textContent, index === 1 ? "2048 × 2048" : "1920 × 1920");
+    assert.equal(parameters.请求格式, "PNG");
+    assert.equal(parameters.格式, undefined, "旧的远端回执没有确认实际格式");
+    assert.equal(disclosure.querySelector(".result-receipt-specs").textContent, index === 1 ? "1:1 · 2048 × 2048" : "1:1 · 1920 × 1920");
     actions.querySelector(".result-reuse-button").click();
   }
   assert.deepEqual(reuses, ["reuse", "reuse"]);
@@ -130,7 +140,8 @@ test("家具成片按生成位置直接排列，每张成功图有自己的查�
   assert.equal(root.children.length, 1);
   assert.equal(root.children[0].children[0].children[0].src, "/legacy.png");
   assert.equal(root.querySelector("pre"), null);
-  assert.deepEqual(root.querySelector("dl").children.map(child => child.textContent), ["出图模型", "Banana 2.1"]);
+  assert.deepEqual(root.querySelector("dl").children.map(child => child.textContent),
+    ["请求模型", "Banana 2.1", "画幅", "未读取", "成图尺寸", "未读取", "请求尺寸", "2000 × 2000"]);
   assert.deepEqual(archives.map(archive => archive.receipts), [[firstSync, null], [thirdSync, null]]);
 });
 
@@ -150,12 +161,16 @@ test("家具宣传图新任务显示场景选择，旧场景可复用至当前�
 test("家具成片回执区分 512 档与实际像素尺寸", () => {
   const { root, gallery } = resultGalleryFixture();
   const request = { modelKey: "banana2", ratio: "16:9", resolution: "512", size: "688x384", outputFormat: "png" };
-  const outputs = furnitureOutputs({ images: [{ url: "/banana.png", modelLabel: "Banana 2" }],
+  const imageUrl = "data:image/png;base64,iVBORw0KGgoAAAAN";
+  const outputs = furnitureOutputs({ images: [{ url: imageUrl, modelLabel: "Banana 2" }],
     upstream: { metadata: { actualOutputWidth: 688, actualOutputHeight: 384, requestedSize: request.size } } }, request, url => url);
   gallery.render({ request, outputs, failures: [], total: 1 });
-  assert.equal(root.querySelector(".result-receipt-specs").textContent, "16:9 · 512 · 688 × 384 · PNG");
+  assert.equal(root.querySelector(".result-receipt-specs").textContent, "PNG");
+  loadResultImage(root.children[0], 640, 360);
+  assert.equal(root.querySelector(".result-receipt-specs").textContent, "16:9 · 640 × 360 · PNG");
   const cells = root.querySelector("dl").children.map(child => child.textContent);
-  assert.deepEqual(cells, ["出图模型", "Banana 2", "画幅", "16:9", "分辨率", "512", "成图尺寸", "688 × 384", "格式", "PNG"]);
+  assert.deepEqual(cells, ["请求模型", "Banana 2", "画幅", "16:9", "成图尺寸", "640 × 360", "格式", "PNG",
+    "请求尺寸", "688 × 384", "请求档位", "512", "请求格式", "PNG"]);
 });
 
 test("家具多模型按原序展示，成功和失败使用各自的模型与规格", () => {
@@ -181,11 +196,14 @@ test("家具多模型按原序展示，成功和失败使用各自的模型与�
   assert.equal(last.querySelector(".result-card-title strong").textContent, "Banana 2.1 · 第 3 张");
   assert.equal(first.querySelector(".result-before-image").src, "/flare-reference.png");
   assert.equal(last.querySelector(".result-before-image").src, "/banana-reference.png");
-  assert.equal(first.querySelector(".result-receipt-specs").textContent, "2048 × 2048 · 画质 high");
-  assert.equal(last.querySelector(".result-receipt-specs").textContent, "2100 × 2100");
+  loadResultImage(first, 2048, 2048);
+  loadResultImage(last, 2100, 2100);
+  assert.equal(first.querySelector(".result-receipt-specs").textContent, "1:1 · 2048 × 2048");
+  assert.equal(last.querySelector(".result-receipt-specs").textContent, "1:1 · 2100 × 2100");
   for (const [card, model] of [[first, "GPT Image 2.6 Flare"], [last, "Banana 2.1"]]) {
     const cells = card.querySelector("dl").children.map(child => child.textContent);
-    assert.deepEqual(cells.slice(0, 2), ["出图模型", model]);
+    assert.deepEqual(cells.slice(0, 2), ["请求模型", model]);
+    assert.equal(cells.includes("high"), card === first);
     assert.ok(cells.includes("每模型张数"));
     assert.equal(card.querySelector("pre").textContent, "共享提示词");
   }

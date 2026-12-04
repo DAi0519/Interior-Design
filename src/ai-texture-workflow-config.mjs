@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖普通Flux固定采样、效果图美化六预设元数据及KS直入后置超分/历史攸行身份与正式尺寸和元数据工厂
- * [OUTPUT]: 对外提供AI_TEXTURE_WORKFLOW/DEFAULTS、aiTexturePostUpscaleRequest冻结KS源尺寸/版本与正式计划，及buildAiTextureWorkflowMetadata的Flux/美化核心与后置超分独立元数据
+ * [OUTPUT]: 对外提供AI_TEXTURE_WORKFLOW/DEFAULTS、aiTexturePostUpscaleRequest冻结KS源尺寸/版本与正式计划，及buildAiTextureWorkflowMetadata的Flux/美化核心、请求尺寸与实测成品尺寸、后置超分独立元数据
  * [POS]: src 的 Flux 工作流配置真源，把稳定参数合同与节点图编排解耦，并供应用服务复用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -77,9 +77,11 @@ export function buildAiTextureWorkflowMetadata({
     model: AI_TEXTURE_DEFAULTS.model,
     negativePromptMode,
     outputFilename,
-    outputHeight: actualOutputHeight || Number(generationRequest?.upscale_height) || height,
+    ...([actualOutputWidth, actualOutputHeight].every(value => Number.isSafeInteger(value) && value > 0)
+      ? { outputWidth: actualOutputWidth, outputHeight: actualOutputHeight } : {}),
     outputSha256,
-    outputWidth: actualOutputWidth || Number(generationRequest?.upscale_width) || width,
+    requestedOutputWidth: stage?.width ?? width,
+    requestedOutputHeight: stage?.height ?? height,
     promptId,
     queueDurationMs,
     resolution,

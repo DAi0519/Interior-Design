@@ -1,11 +1,11 @@
 /**
- * [INPUT]: 依赖工作台参数挂接、共享光影和打光标签、共享成片卡片和画廊、大图查看器及独立生成与归档接口
- * [OUTPUT]: 提供光影、风格和精细控光，逐图显示全部参数、实际送模词、规格及同步状态，支持任务恢复和参数复用
+ * [INPUT]: 依赖工作台参数挂接、共享光影和打光画布工具、共享成片卡片和画廊、大图查看器及独立生成与归档接口
+ * [OUTPUT]: 提供光影、独立渲染风格、可修正失效张数的共享出图参数及精细控光，逐图显示实测像素、请求参数、实际送模词及同步状态，支持任务恢复和参数复用
  * [POS]: public 的独立AI渲染台浏览器编排层，仅保存任务ID，不持有模型密钥或运营Prompt正文
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-import { bindImageRelight } from "./image-relight.js";
+import { bindImageRelight } from "./image-relight.js?v=5";
 import { bindRefinedLightingControls } from "./refined-lighting-controls.js";
 import { RELIGHT_ACTIONS, RELIGHT_MODEL_KEY, RELIGHT_IMAGE_POLICY, RELIGHT_MODES, RELIGHT_ORIGINAL_LIGHT_ACTIONS, RELIGHT_TYPES, relightImageIssue } from "./image-relight-geometry.js";
 import { RELIGHT_BLEND_MODES } from "./image-relight-presets.js";
@@ -13,9 +13,9 @@ import { api, formatBytes, readFileAsInput } from "./workbench-utils.js";
 import { readImageDimensions } from "./image-ratio.js";
 import { mountWorkspaceControls } from "./ai-render-studio-host.js?v=4";
 import { cancelGenerationReveal, revealGenerationImage } from "./generation-feedback.js?v=4";
-import { comparisonMedia } from "./generation-results.js?v=15";
+import { comparisonMedia } from "./generation-results.js?v=27";
 import { bindResultImageViewer } from "./result-image-viewer.js?v=4";
-import { createImageResultCard, resultOutputSpecs, showResultGallery, submittedImagePrompt } from "./result-receipt.js";
+import { createImageResultCard, resultOutputSpecs, showResultGallery, submittedImagePrompt } from "./result-receipt.js?v=3";
 
 const nodes = new Map([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
 const by = id => nodes.get(id) || document.getElementById(id);
@@ -61,10 +61,9 @@ const stage = document.createElement("section");
 stage.className = "result-panel studio-stage";
 stage.setAttribute("aria-label", "AI渲染台工作区");
 stage.innerHTML = `
-  <div id="studioPreviewActions" class="studio-stage-actions" hidden><button id="studioReturnResult" class="studio-return-result" type="button">返回生成结果</button></div>
   <div class="studio-stage-content">
     <div id="studioPreviewPanel" role="region" aria-label="精细控光画布" hidden></div>
-    <div id="studioResultPanel" class="studio-result-panel" role="region" aria-label="渲染预览">
+    <div id="studioResultPanel" class="studio-result-panel" role="region" aria-label="渲染预览" tabindex="-1">
       <img id="studioSourcePreview" class="studio-source-preview" alt="待渲染模型图" hidden />
       <div id="studioEmptyState" class="empty-state">
         <div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4.5h14A1.5 1.5 0 0 1 20.5 6v12a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18V6A1.5 1.5 0 0 1 5 4.5Z" /><path d="m6.5 16 3.8-4 2.7 2.6 2.3-2.1 2.2 3.5" /></svg></div>
@@ -75,11 +74,23 @@ stage.innerHTML = `
       <div id="studioResultFrame" class="result-gallery studio-result-gallery" role="group" aria-label="渲染结果" hidden></div>
     </div>
   </div>
-  <footer id="studioStageFooter" class="studio-stage-footer" hidden><div id="studioCanvasTools"></div></footer>`;
+  <footer id="studioStageFooter" class="canvas-toolbar-dock" hidden>
+    <div id="studioPreviewActions" class="canvas-toolbar-group" role="group" aria-label="画布视图" hidden>
+      <button id="studioReturnResult" class="canvas-toolbar-button canvas-toolbar-icon" type="button" aria-label="返回生成结果"><svg aria-hidden="true"><use href="/icons/workbench.svg#result"></use></svg><span class="canvas-toolbar-label" aria-hidden="true">返回生成结果</span></button>
+    </div>
+  </footer>`;
 const settings = root.querySelector(".relight-settings"), preview = root.querySelector(".relight-preview");
+const modelSelect = settings.querySelector("[data-relight-model]");
+const modelField = modelSelect.parentElement;
+modelField.dataset.outputParameter = "model";
+modelField.querySelector("span").textContent = "模型";
+modelSelect.setAttribute("aria-label", "模型");
+by("studioOutputFields").prepend(modelField);
+by("studioOutputSection").hidden = false;
 const toolbar = root.querySelector(".relight-toolbar");
 byInStage("studioPreviewPanel").append(preview);
-byInStage("studioCanvasTools").append(toolbar);
+toolbar.querySelector(".relight-drawing-actions").append(byInStage("studioPreviewActions"));
+byInStage("studioStageFooter").append(toolbar);
 root.prepend(by("studioRenderSettings"));
 by("studioAdvancedPanel").append(settings);
 root.append(stage);
@@ -88,7 +99,7 @@ if (mountWorkspaceControls("aiRenderStudio", by("studioSettingsForm"), by("studi
   by("studioRenderSettings").remove();
   document.body.classList.add("studio-integrated");
 } else {
-  void import("./custom-select.js?v=11");
+  void import("./custom-select.js?v=13");
 }
 function byInStage(id) { return stage.querySelector(`#${id}`); }
 settings.querySelector("h2").textContent = "光线设置";
@@ -113,7 +124,12 @@ function setTab(next) {
   render();
 }
 by("studioAdvancedToggle").addEventListener("click", () => { if (!generating && !uploadPending) setTab(selectedTab === "preview" ? "result" : "preview"); });
-by("studioReturnResult").addEventListener("click", () => { setTab("result"); by("studioAdvancedToggle").focus(); });
+by("studioReturnResult").addEventListener("click", () => {
+  setTab("result");
+  const toggle = by("studioAdvancedToggle");
+  toggle.focus({ preventScroll: true });
+  if (toggle.ownerDocument.activeElement !== toggle) by("studioResultPanel").focus({ preventScroll: true });
+});
 function lightingPreset() {
   const selection = lighting.value();
   return selection.mode === "unselected" ? null : { id: selection.presetId, version: selection.version, sha256: selection.sha256 };
@@ -145,7 +161,6 @@ async function loadConfig(force = false) {
     relight.configure(config);
     lighting.setAvailability({ available: false, presets: [], reason: config.reason });
   } finally {
-    by("studioImageCountField").hidden = imageCounts().length <= 1;
     for (const option of by("studioImageCount").options) option.disabled = !imageCounts().includes(Number(option.value));
     refresh.disabled = false; refresh.setAttribute("aria-busy", "false");
   }
@@ -169,7 +184,11 @@ function render() {
   document.body.classList.toggle("is-busy", generating);
   upload.disabled = replaceSource.disabled = input.disabled = by("studioRemoveSource").disabled = busy;
   by("studioPrompt").disabled = busy;
+  modelSelect.disabled = busy || !modelSelect.options.length;
   by("studioRenderStyle").disabled = busy;
+  const counts = imageCounts();
+  const countAvailable = counts.includes(imageCount());
+  by("studioImageCountField").hidden = counts.length <= 1 && countAvailable;
   by("studioImageCount").disabled = busy;
   by("studioAdvancedToggle").disabled = busy || !source;
   by("studioLightingPresets").inert = busy;
@@ -177,7 +196,7 @@ function render() {
   by("studioUploadPolicy").textContent = `PNG / JPEG / WebP · 单张 ${Math.floor(studioImagePolicy().maxBytesPerImage / (1024 * 1024))}MB`;
   by("studioSourceCount").textContent = source ? "1 / 1" : "0 / 1";
   const issue = config?.available ? source ? relight.validate()?.message || lighting.validation()
-    || (!imageCounts().includes(imageCount()) ? "当前服务不支持已选生成张数，请刷新或修改张数。" : "") : ""
+    || (!countAvailable ? "当前服务不支持已选生成张数，请刷新或修改张数。" : "") : ""
     : config?.reason || "正在读取渲染配置。";
   generate.disabled = busy || !source || Boolean(issue);
   generate.setAttribute("aria-busy", String(generating));
@@ -397,7 +416,7 @@ function studioLightParameters(lights) {
     light?.fixture,
   ].filter(Boolean).join(" · ")]);
 }
-function studioResultParameters(value, specs) {
+function studioResultParameters(value) {
   const request = value.request || {};
   const metadata = value.upstream?.metadata || {};
   const styleKey = request.renderStyle ?? metadata.renderStyle;
@@ -407,8 +426,10 @@ function studioResultParameters(value, specs) {
   const originalLights = RELIGHT_ORIGINAL_LIGHT_ACTIONS.find(item => item.key === light?.action)?.label;
   const blend = request.blendMode ?? metadata.blendMode;
   const requestedSize = /^\s*(\d+)\s*[x×]\s*(\d+)\s*$/i.exec(metadata.requestedSize || request.size || "")?.slice(1).join(" × ");
+  const { originalSourceWidth, originalSourceHeight } = metadata;
+  const sourceSize = originalSourceWidth > 0 && originalSourceHeight > 0 ? `${originalSourceWidth} × ${originalSourceHeight}` : undefined;
   return [
-    ["模型原图", resultDraft?.source?.name], ["渲染风格", style],
+    ["模型原图", resultDraft?.source?.name], ["原图尺寸", sourceSize], ["渲染风格", style],
     ["材质", request.materialMode === "faithful" ? "保留原材质" : request.materialMode],
     ["光影", preset === null ? "原光影" : preset?.name], ["光影版本", preset?.version],
     ["原有灯光", originalLights], ["整体减弱幅度", light?.action === "darken" && Number.isFinite(light.amount) ? `${Math.round(light.amount * 100)}%` : undefined],
@@ -416,7 +437,8 @@ function studioResultParameters(value, specs) {
     ["标注光源", request.lightCount ?? metadata.lightCount],
     ...studioLightParameters(metadata.lights),
     ["参考图数量", request.referenceImageCount ?? metadata.referenceImageCount],
-    ["请求尺寸", requestedSize !== specs.size ? requestedSize : undefined],
+    ["请求尺寸", requestedSize], ["请求档位", request.resolution ?? request.outputResolution],
+    ["请求格式", request.outputFormat?.toUpperCase()], ["请求质量", request.quality],
     ["出图张数", resultJob?.result?.imageCount], ["提示词版本", metadata.promptVersion],
     ["补充要求", resultDraft?.input?.prompt],
   ];
@@ -477,7 +499,7 @@ function renderResultCards(outcomes, reveal) {
     const duration = Number.isFinite(value.durationMs) ? `${(value.durationMs / 1000).toFixed(1)} 秒` : "";
     const specs = resultOutputSpecs(value);
     const card = createImageResultCard(document, { media, title, modelLabel: model ?? null, duration, actions,
-      prompt: submittedImagePrompt(value), specs, parameters: studioResultParameters(value, specs) });
+      prompt: submittedImagePrompt(value), specs, measureImage: image, parameters: studioResultParameters(value) });
     const info = card.querySelector(".result-receipt");
     image.addEventListener("error", () => info.append(resultElement("p", "studio-error", "结果图片读取失败，可关闭后重试查看。")));
     image.src = url;

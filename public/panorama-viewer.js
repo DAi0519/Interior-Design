@@ -1,11 +1,12 @@
 /**
  * [INPUT]: 依赖按需加载的本地 Pannellum 脚本和样式、全景结果 Blob URL、预览 dialog 与 Toast 回调
- * [OUTPUT]: 对外提供全景功能判定与按需创建/复位/销毁 360° 等距柱状投影预览器
+ * [OUTPUT]: 提供全景功能判定、360° 预览器及随全屏显示的底部缩放和视角控制
  * [POS]: public 的全景结果专属交互层，仅由 panoramaEnhancement 成功结果按需唤起
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 const INITIAL_VIEW = Object.freeze({ hfov: 100, pitch: 0, yaw: 0 });
+const ZOOM_STEP = 5;
 let pannellumAssets;
 
 function loadPannellum() {
@@ -46,12 +47,18 @@ export function bindPanoramaViewer({
   const closeButton = root.querySelector("#panoramaViewerClose");
   const resetButton = root.querySelector("#panoramaViewerReset");
   const title = root.querySelector("#panoramaViewerTitle");
+  const dock = root.querySelector("#panoramaViewerDock");
+  const dockHome = dock.parentNode;
+  const fullscreen = root.querySelector("#panoramaViewerFullscreen");
+  fullscreen.hidden = !container.ownerDocument.fullscreenEnabled;
   let openId = 0;
   let viewer = null;
   let objectUrl = null;
 
   function destroyViewer() {
     openId += 1;
+    dock.hidden = true;
+    dockHome.append(dock);
     viewer?.destroy();
     viewer = null;
     container.replaceChildren();
@@ -98,10 +105,12 @@ export function bindPanoramaViewer({
         mouseZoom: true,
         panorama: objectUrl,
         pitch: INITIAL_VIEW.pitch,
-        showControls: true,
+        showControls: false,
         type: "equirectangular",
         yaw: INITIAL_VIEW.yaw,
       });
+      container.append(dock);
+      dock.hidden = false;
     } catch (error) {
       if (currentOpenId !== openId || !dialog.open) return;
       close();
@@ -111,6 +120,19 @@ export function bindPanoramaViewer({
 
   closeButton.addEventListener("click", close);
   resetButton.addEventListener("click", reset);
+  for (const [id, delta] of [["panoramaViewerZoomIn", -ZOOM_STEP], ["panoramaViewerZoomOut", ZOOM_STEP]]) {
+    root.querySelector(`#${id}`).addEventListener("click", () => {
+      if (viewer) viewer.setHfov(viewer.getHfov() + delta);
+    });
+  }
+  fullscreen.addEventListener("click", () => viewer?.toggleFullscreen());
+  container.ownerDocument.addEventListener("fullscreenchange", () => {
+    const active = container.ownerDocument.fullscreenElement === container;
+    fullscreen.setAttribute("aria-pressed", String(active));
+    const label = active ? "退出全屏" : "全屏";
+    fullscreen.setAttribute("aria-label", label);
+    fullscreen.querySelector(".canvas-toolbar-label").textContent = label;
+  });
   dialog.addEventListener("close", destroyViewer);
 
   return { close, open, reset };

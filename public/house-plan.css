@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖保活宿主的参数挂接槽、工作台令牌、二次编辑表单/工具栏、共享START按钮、结果画廊和图片角落下载样式
- * [OUTPUT]: 分区标题和边距继承共享布局，独立需求随对话挂载； 提供等比原图画布和空间标注、生成反馈、由工作区统一滚动的成片画廊
+ * [INPUT]: 依赖保活宿主的参数挂接槽、parameter-section.css 的共享出图参数、工作台令牌、浮动画布工具栏、共享START按钮、结果画廊和图片角落下载样式
+ * [OUTPUT]: 提供等比原图画布、贴图边缘的键盘焦点、同中线标注标签与按需留距的紧凑空间工具栏
  * [POS]: public 的户型平面布局局部样式，与二次编辑保持相同操作层级
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -11,8 +11,6 @@
 .house-plan-settings { display: flex; flex-direction: column; }
 .house-plan-panel-header { height: 44px; flex: none; padding: 0 16px; display: flex; align-items: center; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 600; }
 .house-plan-settings-scroll { flex: 1; min-height: 0; overflow: auto; }
-.house-plan-generation > .field { display: grid; gap: 8px; margin: 0; }
-.house-plan-generation > .field + .field { margin-block-start: 12px; }
 .house-plan-upload { display: flex; align-items: center; gap: 12px; padding: 12px; width: 100%; border: 1px dashed var(--line-strong, #c4c4c9); border-radius: 6px; background: var(--panel-soft); text-align: left; color: var(--text); cursor: pointer; }
 .house-plan-upload svg { width: 20px; height: 20px; flex: none; color: var(--muted); }
 .house-plan-upload img { width: 48px; height: 56px; object-fit: contain; background: white; flex: none; }
@@ -26,9 +24,8 @@
 .house-plan-actions .generate-button { justify-content: center; }
 .house-plan-actions .button-label { font-size: 21px; }
 .house-plan-error { margin: 0; color: var(--danger); font-size: 12px; line-height: 1.7; }
-.house-plan-workspace { display: flex; flex-direction: column; padding: 0 20px 16px; }
-.house-plan-views { align-self: flex-end; flex: none; margin-top: 8px; }
-.house-plan-viewer { flex: 1; min-height: 0; min-width: 0; overflow: auto; display: grid; padding: 24px 0; }
+.house-plan-workspace { display: flex; flex-direction: column; }
+.house-plan-viewer { flex: 1; min-height: 0; min-width: 0; overflow: auto; display: grid; padding: 24px 20px; }
 .house-plan-viewer > .generation-feedback { place-self: center; max-width: calc(100% - 32px); }
 .house-plan-empty { display: grid; place-content: center; text-align: center; color: var(--muted); font-size: 13px; }
 #sourceView { display: grid; place-items: center; min-height: 0; container-type: size; }
@@ -43,58 +40,87 @@
 }
 #resultView { min-width: 0; align-self: start; }
 #housePlanResults { height: auto; overflow: visible; }
-.house-plan-tools { flex: none; padding-top: 12px; gap: 10px; }
-.house-plan-tool-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; width: 100%; }
-.house-plan-tool-label { font-size: 12px; margin-right: 4px; }
-.house-plan-tool-row > .model-picker { width: 130px; flex: none; }
-.house-plan-tool-row > select { width: 130px; }
-.house-plan-tool-row input { width: 130px; height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; font: inherit; font-size: 12px; }
-.house-plan-annotations { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0; list-style: none; }
+.house-plan-tools { flex: none; }
+.house-plan-tools:has(#drawingTools:not([hidden])) > .house-plan-annotations:not(:empty) + .canvas-toolbar-dock { margin-block-start: var(--canvas-toolbar-above); }
+/* -------- 独立双栏铺满视口，停靠距离包含面板的 1px 底边 -------- */
+@media (min-width: 761px) {
+  .house-plan-page:not(.house-plan-integrated) .house-plan-tools { position: relative; inset-block-end: -1px; }
+}
+.house-plan-tools:not(:has(.house-plan-toolbar > :not([hidden]))),
+.house-plan-tools:has(#drawingTools[hidden]) .house-plan-annotations { display: none; }
+.house-plan-space-tool input {
+  box-sizing: border-box;
+  inline-size: 116px;
+  block-size: var(--canvas-toolbar-hit);
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--canvas-toolbar-key-radius);
+  font: inherit;
+  font-size: 12px;
+}
+.house-plan-space-tool input:focus {
+  border-color: var(--line-strong);
+  outline: 2px solid transparent;
+  outline-offset: -3px;
+  background: var(--panel-soft);
+  box-shadow: none;
+}
+.house-plan-annotations { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 0 20px; margin: 0; list-style: none; }
 .house-plan-annotations:empty { display: none; }
-.house-plan-annotations li { display: flex; align-items: center; gap: 6px; background: var(--panel-soft); border-radius: 4px; padding: 3px 6px 3px 8px; font-size: 11px; }
-.house-plan-annotations button { border: 0; background: transparent; color: var(--muted); cursor: pointer; min-width: 24px; min-height: 24px; font-size: 16px; }
-.house-plan-shell :is(button:not(.canvas-view-button), input, canvas, summary):focus-visible { outline: 2px solid var(--brand-key-focus, #6d6e75); outline-offset: 2px; }
+.house-plan-annotations li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px 3px 8px;
+  border-radius: 4px;
+  background: var(--panel-soft);
+  font-size: 11px;
+  line-height: 1.3;
+}
+.house-plan-annotations button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 24px;
+  block-size: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.house-plan-annotations button svg {
+  inline-size: 12px;
+  block-size: 12px;
+  pointer-events: none;
+}
+.house-plan-shell :is(button, input, canvas, summary):focus-visible:not(.canvas-toolbar *, .model-picker-trigger, .model-picker-option, .model-picker-action) { outline: 2px solid var(--brand-key-focus, #6d6e75); outline-offset: 2px; }
+#sourceView canvas:focus-visible { outline-offset: -2px; }
 .house-plan-shell button:disabled { cursor: default; }
 @media (max-width: 760px) {
   .house-plan-page { overflow: auto; }
   .house-plan-shell { display: flex; flex-direction: column; height: auto; min-height: 100%; gap: 12px; }
   .house-plan-settings { flex: none; }
   .house-plan-settings-scroll { overflow: visible; }
-  .house-plan-workspace { min-height: 520px; height: 72dvh; flex: none; padding: 0 12px 12px; order: 1; }
+  .house-plan-workspace { min-height: 520px; height: 72dvh; flex: none; order: 1; }
   .house-plan-settings { display: contents; }
   .house-plan-panel-header { display: none; }
   .house-plan-settings-scroll { order: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
   .house-plan-actions { order: 2; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
-  .house-plan-viewer { padding: 16px 0; }
+  .house-plan-viewer { padding: 16px 12px; }
+  .house-plan-annotations { padding-inline: 12px; }
 }
 
 /* --- 嵌入工作区沿用宿主分隔线，画布与挂载参数贴合边缘 --- */
 .house-plan-integrated .house-plan-shell { display: block; height: 100%; }
 .house-plan-integrated .house-plan-workspace { border: 0; border-radius: 0; height: 100%; margin: 0; box-sizing: border-box; }
 
-.house-plan-conversation .house-plan-workspace:has(#empty:not([hidden])) .house-plan-tools { display: none; }
-.house-plan-conversation .house-plan-workspace canvas:focus-visible { outline: none; }
-.house-plan-conversation .house-plan-workspace:has(canvas:focus-visible) #drawingHint {
-  color: var(--text);
-  -webkit-text-stroke: .5px currentColor;
-}
-
 @media (max-width: 760px) {
   .house-plan-conversation .house-plan-viewer { padding-block: 8px; }
-  .house-plan-conversation .house-plan-tools { gap: 6px; padding-block-start: 6px; }
-  .house-plan-conversation .house-plan-tool-label { display: none; }
-  .house-plan-conversation .house-plan-tool-row { gap: 4px; }
-  .house-plan-conversation .house-plan-tool-row > :is(select, .model-picker) { inline-size: 116px; }
-  .house-plan-conversation .house-plan-tool-row :is(select, input, button) { min-block-size: 44px; }
-  .house-plan-conversation .house-plan-tool-row .mask-fill-drawing-actions {
-    inline-size: auto;
-    margin-inline-start: auto;
-    gap: 4px;
-  }
-  .house-plan-conversation .house-plan-tool-row .mask-fill-drawing-actions > button {
-    min-inline-size: 44px;
-    padding-inline: 6px;
-  }
+}
+@media (max-width: 760px), (any-pointer: coarse) {
+  .house-plan-space-tool :is(select, input) { min-block-size: 44px; }
+  .house-plan-space-tool input { inline-size: 108px; font-size: 16px; }
 }
 
 .house-plan-parent-settings .house-plan-settings-scroll { background: transparent; border: 0; border-radius: 0; overflow: visible; }

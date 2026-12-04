@@ -257,6 +257,7 @@ test("统一归档覆盖美化真实 LoRA/后处理/源指纹，4K/6K 输出尺�
       const preset = effectBeautificationPreset({ intensity: expected.intensity, tone: expected.tone });
       const metadata = aiTextureWorkflowMetadata({
         artifactKey: "metadata-beautify-123", height: 1152, width: 2048, resolution, seed: 42,
+        actualOutputWidth: width, actualOutputHeight: height,
         generationRequest: {
           effect_beautification: { intensity: expected.intensity, tone: expected.tone },
           effect_beautification_source: { width: 4000, height: 2250 },
@@ -284,8 +285,8 @@ test("统一归档覆盖美化真实 LoRA/后处理/源指纹，4K/6K 输出尺�
       assert.equal(metadata.inferenceResolution, "1920-long-edge");
       assert.equal(metadata.padRight, 0);
       assert.equal(metadata.padBottom, 8);
-      assert.equal(metadata.outputWidth, width);
-      assert.equal(metadata.outputHeight, height);
+      assert.deepEqual([metadata.outputWidth, metadata.outputHeight], [width, height]);
+      assert.deepEqual([metadata.requestedOutputWidth, metadata.requestedOutputHeight], [width, height]);
       assert.equal(metadata.upscaleResolution, resolution);
     }
   }
@@ -294,8 +295,12 @@ test("统一归档覆盖美化真实 LoRA/后处理/源指纹，4K/6K 输出尺�
   assert.equal(ordinary.steps, 7);
   assert.equal(ordinary.inferenceWidth, 1024);
   assert.equal(ordinary.inferenceHeight, 576);
-  assert.equal(ordinary.outputWidth, 1024);
-  assert.equal(ordinary.outputHeight, 576);
+  assert.deepEqual([ordinary.requestedOutputWidth, ordinary.requestedOutputHeight], [1024, 576]);
+  assert.equal(Object.hasOwn(ordinary, "outputWidth"), false);
+  assert.equal(Object.hasOwn(ordinary, "outputHeight"), false);
+  const measured = aiTextureWorkflowMetadata({ height: 576, width: 1024, resolution: "1K", actualOutputWidth: 960, actualOutputHeight: 540 });
+  assert.deepEqual([measured.requestedOutputWidth, measured.requestedOutputHeight], [1024, 576]);
+  assert.deepEqual([measured.outputWidth, measured.outputHeight], [960, 540]);
   for (const name of ["lora", "loraStrength", "colorMatchStrength", "sourceSha256", "effectBeautification", "padRight", "padBottom"]) {
     assert.ok(!Object.hasOwn(ordinary, name), `普通元信息不得混入 ${name}`);
   }

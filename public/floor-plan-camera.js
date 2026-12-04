@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 依赖同源参数挂载、共享上传DOM/文件/下拉、机位风格模板适配、墙线分析与机位几何、批次合同、结果卡、大图预览、生成动效及逐图同步
- * [OUTPUT]: 提供共享参数与START、原图和机位、直出及带可选风格模板的推理、有序结果画廊、原任务全部参数、逐图下载、归档及参数复用
+ * [OUTPUT]: 提供共享参数与START、原图和机位、按需画布状态与无障碍操作说明、直出及带可选风格模板的推理、有序结果画廊、原任务全部参数、逐图下载、归档及受当前取景深度限制的参数复用
  * [POS]: public 的平面图相机工作区控制器；编辑草稿与已生成机位独立，不自动重新收费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { api, readFileAsInput, fillSelect } from './workbench-utils.js';
-import { clamp, normalizeHeading, imagePoint, headingToPoint, cameraGuide, cameraGuideDepthAt, cameraToolAt, CAMERA_FOV_LIMITS } from './floor-plan-camera-geometry.js?v=12';
+import { clamp, normalizeHeading, imagePoint, headingToPoint, cameraGuide, cameraGuideDepthAt, cameraToolAt, limitEditableCameraDepth, CAMERA_FOV_LIMITS } from './floor-plan-camera-geometry.js?v=14';
 import { cameraVisibility } from './floor-plan-camera-visibility.js?v=3';
-import { drawCameraAnnotation, drawCameraDepthHandle } from './floor-plan-camera-annotation.js?v=14';
+import { drawCameraAnnotation, drawCameraDepthHandle } from './floor-plan-camera-annotation.js?v=16';
 import { bindModelMultiSelect } from './model-multi-select.js';
 import { bindFloorPlanCameraStyle } from './floor-plan-camera-style.js';
 import { bindGenerationSync } from './generation-sync.js?v=1';
@@ -15,7 +15,7 @@ import { cancelGenerationReveal, revealGenerationImage } from './generation-feed
 import { bindResultImageViewer } from './result-image-viewer.js?v=4';
 import { mountWorkspaceControls } from './ai-render-studio-host.js?v=4';
 import { bindCameraInputs, CAMERA_COMPLEXITY_LABELS as COMPLEXITY_LABELS, hasCameraResultImage, presentCameraSource, renderCameraResultCards,
-  showCameraVisibility, updateCameraPresentation } from './floor-plan-camera-presentation.js?v=10';
+  showCameraVisibility, updateCameraPresentation } from './floor-plan-camera-presentation.js?v=13';
 
 // --- 挂载后参数在父文档，机位画布继续保活在本页 ---
 const nodes = new Map([...document.querySelectorAll('[id]')].map(node => [node.id, node]));
@@ -24,7 +24,7 @@ if (mountWorkspaceControls('floorPlanCamera', $('settings'), $('actions'))) {
   $('sidebar').remove();
   document.body.classList.add('plan-camera-integrated');
 } else {
-  void import('./custom-select.js?v=11');
+  void import('./custom-select.js?v=13');
 }
 const SESSION = 'canvas-lab:floor-plan-camera:v1';
 const API = '/api/floor-plan-camera';
@@ -178,7 +178,6 @@ function update() {
   const loading = generating();
   $('generationFeedback').hidden = !loading;
   $('status').hidden = loading || !$('status').textContent;
-  $('canvasFooter').hidden = loading || state.view === 'result';
   for (const id of ['emptyUpload','sourceInput','removeSource','resolution','aspectRatio','imageCount']) $(id).disabled = locked();
   const sourceCount = `${state.source ? 1 : 0} / 1`;
   if ($('sourceCount').textContent !== sourceCount) $('sourceCount').textContent = sourceCount;
@@ -226,7 +225,9 @@ function update() {
   $('showInputPreview').disabled = locked() || editing || !state.source || !validCamera() || Boolean(state.cameraError)
     || !supportsViewCrop() || (state.previewBusy && state.view === 'preview');
   if (!editing) $('viewActions').hidden = loading || ($('showResult').disabled && $('showInputPreview').disabled && state.view !== 'preview');
-  $('sourceView').hidden = loading || !state.source || state.view !== 'source';
+  const showSourceView = !loading && Boolean(state.source) && state.view === 'source';
+  $('sourceView').hidden = !showSourceView;
+  $('canvasFooter').hidden = !showSourceView;
   $('inputPreviewView').hidden = loading || state.view !== 'preview';
   $('inputPreviewView').setAttribute('aria-busy', String(state.previewBusy));
   $('empty').hidden = loading || Boolean(state.source) || state.view === 'result';
@@ -236,21 +237,20 @@ function update() {
     archive?.show($('resultView').hidden ? null : receipt);
     if (reuse) reuse.disabled = locked();
   }
-  const showVisibilityLegend = !loading && state.view === 'source' && validCamera();
+  const showVisibilityLegend = showSourceView && validCamera();
   $('visibilityLegend').hidden = !showVisibilityLegend;
   $('frameKey').hidden = !state.showFrame;
   $('canvas').setAttribute('aria-describedby', showVisibilityLegend ? 'drawingHint visibilityLegend' : 'drawingHint');
   $('showSource').setAttribute('aria-selected', String(state.view === 'source'));
   $('showResult').setAttribute('aria-selected', String(state.view === 'result'));
   $('showInputPreview').setAttribute('aria-selected', String(state.view === 'preview'));
-  const depthHint = state.showFrame ? ' · 拖远边或短柄调远近' : ' · 拖三角远边的短柄调远近';
-  $('drawingHint').textContent = state.view === 'preview' ? '预览为当前机位实际送模图；返回摆放相机可继续调整'
-    : locked() ? '正在处理当前任务，机位已锁定'
-    : !state.source ? '上传后，点击房间内放置相机' : !state.camera ? '点一下放置相机，按住拖动可同时定朝向'
-    : `拖蓝点移动 · 白圆柄调朝向和开角 · 菱形调开角${supportsGuideDepth() ? depthHint : ''}`;
-  $('compactHint').textContent = state.view === 'source' && state.source && !locked()
-    ? state.camera ? '拖蓝点移动，拖手柄调整取景' : '拖动可同时设置朝向'
-    : $('drawingHint').textContent;
+  const lockHint = locked() ? '正在处理当前任务，机位已锁定' : '';
+  const visibleStatus = !showSourceView ? '' : lockHint || (state.camera ? '' : '请在图上放置相机');
+  $('drawingStatus').hidden = !visibleStatus;
+  if ($('drawingStatus').textContent !== visibleStatus) $('drawingStatus').textContent = visibleStatus;
+  const depthHint = state.showFrame ? '可拖取景框远边或短柄调远近' : '可拖三角远边的短柄调远近';
+  $('drawingHint').textContent = lockHint || (!state.camera ? '点击图面放置相机，按住拖动可同时设定朝向，也可使用相机居中按钮。'
+    : `拖动蓝点移动相机，白色圆柄调节朝向和开角，菱形柄调整开角。方向键移动，Shift 加方向键转向，加减键调整开角。${supportsGuideDepth() ? `${depthHint}，也可用 Page Up 和 Page Down 调整。` : ''}`);
 }
 async function readWalls(referenceImage, bitmap) {
   const { width, height, walls } = await api(`${API}/annotation`, { method: 'POST', body: JSON.stringify({ referenceImage }) });
@@ -280,7 +280,8 @@ function draw() {
   showCameraVisibility($, Boolean(visiblePolygon));
   // --- 编辑手柄与送模标注分层 ---
   if (supportsGuideDepth()) drawCameraDepthHandle(context, guide, scale);
-  context.save(); context.strokeStyle = '#475569'; context.fillStyle = '#fff'; context.lineWidth = 1.5 * scale;
+  context.save(); context.strokeStyle = '#475569'; context.fillStyle = '#fff';
+  context.lineWidth = (canvas.matches?.(':focus-visible') ? 2.25 : 1.5) * scale;
   context.beginPath(); context.arc(guide.target.x, guide.target.y, 6 * scale, 0, Math.PI * 2); context.fill(); context.stroke();
   for (const side of [guide.left, guide.right]) {
     context.save(); context.translate(side.x, side.y); context.rotate(Math.PI / 4);
@@ -452,7 +453,7 @@ async function reuseResult(resultModel) {
   try {
     const bitmap = await createImageBitmap(sourceFile);
     setSource({ source: request.referenceImage, sourceFile, bitmap, walls });
-    Object.assign(state, { camera, showFrame, cropToView, agentModel,
+    Object.assign(state, { camera: limitEditableCameraDepth(camera), showFrame, cropToView, agentModel,
       generationMode: request.generationMode || 'agent', styleCode: request.generationMode === 'direct' ? state.styleCode : request.styleCode || '', models: [model.key],
       resolution: request.resolution, aspectRatio: request.aspectRatio, imageCount: request.imageCount,
       complexities: { ...state.complexities, [model.key]: model.complexity || '' } });
@@ -634,6 +635,7 @@ function endDrag(event) {
 }
 for (const event of ['pointerup','pointercancel','lostpointercapture']) canvas.addEventListener(event, endDrag);
 canvas.addEventListener('pointerleave', () => { if (!state.drag) showTool('place'); });
+for (const event of ['focus', 'blur']) canvas.addEventListener(event, draw);
 canvas.addEventListener('keydown', event => {
   if (locked() || state.drag || !validCamera()) return;
   const arrows = ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];

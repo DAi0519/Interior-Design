@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖美化六无图氛围/九光影图卡同一网格、旧强度色调控件与品牌键面令牌
- * [OUTPUT]: 对外提供十五项同尺寸/同灰底/同勾选卡片、主单选与Beta多选的统一布局，以及精细指针悬停和无动效偏好下的按压反馈
+ * [OUTPUT]: 提供十五项同尺寸/同灰底/同勾选卡片、主单选与 Beta 多选的统一布局、悬停和按压反馈，以及已选控件的文字焦点提示
  * [POS]: public 的效果图美化增量视觉层，由生图工作台与 Beta 共用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -55,4 +55,5 @@
   .feature-choice-option:active:enabled { transform: scale(.985); }
 }
 .feature-choice-option:focus-visible { outline: 2px solid var(--brand-key-focus); outline-offset: 2px; }
+.feature-choice-option:is(.selected, [aria-checked="true"]):focus-visible { outline: none; -webkit-text-stroke: .5px currentColor; }
 @media (prefers-reduced-motion: reduce) { .feature-choice-option { transition: none; } }

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 AI 渲染台页面脚本、成片面板和图片准入、共享光影和反馈、带画布节点查找的内存 DOM 与 HTTP/存储/时钟替身
- * [OUTPUT]: 验证光影、风格、控光、单次提交、逐图全部参数与实际提示词、无批次规格底栏、冻结原图、逐图下载、归档和复用恢复
+ * [OUTPUT]: 验证光影、风格、控光与出图模型挂接、失效张数修正、单次提交、逐图全部参数与实际提示词、冻结原图、逐图下载、归档和复用恢复
  * [POS]: test 的AI渲染台用户交互回归，运行实际页面脚本，不访问浏览器、网络、付费模型或飞书
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -23,7 +23,7 @@ const config = { available: true, imagePolicy: { ...RELIGHT_IMAGE_POLICY, maxByt
   lightingPresetAvailable: true, lightingPresets: [{ id: "recLighting1", version: 3, sha256: "b".repeat(64), name: "日光暖灯" }] };
 const source = { name: "带材质模型.png", type: "image/png", size: 6371448, width: 1900, height: 1100,
   dataUrl: "data:image/png;base64,c291cmNl" };
-const output = { images: [{ url: "data:image/png;base64,cmVzdWx0" }], request: { size: "1024x592", renderStyle: "photoreal" } };
+const output = { images: [{ url: "data:image/png;base64,iVBORw0KGgoAAAANcmVzdWx0" }], request: { size: "1024x592", renderStyle: "photoreal" } };
 
 // --- DOM仅承接浏览器读写和事件；提交/恢复/轮询均执行整份生产脚本 ---
 async function fixture(respond, { savedJobId, configuration = config } = {}) {
@@ -31,7 +31,7 @@ async function fixture(respond, { savedJobId, configuration = config } = {}) {
   const reveals = [], viewerPreviews = [], downloads = [];
   if (savedJobId) storage.set("canvas-lab.ai-render-studio.job.v1", savedJobId);
   let sequence = 0, timerSequence = 0, uuidSequence = 0, selectLighting;
-  let manualLights = [];
+  let manualLights = [], relightModelSelect;
   class Node {
     constructor(tag = "div") {
       this.tagName = tag; this.uid = ++sequence; this.children = []; this.listeners = new Map(); this.queries = new Map();
@@ -148,9 +148,16 @@ async function fixture(respond, { savedJobId, configuration = config } = {}) {
       selectLighting = value => { selection = value; onChange(); };
       return { setAvailability() {}, validation: () => null, value: () => selection, restore: selectLighting };
     },
-    bindImageRelight({ getSourceImage, onChange }) {
-      return { configure() { onChange(); }, restore(draft) { manualLights = draft.lights; }, activate() {}, validate() { const message = relightImageIssue(getSourceImage(), config.imagePolicy); return message ? { message } : null; },
-        value: () => ({ lights: manualLights, originalLights: { action: "keep" }, templateKey: "custom", blendMode: "balanced", outputResolution: "1K", quality: "medium" }) };
+    bindImageRelight({ root, getSourceImage, onChange }) {
+      const field = new Node("label"), label = new Node("span");
+      relightModelSelect = new Node("select");
+      relightModelSelect.options = [RELIGHT_MODEL_KEY, "gptImage26Sunburst"].map(value => ({ value }));
+      field.append(label, relightModelSelect);
+      field.queries.set("span", label);
+      root.querySelector(".relight-settings").queries.set("[data-relight-model]", relightModelSelect);
+      return { configure() { onChange(); }, restore(draft) { manualLights = draft.lights; relightModelSelect.value = draft.modelKey || RELIGHT_MODEL_KEY; },
+        activate() {}, validate() { const message = relightImageIssue(getSourceImage(), config.imagePolicy); return message ? { message } : null; },
+        value: () => ({ modelKey: relightModelSelect.value, lights: manualLights, originalLights: { action: "keep" }, templateKey: "custom", blendMode: "balanced", outputResolution: "1K", quality: "medium" }) };
     },
   });
   const moduleBody = script.replace(/^import[^\n]*\n/gm, "").replace(/^\s*void import\([^\n]*\n/m, "");
@@ -165,7 +172,7 @@ async function fixture(respond, { savedJobId, configuration = config } = {}) {
     const timer = [...timers].find(([, value]) => value.delay === 1800);
     assert.ok(timer, "应继续查询已有任务"); timers.delete(timer[0]); await timer[1].callback(); await settle();
   }
-  return { node, calls, storage, upload, nextPoll, settle, timers, windowEvents, reveals, viewerPreviews, downloads,
+  return { node, calls, storage, upload, nextPoll, settle, timers, windowEvents, reveals, viewerPreviews, downloads, relightModelSelect,
     selectLighting: value => selectLighting(value), setLights: value => { manualLights = value; },
     submit: () => node("studioGenerate").fire("click"),
     posts: () => calls.filter(call => call.method === "POST" && call.path === "/api/ai-render-studio/jobs"),
@@ -180,11 +187,34 @@ const cardImage = (card) => childWithClass(card, "result-output-image");
 const archiveStatus = (card) => childWithClass(card, "studio-sync-status");
 const archiveRetry = (card) => childWithClass(card, "studio-sync").children[2];
 
+test("刷新后已选张数失效时保留可操作控件，改回唯一有效张数后收起", async () => {
+  const f = await fixture(call => {
+    assert.equal(call.path, "/api/ai-render-studio/config?refresh=1");
+    return { ...config, imageCounts: [1] };
+  }, { configuration: { ...config, imageCounts: [1, 2, 3] } });
+  await f.upload();
+  const count = f.node("studioImageCount");
+  const field = f.node("studioImageCountField");
+  count.value = "3";
+  await count.fire("change");
+  await f.node("studioLightingPresets").querySelector("[data-config-refresh]").fire("click");
+  assert.equal(count.value, "3");
+  assert.equal(field.hidden, false);
+  assert.equal(count.options.find(option => option.value === "3").disabled, true);
+  assert.equal(count.options.find(option => option.value === "1").disabled, false);
+  assert.equal(f.node("studioGenerate").disabled, true);
+  count.value = "1";
+  await count.fire("change");
+  assert.equal(field.hidden, true);
+  assert.equal(f.node("studioGenerate").disabled, false);
+  assert.deepEqual(f.posts(), []);
+});
+
 test("批次部分成功逐张展示、下载及归档，复用返回控光不提交", async () => {
-  const first = { ...output, durationMs: 46200, request: { ...output.request, model: "GPT Image 2.5 Sunburst" },
+  const first = { ...output, durationMs: 46200, request: { ...output.request, model: "GPT Image 2.6 Sunburst" },
     finalPrompt: "最终实际送模词\n  保留行首空格",
     sync: { status: "success", recordUrl: "https://example.feishu.cn/base/first" } };
-  const third = { ...output, images: [{ url: "data:image/png;base64,dGhpcmQ=" }], sync: { status: "failed", error: "附件待补传" } };
+  const third = { ...output, images: [{ url: "data:image/png;base64,iVBORw0KGgoAAAANdGhpcmQ=" }], sync: { status: "failed", error: "附件待补传" } };
   let jobId;
   const response = call => {
     if (call.body?.jobId) jobId = call.body.jobId;
@@ -194,6 +224,14 @@ test("批次部分成功逐张展示、下载及归档，复用返回控光不�
     return { job: { jobId, status: "success", result: { imageCount: 3, outcomes } } };
   };
   const f = await fixture(response, { configuration: { ...config, imageCounts: [1, 2, 3, 4] } });
+  const modelField = f.node("studioOutputFields").children[0];
+  assert.equal(modelField.dataset.outputParameter, "model");
+  assert.equal(modelField.children[0].textContent, "模型");
+  assert.equal(modelField.children[1], f.relightModelSelect);
+  assert.equal(f.node("studioOutputSection").hidden, false);
+  assert.equal(f.node("studioAdvancedPanel").hidden, true);
+  f.relightModelSelect.value = "gptImage26Sunburst";
+  await f.relightModelSelect.fire("change");
   await f.upload();
   f.node("studioImageCount").value = "3";
   await f.node("studioImageCount").fire("change");
@@ -203,6 +241,7 @@ test("批次部分成功逐张展示、下载及归档，复用返回控光不�
   await f.submit();
   const original = f.posts()[0].body.input;
   assert.equal(original.imageCount, 3);
+  assert.equal(original.modelKey, "gptImage26Sunburst");
   const gallery = f.node("studioResultFrame");
   const [firstCard, failedCard, thirdCard] = gallery.children;
   assert.ok(gallery.classList.contains("result-gallery"));
@@ -213,7 +252,7 @@ test("批次部分成功逐张展示、下载及归档，复用返回控光不�
   assert.equal(cardImage(thirdCard).src, third.images[0].url);
   const [identity, actions] = childWithClass(firstCard, "result-card-summary").children;
   assert.equal(identity.className, "result-card-title");
-  assert.equal(identity.children[0].textContent, "GPT Image 2.5 Sunburst · 第 1 张");
+  assert.equal(identity.children[0].textContent, "GPT Image 2.6 Sunburst · 第 1 张");
   assert.equal(identity.children[1].textContent, "46.2 秒");
   assert.equal(childWithClass(thirdCard, "result-card-duration"), undefined);
   assert.equal(gallery.children.length, 3);
@@ -222,9 +261,14 @@ test("批次部分成功逐张展示、下载及归档，复用返回控光不�
   for (const card of [firstCard, thirdCard]) {
     const details = childWithClass(card, "result-receipt-details");
     assert.match(details.children[0].textContent, /^全部参数/);
+    const image = cardImage(card);
+    assert.doesNotMatch(childWithClass(card, "result-receipt-specs").textContent || "", /1024/);
+    Object.assign(image, { naturalWidth: 960, naturalHeight: 540 });
+    await image.fire("load");
     const rows = childWithClass(details, "result-receipt-parameters").children;
     const params = Object.fromEntries(rows.flatMap((row, index) => row.tagName === "dt" ? [[row.textContent, rows[index + 1].textContent]] : []));
-    assert.equal(params.成图尺寸, "1024 × 592");
+    assert.equal(params.成图尺寸, "960 × 540");
+    assert.equal(params.请求尺寸, "1024 × 592");
     assert.equal(params.格式, "PNG");
   }
   assert.equal(childWithClass(firstCard, "result-final-prompt").textContent, first.finalPrompt);
@@ -257,6 +301,7 @@ test("批次部分成功逐张展示、下载及归档，复用返回控光不�
   assert.equal(f.node("studioSourceThumbnail").src, source.dataUrl);
   assert.equal(f.node("studioPreviewPanel").hidden, false);
   assert.equal(f.node("studioImageCount").value, "3");
+  assert.equal(f.relightModelSelect.value, "gptImage26Sunburst");
   assert.equal(f.node("studioRenderStyle").value, "film");
   assert.equal(f.node("studioPrompt").value, "保留木纹");
   assert.equal(f.posts().length, 1);

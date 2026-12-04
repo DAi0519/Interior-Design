@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享自由设计正文校验/用户原文前置、白模/空房/旧房/风格转换的独立飞书Agent、空房画板标注导引、白模可选纯词光影、房型/家具、Style DNA、主图/风格图、Flux负向Prompt、双Provider、批次/提示词缓存及可注入的模型客户端
- * [OUTPUT]: 对外提供用户要求前置的设计Agent输入/最终Prompt与同文归档；空房画板按模型能力传递图文标注，空房/旧房接受自由JSON或纯文本，白模/风格转换保持字段校验及独立System Prompt，成功结果含实际送模提示词
+ * [OUTPUT]: 对外提供用户要求前置的设计Agent输入/最终Prompt与同文归档；空房画板按模型能力传递无编号图文导引、按导引版本区分Prompt缓存，空房/旧房接受自由JSON或纯文本，白模/风格转换保持字段校验及独立System Prompt，成功结果含实际送模提示词
  * [POS]: src 的设计模型渲染应用服务，在 Prompt 阶段按功能与模式选择稳定 Agent，再统一复用最终出图、画幅和归档链路
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -11,7 +11,7 @@ import { normalizeDesignPromptOutput as normalizeRoomDesignPromptOutput, prepend
 import { agentModelOrThrow } from "./agent-model-config.mjs";
 import {
   appendEmptyRoomAnnotationInstructions,
-  EMPTY_ROOM_ANNOTATION_VERSION,
+  EMPTY_ROOM_ANNOTATION_GUIDE_VERSION,
   emptyRoomAnnotationAgentInstructions,
   normalizeEmptyRoomAnnotations,
   prepareEmptyRoomAnnotationGuide,
@@ -339,7 +339,7 @@ function promptResultCacheKey({
     styleReference?.width,
     styleReference?.height,
     ...(whiteModelLighting?.promptSha256 ? [JSON.stringify(whiteModelLighting)] : []),
-    ...(annotationGuide ? [EMPTY_ROOM_ANNOTATION_VERSION, annotationGuide.sha256, JSON.stringify(annotations)] : []),
+    ...(annotationGuide ? [EMPTY_ROOM_ANNOTATION_GUIDE_VERSION, annotationGuide.sha256, JSON.stringify(annotations)] : []),
   ];
   for (const part of parts) {
     hash.update(String(part ?? ""));
@@ -432,7 +432,7 @@ export async function executeWhiteModelWorkflow(
   const hasStyleReference = styleReferences.length > 0;
   const imageModel = publicModelCatalog().find(entry => entry.key === String(input.modelKey || ""));
   const annotationGuideReceipt = annotationGuide && {
-    version: EMPTY_ROOM_ANNOTATION_VERSION,
+    version: EMPTY_ROOM_ANNOTATION_GUIDE_VERSION,
     width: annotationGuide.width,
     height: annotationGuide.height,
     sha256: annotationGuide.sha256,
@@ -627,6 +627,7 @@ export async function executeWhiteModelWorkflow(
   const preview = {
     ...generation.preview,
     provider: generation.provider,
+    requestedQuality: generation.request.quality ?? generation.preview.quality,
     quality: result.quality ?? generation.preview.quality,
     transport: result.transport || "responses",
     ...(annotationGuideReceipt ? { emptyRoomAnnotationGuide: annotationGuideReceipt } : {}),

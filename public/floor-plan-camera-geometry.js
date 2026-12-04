@@ -1,15 +1,17 @@
 /**
  * [INPUT]: 依赖归一化相机位置、顺时针朝向与原图宽高
- * [OUTPUT]: 提供图像坐标、等效焦距、视角射线与原图求交裁剪、可伸缩的视野三角及可选外框、手柄命中和拖动深度
+ * [OUTPUT]: 提供图像坐标、等效焦距、视角射线与原图求交裁剪、默认短边20%的视野三角及可选外框、手柄命中、深度限制与旧草稿迁移
  * [POS]: public 的无状态相机几何计算，供画布交互与离线合同测试复用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 export const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 export const normalizeHeading = value => ((value % 360) + 360) % 360;
 export const CAMERA_FOV_LIMITS = Object.freeze({ min: 35, max: 100 });
-export const CAMERA_GUIDE_DEPTH_LIMITS = Object.freeze({ min: .05, max: 1.5 });
+export const CAMERA_GUIDE_DEPTH_LIMITS = Object.freeze({ min: .05, max: .35 });
 export const CAMERA_DEFAULT_FOV = 50;
-export const CAMERA_GUIDE_SECTOR_RATIO = 0.27;
+export const CAMERA_DEFAULT_GUIDE_DEPTH = .2;
+const LEGACY_CAMERA_GUIDE_DEPTH_MAX = 1.5;
+const CAMERA_AIM_SPAN_RATIO = .27 * .66;
 export function equivalentFocalLengthMm(horizontalFovDegrees) {
   const halfSensorWidthMm = 18;
   return Math.round(10 * halfSensorWidthMm / Math.tan(horizontalFovDegrees * Math.PI / 360)) / 10;
@@ -85,13 +87,20 @@ export function cameraViewFrame({ origin, left, right }, padding) {
   };
 }
 
+// --- 旧机位作为新草稿编辑时收紧范围，继续使用原位置、朝向和开角 ---
+export function limitEditableCameraDepth(camera) {
+  const depth = camera?.guideDepth;
+  const { max } = CAMERA_GUIDE_DEPTH_LIMITS;
+  return Number.isFinite(depth) && depth > max && depth <= LEGACY_CAMERA_GUIDE_DEPTH_MAX
+    ? { ...camera, guideDepth: max } : camera;
+}
+
 export function cameraGuide(camera, width, height, handleLength = Math.min(width, height) * .17) {
   const shortSide = Math.min(width, height);
   const halfAngle = camera.fov * Math.PI / 360;
-  const oldLength = shortSide * CAMERA_GUIDE_SECTOR_RATIO;
-  const depth = camera.guideDepth ?? CAMERA_GUIDE_SECTOR_RATIO * Math.cos(halfAngle);
-  const edgeLength = camera.guideDepth == null ? oldLength : depth * shortSide / Math.cos(halfAngle);
-  const zoomSpan = Math.min(handleLength, oldLength * .66, camera.guideDepth == null ? Infinity : depth * shortSide * .56);
+  const depth = camera.guideDepth ?? CAMERA_DEFAULT_GUIDE_DEPTH;
+  const edgeLength = depth * shortSide / Math.cos(halfAngle);
+  const zoomSpan = Math.min(handleLength, shortSide * CAMERA_AIM_SPAN_RATIO, depth * shortSide * .56);
   const fovSpan = CAMERA_FOV_LIMITS.max - CAMERA_FOV_LIMITS.min;
   const targetRadius = zoomSpan * (1 + (60 - camera.fov) / fovSpan);
   const origin = { x: camera.x * width, y: camera.y * height };

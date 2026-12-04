@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 接收已通过容量校验的 PNG/JPEG/WebP 图片字节与可选 MIME 类型
- * [OUTPUT]: 对外提供 readImageDimensions，从真实图片头读取宽高或返回 null
+ * [OUTPUT]: 提供真实图片头的宽高及 MIME 识别，无法确认时返回 null
  * [POS]: src 的无解码尺寸探测器，被参考图安全边界与生成结果归档消费，避免信任声明尺寸
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -106,24 +106,26 @@ function webpDimensions(bytes) {
   return null;
 }
 
-export function readImageDimensions(bytes, mimeType) {
-  const dimensions = mimeType
-    ? mimeType === "image/png"
-      ? pngDimensions(bytes)
-      : mimeType === "image/jpeg"
-        ? jpegDimensions(bytes)
-        : mimeType === "image/webp"
-          ? webpDimensions(bytes)
-          : null
-    : pngDimensions(bytes) || jpegDimensions(bytes) || webpDimensions(bytes);
-  if (
-    !dimensions ||
-    !Number.isInteger(dimensions.width) ||
-    !Number.isInteger(dimensions.height) ||
-    dimensions.width < 1 ||
-    dimensions.height < 1
-  ) {
-    return null;
+const IMAGE_HEADER_READERS = new Map([
+  ["image/png", pngDimensions],
+  ["image/jpeg", jpegDimensions],
+  ["image/webp", webpDimensions],
+]);
+
+function validDimensions(dimensions) {
+  return [dimensions?.width, dimensions?.height].every(value => Number.isInteger(value) && value > 0);
+}
+
+// -------- 只接受实际识别到的图片类型和成对宽高 --------
+export function readImageHeader(bytes) {
+  for (const [type, readDimensions] of IMAGE_HEADER_READERS) {
+    const dimensions = readDimensions(bytes);
+    if (validDimensions(dimensions)) return { ...dimensions, type };
   }
-  return dimensions;
+  return null;
+}
+
+export function readImageDimensions(bytes, mimeType) {
+  const dimensions = mimeType ? IMAGE_HEADER_READERS.get(mimeType)?.(bytes) : readImageHeader(bytes);
+  return validDimensions(dimensions) ? { height: dimensions.height, width: dimensions.width } : null;
 }

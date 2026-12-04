@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖Node测试、遮罩坐标/请求纯规则、画布与模式控制器、共享任务恢复/START及独立UI夹具
- * [OUTPUT]: GPT参考换物品/换材质默认/非法用途与键盘切换、三定位空指令且真实上传可提交/其它模式仍必填、用途往返与手写保留、非GPT工具禁用提示、三历史/多边形冻结与准入/轨迹简化、旧服务门禁及原功能回归
+ * [OUTPUT]: GPT参考换物品/换材质默认/非法用途与键盘切换、三定位空指令且真实上传可提交/其它模式仍必填、用途往返与手写保留、非GPT工具禁用提示、三历史/多边形冻结与准入/轨迹简化、旧服务门禁及分辨率与质量档显隐、中文文案与原枚举提交回归
  * [POS]: test 的二次编辑前端合同验证，不调用GPU或写入飞书
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -337,6 +337,10 @@ test("两模式保留各自编辑指令和10/80扩展默认，参考图条件必
 
 test("Sunburst切换保留遮罩/指令，默认1K/medium且档位质量穿透；换Key失效不换模", () => {
   const f = fixture(); f.paint();
+  const resolutionField = f.node("[data-mask-resolution-field]");
+  const qualityField = f.node("[data-mask-quality-field]");
+  assert.equal(resolutionField.hidden, true);
+  assert.equal(qualityField.hidden, true);
   const model = f.node("[data-mask-model]");
   model.value = "gptImage25Sunburst"; model.fire("change");
   assert.equal(f.controller.currentItem().provider, "oneapi");
@@ -352,7 +356,9 @@ test("Sunburst切换保留遮罩/指令，默认1K/medium且档位质量穿透�
   assert.equal(request.items[0].input.maskFillModel, "gptImage25Sunburst");
   assert.equal(request.items[0].input.outputResolution, "1K");
   assert.equal(request.items[0].input.quality, "medium");
-  assert.equal(f.node("[data-mask-api-settings]").hidden, false);
+  assert.equal(resolutionField.hidden, false);
+  assert.equal(qualityField.hidden, false);
+  assert.match(f.node("[data-mask-quality]").innerHTML, /<option value="medium">中<\/option>/);
   f.node("[data-mask-output]").value = "4K"; f.node("[data-mask-output]").fire("change");
   f.node("[data-mask-quality]").value = "high"; f.node("[data-mask-quality]").fire("change");
   assert.equal(f.controller.jobRequest({ image }).items[0].input.outputResolution, "4K");

@@ -312,6 +312,7 @@ test("无同步调度的独立试跑复核所选模式、独立传递三图，�
   assert.equal(result.request.syncMode, "local-only");
   assert.equal(result.upstream.metadata.resolution, "2k");
   assert.equal(result.upstream.metadata.prompt, graph("prompt").positive.inputs.text);
+  assert.equal(result.finalPrompt, graph("prompt").positive.inputs.text);
   assert.equal(result.upstream.metadata.sourcePrompt, input.prompt);
   assert.ok(progress.some(event => event.phase === "executing"));
   await assert.rejects(executeImageMaskFill({ ...input, maskFillMode: "reference", fillReferenceImage: reference }, { imageClient: client }), error => error.statusCode === 409);
@@ -326,6 +327,7 @@ test("无同步调度的独立试跑复核所选模式、独立传递三图，�
     },
   } });
   assert.equal(referenceResult.upstream.metadata.prompt, graph("reference").positive.inputs.text);
+  assert.equal(referenceResult.finalPrompt, graph("reference").positive.inputs.text);
   assert.equal(referenceResult.upstream.metadata.sourcePrompt, input.prompt);
   let attempts = 0;
   await assert.rejects(executeImageMaskFill(input, { imageClient: { getObjectInfo: async () => capabilityFixture(),

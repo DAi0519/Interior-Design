@@ -359,7 +359,7 @@ test("每批重新融合一次，批内三个模型严格共享冻结 Prompt", a
       return {
         cost: 0.2,
         costUsd: 0.2 / 7,
-        images: [{ url: "data:image/png;base64,aQ==" }],
+        images: [{ url: onePixelPng }],
         outputFormat: "png",
       };
     },
@@ -394,14 +394,14 @@ test("每批重新融合一次，批内三个模型严格共享冻结 Prompt", a
       return recordId || `result-rec-${savedRuns.length}`;
     },
     updateSampleStatus: async (_recordId, status) => statuses.push(status),
-    uploadComparisonImage: async (recordId, modelLabel, image, format) => {
-      uploaded.push({ format, image, modelLabel, recordId });
+    uploadComparisonImage: async (recordId, modelLabel, artifact) => {
+      uploaded.push({ artifact, modelLabel, recordId });
     },
     uploadComparisonReference: async (recordId, reference) => {
       uploadedReferences.push({ recordId, reference });
     },
-    uploadResultImage: async (recordId, image, format) => {
-      uploadedRunImages.push({ format, image, recordId });
+    uploadResultImage: async (recordId, artifact) => {
+      uploadedRunImages.push({ artifact, recordId });
     },
   };
 
@@ -432,6 +432,10 @@ test("每批重新融合一次，批内三个模型严格共享冻结 Prompt", a
   assert.equal(uploaded.length, 9);
   assert.equal(savedRuns.findLast((entry) => entry.status === "成功").imageCostUsd, 0.2 / 7);
   assert.equal(uploadedRunImages.length, 9);
+  assert.ok(uploaded.every(({ artifact }, index) => artifact === uploadedRunImages[index].artifact));
+  const output = JSON.parse(savedRuns.findLast((entry) => entry.status === "成功").output);
+  assert.equal(output.requested.size, imageCalls.at(-1).size);
+  assert.deepEqual(output.actual, { format: "png", width: 1, height: 1 });
   assert.equal(savedRuns.filter((entry) => entry.status === "成功").length, 9);
   assert.equal(savedRuns.filter((entry) => entry.status === "生成中").length, 9);
   assert.deepEqual([...new Set(savedRuns.map((entry) => entry.experimentType))], ["模型横评"]);
@@ -459,12 +463,45 @@ test("计划模式不调用模型或写入 Base", async () => {
   assert.equal(result.imageRuns, 9);
 });
 
+test("横评失败保留实际发送的高质量和画幅，不填成图尺寸", async () => {
+  const data = snapshot();
+  data.configs = [{ ...config({ configId: "CFG-HIGH", enabled: true,
+    imageModel: "GPT Image 2 [gpt-image-2]", outputSpec: "4:3 · 1K · PNG · 质量 high" }), promptBatches: 1 }];
+  const savedRuns = [];
+  const client = {
+    listModels: async () => [{ id: "gemini-3.1-pro-preview" }, { id: "gpt-image-2" }],
+    generatePrompt: async () => ({ text: JSON.stringify(agentPayload(1)) }),
+    async generateImage(request) {
+      assert.equal(request.quality, "high");
+      throw new Error("模型返回失败");
+    },
+  };
+  const store = {
+    downloadSampleImage: async () => ({ dataUrl: onePixelPng, name: "white.png", size: pngBytes.length, type: "image/png" }),
+    savePromptBatch: async () => "prompt-record",
+    saveComparisonRow: async () => "comparison-record",
+    async saveRunResult(run) { savedRuns.push(run); return "run-record"; },
+    async updateSampleStatus() {},
+    async uploadComparisonReference() {},
+  };
+  await runBenchmark(buildBenchmarkPlan(data), { client, execute: true, store,
+    loadAgent: async () => ({ systemPrompt: "system" }), loadStyle: async () => ({ styleDna: "style" }) });
+
+  assert.equal(savedRuns.at(-1).status, "失败");
+  const { requested, actual, quality, ratio } = JSON.parse(savedRuns.at(-1).output);
+  assert.equal(quality, "high");
+  assert.equal(ratio, "4:3");
+  assert.equal(requested.quality, "high");
+  assert.equal(requested.ratio, "4:3");
+  assert.equal(actual, undefined);
+});
+
 test("只跑部分 Prompt 批次后保留待生成状态供全量续跑", async () => {
   const plan = buildBenchmarkPlan(snapshot(), { maxPromptBatches: 1 });
   const statuses = [];
   const client = {
     generateImage: async () => ({
-      images: [{ url: "data:image/png;base64,aQ==" }],
+      images: [{ url: onePixelPng }],
       outputFormat: "png",
     }),
     generatePrompt: async () => ({ text: JSON.stringify(agentPayload(1)) }),
@@ -556,7 +593,7 @@ test("断点重试跳过成功 Run 与旧模型名宽表图片，只生成失败
   const client = {
     async generateImage() {
       imageCalls += 1;
-      return { images: [{ url: "data:image/png;base64,aQ==" }] };
+      return { images: [{ url: onePixelPng }] };
     },
     async generatePrompt() { throw new Error("不应重新融合 Prompt"); },
     async listModels() {
@@ -681,7 +718,7 @@ test("Flux2 Klein 横评由 OneAPI 融合 Prompt 并由 ComfyUI 出图", async (
       assert.equal(request.size, "2048x2048");
       assert.equal(request.resolution, "2K");
       return {
-        images: [{ url: "data:image/png;base64,aQ==" }],
+        images: [{ url: onePixelPng }],
         outputFormat: "png",
         requestId: "comfy-prompt-1",
       };

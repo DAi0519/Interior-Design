@@ -48,7 +48,11 @@ for (const key of KEYS) {
       assert.equal(m.paddedInferencePixels, padded(iw, ih));
       assert.equal(m.deliveryPostResize, restored); assert.equal(m.tiling, undefined);
       assert.equal(m.workflowVersion, IMAGE_UPSCALE_WORKFLOWS[key].version); assert.equal(m.executionStrategy, "whole");
-      assert.equal(m.requestedOutputWidth, w); assert.equal(m.outputWidth, w); assert.equal(m.outputHeight, h);
+      assert.deepEqual([m.requestedOutputWidth, m.requestedOutputHeight], [w, h]);
+      assert.equal(Object.hasOwn(m, "outputWidth"), false);
+      assert.equal(Object.hasOwn(m, "outputHeight"), false);
+      const measured = imageUpscaleWorkflowMetadata({ ...a, actualOutputWidth: w, actualOutputHeight: h });
+      assert.deepEqual([measured.outputWidth, measured.outputHeight], [w, h]);
       assert.equal(Object.values(graph).filter(n => n.class_type === "SaveImage").length, 1);
       assert.deepEqual(graph["76"].inputs.images, [restored ? "78" : "75", 0]);
       if (restored) assert.deepEqual(graph["78"].inputs, { image: ["75", 0], upscale_method: "lanczos", width: w, height: h, crop: "disabled" });

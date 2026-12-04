@@ -91,6 +91,7 @@ export async function executeLightingTransferWorkflow(input, {
   const resultImage = result.images?.[0];
   if (!resultImage?.url) throw fail("出图模型没有返回图片", 502);
   const preview = { ...generation.preview, provider: generation.provider,
+    requestedQuality: generation.request.quality ?? generation.preview.quality,
     quality: result.quality ?? generation.preview.quality, transport: result.transport || "responses" };
   const model = publicModelCatalog().find(entry => entry.key === String(input.modelKey || ""));
   const workflow = { ...normalizeGenerationBatch(input), feature: "lighting-transfer", provider: generation.provider,

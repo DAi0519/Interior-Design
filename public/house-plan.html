@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 依赖共享刷新和画布图标、工作台主题与画布切换、生成动效和共享结果画廊、house-plan.css 的嵌入画布、二次编辑表单和画布工具栏及户型布局控制器
-[OUTPUT]: 提供户型上传、出图设置、补充需求和规划 Agent 分区，提供共享成图卡片的媒体与操作节点及失败卡片模板
+[INPUT]: 依赖共享刷新和画布图标、工作台主题和浮动画布工具栏、生成动效和共享结果画廊、house-plan.css 的嵌入画布及户型布局控制器
+[OUTPUT]: 提供户型上传、共享出图参数、补充需求和规划 Agent 分区、画布可访问操作说明、空间标签与视图切换、共享成图卡片与失败模板
 [POS]: public 的户型平面布局独立入口，沿用二次编辑操作分区
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -9,12 +9,12 @@
 <head>
   <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="icon" href="data:," />
-  <link rel="stylesheet" href="/styles.css?v=14" /><link rel="stylesheet" href="/theme.css?v=41" />
+  <link rel="stylesheet" href="/styles.css?v=19" /><link rel="stylesheet" href="/theme.css?v=41" />
   <link rel="stylesheet" href="/custom-select.css?v=19" /><link rel="stylesheet" href="/config-refresh-button.css?v=5" />
-  <link rel="stylesheet" href="/canvas-view-controls.css?v=4" /><link rel="stylesheet" href="/image-mask-fill.css?v=3" />
+  <link rel="stylesheet" href="/canvas-view-controls.css?v=4" /><link rel="stylesheet" href="/canvas-toolbar.css?v=2" />
   <link rel="stylesheet" href="/generation-feedback.css?v=4" />
   <link rel="stylesheet" href="/generation-actions.css?v=17" /><link rel="stylesheet" href="/result.css?v=27" />
-  <link rel="stylesheet" href="/result-image-download.css?v=2" /><link rel="stylesheet" href="/house-plan.css?v=17" /><link rel="stylesheet" href="/raycast-accent.css?v=45" /><title>Canvas Lab · 户型平面布局</title>
+  <link rel="stylesheet" href="/result-image-download.css?v=2" /><link rel="stylesheet" href="/house-plan.css?v=22" /><link rel="stylesheet" href="/raycast-accent.css?v=45" /><title>Canvas Lab · 户型平面布局</title>
 </head>
 <body class="house-plan-page">
 <main class="house-plan-shell" aria-label="户型平面布局">
@@ -34,10 +34,12 @@
           <span><strong id="sourceName">添加或拖入户型原图</strong><small>PNG / JPEG / WebP · 单张8MB</small></span>
         </button>
       </section>
-      <section class="panel-section house-plan-generation" aria-labelledby="housePlanGenerationTitle">
-        <div class="section-heading"><h2 id="housePlanGenerationTitle">出图设置</h2></div>
-        <label class="field"><span>生图模型</span><select id="model" aria-label="生图模型" disabled><option>读取中…</option></select></label>
-        <label id="housePlanImageCountField" class="field" hidden><span>出图张数</span><select id="housePlanImageCount" aria-label="出图张数" disabled><option value="1">1 张</option></select></label>
+      <section class="panel-section output-parameters" aria-labelledby="housePlanGenerationTitle">
+        <div class="section-heading"><h2 id="housePlanGenerationTitle">出图参数</h2></div>
+        <div class="output-parameter-fields">
+          <label class="field" data-output-parameter="model"><span>模型</span><select id="model" aria-label="模型" disabled><option>读取中…</option></select></label>
+          <label id="housePlanImageCountField" class="field" data-output-parameter="count" hidden><span>张数</span><select id="housePlanImageCount" aria-label="张数" disabled><option value="1">1 张</option></select></label>
+        </div>
       </section>
       <section class="panel-section house-plan-requirements" aria-labelledby="housePlanRequirementsTitle">
         <div class="section-heading"><h2 id="housePlanRequirementsTitle"><label for="requirements">补充需求</label> <span class="optional">可选</span></h2></div>
@@ -70,30 +72,40 @@
     </footer>
   </aside>
   <section class="house-plan-workspace" aria-label="户型布局工作区">
-    <div id="viewActions" class="canvas-view-controls house-plan-views" role="group" aria-label="画布视图" hidden>
-      <button id="showSource" class="canvas-view-button" type="button" aria-pressed="true" aria-controls="sourceView" aria-label="标注户型" title="标注户型"><svg aria-hidden="true"><use href="/icons/workbench.svg#layout"></use></svg></button>
-      <button id="showResult" class="canvas-view-button" type="button" aria-pressed="false" aria-controls="resultView" aria-label="布局结果" title="布局结果" disabled><svg aria-hidden="true"><use href="/icons/workbench.svg#result"></use></svg></button>
-    </div>
     <div class="house-plan-viewer">
       <div id="generationFeedback" class="generation-feedback" hidden>
         <p id="generationFeedbackText" class="generation-feedback-text" role="status" aria-live="polite"></p>
         <div class="generation-feedback-preview" aria-hidden="true"></div>
       </div>
       <div id="empty" class="house-plan-empty"><p>上传户型原图，在画布上框选主卧</p></div>
-      <section id="sourceView" aria-label="户型标注" hidden><canvas id="canvas" aria-label="户型标注画布：拖动框选区域" tabindex="0"></canvas></section>
+      <section id="sourceView" aria-label="户型标注" hidden>
+        <canvas id="canvas" aria-label="户型标注画布" aria-describedby="housePlanCanvasHelp" tabindex="0"></canvas>
+        <p id="housePlanCanvasHelp" class="sr-only">在原图上拖动框选所选空间，先框选主卧。绘制途中按 Esc 取消。</p>
+      </section>
       <section id="resultView" aria-label="布局结果" hidden>
         <div id="housePlanResults" class="result-gallery" role="group" aria-label="本批户型布局图"></div>
       </section>
     </div>
-    <footer id="drawingTools" class="mask-fill-toolbar house-plan-tools" aria-label="空间标注工具">
-      <div class="house-plan-tool-row">
-        <span class="house-plan-tool-label">框选空间</span>
-        <select id="spaceType" aria-label="框选空间类型"><option>主卧</option><option>次卧</option><option>儿童房</option><option>书房</option><option>客厅</option><option>餐厅</option><option>厨房</option><option>卫生间</option><option>阳台</option><option value="custom">自定义</option></select>
-        <input id="spaceName" aria-label="自定义空间名称" maxlength="40" placeholder="空间名称" hidden />
-        <div class="mask-fill-drawing-actions"><button id="undo" type="button" disabled>撤销</button><button id="clear" type="button" disabled>清空</button></div>
-      </div>
+    <footer class="house-plan-tools">
       <ul id="annotations" class="house-plan-annotations" aria-label="已标注空间"></ul>
-      <p id="drawingHint" class="compact-config-note" role="status">上传原图后，拖动框选主卧</p>
+      <div class="canvas-toolbar-dock">
+        <div class="canvas-toolbar house-plan-toolbar">
+          <div id="drawingTools" class="canvas-toolbar-group" role="group" aria-label="空间标注工具" hidden>
+            <div class="canvas-toolbar-group canvas-toolbar-compact-picker house-plan-space-tool">
+              <select id="spaceType" aria-label="框选空间类型" data-dropdown-placement="top"><option>主卧</option><option>次卧</option><option>儿童房</option><option>书房</option><option>客厅</option><option>餐厅</option><option>厨房</option><option>卫生间</option><option>阳台</option><option value="custom">自定义</option></select>
+              <input id="spaceName" aria-label="自定义空间名称" maxlength="40" placeholder="空间名称" hidden />
+            </div>
+            <div class="canvas-toolbar-group">
+              <button id="undo" class="canvas-toolbar-button canvas-toolbar-icon" type="button" aria-label="撤销标注" disabled><svg aria-hidden="true"><use href="/icons/workbench.svg?v=4#canvas-undo"></use></svg><span class="canvas-toolbar-label" aria-hidden="true">撤销标注</span></button>
+              <button id="clear" class="canvas-toolbar-button canvas-toolbar-icon" type="button" aria-label="清空标注" disabled><svg aria-hidden="true"><use href="/icons/workbench.svg?v=4#canvas-clear"></use></svg><span class="canvas-toolbar-label" aria-hidden="true">清空标注</span></button>
+            </div>
+          </div>
+          <div id="viewActions" class="canvas-view-controls canvas-toolbar-group" role="group" aria-label="画布视图" hidden>
+            <button id="showSource" class="canvas-view-button canvas-toolbar-button" type="button" aria-pressed="true" aria-controls="sourceView" aria-label="标注户型" title="标注户型"><svg aria-hidden="true"><use href="/icons/workbench.svg#layout"></use></svg></button>
+            <button id="showResult" class="canvas-view-button canvas-toolbar-button" type="button" aria-pressed="false" aria-controls="resultView" aria-label="布局结果" title="布局结果" disabled><svg aria-hidden="true"><use href="/icons/workbench.svg#result"></use></svg></button>
+          </div>
+        </div>
+      </div>
     </footer>
   </section>
 </main>
@@ -118,5 +130,5 @@
     <div><strong data-result-title></strong><p data-result-reason></p></div>
   </article>
 </template>
-<script type="module" src="/house-plan.js?v=26"></script>
+<script type="module" src="/house-plan.js?v=33"></script>
 </body></html>

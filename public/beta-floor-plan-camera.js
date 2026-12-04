@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 依赖 Beta 样本 ID、机位配置与上架风格目录、正向底图/墙线分析、共享画布几何/标注及本机存储
- * [OUTPUT]: 提供配置刷新、逐样本机位与取景范围、整批风格模板与空间推理或原词直出、输出档位和样本×模型×张数 Run
+ * [OUTPUT]: 提供配置刷新、逐样本机位与取景范围、旧取景距离按上限进入编辑、整批风格模板与空间推理或原词直出、输出档位和样本×模型×张数 Run
  * [POS]: public 的 Beta 平面图机位适配器，标注共用主工作台，运行交给 Beta 批次与飞书同步
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { createBetaRunId } from './beta-run-id.js?v=2';
 import { CAMERA_FOV_LIMITS, CAMERA_GUIDE_DEPTH_LIMITS, cameraGuide, cameraGuideDepthAt,
-  cameraToolAt, clamp, headingToPoint, imagePoint } from './floor-plan-camera-geometry.js?v=12';
-import { drawCameraAnnotation, drawCameraDepthHandle } from './floor-plan-camera-annotation.js?v=14';
+  cameraToolAt, clamp, headingToPoint, imagePoint, limitEditableCameraDepth } from './floor-plan-camera-geometry.js?v=14';
+import { drawCameraAnnotation, drawCameraDepthHandle } from './floor-plan-camera-annotation.js?v=16';
 import { cameraVisibility } from './floor-plan-camera-visibility.js?v=3';
 import { api, readFileAsInput } from './workbench-utils.js';
 import { SMART_DEFAULT_RENDER_MODE } from './white-model-render-mode.js';
@@ -66,7 +66,10 @@ export function createBetaFloorPlanCameraConfiguration({ getState, getModels, sa
   const active = () => getState().featureMode === FEATURE;
   const running = () => getState().submitting || getState().job?.status === 'running';
   const limits = () => config?.cameraLimits?.fov ? { min: config.cameraLimits.fov[0], max: config.cameraLimits.fov[1] } : CAMERA_FOV_LIMITS;
-  const selectedPose = sampleId => validPose(draft.cameras[sampleId], limits()) ? draft.cameras[sampleId] : null;
+  const selectedPose = sampleId => {
+    const pose = limitEditableCameraDepth(draft.cameras[sampleId]);
+    return validPose(pose, limits()) ? pose : null;
+  };
   const availableModels = () => (config?.models || []).filter(model => model.available);
   const direct = () => draft.mode === 'direct';
   const supportsDirect = () => Array.isArray(config?.betaGenerationModes) && config.betaGenerationModes.includes('direct');

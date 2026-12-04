@@ -157,6 +157,7 @@ export async function executeEffectRenderEnhancementWorkflow(
   const preview = {
     ...generation.preview,
     provider: generation.provider,
+    requestedQuality: generation.request.quality ?? generation.preview.quality,
     quality: result.quality ?? generation.preview.quality,
     transport: result.transport || "responses",
     ...(selection ? { effectBeautification: selection } : {}),

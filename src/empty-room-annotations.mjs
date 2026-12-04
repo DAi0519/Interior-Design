@@ -1,24 +1,63 @@
 /**
  * [INPUT]: 依赖前端画板几何与文本上限、标记颜色与样式、可信原图及 sharp 图片解码和合成
- * [OUTPUT]: 提供多边形/矩形/涂色/画线及旧箭头准入、编号导引图与用途和设计要求分开的 Agent / 生图输入约定
+ * [OUTPUT]: 提供独立文字、形状和逐笔粗细准入、无编号导引图，及以颜色、形状和原图位置关联的 Agent / 生图要求
  * [POS]: src 空房设计的可选空间标注处理层，被任务入队和设计工作流消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { createHash } from "node:crypto";
 import sharp from "sharp";
-import { emptyRoomAnnotationColor, EMPTY_ROOM_ANNOTATION_LIMITS, EMPTY_ROOM_ANNOTATION_STYLE } from "../public/empty-room-annotation.js";
+import { emptyRoomAnnotationColor, emptyRoomAnnotationColorName, emptyRoomBrushPixelWidth,
+  EMPTY_ROOM_ANNOTATION_LIMITS, EMPTY_ROOM_ANNOTATION_STYLE, EMPTY_ROOM_BRUSH_COLORS,
+  EMPTY_ROOM_BRUSH_WIDTH } from "../public/empty-room-annotation-drawing.js";
 import { decodeImageDataUrl, DEFAULT_MAX_IMAGE_BASE64_BYTES, fitImageDataUrlForRequest } from "./image-artifact.mjs";
 
-const MIN_POINTS = new Map([["rectangle", 2], ["polygon", 3], ["freehand", 2], ["line", 2], ["arrow", 2]]);
+const MIN_POINTS = new Map([["rectangle", 2], ["polygon", 3], ["freehand", 2], ["line", 2], ["arrow", 2], ["text", 1]]);
 const AREA_KINDS = new Set(["rectangle", "polygon"]);
+const BRUSH_COLOR_IDS = new Set(EMPTY_ROOM_BRUSH_COLORS.map(({ id }) => id));
+const BRUSH_GROUP_INSTRUCTION = "Apply the same-color brush group’s shared design requirement separately at each painted stroke. Preserve the unpainted gaps between its strokes.";
+const VARIABLE_BRUSH_INSTRUCTION = "Brush diameters describe how much of the image a stroke covers. Use them to locate the marked area.";
+const TEXT_NOTE_INSTRUCTION = "Apply each pale yellow text note as a local design request at its indicated position. Keep the note’s lettering and background out of the final room image.";
 const MAX_INPUT_PIXELS = 64_000_000;
 const MAX_GUIDE_DIMENSION = 1600;
 const GUIDE_NAME = "empty-room-annotation-guide.jpg";
-export const EMPTY_ROOM_ANNOTATION_VERSION = 2;
+export const EMPTY_ROOM_ANNOTATION_VERSION = 6;
+export const EMPTY_ROOM_ANNOTATION_GUIDE_VERSION = 7;
 
 function annotationError(message) {
   return Object.assign(new Error(message), { statusCode: 400 });
+}
+
+function normalizeMarkPoints(kind, points, { pointLimit = EMPTY_ROOM_ANNOTATION_LIMITS.maxPoints, allowDab = false } = {}) {
+  const minimum = allowDab ? 1 : MIN_POINTS.get(kind);
+  const maximum = kind === "polygon" || kind === "freehand" ? pointLimit : minimum;
+  if (!minimum || !Array.isArray(points) || points.length < minimum || points.length > maximum) {
+    throw annotationError("空房画板标注形状无效");
+  }
+  const vertices = points.map((point) => {
+    const { x, y } = point || {};
+    if (![x, y].every(value => Number.isFinite(value) && value >= 0 && value <= 1)) {
+      throw annotationError("空房画板标注超出原图范围");
+    }
+    return { x: Math.round(x * 10_000) / 10_000, y: Math.round(y * 10_000) / 10_000 };
+  });
+  if (vertices.length > 1 && !hasVisibleGeometry(kind, vertices)) {
+    throw annotationError("空房画板标注需要有效的绘制范围");
+  }
+  return vertices;
+}
+
+function normalizeStrokeWidths(strokeWidths, strokeCount) {
+  const { min, max } = EMPTY_ROOM_BRUSH_WIDTH;
+  if (!Array.isArray(strokeWidths) || strokeWidths.length !== strokeCount) {
+    throw annotationError("空房画板每笔涂色需要对应一项画笔粗细");
+  }
+  return Array.from(strokeWidths, width => {
+    if (!Number.isFinite(width) || width < min || width > max) {
+      throw annotationError("空房画板画笔粗细需在原图短边的 1%–9% 内");
+    }
+    return Math.round(width * 10_000) / 10_000;
+  });
 }
 
 export function normalizeEmptyRoomAnnotations(input, featureMode = input?.featureMode) {
@@ -27,33 +66,39 @@ export function normalizeEmptyRoomAnnotations(input, featureMode = input?.featur
   if (featureMode !== "emptyRoom" || input.designScenario !== undefined) {
     throw annotationError("画板标注仅支持空房设计");
   }
-  const { maxAnnotations, maxPoints, maxNameLength, maxLabelLength } = EMPTY_ROOM_ANNOTATION_LIMITS;
+  const { maxAnnotations, maxNameLength, maxLabelLength, maxStrokesPerColor, maxBrushPoints } = EMPTY_ROOM_ANNOTATION_LIMITS;
   if (!Array.isArray(annotations) || annotations.length > maxAnnotations) {
     throw annotationError(`空房画板最多支持 ${maxAnnotations} 条标注`);
   }
 
+  const usedBrushColors = new Set();
   return annotations.map((annotation) => {
-    const { kind, points, name = "", label = "" } = annotation || {};
-    const minimum = MIN_POINTS.get(kind);
-    const maximum = kind === "polygon" || kind === "freehand" ? maxPoints : minimum;
-    if (!minimum || !Array.isArray(points) || points.length < minimum || points.length > maximum) {
-      throw annotationError("空房画板标注形状无效");
-    }
-    const vertices = points.map((point) => {
-      const { x, y } = point || {};
-      if (![x, y].every(value => Number.isFinite(value) && value >= 0 && value <= 1)) {
-        throw annotationError("空房画板标注超出原图范围");
+    const { kind, points, color, strokes, strokeWidths, name = "", label = "" } = annotation || {};
+    const grouped = color !== undefined || strokes !== undefined;
+    let geometry;
+    if (grouped) {
+      if (kind !== "freehand" || points !== undefined || !BRUSH_COLOR_IDS.has(color)
+        || !Array.isArray(strokes) || strokes.length < 1 || strokes.length > maxStrokesPerColor) {
+        throw annotationError(`空房画板每种涂色需包含 1–${maxStrokesPerColor} 笔有效笔画`);
       }
-      return { x: Math.round(x * 10_000) / 10_000, y: Math.round(y * 10_000) / 10_000 };
-    });
-    if (!hasVisibleGeometry(kind, vertices)) throw annotationError("空房画板标注需要有效的绘制范围");
+      if (usedBrushColors.has(color)) throw annotationError("相同颜色的涂色需使用同一条标注");
+      usedBrushColors.add(color);
+      geometry = { color, strokes: strokes.map(stroke => normalizeMarkPoints(kind, stroke, { pointLimit: maxBrushPoints, allowDab: true })) };
+      if (strokeWidths !== undefined) geometry.strokeWidths = normalizeStrokeWidths(strokeWidths, geometry.strokes.length);
+    } else {
+      if (strokeWidths !== undefined) throw annotationError("只有按颜色分组的涂色支持画笔粗细");
+      geometry = { points: normalizeMarkPoints(kind, points) };
+    }
     if (typeof name !== "string" || name.trim().length > maxNameLength) {
       throw annotationError(`每条标注的用途 / 设计名称最多 ${maxNameLength} 字`);
     }
     if (typeof label !== "string" || label.trim().length > maxLabelLength) {
       throw annotationError(`每条标注的具体设计要求最多 ${maxLabelLength} 字`);
     }
-    return { kind, points: vertices, ...(name.trim() ? { name: name.trim() } : {}), label: label.trim() };
+    if (kind === "text" && (/^[\s\p{Default_Ignorable_Code_Point}]*$/u.test(label) || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/u.test(label))) {
+      throw annotationError("请输入有效的空房画板标注文字");
+    }
+    return { kind, ...geometry, ...(name.trim() ? { name: name.trim() } : {}), label: label.trim() };
   });
 }
 
@@ -68,50 +113,97 @@ function hasVisibleGeometry(kind, vertices) {
   ) > 1e-9);
 }
 
-function guideGeometry({ kind, points }, width, height, strokeWidth) {
+function groupedBrushSvg({ strokes, strokeWidths }, width, height, color, opacity) {
+  const paths = strokes.map(points => {
+    const vertices = points.map(({ x, y }) => [x * width, y * height]);
+    // -------- 点涂仍使用圆头描边，保持与对应宽度的笔画相同 --------
+    if (vertices.length === 1) return `M${vertices[0].join(",")}h.01`;
+    return vertices.map(([x, y], index) => `${index ? "L" : "M"}${x},${y}`).join(" ");
+  });
+  const shortEdge = Math.min(width, height);
+  if (!strokeWidths?.some(value => value !== EMPTY_ROOM_BRUSH_WIDTH.default)) {
+    const brushWidth = emptyRoomBrushPixelWidth(shortEdge);
+    return `<g fill="none" stroke="${color}" stroke-width="${brushWidth}" stroke-opacity="${opacity}"><path d="${paths.join(" ")}" /></g>`;
+  }
+  // -------- 同色笔画先合成，再统一应用分组透明度，交叉处不重复叠色 --------
+  const shapes = paths.map((path, index) => `<path d="${path}" stroke-width="${emptyRoomBrushPixelWidth(shortEdge, strokeWidths[index])}" />`);
+  return `<g fill="none" stroke="${color}" opacity="${opacity}">${shapes.join("")}</g>`;
+}
+
+function guideShape({ kind, points }, width, height, strokeWidth) {
   const vertices = points.map(({ x, y }) => [x * width, y * height]);
   const [[x, y], [endX, endY]] = vertices;
   if (kind === "rectangle") {
     const left = Math.min(x, endX);
     const top = Math.min(y, endY);
-    return { kind, x: left, y: top, shape: `<rect x="${left}" y="${top}" width="${Math.abs(endX - x)}" height="${Math.abs(endY - y)}" />` };
+    return `<rect x="${left}" y="${top}" width="${Math.abs(endX - x)}" height="${Math.abs(endY - y)}" />`;
   }
   const pathPoints = vertices.map(point => point.join(",")).join(" ");
-  if (kind === "polygon") return { kind, x, y, shape: `<polygon points="${pathPoints}" />` };
+  if (kind === "polygon") return `<polygon points="${pathPoints}" />`;
   const polyline = `<polyline points="${pathPoints}" />`;
-  if (kind !== "arrow") return { kind, x, y, shape: polyline };
+  if (kind !== "arrow") return polyline;
 
   const angle = Math.atan2(endY - y, endX - x);
   const length = Math.min(strokeWidth * 4, Math.hypot(endX - x, endY - y) * 0.35);
   const wings = [angle + Math.PI / 6, angle - Math.PI / 6].map((direction) =>
     `${endX - Math.cos(direction) * length},${endY - Math.sin(direction) * length}`);
-  return { kind, x, y, shape: `${polyline}<polyline points="${wings[0]} ${endX},${endY} ${wings[1]}" />` };
+  return `${polyline}<polyline points="${wings[0]} ${endX},${endY} ${wings[1]}" />`;
 }
 
-function overlaySvg(annotations, width, height) {
+async function textNoteSvg({ points: [anchor], label }, width, height) {
   const shortEdge = Math.min(width, height);
-  const { fillOpacity, brushOpacity, strokeToShortSide, brushToShortSide } = EMPTY_ROOM_ANNOTATION_STYLE;
+  const { textBackground, textForeground, textSizeToShortSide } = EMPTY_ROOM_ANNOTATION_STYLE;
+  const fontSize = Math.max(12, Math.min(40, Math.round(shortEdge * textSizeToShortSide)));
+  const paddingX = Math.min(Math.floor((width - 1) / 2), Math.round(fontSize * 0.6));
+  const paddingY = Math.min(Math.floor((height - 1) / 2), Math.round(fontSize * 0.4));
+  const availableWidth = width - paddingX * 2;
+  const availableHeight = height - paddingY * 2;
+  const wrapWidth = Math.min(availableWidth, fontSize * 18 - paddingX * 2);
+  const text = label.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  const glyphs = await sharp({ text: {
+    text: `<span foreground="${textForeground}">${text}</span>`, font: `Sans ${fontSize}`,
+    width: wrapWidth, wrap: "word-char", rgba: true,
+  } }).png().toBuffer({ resolveWithObject: true });
+  const scale = Math.min(1, availableWidth / glyphs.info.width, availableHeight / glyphs.info.height);
+  const textWidth = glyphs.info.width * scale;
+  const textHeight = glyphs.info.height * scale;
+  const cardWidth = textWidth + paddingX * 2;
+  const cardHeight = textHeight + paddingY * 2;
+  const x = Math.min(anchor.x * width, width - cardWidth);
+  const y = Math.min(anchor.y * height, height - cardHeight);
+  return `<rect x="${x}" y="${y}" width="${cardWidth}" height="${cardHeight}" rx="${paddingY * 0.8}" fill="${textBackground}" />`
+    + `<image x="${x + paddingX}" y="${y + paddingY}" width="${textWidth}" height="${textHeight}" xlink:href="data:image/png;base64,${glyphs.data.toString("base64")}" />`;
+}
+
+async function overlaySvg(annotations, width, height) {
+  const shortEdge = Math.min(width, height);
+  const { fillOpacity, brushOpacity, groupedBrushOpacity, strokeToShortSide } = EMPTY_ROOM_ANNOTATION_STYLE;
   const strokeWidth = Math.max(2, shortEdge * strokeToShortSide);
-  const brushWidth = Math.max(5, shortEdge * brushToShortSide);
-  const radius = Math.min(shortEdge / 3, Math.max(8, shortEdge / 55));
-  const shapes = annotations.map(mark => guideGeometry(mark, width, height, strokeWidth));
-  const painted = shapes.map(({ shape, kind }, index) => {
-    const color = emptyRoomAnnotationColor(index);
+  const brushWidth = emptyRoomBrushPixelWidth(shortEdge);
+  const painted = [];
+  const textNotes = [];
+  annotations.forEach((mark, index) => {
+    const { kind } = mark;
+    if (kind === "text") {
+      textNotes.push(textNoteSvg(mark, width, height));
+      return;
+    }
+    const color = emptyRoomAnnotationColor(index, mark.color);
+    if (mark.strokes) {
+      painted.push(groupedBrushSvg(mark, width, height, color, groupedBrushOpacity));
+      return;
+    }
+    const shape = guideShape(mark, width, height, strokeWidth);
     if (kind === "freehand") {
-      return `<g fill="none" stroke="${color}" stroke-width="${brushWidth}" stroke-opacity="${brushOpacity}">${shape}</g>`;
+      painted.push(`<g fill="none" stroke="${color}" stroke-width="${brushWidth}" stroke-opacity="${brushOpacity}">${shape}</g>`);
+      return;
     }
     const fill = AREA_KINDS.has(kind) ? `<g fill="${color}" fill-opacity="${fillOpacity}">${shape}</g>` : "";
-    return fill + `<g fill="none" stroke="#ffffff" stroke-width="${strokeWidth + 2}">${shape}</g>`
-      + `<g fill="none" stroke="${color}" stroke-width="${strokeWidth}">${shape}</g>`;
-  }).join("");
-  const badges = shapes.map(({ x, y }, index) => {
-    const color = emptyRoomAnnotationColor(index);
-    const cx = Math.max(radius + 1, Math.min(width - radius - 1, x + radius));
-    const cy = Math.max(radius + 1, Math.min(height - radius - 1, y - radius));
-    return `<circle cx="${cx}" cy="${cy}" r="${radius}" fill="${color}" stroke="#ffffff" stroke-width="${strokeWidth / 2}" />`
-      + `<text x="${cx}" y="${cy + radius * 0.38}" text-anchor="middle" font-family="sans-serif" font-size="${radius * 1.15}" font-weight="700" fill="#1a1a1a">${index + 1}</text>`;
-  }).join("");
-  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><g stroke-linecap="round" stroke-linejoin="round">${painted}</g>${badges}</svg>`);
+    painted.push(fill + `<g fill="none" stroke="#ffffff" stroke-width="${strokeWidth + 2}">${shape}</g>`
+      + `<g fill="none" stroke="${color}" stroke-width="${strokeWidth}">${shape}</g>`);
+  });
+  const notes = (await Promise.all(textNotes)).join("");
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}"><g stroke-linecap="round" stroke-linejoin="round">${painted.join("")}</g>${notes}</svg>`);
 }
 
 export async function prepareEmptyRoomAnnotationGuide(source, annotations) {
@@ -123,7 +215,7 @@ export async function prepareEmptyRoomAnnotationGuide(source, annotations) {
       width: MAX_GUIDE_DIMENSION, height: MAX_GUIDE_DIMENSION, fit: "inside", withoutEnlargement: true,
     }).png().toBuffer({ resolveWithObject: true });
     const { width: draftWidth, height: draftHeight } = resized.info;
-    const bytes = await sharp(resized.data).composite([{ input: overlaySvg(annotations, draftWidth, draftHeight) }])
+    const bytes = await sharp(resized.data).composite([{ input: await overlaySvg(annotations, draftWidth, draftHeight) }])
       .flatten({ background: "#ffffff" }).jpeg({ quality: 90, chromaSubsampling: "4:4:4" }).toBuffer();
     const draft = bytes.toString("base64");
     const imageUrl = `data:image/jpeg;base64,${draft}`;
@@ -151,43 +243,80 @@ export async function prepareEmptyRoomAnnotationGuide(source, annotations) {
   }
 }
 
+const formatCoordinate = ({ x, y }) => `(${Math.round(x * 10_000) / 100}%, ${Math.round(y * 10_000) / 100}%)`;
+
+function annotationBounds(points, separator) {
+  const xs = points.map(point => point.x);
+  const ys = points.map(point => point.y);
+  return `${formatCoordinate({ x: Math.min(...xs), y: Math.min(...ys) })}${separator}${formatCoordinate({ x: Math.max(...xs), y: Math.max(...ys) })}`;
+}
+
+function brushGroupPlacement(strokes, strokeWidths) {
+  if (!strokeWidths && !strokes.some(stroke => stroke.length === 1)) {
+    return `at separate stroke bounds ${strokes.map(stroke => annotationBounds(stroke, "–")).join(", ")}`;
+  }
+  const placements = strokes.map((stroke, index) => {
+    const position = stroke.length === 1 ? `dab at ${formatCoordinate(stroke[0])}` : `stroke bounds ${annotationBounds(stroke, "–")}`;
+    return strokeWidths ? `${position} (brush diameter ${Math.round(strokeWidths[index] * 10_000) / 100}% of image short edge)` : position;
+  });
+  return `at separate painted locations ${placements.join(", ")}`;
+}
+
 function annotationDescriptions(annotations) {
-  return annotations.map(({ kind, points, name, label }, index) => {
-    const format = ({ x, y }) => `(${Math.round(x * 100)}%, ${Math.round(y * 100)}%)`;
-    const xs = points.map(point => point.x);
-    const ys = points.map(point => point.y);
-    const placement = kind === "arrow" ? `from ${format(points[0])} toward ${format(points[1])}`
-      : kind === "line" ? `along the segment between ${format(points[0])} and ${format(points[1])}`
-        : `within ${format({ x: Math.min(...xs), y: Math.min(...ys) })} to ${format({ x: Math.max(...xs), y: Math.max(...ys) })}`;
-    const type = kind === "freehand" ? "painted area" : kind;
+  return annotations.map(({ kind, points, color, strokes, strokeWidths, name, label }, index) => {
+    if (kind === "text") {
+      return [`- Text note at ${formatCoordinate(points[0])}`, ...(name ? [`Purpose / design name: ${JSON.stringify(name)}`] : []),
+        `Note: ${JSON.stringify(label)}`].join(" | ");
+    }
+    const placement = strokes ? brushGroupPlacement(strokes, strokeWidths)
+      : kind === "arrow" ? `from ${formatCoordinate(points[0])} toward ${formatCoordinate(points[1])}`
+        : kind === "line" ? `along the segment between ${formatCoordinate(points[0])} and ${formatCoordinate(points[1])}`
+          : `within ${annotationBounds(points, " to ")}`;
+    const type = strokes ? "painted group" : kind === "freehand" ? "painted area" : kind;
     return [
-      `${index + 1}. ${type} ${placement}`,
+      `- ${emptyRoomAnnotationColorName(index, color)} ${type} ${placement}`,
       ...(name ? [`Purpose / design name: ${JSON.stringify(name)}`] : []),
       ...(label ? [`Design requirements: ${JSON.stringify(label)}`] : []),
     ].join(" | ");
   });
 }
 
+function annotationGuideContents(annotations) {
+  if (!annotations.some(mark => mark.kind === "text")) return "colored placement marks";
+  return annotations.some(mark => mark.kind !== "text") ? "colored placement marks and pale yellow text notes" : "pale yellow text notes";
+}
+
 export function emptyRoomAnnotationAgentInstructions(annotations, { hasStyleReference }) {
+  const contents = annotationGuideContents(annotations);
   return [
     "layout_annotations:",
     hasStyleReference
-      ? "Image 1 shows the empty room with numbered user marks. Image 2 provides style only."
-      : "Image 1 is the original empty room. Image 2 is the same room with numbered user marks.",
-    "Interpret rectangles and closed polygons as regions, translucent brush strokes as painted areas, straight lines as edges or paths, and arrows from tail to tip. Use each mark’s name as its purpose and its design requirements as instructions for that location.",
+      ? `Image 1 shows the empty room with ${contents}. Image 2 provides style only.`
+      : `Image 1 is the original empty room. Image 2 is the same room with ${contents}.`,
+    "Match each description to the mark by its color, shape and position. Interpret rectangles and closed polygons as regions, translucent brush strokes as painted areas, straight lines as edges or paths, and arrows from tail to tip. Use each mark’s name as its purpose and its design requirements as instructions for that location.",
+    ...(annotations.some(mark => mark.strokes) ? [BRUSH_GROUP_INSTRUCTION] : []),
+    ...(annotations.some(mark => mark.strokeWidths) ? [VARIABLE_BRUSH_INSTRUCTION] : []),
+    ...(annotations.some(mark => mark.kind === "text") ? [TEXT_NOTE_INSTRUCTION] : []),
     "The guide colors identify different marks. Choose actual room colors and materials from the user’s requirements and any style reference.",
     "In the generation prompt, express each actionable request as an object, position, direction or treatment relative to visible walls, corners, openings or other fixed features in image 1. Use the original as the authority for camera and construction geometry.",
-    "The marks are visual guides. The final room image must omit all annotation strokes, overlays, outlines, arrows, badges, numbers and annotation text.",
+    "The marks are visual guides. The final room image must omit all annotation strokes, overlays, outlines, arrows and annotation text.",
     "Coordinates are relative to image 1, measured rightward and downward from its top-left corner.",
     ...annotationDescriptions(annotations),
   ].join("\n");
 }
 
 export function appendEmptyRoomAnnotationInstructions(agentPrompt, annotations, { usedForImageGeneration }) {
+  const hasTextNotes = annotations.some(mark => mark.kind === "text");
+  const contents = annotationGuideContents(annotations);
+  const colorGuide = annotations.some(mark => mark.kind !== "text")
+    ? " Match each description to its mark by color, shape and position. Use guide colors only to identify marks." : "";
   const instructions = [
     "Image 1 is the original empty room and controls the camera, perspective and actual structure.",
-    ...(usedForImageGeneration ? ["Image 2 shows numbered, color-coded placement guides over the same room. The colors identify marks. Apply the user’s layout and placement requests to image 1."] : []),
-    "Show the resulting room as a natural, unmarked image. Omit all guide strokes, area tints, outlines, arrows, badges, numbers and annotation text.",
+    ...(usedForImageGeneration ? [`Image 2 shows ${contents} over the same room.${colorGuide} Apply the user’s layout and placement requests to image 1.`] : []),
+    ...(annotations.some(mark => mark.strokes) ? [BRUSH_GROUP_INSTRUCTION] : []),
+    ...(annotations.some(mark => mark.strokeWidths) ? [VARIABLE_BRUSH_INSTRUCTION] : []),
+    ...(hasTextNotes ? [TEXT_NOTE_INSTRUCTION] : []),
+    "Show the resulting room as a natural, unmarked image. Omit all guide strokes, area tints, outlines, arrows and annotation text.",
     "The coordinates below are positions in the original frame, measured rightward and downward from its top-left corner.",
     ...annotationDescriptions(annotations),
   ].join("\n");

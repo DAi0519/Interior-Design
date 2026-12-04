@@ -1,11 +1,12 @@
 /**
- * [INPUT]: 依赖 icons/refresh.svg 的共享刷新符号；依赖统一精模Prompt可用性/双图身份、多光影及预设执行能力/版本化预览、精模Flux双图能力及共享参考图上传、格式容量提示、图标与图片策略
- * [OUTPUT]: 提供独立参考图、光影选择与渲染方式分区及随光影标题排列的刷新入口；对外提供共享图卡/稳定预览、纯词仅卡片身份与旧规则草稿清理、双图Prompt身份、同网格无图选项/混合选择摘要、失效阻断和上传互斥。恢复冻结的光影设置和已验证参考图。
+ * [INPUT]: 依赖共享折叠图卡、刷新图标、精模 Prompt 与渲染能力、光影预设版本化预览和参考图上传
+ * [OUTPUT]: 提供光影选择与刷新入口、可选参考图与渲染方式分区、共享图卡/稳定预览、固定方式草稿收敛、双图Prompt身份、失效阻断和上传互斥。支持恢复光影设置及启用的参考图。
  * [POS]: public 的白模可选纯词/精模光影共享选择层，卡图由服务端读取、上传图直接参考，无选中高亮框或说明段，不持有Prompt正文或密钥
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { isLightingReference, REFINED_LIGHTING_PRESET_EXECUTIONS, refinedLightingPromptKind, supportsLightingReference } from "./refined-flux-reference.js";
 import { bindReferenceUpload, referenceUploadHint } from "./reference-upload.js";
+import { bindTemplateDisclosure, createTemplateCard, templatePickerMarkup } from "./template-picker.js";
 
 export function usesRefinedLightingReferencePrompt(value) {
   return value?.mode === "reference" || value?.mode === "preset" && value.execution === "prompt-and-reference"
@@ -156,14 +157,19 @@ export function bindRefinedLightingControls({ root, onChange = () => {}, storage
   root.setAttribute("data-refined-lighting", "");
   let selection = { mode: "unselected" }, config = { loading: true, presets: [] }, models = [], policy, expanded = false;
   let leadingSelection = { count: 0, label: "" };
+  function normalizeSelection(value) {
+    if (!allowReferenceUpload && value?.mode === "reference") return { mode: "unselected" };
+    const next = normalizeRefinedLighting(value);
+    if (!presetExecution || next.mode !== "preset" || (next.execution === presetExecution && !next.executions)) return next;
+    if (presetExecution !== "prompt-only") return { mode: "unselected" };
+    return normalizeRefinedLighting({ ...next, execution: presetExecution, executions: undefined });
+  }
   if (storageKey) { try { const saved = sessionStorage.getItem(storageKey);
     if (saved) {
-      selection = normalizeRefinedLighting(JSON.parse(saved));
+      selection = normalizeSelection(JSON.parse(saved));
       sessionStorage.setItem(storageKey, JSON.stringify(selection));
     }
   } catch { /* --- 损坏草稿恢复为未选，不自动套用预设 --- */ } }
-  if (!allowReferenceUpload && selection.mode === "reference") selection = { mode: "unselected" };
-  if (presetExecution && selection.mode === "preset" && (selection.execution !== presetExecution || selection.executions)) selection = { mode: "unselected" };
   root.innerHTML = `
     <section class="refined-lighting-section" data-lighting-reference aria-label="光影参考图">
       <div class="section-heading"><h2>光影参考图 <span class="optional">可选 · 最多1张</span></h2><span data-lighting-count class="micro-status">0 / 1</span></div>
@@ -185,11 +191,7 @@ export function bindRefinedLightingControls({ root, onChange = () => {}, storage
           ${optionalPreset ? `<button type="button" data-lighting-automatic class="config-refresh-button" aria-label="光影设为自动" hidden>自动</button>` : ""}
         </div>
       </div>
-      <button type="button" data-lighting-toggle class="refined-lighting-picker-trigger" aria-expanded="false">
-        <img data-lighting-selected-preview alt="" hidden /><span data-lighting-selected-name aria-live="polite">选择光影模板</span>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
-      </button>
-      <div data-lighting-grid class="refined-lighting-grid" role="group" aria-label="光影预设" hidden></div>
+      ${templatePickerMarkup("lighting", "光影预设", "选择光影模板")}
       <p data-lighting-error class="refined-render-error" role="status" hidden></p>
     </section>
     <section class="refined-lighting-section" data-lighting-execution-field aria-label="渲染方式" hidden>
@@ -206,6 +208,11 @@ export function bindRefinedLightingControls({ root, onChange = () => {}, storage
     by("[data-lighting-automatic]").setAttribute("aria-label", `光影设为${optionalPresetLabel}`);
   }
   const grid = by("[data-lighting-grid]");
+  const toggle = by("[data-lighting-toggle]");
+  const disclosure = bindTemplateDisclosure({ toggle, grid,
+    onExpandedChange(value) { expanded = value; render(); },
+    beforeToggle() { if (currentPreset() && selectedPreview.failed()) selectedPreview.retry(); },
+  });
   let renderedPresets = null, cardViews = [];
   const selectedPreview = bindPreviewImage(by("[data-lighting-selected-preview]"), renderSelectedLabel);
   const upload = bindUpload({ count: by("[data-lighting-count]"), dropZone: by("[data-lighting-drop]"),
@@ -220,8 +227,12 @@ export function bindRefinedLightingControls({ root, onChange = () => {}, storage
   function ruleIdentity(value) {
     return optionalPreset ? {} : ruleIdentityFor(config, value);
   }
-  function hasPresetRule() { return optionalPreset ? (config.presets || []).length > 0 : config.promptAvailable === true
-    || config.hybridAvailable === true || config.referenceAvailable === true && (config.presetExecutions || []).includes("prompt-and-reference"); }
+  function hasPresetRule() {
+    if (optionalPreset) return (config.presets || []).length > 0;
+    if (presetExecution === "prompt-only") return config.promptAvailable === true;
+    return config.promptAvailable === true || config.hybridAvailable === true
+      || config.referenceAvailable === true && (config.presetExecutions || []).includes("prompt-and-reference");
+  }
   function previewUrl(item) { return `/api/refined-lighting/preview?id=${encodeURIComponent(item.id)}&version=${encodeURIComponent(item.version)}&sha256=${encodeURIComponent(item.sha256)}`; }
   function referenceImages() { return selection.mode === "reference" ? upload.images() : []; }
   function selectedPresets() { return selection.mode === "preset" ? selection.presets || [{ presetId: selection.presetId,
@@ -239,14 +250,14 @@ export function bindRefinedLightingControls({ root, onChange = () => {}, storage
         && item.version === identity.version && item.sha256 === identity.sha256)) ? null
         : "所选光影预设已更新或下架，请打开光影库重新选择";
     }
+    if (!allowReferenceUpload && selection.mode === "unselected") return "请选择光影预设";
     return refinedLightingValidation(selection, config, candidateModels, referenceImages().length);
   }
-  function renderCard({ item, button, name, check, preview }) {
+  function renderCard({ item, button, name, setSelected, preview }) {
     const selected = selectedPresets().some(identity => identity.presetId === item.id
       && identity.version === item.version && identity.sha256 === item.sha256);
     button.disabled = referenceImages().length > 0 || !hasPresetRule();
-    button.setAttribute("aria-pressed", String(selected));
-    check.hidden = !selected;
+    setSelected(selected);
     const error = preview.failed() ? " · 预览失败，点击重试" : "";
     button.title = `${item.name}${error}`;
     name.textContent = `${item.name}${error}`;
@@ -255,18 +266,11 @@ export function bindRefinedLightingControls({ root, onChange = () => {}, storage
     if (renderedPresets !== config.presets) {
       renderedPresets = config.presets;
       cardViews = (config.presets || []).map(item => {
-        const button = root.ownerDocument.createElement("button");
-        button.type = "button"; button.className = "refined-lighting-card";
-        const image = root.ownerDocument.createElement("img");
-        image.alt = ""; image.loading = "lazy";
-        const name = root.ownerDocument.createElement("span");
-        name.className = "refined-lighting-card-label";
-        const check = root.ownerDocument.createElement("span");
-        check.className = "refined-lighting-check"; check.setAttribute("aria-hidden", "true");
+        const card = createTemplateCard(root.ownerDocument);
+        const { button, image } = card;
         const preview = bindPreviewImage(image, () => renderCard(view));
-        const view = { item, button, name, check, preview };
+        const view = { item, ...card, preview };
         preview.setUrl(previewUrl(item));
-        button.append(image, name, check);
         button.addEventListener("click", () => {
           if (!expanded || referenceImages().length || !hasPresetRule()) return;
           const live = (config.presets || []).find(entry => entry.id === item.id && entry.version === item.version && entry.sha256 === item.sha256);
@@ -311,10 +315,8 @@ export function bindRefinedLightingControls({ root, onChange = () => {}, storage
     const locked = referenceImages().length > 0;
     if (locked) expanded = false;
     by("[data-lighting-input]").disabled = !allowReferenceUpload;
-    const toggle = by("[data-lighting-toggle]");
     toggle.disabled = locked;
-    toggle.setAttribute("aria-expanded", String(expanded));
-    grid.hidden = !expanded;
+    disclosure.render(expanded);
     const selectedPreset = currentPreset();
     const preview = by("[data-lighting-selected-preview]");
     preview.hidden = !selectedPreset || selectedPresets().length + leadingSelection.count > 1;
@@ -342,12 +344,12 @@ export function bindRefinedLightingControls({ root, onChange = () => {}, storage
     renderCards();
   }
   function update(value, notify = true) {
-    selection = normalizeRefinedLighting(value);
+    selection = normalizeSelection(value);
     if (selection.mode !== "reference") upload.clear({ notify: false });
     if (storageKey) { try { sessionStorage.setItem(storageKey, JSON.stringify(selection)); } catch { /* --- 存储不可用时保留当前内存选择 --- */ } }
     render(); if (notify) onChange(selection);
   }
-  for (const execution of REFINED_LIGHTING_PRESET_EXECUTIONS) {
+  for (const execution of presetExecution ? [] : REFINED_LIGHTING_PRESET_EXECUTIONS) {
     const button = by(`[data-lighting-execution="${execution}"]`);
     button.addEventListener("click", () => {
       if (selection.mode !== "preset" || !(config.presetExecutions || ["prompt-only"]).includes(execution)) return;
@@ -375,20 +377,9 @@ export function bindRefinedLightingControls({ root, onChange = () => {}, storage
       target.focus({ preventScroll: true });
     });
   }
-  by("[data-lighting-toggle]").addEventListener("click", () => {
-    if (referenceImages().length) return;
-    if (currentPreset() && selectedPreview.failed()) selectedPreview.retry();
-    expanded = !expanded; render();
-  });
   if (optionalPreset) by("[data-lighting-automatic]").addEventListener("click", () => {
     expanded = false; update({ mode: "unselected" });
   });
-  function closeOnEscape(event) {
-    if (event.key !== "Escape" || !expanded) return;
-    event.preventDefault(); expanded = false; render();
-    by("[data-lighting-toggle]").focus({ preventScroll: true });
-  }
-  grid.addEventListener("keydown", closeOnEscape);
   render();
   return {
     value: () => structuredClone(selection), referenceImages, validation,
@@ -397,12 +388,12 @@ export function bindRefinedLightingControls({ root, onChange = () => {}, storage
     setValue(value) {
       const legacy = value && !value.mode && ["preset", "time", "weather", "tone"].some(key => Object.hasOwn(value, key));
       expanded = false;
-      update(legacy ? { mode: "unselected" } : normalizeRefinedLighting(value ?? { mode: "unselected" }), false);
+      update(legacy ? { mode: "unselected" } : value ?? { mode: "unselected" }, false);
     },
     restore(value, images = []) {
-      upload.restore(images, { notify: false });
+      if (allowReferenceUpload) upload.restore(images, { notify: false });
       expanded = false;
-      update(normalizeRefinedLighting(value ?? { mode: "unselected" }));
+      update(value ?? { mode: "unselected" });
     },
     setAvailability(value) { config = value || { available: false, referenceAvailable: false, presets: [] }; render(); },
     setLeadingSelection(value) {

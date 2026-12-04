@@ -1,16 +1,18 @@
 /**
  * [INPUT]: 依赖共享模型多选、结果画廊、人宠预设与共同出图规格、图像上传与合成任务 API
- * [OUTPUT]: 用当前源图状态更新共享上传计数。管理角色、跨模型规格及任务恢复；将已提交角色、素材和实际送模词交给共享回执，支持逐图对比下载及参数复用
+ * [OUTPUT]: 管理角色、跨模型规格、导入成品实测属性及任务恢复。提交角色、原图、请求和实际送模回执，支持逐图对比、下载及参数复用
  * [POS]: public 的人物宠物合成控制器；原渲染参数、配角参考及草稿保留在独立工作区
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { api, fillSelect, formatBytes, readFileAsInput } from "./workbench-utils.js";
 import { readImageDimensions } from "./image-ratio.js";
-import { bindGenerationResults, prepareBrowserImageDownload } from "./generation-results.js?v=17";
+import { bindGenerationResults, prepareBrowserImageDownload } from "./generation-results.js?v=27";
+import { inlineResultFormat } from "./result-receipt.js?v=3";
 import { SCENE_CAST_IMPORT } from "./scene-cast-handoff.js";
 import { mountWorkspaceControls } from "./ai-render-studio-host.js?v=4";
-import { CAST_PRESETS, MAX_SCENE_CAST_PEOPLE, QUALITY_LABELS, sceneCastOutputOptions } from "./scene-cast-presets.js?v=3";
+import { CAST_PRESETS, MAX_SCENE_CAST_PEOPLE, sceneCastOutputOptions } from "./scene-cast-presets.js?v=4";
+import { QUALITY_LABELS } from "./model-capabilities.js";
 import { bindModelMultiSelect } from "./model-multi-select.js";
 
 const nodes = new Map([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
@@ -24,7 +26,7 @@ if (mountWorkspaceControls("sceneCast", settingsPanel, actionPanel)) {
   sidebar.remove();
   document.body.classList.add("scene-cast-integrated");
 } else {
-  void import("./custom-select.js?v=11");
+  void import("./custom-select.js?v=13");
 }
 
 const API = "/api/scene-cast";
@@ -32,8 +34,8 @@ const SESSION = "canvas-lab:scene-cast:job:v1";
 const DEFAULT_POLICY = { accept: ["image/png", "image/jpeg", "image/webp"], maxBytesPerImage: 8 * 1024 * 1024,
   maxTotalBytes: 20 * 1024 * 1024, maxDimension: 4096, maxPixels: 16 * 1024 * 1024 };
 const SOURCE_LABELS = {
-  featureLabel: "原功能", model: "原渲染模型", modelKey: "渲染模型标识", size: "原渲染尺寸", width: "宽度（px）",
-  height: "高度（px）", resolution: "分辨率", quality: "质量", renderStyle: "渲染风格", materialMode: "材质策略",
+  featureLabel: "原功能", model: "原渲染模型", modelKey: "渲染模型标识", size: "原渲染成图尺寸", width: "宽度（px）",
+  height: "高度（px）", resolution: "原请求档位", quality: "原请求质量", renderStyle: "渲染风格", materialMode: "材质策略",
   lightingPreset: "光影", sourcePrompt: "原始补充要求", actualPrompt: "实际送模提示词", promptVersion: "提示词版本",
   promptSha256: "提示词指纹", parameters: "其他渲染参数", workflow: "工作流", jobId: "原任务 ID",
   requestId: "原请求 ID", outputSha256: "原图指纹", origin: "结果来源",
@@ -199,6 +201,18 @@ function imageInputIssue(file) {
   return null;
 }
 
+function sourceRenderWithImageDetails(sourceRender, image) {
+  if (!sourceRender) return null;
+  const { size: _size, width: _width, height: _height, origin, ...parameters } = sourceRender;
+  const { outputFormat: _outputFormat, ...originFields } = origin ?? {};
+  const outputFormat = inlineResultFormat(image?.dataUrl);
+  if (outputFormat) originFields.outputFormat = outputFormat;
+  if (Object.keys(originFields).length) parameters.origin = originFields;
+  const { width, height } = image || {};
+  if (!(width > 0 && height > 0)) return parameters;
+  return { ...parameters, width, height, size: `${width}x${height}` };
+}
+
 async function acceptImage(upload, readFile, sourceRender = null) {
   if (state.running) {
     alertAt("castJobError", "合成任务进行中，请在当前任务结束后更换场景图。");
@@ -219,7 +233,7 @@ async function acceptImage(upload, readFile, sourceRender = null) {
     if (seq !== upload.sequence) return;
     upload.image = { ...input, ...size };
     const isSource = upload === sourceUpload;
-    if (isSource) resetSourceResult(sourceRender ? { ...sourceRender, width: size.width, height: size.height } : null);
+    if (isSource) resetSourceResult(sourceRenderWithImageDetails(sourceRender, upload.image));
     updateUpload(upload);
     if (isSource) renderPreview();
   } catch (error) {
@@ -334,7 +348,7 @@ function applyModels({ resolution, ratio, quality, imageCount } = {}) {
   fillSelect(by("castResolution"), options.resolutionOptions, options.resolution);
   fillSelect(by("castRatio"), options.ratioOptions, options.ratio);
   by("castQualityField").hidden = !options.qualityModelCount;
-  by("castQualityLabel").textContent = options.qualityModelCount && options.qualityModelCount < models.length ? "质量（仅 GPT）" : "生成质量";
+  by("castQualityLabel").textContent = options.qualityModelCount && options.qualityModelCount < models.length ? "质量档（仅 GPT）" : "质量档";
   if (options.qualityModelCount) {
     fillSelect(by("castQuality"), options.qualityOptions, options.quality);
   }
@@ -409,14 +423,13 @@ function castReceiptParameters(request, metadata) {
   const refRoles = (refs.length ? refs.map(referenceLabel) : roles.map(role => REFERENCE_LABELS[role])).filter(Boolean).join("、");
   const refFiles = refs.map(ref => [referenceLabel(ref), ref.fileName,
     ref.width > 0 && ref.height > 0 ? `${ref.width} × ${ref.height}` : null].filter(Boolean).join(" · ")).filter(Boolean).join("\n");
-  const { sourceFileName, sourceWidth, sourceHeight, requestedSize } = metadata;
-  const source = [sourceFileName, sourceWidth > 0 && sourceHeight > 0 ? `${sourceWidth} × ${sourceHeight}` : null].filter(Boolean).join(" · ");
+  const { sourceFileName, sourceWidth, sourceHeight } = metadata;
+  const sourceSize = sourceWidth > 0 && sourceHeight > 0 ? `${sourceWidth} × ${sourceHeight}` : undefined;
   const interaction = { auto: "自动", yes: "互动", no: "不互动" }[cast?.interaction];
-  return [["场景图", source], ["人数", Array.isArray(cast?.people) ? cast.people.length : undefined],
+  return [["场景图", sourceFileName], ["原图尺寸", sourceSize], ["人数", Array.isArray(cast?.people) ? cast.people.length : undefined],
     ["宠物数", Array.isArray(cast?.pets) ? cast.pets.length : undefined], ...roleParameters(cast?.people, "人物", PERSON_TRAITS),
     ...roleParameters(cast?.pets, "宠物", PET_TRAITS), ["互动", interaction], ["参考图用途", refRoles], ["参考图文件", refFiles],
-    ["位置", position], ["动作与要求", direction], ["补充要求", requirements], ["每模型生成张数", imageCount],
-    ["请求尺寸", requestedSize !== request.size ? requestedSize : undefined]];
+    ["位置", position], ["动作与要求", direction], ["补充要求", requirements], ["每模型生成张数", imageCount]];
 }
 
 function resultOutcomes(result) {
@@ -432,11 +445,9 @@ function resultOutcomes(result) {
     const result = output.result;
     const url = imageUrl(result?.images?.[0]?.url);
     if (!url) return { status: "rejected", item, reason: { message: "未取得可展示的合成图。" } };
-    const request = { outputFormat: "png", syncMode: "local-only", provider: "oneapi", size: "", ...result.request,
+    const request = { syncMode: "local-only", ...result.request,
       ...(resultGroupCount > 1 ? { imageCount: resultGroupCount } : {}) };
     const metadata = result.upstream?.metadata || {};
-    const { actualOutputWidth, actualOutputHeight } = metadata;
-    if (actualOutputWidth > 0 && actualOutputHeight > 0) request.size = `${actualOutputWidth}x${actualOutputHeight}`;
     return { status: "fulfilled", item, value: { ...result, request, images: [{ ...result.images[0], url }],
       receiptParameters: castReceiptParameters(request, metadata) } };
   });
@@ -484,7 +495,7 @@ function reuseResultSettings(context) {
   const { saved, request, modelKey, cast, people, pets } = draft;
   const input = saved.submitted?.input;
   state.pendingImport = null;
-  state.sourceRender = request.sourceRender ?? input?.sourceRender ?? null;
+  state.sourceRender = sourceRenderWithImageDetails(request.sourceRender ?? input?.sourceRender, saved.sourceImage);
   state.restoredDirections = { interaction: cast.interaction, position: request.position, action: request.action };
   restoreUpload(sourceUpload, saved.sourceImage);
   by("castPeopleCount").value = String(people.length);
@@ -577,15 +588,17 @@ function acceptJob(job) {
   if (state.running) state.pollTimer = setTimeout(checkJob, 1200);
   else if (job.status === "success") {
     const outcomes = resultOutcomes(job.result);
-    if (!sourceUpload.image) {
-      state.sourceRender = outcomes.find(outcome => outcome.status === "fulfilled")?.value?.request?.sourceRender || null;
-      updateUpload(sourceUpload);
-    }
+    const completed = outcomes.find(outcome => outcome.status === "fulfilled")?.value;
+    const metadata = completed?.upstream?.metadata;
     const original = job.result?.comparisonImage;
     const comparisonImage = imageUrl(original?.dataUrl) ? original : sourceUpload.image;
+    const restoredImage = imageFromComparison(comparisonImage, metadata);
+    if (!sourceUpload.image) {
+      state.sourceRender = sourceRenderWithImageDetails(completed?.request?.sourceRender, restoredImage ?? { width: metadata?.sourceWidth, height: metadata?.sourceHeight });
+      updateUpload(sourceUpload);
+    }
     const submitted = state.submitted?.jobId === job.jobId ? state.submitted : null;
-    const metadata = outcomes.find(outcome => outcome.status === "fulfilled")?.value?.upstream?.metadata;
-    state.reuseJob = { jobId: job.jobId, submitted, sourceImage: submitted?.sourceImage ?? imageFromComparison(comparisonImage, metadata) };
+    state.reuseJob = { jobId: job.jobId, submitted, sourceImage: submitted?.sourceImage ?? restoredImage };
     gallery.showResults(outcomes, { comparisonImage, featureMode: "sceneCast", jobId: job.jobId, reveal: shouldReveal });
   } else {
     state.submitted = state.reuseJob = null;

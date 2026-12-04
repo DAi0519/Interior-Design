@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖room-renovation 的旧房/空房模式判定、 image-ratio.js，接收公开模型能力、功能模式、参考图、Seedream 5.0 Pro 全景自定义尺寸、Flux 1K/2K 原生档与 2K→4K/6K 后置超分档及当前尺寸选择
- * [OUTPUT]: 对外提供主工作台、Beta 与服务端共用的功能尺寸合并、过滤禁用档位、全景目标像素标签和模型准入、Flux后置KS目录文案/身份冻结及真实2K输入限制预检、参考图主题与数量及单图校验、全景原尺寸与精模/光影转换双图1K/2K隔离和最终尺寸摘要
+ * [OUTPUT]: 提供共享质量档词表、主工作台与 Beta 及服务端共用的尺寸规则、模型准入、后置 KS 预检、参考图校验和最终尺寸摘要
  * [POS]: public 的模型能力解释层，隔离 DOM 与模型能力差异，统一分析图的单底图、双参考图和服务版本准入
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -8,6 +8,8 @@
 import { refinedReferenceModel, refinedFluxDimensions } from "./refined-flux-reference.js";
 import { isEmptyRoomDesign } from "./room-renovation.js";
 import { nearestSupportedRatio, sourceAspectLabel } from "./image-ratio.js";
+
+export const QUALITY_LABELS = Object.freeze({ auto: "自动", low: "低", medium: "中", high: "高", xhigh: "极高", max: "最高" });
 
 export function generationFeatureUnavailableReason(featureMode, supportedModes, models = []) {
   if (featureMode === "analysisDiagram" && (!Array.isArray(supportedModes) || !supportedModes.includes(featureMode))) return "当前服务尚未加载分析图，请重新启动工作台";

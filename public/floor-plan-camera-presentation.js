@@ -1,11 +1,11 @@
 /**
  * [INPUT]: 依赖机位渲染状态、原生成资格校验、逐图任务回执、共享成图卡片与画廊、图片预览和归档控制器
- * [OUTPUT]: 发布上传预览和机位读数，提供生成阻断原因及含机位、推理、风格和完整提示词的逐图卡片，支持下载、归档和复用
+ * [OUTPUT]: 发布上传预览和机位读数，提供生成阻断原因及含机位、推理、实测像素、请求规格和实际送模词的逐图卡片，支持下载、归档和复用
  * [POS]: public 的平面图机位呈现桥接，共用工作台和首页输入区的生成门槛
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import { CAMERA_DEFAULT_FOV, CAMERA_FOV_LIMITS, equivalentFocalLengthMm } from './floor-plan-camera-geometry.js?v=12';
-import { createImageResultCard, resultOutputSpecs, showResultGallery, submittedImagePrompt } from './result-receipt.js';
+import { CAMERA_DEFAULT_FOV, CAMERA_FOV_LIMITS, equivalentFocalLengthMm } from './floor-plan-camera-geometry.js?v=14';
+import { createImageResultCard, resultOutputSpecs, showResultGallery, submittedImagePrompt } from './result-receipt.js?v=3';
 
 export const CAMERA_COMPLEXITY_LABELS = { low: '低', medium: '中', high: '高' };
 
@@ -90,13 +90,13 @@ function cameraResultIcon(doc, name) {
   return icon;
 }
 
-function cameraResultParameters(result, batch, specs, prompt) {
-  const { actual = {} } = result;
+function cameraResultParameters(result, batch, prompt) {
+  const { actual = {}, request = {}, source = batch.source } = result;
   const camera = result.camera || actual.camera || batch.camera;
   const agent = result.agent || batch.agent;
   const style = result.styleTemplate || batch.styleTemplate;
   const direct = (result.generationMode || batch.generationMode) === 'direct';
-  const requestedSize = /^\s*(\d+)\s*[x×]\s*(\d+)\s*$/i.exec(actual.requestedSize || result.request?.size || '')?.slice(1).join(' × ');
+  const requestedSize = /^\s*(\d+)\s*[x×]\s*(\d+)\s*$/i.exec(actual.requestedSize || request.size || '')?.slice(1).join(' × ');
   const angle = value => Number.isFinite(value) ? `${Math.round(value)}°` : undefined;
   const option = value => typeof value === 'boolean' ? (value ? '开启' : '关闭') : undefined;
   const reference = actual.referenceImageRole === 'camera-annotated-plan' ? '机位图参考'
@@ -104,7 +104,7 @@ function cameraResultParameters(result, batch, specs, prompt) {
   const visibility = { 'estimated-wall-occlusion': '墙体遮挡估算', 'angle-only': '镜头开角' }[actual.visibilityMode];
   const requirements = result.userRequirements ?? batch.userRequirements;
   return [
-    ['平面原图', result.source?.fileName || batch.source?.fileName],
+    ['平面原图', source?.fileName], ['原图尺寸', source?.width > 0 && source?.height > 0 ? `${source.width} × ${source.height}` : undefined],
     ['生成模式', direct ? '提示词直出' : agent && '空间推理'],
     ['空间推理', agent?.label], ['风格', style?.name ?? (!direct && agent?.label ? '智能默认' : undefined)],
     ['风格版本', style?.version], ['参考方式', reference],
@@ -116,7 +116,8 @@ function cameraResultParameters(result, batch, specs, prompt) {
     ['取景外框', option(camera?.showFrame)], ['按机位裁切', option(camera?.cropToView)],
     ['前景裁切', Number.isFinite(result.foregroundCrop) ? `${result.foregroundCrop}%` : undefined],
     ['可见范围', visibility], ['生图思考强度', CAMERA_COMPLEXITY_LABELS[result.requestedComplexity]],
-    ['请求尺寸', requestedSize !== specs.size ? requestedSize : undefined],
+    ['请求尺寸', requestedSize], ['请求档位', request.resolution ?? actual.outputResolution],
+    ['请求格式', (request.outputFormat ?? actual.outputFormat)?.toUpperCase()], ['请求质量', request.quality ?? actual.quality],
     ['出图张数', batch.imageCount], ['提示词版本', result.prompt?.version ?? batch.prompt?.version],
     ['空间要求', requirements !== prompt ? requirements : undefined],
     ['模型理解的镜头内容', result.viewSummary ?? batch.viewSummary],
@@ -193,8 +194,8 @@ export function renderCameraResultCards(gallery, items, {
     const prompt = submittedImagePrompt(result) ?? submittedImagePrompt(batchResult);
     const duration = Number.isFinite(result.durationMs) ? `${(result.durationMs / 1000).toFixed(1)} 秒` : null;
     const specs = resultOutputSpecs(result);
-    const card = createImageResultCard(doc, { media, title: label, modelLabel, duration, actions, prompt, specs,
-      parameters: cameraResultParameters(result, batchResult, specs, prompt) });
+    const card = createImageResultCard(doc, { media, title: label, modelLabel, duration, actions, prompt, specs, measureImage: image,
+      parameters: cameraResultParameters(result, batchResult, prompt) });
     return { card, image, archive, receipt: result.sync, reuse };
   });
   showResultGallery(gallery, cards.map(({ card }) => card));

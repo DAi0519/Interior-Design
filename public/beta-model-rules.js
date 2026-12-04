@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 model-capabilities 的按功能、全景准入及精模Flux双图尺寸合同、共享多角度尺寸、公开模型目录与 Beta 当前功能/尺寸选择
- * [OUTPUT]: 提供包含人宠合成等任务的功能目录与旧进程门禁、逐样本后置KS预检、目录驱动的分辨率、全景逐模型目标像素与R5_4原尺寸
+ * [OUTPUT]: 提供包含家具宣传图和人宠合成的任务目录与旧进程门禁、逐样本后置KS预检、目录驱动的分辨率及全景输出规格
  * [POS]: public 的 Beta 功能与模型纯规则层，供页面编排、持久配置和测试复用，不读取 DOM 或图片正文
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -11,6 +11,7 @@ import { planMultiAngleImage } from "./image-multi-angle-geometry.js";
 export const BETA_FEATURE_COPY = Object.freeze({
   housePlanLayout: { label: "户型平面布局", prompt: "补充需求（可选）", source: "户型原图" },
   floorPlanCamera: { label: "平面图机位渲染", prompt: "补充要求（可选）", source: "平面图" },
+  furnitureShowcase: { label: "家具宣传图", prompt: "补充要求（可选）", source: "家具照片", keywords: "单品 商品 家具 摄影 产品" },
   sceneCast: { label: "添加人物/宠物", prompt: "补充要求（可选）", source: "场景图", keywords: "人宠 合成 加人 加宠物" },
   whiteModel: { label: "白模渲染", prompt: "补充要求（可选）", source: "白模图" },
   emptyRoom: { label: "空房设计", prompt: "补充要求（可选）", source: "空房图" },
@@ -29,7 +30,7 @@ export const BETA_FEATURE_COPY = Object.freeze({
 
 export function betaFeatureUnavailableReason(featureMode, config) {
   if (featureMode === "free" && !config?.freeSharedPrompt) return "当前服务尚未加载自由生图整批提示词，请更新工作台服务后刷新";
-  return ["housePlanLayout", "floorPlanCamera", "roomRenovation", "textureEnhancement", "imageMultiAngle", "sceneCast"].includes(featureMode) && !config?.features?.includes(featureMode)
+  return ["housePlanLayout", "floorPlanCamera", "roomRenovation", "textureEnhancement", "imageMultiAngle", "sceneCast", "furnitureShowcase"].includes(featureMode) && !config?.features?.includes(featureMode)
     ? `当前服务尚未加载 Beta ${BETA_FEATURE_COPY[featureMode].label}，请更新工作台服务后刷新` : null;
 }
 

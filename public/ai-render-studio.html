@@ -1,6 +1,6 @@
 <!--
-  [INPUT]: 依赖AI渲染台编排、嵌入结果面、共享图内下载及上传控件、工作台参数/结果/START和生图反馈样式及后台任务/归档接口，复用 Canvas Action Display 字形子集
-  [OUTPUT]: 模型图、光影、精细控光、出图设置和补充要求复用共享分区； 提供可挂接的参数/START、可套用共享删除角标的模型图上传入口、共享结果画廊、光影与渲染风格、精细控光
+  [INPUT]: 依赖AI渲染台编排、嵌入结果面、共享画布工具栏、图内下载及上传控件、工作台出图参数/结果/START和生图反馈样式及后台任务/归档接口，复用 Canvas Action Display 字形子集
+  [OUTPUT]: 模型图、光影、精细控光、渲染风格、出图参数和补充要求复用共享分区；提供可挂接的参数/START、共享结果画廊、光影与渲染风格、带底部图标工具栏的精细控光
   [POS]: public 的AI渲染台同源嵌入入口，不新增独立导航或替换现有功能目录
   [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -11,18 +11,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="data:," />
     <link rel="preload" href="/canvas-action-display.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/styles.css?v=14" />
+    <link rel="stylesheet" href="/styles.css?v=19" />
     <link rel="stylesheet" href="/result.css?v=27" />
     <link rel="stylesheet" href="/theme.css?v=41" />
     <link rel="stylesheet" href="/config-refresh-button.css?v=5" />
     <link rel="stylesheet" href="/custom-select.css?v=19" />
     <link rel="stylesheet" href="/refined-lighting-controls.css?v=7" />
-    <link rel="stylesheet" href="/image-relight.css?v=3" />
+    <link rel="stylesheet" href="/image-relight.css?v=4" />
     <link rel="stylesheet" href="/generation-actions.css?v=18" />
-    <link rel="stylesheet" href="/ai-render-studio.css?v=15" />
+    <link rel="stylesheet" href="/ai-render-studio.css?v=17" />
     <link rel="stylesheet" href="/result-image-download.css?v=2" />
     <link rel="stylesheet" href="/generation-feedback.css?v=4" />
     <link rel="stylesheet" href="/raycast-accent.css?v=45" />
+    <link rel="stylesheet" href="/canvas-toolbar.css?v=2" />
     <title>Canvas Lab · AI渲染台</title>
   </head>
   <body class="studio-page">
@@ -53,11 +54,14 @@
             <button id="studioAdvancedToggle" class="studio-advanced-toggle" type="button" aria-expanded="false" aria-controls="studioAdvancedPanel"><span>精细控光</span><span id="studioLightCount" class="micro-status"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg></button>
             <div id="studioAdvancedPanel" hidden></div>
           </section>
-          <section class="panel-section" aria-labelledby="studioOutputTitle">
-            <div class="section-heading"><h2 id="studioOutputTitle">出图设置</h2></div>
-            <div class="studio-output-fields">
-              <label class="field" for="studioRenderStyle"><span>渲染风格</span><select id="studioRenderStyle" aria-label="渲染风格"><option value="photoreal">写实摄影</option><option value="soft">柔和表现</option><option value="cinematic">电影质感</option><option value="film">胶片质感</option></select></label>
-              <label class="field" for="studioImageCount" id="studioImageCountField" hidden><span>生成张数</span><select id="studioImageCount" aria-label="生成张数"><option value="1">1 张</option><option value="2">2 张</option><option value="3">3 张</option><option value="4">4 张</option></select></label>
+          <section class="panel-section" aria-labelledby="studioRenderStyleTitle">
+            <div class="section-heading"><h2 id="studioRenderStyleTitle"><label for="studioRenderStyle">渲染风格</label></h2></div>
+            <div class="field"><select id="studioRenderStyle" aria-label="渲染风格"><option value="photoreal">写实摄影</option><option value="soft">柔和表现</option><option value="cinematic">电影质感</option><option value="film">胶片质感</option></select></div>
+          </section>
+          <section id="studioOutputSection" class="panel-section output-parameters" aria-labelledby="studioOutputTitle" hidden>
+            <div class="section-heading"><h2 id="studioOutputTitle">出图参数</h2></div>
+            <div id="studioOutputFields" class="output-parameter-fields">
+              <label id="studioImageCountField" class="field" data-output-parameter="count" for="studioImageCount" hidden><span>张数</span><select id="studioImageCount" aria-label="张数"><option value="1">1 张</option><option value="2">2 张</option><option value="3">3 张</option><option value="4">4 张</option></select></label>
             </div>
           </section>
           <section class="panel-section studio-prompt-section" aria-labelledby="studioPromptTitle">
@@ -75,6 +79,6 @@
       <div id="studioLighting" class="studio-lighting"></div>
     </main>
     <div id="studioToast" class="studio-toast" role="status" aria-live="polite" hidden></div>
-    <script type="module" src="/ai-render-studio.js?v=20"></script>
+    <script type="module" src="/ai-render-studio.js?v=27"></script>
   </body>
 </html>

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖house-plan-annotation共享标注绘制、共享api/下拉、主布局配置、Beta样本ID/轻量预览及Run ID工具
- * [OUTPUT]: 提供同位刷新、忙碌和配置错误反馈；提供共享下拉空间类型/自定义名称与紧凑分组工具栏；提供逐样本主卧/空间框选、独立草稿、Prompt版本/Agent选择及样本×模型批次
+ * [OUTPUT]: 提供同位刷新、忙碌和配置错误反馈、紧凑空间工具栏；提供逐样本主卧/空间框选、按需主卧提示与无障碍标注摘要、独立草稿、Prompt版本/Agent选择及样本×模型批次
  * [POS]: public 的Beta户型布局配置控制器，复用原Beta面板与样本库，不持有图片正文
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -94,8 +94,12 @@ export function createBetaHousePlanConfiguration({ getState, sampleLibrary, fill
       }
       $('housePlanAnnotationUndo').disabled = !history.length;
       $('housePlanAnnotationClear').disabled = !annotations.length;
-      $('housePlanAnnotationSave').disabled = !annotations.some(box => box.label === '主卧');
-      $('housePlanAnnotationHint').textContent = annotations.length ? `已标注 ${annotations.map(box => box.label).join('、')}` : '先拖动框选主卧，可继续标注其他空间';
+      const canSave = annotations.some(box => box.label === '主卧');
+      $('housePlanAnnotationSave').disabled = !canSave;
+      const hint = $('housePlanAnnotationHint');
+      hint.classList.toggle('visually-hidden', canSave);
+      const text = canSave ? `已标注 ${annotations.map(box => box.label).join('、')}` : '请先标注主卧';
+      if (hint.textContent !== text) hint.textContent = text;
     }
     canvas.onpointerdown = event => { if (event.button !== 0 || drag) return; const label = !annotations.length ? '主卧' : ($('housePlanSpace').value === 'custom' ? $('housePlanCustomSpace').value.trim() : $('housePlanSpace').value);
       if (!label) return; canvas.setPointerCapture(event.pointerId); drag = { id: event.pointerId, start: point(event), end: point(event), label }; draw(); };

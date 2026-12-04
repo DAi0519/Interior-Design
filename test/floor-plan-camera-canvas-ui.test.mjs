@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享相机几何和平面图机位 UI 夹具模拟指针、键盘、墙线与上传
- * [OUTPUT]: 验证机位画布几何、拖拽与取景操作、墙线标注、原图替换和相机参数准入
+ * [OUTPUT]: 验证机位画布几何、拖拽与取景距离默认与限位、墙线标注、原图替换和相机参数准入
  * [POS]: test 的平面图机位画布前端回归，与任务流程测试共用内存 DOM 夹具
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -32,6 +32,19 @@ test('长宽图朝向使用图像像素比例，正交视角与归一化指针�
   assert.deepEqual(geometry.imagePoint(-20, 900, { left: 10, top: 20, width: 600, height: 300 }), { x: 0, y: 1 });
 });
 
+test('默认远边沿中轴保持原图短边 20%，缩放和改变开角均不会改变比例', () => {
+  for (const [width, height] of [[1600, 1000], [500, 800]]) {
+    for (const fov of [35, 50, 100]) {
+      const guide = geometry.cameraGuide({ x: .5, y: .5, heading: 0, fov }, width, height);
+      const expectedDistance = Math.min(width, height) * .2;
+      assert.equal(guide.depth, .2);
+      assert.ok(Math.abs(guide.origin.y - guide.left.y - expectedDistance) < 1e-9);
+      assert.ok(Math.abs(guide.origin.y - guide.right.y - expectedDistance) < 1e-9);
+      assert.ok(guide.target.y > guide.left.y, '中轴手柄留在虚线远边以内');
+    }
+  }
+});
+
 test('图上按拖摆放并转向，拖机身保持按下偏移，手柄调整后只提交一次', async () => {
   let camera;
   const f = await fixture({ respond: async call => {
@@ -60,7 +73,8 @@ test('图上按拖摆放并转向，拖机身保持按下偏移，手柄调整�
   await f.click('generate'); assert.equal(f.posts().length, 1);
   assert.deepEqual(f.posts()[0].body.camera, { x: .375, y: .5, heading: 0, fov: 75, height: 1.5 });
   assert.deepEqual(f.posts()[0].body.modelSelections, [{ key: 'gptImage26Sunburst' }]); assert.equal(f.posts()[0].body.resolution, '4K');
-  assert.equal(f.resultSpecs(), '2048 × 1152 · PNG');
+  await f.loadResultImage();
+  assert.equal(f.resultSpecs(), '16:9 · 2048 × 1152 · PNG');
   await f.input('heading', 180);
   assert.equal(f.posts().length, 1, '调整机位不得触发生图');
 });
@@ -78,10 +92,14 @@ test('每次上传只读取一份共用墙线，用原图尺寸绘制标注并�
   } });
   await f.upload(input);
   assert.equal(f.node('showPreview'), undefined);
+  assert.equal(f.node('drawingStatus').hidden, false);
+  assert.equal(f.node('drawingStatus').textContent, '请在图上放置相机');
   assert.equal(f.node('visibilityLegend').hidden, true); assert.equal(f.node('canvas').attributes.get('aria-describedby'), 'drawingHint');
   const drawCalls = () => f.drawing.slice(f.drawing.findLastIndex(call => call.name === 'clearRect'));
   await f.click('placeCenter');
   const clipped = drawCalls(), operations = clipped.map(call => call.name);
+  assert.equal(f.node('drawingStatus').hidden, true);
+  assert.match(f.node('drawingHint').textContent, /方向键移动/);
   assert.equal(f.node('visibilityLegend').hidden, false);
   assert.equal(f.node('canvas').attributes.get('aria-describedby'), 'drawingHint visibilityLegend');
   assert.equal(f.node('visibilityKey').hidden, false);
@@ -127,17 +145,27 @@ test('拖外框远边可独立伸缩，触屏拉回后仍冻结相同的机位�
   await pointer('pointermove', farEdge.x);
   await pointer('pointerup', farEdge.x);
   assert.deepEqual(currentCamera(), original);
-  await drag(f, farEdge, { x: farEdge.x + 84, y: farEdge.y + 30 });
+  await drag(f, farEdge, { x: farEdge.x + 36, y: farEdge.y + 30 });
   const expanded = currentCamera();
-  assert.ok(Math.abs(expanded.guideDepth - first.depth - .28) < .0001);
+  assert.ok(Math.abs(expanded.guideDepth - first.depth - .12) < .0001);
   assert.deepEqual({ ...original, guideDepth: expanded.guideDepth }, expanded);
-  assert.ok(canvasGuide(expanded).viewFrame.right > first.viewFrame.right + 83);
+  assert.ok(canvasGuide(expanded).viewFrame.right > first.viewFrame.right + 35);
   const { depthHandle } = canvasGuide(expanded);
   await drag(f, depthHandle, { x: depthHandle.x - 42, y: depthHandle.y }, 'touch');
   assert.ok(Math.abs(currentCamera().guideDepth - expanded.guideDepth + .14) < .0001);
   await f.key('PageUp');
   assert.ok(Math.abs(currentCamera().guideDepth - expanded.guideDepth + .09) < .0001);
+  const handle = canvasGuide(currentCamera()).depthHandle;
+  await drag(f, handle, { x: handle.x + 300, y: handle.y }, 'touch');
+  assert.equal(currentCamera().guideDepth, .35);
+  await f.key('PageUp');
+  assert.equal(currentCamera().guideDepth, .35);
+  const farHandle = canvasGuide(currentCamera()).depthHandle;
+  await drag(f, farHandle, { x: farHandle.x - 300, y: farHandle.y });
+  assert.equal(currentCamera().guideDepth, .05);
+  await f.key('PageDown');
   const finalPose = currentCamera();
+  assert.deepEqual(finalPose, { ...original, guideDepth: .05 });
   assert.equal(f.posts().length, 0);
   await f.click('generate');
   assert.deepEqual(f.posts()[0].body.camera, { ...finalPose, height: 1.5 });

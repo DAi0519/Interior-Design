@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖房型/家具控制器写入的 selected 状态与空房输入 DOM
- * [OUTPUT]: 对外提供空房类型/家具三列按钮、其他输入、可读的银灰必填标识与交互样式
+ * [OUTPUT]: 提供空房类型与家具三列按钮、其他输入、银灰必填标识与已选房型的文字焦点提示
  * [POS]: public 的空房房间类型增量视觉层，遵循生图工作台中性按钮与深色选中规则
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -45,6 +45,7 @@
   outline: 2px solid rgb(23 24 26 / 24%);
   outline-offset: 2px;
 }
+.room-type-option.selected:focus-visible { outline: none; -webkit-text-stroke: .5px currentColor; }
 
 .room-type-option.selected {
   background: var(--mist);

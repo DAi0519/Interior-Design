@@ -45,9 +45,17 @@ test("超宽画幅按真实2K中间图提前阻断KS，原生2K不降档或替�
   const native = adaptGenerationInputForModel({ ...input, resolution: "2K" }, model, { featureMode: "whiteModel", sourceImage: source });
   assert.equal(native.resolution, "2K");
   assert.equal("postUpscaleWorkflowKey" in native, false);
-  const controls = bindGenerationSizeControls({ elements: { resolutionSelect: { value: "6K" } },
+  const elements = { resolutionSelect: { value: "6K" }, ratioSelect: { value: "source-aspect" },
+    exactSize: {}, emptyModel: {}, emptySize: {}, outputSizeIssue: { hidden: true } };
+  const controls = bindGenerationSizeControls({ elements,
     getContext: () => ({ featureMode: "whiteModel", model, sourceImage: source }) });
   assert.match(controls.unavailableReason(), /384–3200/);
+  controls.renderSummary();
+  assert.match(elements.outputSizeIssue.textContent, /384–3200/);
+  assert.equal(elements.outputSizeIssue.hidden, false);
+  elements.resolutionSelect.value = "2K";
+  controls.renderSummary();
+  assert.deepEqual(elements.outputSizeIssue, { hidden: true, textContent: "" });
 });
 
 test("旧运行目录缺少后置身份时明确要求更新，不把旧攸行菜单写成KS", () => {

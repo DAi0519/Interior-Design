@@ -6,7 +6,10 @@
  */
 
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import test from "node:test";
+import sharp from "sharp";
 
 import {
   benchmarkBaseConfigFromEnv,
@@ -658,16 +661,20 @@ test("正式执行前按飞书实时选项校验全部状态与实验类型", as
 
 test("横评宽表参考图与改名模型上传到既有附件列", async () => {
   let uploadArgs;
-  const run = async (_config, args) => {
+  let uploadBytes;
+  const run = async (_config, args, { cwd } = {}) => {
     if (args.includes("+field-list")) {
+      const table = args[args.indexOf("--table-id") + 1];
       return {
         data: {
-          fields: [{ id: "fld-reference", name: "白模参考图" }, { id: "fld-seedream-old", name: "Seedream 5.0" }],
+          fields: table === "results" ? [{ id: "fld-result", name: "生成结果图" }]
+            : [{ id: "fld-reference", name: "白模参考图" }, { id: "fld-seedream-old", name: "Seedream 5.0" }],
         },
         ok: true,
       };
     }
     uploadArgs = args;
+    uploadBytes = await readFile(join(cwd, args[args.indexOf("--file") + 1]));
     return { data: { attachments: {} }, ok: true };
   };
   const store = createBenchmarkBaseStore(config, { run });
@@ -681,6 +688,15 @@ test("横评宽表参考图与改名模型上传到既有附件列", async () =>
   assert.equal(uploadArgs[uploadArgs.indexOf("--record-id") + 1], "rec-compare");
   assert.equal(uploadArgs[uploadArgs.indexOf("--field-id") + 1], "fld-reference");
   assert.equal(uploadArgs[uploadArgs.indexOf("--file") + 1], "reference.png");
-  await store.uploadComparisonImage("rec-compare", "Seedream 5.0 Lite", { url: "data:image/png;base64,aQ==" }, "png");
+  const bytes = await sharp({ create: { width: 8, height: 6, channels: 3, background: "black" } }).jpeg().toBuffer();
+  const artifact = { bytes, type: "image/jpeg" };
+  await store.uploadComparisonImage("rec-compare", "Seedream 5.0 Lite", artifact);
   assert.equal(uploadArgs[uploadArgs.indexOf("--field-id") + 1], "fld-seedream-old");
+  assert.equal(uploadArgs[uploadArgs.indexOf("--file") + 1], "result.jpg");
+  assert.deepEqual(uploadBytes, bytes);
+
+  await store.uploadResultImage("rec-result", artifact);
+  assert.equal(uploadArgs[uploadArgs.indexOf("--field-id") + 1], "fld-result");
+  assert.equal(uploadArgs[uploadArgs.indexOf("--file") + 1], "result.jpg");
+  assert.deepEqual(uploadBytes, bytes);
 });

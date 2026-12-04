@@ -5,7 +5,7 @@
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-import { bindSearchableChoice } from "./model-multi-select.js?v=5";
+import { bindSearchableChoice } from "./model-multi-select.js?v=7";
 import { createBetaRunId } from "./beta-run-id.js?v=2";
 
 export const BETA_UPSCALE_WORKFLOW_KEYS = Object.freeze([

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test、sharp、真实任务准入与设计编排、可注入的 Agent/生图/归档边界
- * [OUTPUT]: 校验空房标注图序、多种形状、用途与要求、改动隔离缓存、原图归档、旋转后几何和错误准入
+ * [OUTPUT]: 校验空房无编号导引、独立文字和形状关联、颜色分组、逐笔粗细与交叠像素、用途与要求、图序、缓存、归档和错误准入
  * [POS]: test 的空房画板服务端合同测试，全部生成调用使用替身
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -11,12 +11,13 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import sharp from "sharp";
-import { emptyRoomAnnotationColor, EMPTY_ROOM_ANNOTATION_STYLE } from "../public/empty-room-annotation.js";
+import { emptyRoomAnnotationColor, hitMark, EMPTY_ROOM_ANNOTATION_LIMITS, EMPTY_ROOM_ANNOTATION_STYLE,
+  EMPTY_ROOM_BRUSH_COLORS, EMPTY_ROOM_BRUSH_WIDTH } from "../public/empty-room-annotation-drawing.js";
 import { appendEmptyRoomAnnotationInstructions, emptyRoomAnnotationAgentInstructions,
   normalizeEmptyRoomAnnotations, prepareEmptyRoomAnnotationGuide } from "../src/empty-room-annotations.mjs";
 import { createGenerationJobApiHandler, supportedGenerationFeatureCapabilities } from "../src/generation-job-api.mjs";
 import { decodeImageDataUrl, DEFAULT_MAX_IMAGE_BASE64_BYTES } from "../src/image-artifact.mjs";
-import { syncGenerationToLark, workbenchArchiveScope } from "../src/lark-sync.mjs";
+import { buildRecordFields, syncGenerationToLark, workbenchArchiveScope } from "../src/lark-sync.mjs";
 import { buildPromptGenerationRequest } from "../src/oneapi-client.mjs";
 import { normalizeReferenceImages } from "../src/reference-image.mjs";
 import { createAsyncTtlCache } from "../src/runtime-cache.mjs";
@@ -27,6 +28,16 @@ const mark = {
   points: [{ x: 0.25, y: 0.2 }, { x: 0.8, y: 0.8 }],
   label: "此处靠墙摆放矮柜",
 };
+const brushGroup = {
+  kind: "freehand", color: "blue", name: "窗两侧的墙面", label: "使用耐擦洗的米白涂料",
+  strokes: [
+    [{ x: 0.12, y: 0.22 }, { x: 0.26, y: 0.22 }],
+    [{ x: 0.65, y: 0.78 }, { x: 0.85, y: 0.78 }],
+  ],
+};
+const brushDab = { x: 0.5, y: 0.45 };
+const variedBrushGroup = { ...brushGroup, strokeWidths: [EMPTY_ROOM_BRUSH_WIDTH.min, EMPTY_ROOM_BRUSH_WIDTH.max] };
+const textNote = { kind: "text", points: [{ x: 0.2535, y: 0.24 }], label: "窗边放 <矮柜> & 只保留一盏台灯\n台面用胡桃木" };
 
 async function referenceImage({ orientation, background = "#444444" } = {}) {
   const image = sharp({ create: { width: 96, height: 64, channels: 3, background } });
@@ -67,7 +78,7 @@ test("有标注的智能默认正确发送双图，说明改动单独刷新缓�
   const result = await executeWhiteModelWorkflow(input, services);
   assert.deepEqual(result.emptyRoomAnnotations, [mark]);
   assert.equal(result.request.emptyRoomAnnotationGuide.usedForImageGeneration, true);
-  assert.equal(result.request.emptyRoomAnnotationGuide.version, 2);
+  assert.equal(result.request.emptyRoomAnnotationGuide.version, 7);
   assert.equal(result.promptAgent.inputImageCount, 2);
   const [original, guide] = prompts[0].imageUrls;
   assert.equal(original, source.dataUrl);
@@ -130,6 +141,57 @@ test("有标注的智能默认正确发送双图，说明改动单独刷新缓�
   assert.equal(updated.request.emptyRoomAnnotationGuide.sha256, result.request.emptyRoomAnnotationGuide.sha256);
   assert.equal(updated.promptAgent.reused, false);
   assert.equal(prompts.length, 3);
+
+  const groupedInput = { ...input, emptyRoomAnnotations: [brushGroup] };
+  const grouped = await executeWhiteModelWorkflow(groupedInput, services);
+  assert.deepEqual(grouped.emptyRoomAnnotations, [brushGroup]);
+  assert.deepEqual(archives.at(-1).workflow.emptyRoomAnnotations, [brushGroup]);
+  assert.match(prompts.at(-1).userPrompt, /^- blue painted group at separate stroke bounds/m);
+  assert.equal((await executeWhiteModelWorkflow(groupedInput, services)).promptAgent.reused, true);
+  const recolored = await executeWhiteModelWorkflow({ ...groupedInput,
+    emptyRoomAnnotations: [{ ...brushGroup, color: "teal" }] }, services);
+  assert.equal(recolored.promptAgent.reused, false);
+  assert.notEqual(recolored.request.emptyRoomAnnotationGuide.sha256, grouped.request.emptyRoomAnnotationGuide.sha256);
+
+  const variedInput = { ...groupedInput, emptyRoomAnnotations: [variedBrushGroup] };
+  const varied = await executeWhiteModelWorkflow({ ...variedInput, modelKey: "aiTextureEnhancement" }, services);
+  const variedArchive = buildRecordFields({ ...archives.at(-1), actualSize: "96x64", actualOutputFormat: "png" });
+  assert.equal(varied.promptAgent.reused, false);
+  assert.notEqual(varied.request.emptyRoomAnnotationGuide.sha256, grouped.request.emptyRoomAnnotationGuide.sha256);
+  assert.deepEqual(varied.emptyRoomAnnotations, [variedBrushGroup]);
+  assert.deepEqual(JSON.parse(variedArchive["生成参数"]).workflow.emptyRoomAnnotations, [variedBrushGroup]);
+  for (const prompt of [prompts.at(-1).userPrompt, varied.finalPrompt, variedArchive["最终 Prompt"]]) {
+    assert.match(prompt, /\(26%, 22%\) \(brush diameter 1% of image short edge\)/);
+    assert.match(prompt, /\(85%, 78%\) \(brush diameter 9% of image short edge\)/);
+    assert.match(prompt, /使用耐擦洗的米白涂料/);
+  }
+
+  const dottedMark = { ...brushGroup, strokes: [[brushDab], ...brushGroup.strokes] };
+  const dotted = await executeWhiteModelWorkflow({ ...groupedInput, emptyRoomAnnotations: [dottedMark] }, services);
+  const dottedArchive = buildRecordFields({ ...archives.at(-1), actualSize: "96x64", actualOutputFormat: "png" });
+  assert.deepEqual(dotted.emptyRoomAnnotations, [dottedMark]);
+  assert.deepEqual(JSON.parse(dottedArchive["生成参数"]).workflow.emptyRoomAnnotations, [dottedMark]);
+  for (const prompt of [prompts.at(-1).userPrompt, dotted.finalPrompt, dottedArchive["最终 Prompt"]]) {
+    assert.match(prompt, /dab at \(50%, 45%\), stroke bounds \(12%, 22%\)–\(26%, 22%\)/);
+  }
+
+  const withText = await executeWhiteModelWorkflow({ ...input, emptyRoomAnnotations: [textNote, mark] }, services);
+  assert.deepEqual(withText.emptyRoomAnnotations, [textNote, mark]);
+  assert.deepEqual(archives.at(-1).workflow.emptyRoomAnnotations, [textNote, mark]);
+  assert.deepEqual(generated.at(-1).images.map(image => image.image_url), prompts.at(-1).imageUrls);
+  const textPrompt = JSON.parse(withText.finalPrompt).layout_annotation_requirements;
+  for (const prompt of [prompts.at(-1).userPrompt, textPrompt]) {
+    assert.match(prompt, /pale yellow text notes/);
+    assert.match(prompt, /^- Text note at \(25\.35%, 24%\)/m);
+    assert.ok(prompt.includes(JSON.stringify(textNote.label)));
+    assert.match(prompt, /^- teal rectangle within \(25%, 20%\) to \(80%, 80%\)/m);
+    assert.doesNotMatch(prompt, /numbered|^\d+\. /m);
+    assert.match(prompt, /Keep the note’s lettering and background out of the final room image/);
+  }
+  const textFlux = await executeWhiteModelWorkflow({ ...input, modelKey: "aiTextureEnhancement", emptyRoomAnnotations: [textNote] }, services);
+  assert.equal(textFlux.request.emptyRoomAnnotationGuide.version, 7);
+  assert.deepEqual(generated.at(-1).images.map(image => image.image_url), [source.dataUrl]);
+  assert.match(JSON.parse(textFlux.finalPrompt).layout_annotation_requirements, /^- Text note at \(25\.35%, 24%\)/m);
 });
 
 test("导引图与已正向处理的原图对齐，保留上传原件给归档", async () => {
@@ -154,6 +216,44 @@ test("高熵导引图在送模前收敛体积，回执摘要匹配同一导引�
   assert.equal(guide.sha256, createHash("sha256").update(guideBytes).digest("hex"));
   const { width, height } = await sharp(guideBytes).metadata();
   assert.deepEqual([guide.width, guide.height], [width, height]);
+});
+
+test("独立文字按原图左上锚点绘制可读标签，边缘文字全部放进图内", async () => {
+  const width = 360;
+  const height = 240;
+  const bytes = await sharp({ create: { width, height, channels: 3, background: "#444444" } }).png().toBuffer();
+  const source = { width, height, imageUrl: `data:image/png;base64,${bytes.toString("base64")}` };
+  const first = { ...textNote, points: [{ x: 0.25, y: 0.25 }] };
+  const edge = { kind: "text", points: [{ x: 1, y: 1 }], label: "靠窗" };
+  const guide = await prepareEmptyRoomAnnotationGuide(source, [first, edge]);
+  assert.equal(guide.sourceUrl, source.imageUrl);
+  assert.deepEqual([guide.width, guide.height], [width, height]);
+  const pixels = await sharp(decodeImageDataUrl(guide.imageUrl)).raw().toBuffer();
+  const sample = (x, y) => pixels.subarray((y * width + x) * 3, (y * width + x) * 3 + 3);
+  const background = Buffer.from(EMPTY_ROOM_ANNOTATION_STYLE.textBackground.slice(1), "hex");
+  const hasBackground = point => sample(...point).every((value, index) => Math.abs(value - background[index]) < 25);
+  assert.ok(hasBackground([101, 62]), `浅黄底从源图锚点向右下方绘制：${sample(101, 62)}`);
+  assert.ok(hasBackground([353, 237]), `右下角锚点的标签留在图内：${sample(353, 237)}`);
+  assert.ok(sample(83, 65).every(channel => Math.abs(channel - 68) < 7), "左上锚点外仍是底图");
+  let glyphCount = 0;
+  for (let y = 65; y < 95; y += 1) {
+    for (let x = 97; x < 200; x += 1) {
+      if (sample(x, y)[0] < 145) glyphCount += 1;
+    }
+  }
+  assert.ok(glyphCount > 100 && glyphCount < 1000, `标签中实际绘制深色字形 ${glyphCount} 像素`);
+});
+
+test("独立文字只接收一个有效原图锚点和非空文字，保留正文内部换行", () => {
+  const normalize = (...emptyRoomAnnotations) => normalizeEmptyRoomAnnotations({ featureMode: "emptyRoom", emptyRoomAnnotations });
+  assert.deepEqual(normalize({ ...textNote, label: ` ${textNote.label} ` }, mark), [textNote, mark]);
+  assert.equal(normalize({ ...textNote, label: "字".repeat(EMPTY_ROOM_ANNOTATION_LIMITS.maxLabelLength) })[0].label.length, 300);
+  for (const note of [
+    { ...textNote, points: [] }, { ...textNote, points: mark.points }, { ...textNote, points: [{ x: 1.1, y: 0 }] },
+    { ...textNote, label: "  " }, { ...textNote, label: "\u200b" }, { ...textNote, label: "\u0000文字" },
+    { ...textNote, label: "字".repeat(EMPTY_ROOM_ANNOTATION_LIMITS.maxLabelLength + 1) },
+    { ...textNote, color: "orange" },
+  ]) assert.throws(() => normalize(note), { statusCode: 400 });
 });
 
 test("多边形填充、涂色笔刷和线段各有独立视觉语义，用途与要求分开传入模型", async () => {
@@ -191,14 +291,149 @@ test("多边形填充、涂色笔刷和线段各有独立视觉语义，用途�
   const agent = emptyRoomAnnotationAgentInstructions(annotations, { hasStyleReference: false });
   const final = JSON.parse(appendEmptyRoomAnnotationInstructions('{"scene":"original"}', annotations, {}));
   for (const prompt of [agent, final.layout_annotation_requirements]) {
+    assert.doesNotMatch(prompt, /separate stroke bounds/);
     assert.match(prompt, /Purpose \/ design name: "会客区" \| Design requirements: "放置低背双人沙发和圆桌，留出通行空间。"/);
-    assert.match(prompt, /3\. line along the segment between \(55%, 85%\) and \(85%, 85%\)/);
-    assert.match(prompt, /4\. arrow from \(25%, 20%\) toward \(80%, 80%\)/);
+    assert.match(prompt, /^- slate blue line along the segment between \(55%, 85%\) and \(85%, 85%\)/m);
+    assert.match(prompt, /^- ochre arrow from \(25%, 20%\) toward \(80%, 80%\)/m);
   }
 });
 
+test("同色多笔共用一条要求，导引图无编号且不补绘笔画之间的空隙", async () => {
+  const annotations = normalizeEmptyRoomAnnotations({ featureMode: "emptyRoom", emptyRoomAnnotations: [brushGroup] });
+  assert.deepEqual(annotations, [brushGroup]);
+  const frame = { width: 320, height: 240 };
+  const bytes = await sharp({ create: { ...frame, channels: 3, background: "#444444" } }).png().toBuffer();
+  const guide = await prepareEmptyRoomAnnotationGuide({ ...frame, imageUrl: `data:image/png;base64,${bytes.toString("base64")}` }, annotations);
+  const sample = (left, top) => sharp(decodeImageDataUrl(guide.imageUrl)).extract({ left, top, width: 1, height: 1 }).raw().toBuffer();
+  const [firstStroke, secondStroke, formerBadgePosition, gap, secondStrokeStartOutside] = await Promise.all([
+    sample(64, 53), sample(240, 187), sample(42, 43), sample(146, 119), sample(213, 175),
+  ]);
+  const color = Buffer.from(emptyRoomAnnotationColor(0, brushGroup.color).slice(1), "hex");
+  const opacity = EMPTY_ROOM_ANNOTATION_STYLE.groupedBrushOpacity;
+  const expectedStroke = color.map(channel => Math.round(68 * (1 - opacity) + channel * opacity));
+  for (const stroke of [firstStroke, secondStroke]) {
+    assert.ok(stroke.every((channel, index) => Math.abs(channel - expectedStroke[index]) < 16), `笔画像素 ${stroke}`);
+  }
+  for (const unpainted of [formerBadgePosition, gap, secondStrokeStartOutside]) {
+    assert.ok(unpainted.every(channel => Math.abs(channel - 68) < 8), `底图像素 ${unpainted}`);
+  }
+
+  const agent = emptyRoomAnnotationAgentInstructions(annotations, { hasStyleReference: false });
+  const final = JSON.parse(appendEmptyRoomAnnotationInstructions('{"scene":"original"}', annotations, {}));
+  for (const prompt of [agent, final.layout_annotation_requirements]) {
+    assert.match(prompt, /^- blue painted group at separate stroke bounds \(12%, 22%\)–\(26%, 22%\), \(65%, 78%\)–\(85%, 78%\)/m);
+    assert.doesNotMatch(prompt, /numbered|^\d+\. /m);
+    assert.match(prompt, /Preserve the unpainted gaps/);
+    assert.equal(prompt.split(brushGroup.label).length, 2);
+  }
+});
+
+test("显式颜料的单点笔画可合成圆形点涂，旧笔画仍要求两个不同点", async () => {
+  const dab = { ...brushGroup, color: "orange", strokes: [[brushDab]] };
+  const normalize = (...emptyRoomAnnotations) => normalizeEmptyRoomAnnotations({ featureMode: "emptyRoom", emptyRoomAnnotations });
+  assert.deepEqual(normalize(dab), [dab]);
+  assert.throws(() => normalize({ kind: "freehand", points: [brushDab], label: "" }), { statusCode: 400 });
+  assert.throws(() => normalize({ ...dab, strokes: [[brushDab, brushDab]] }), { statusCode: 400 });
+  const frame = { width: 320, height: 240 };
+  const secondDab = { x: 0.8, y: 0.8 };
+  const disjointDabs = { ...dab, strokes: [[brushDab], [secondDab]] };
+  assert.equal(hitMark(disjointDabs, secondDab, frame.width, frame.height), true);
+  assert.equal(hitMark(disjointDabs, { x: 0.65, y: 0.625 }, frame.width, frame.height), false);
+  const bytes = await sharp({ create: { ...frame, channels: 3, background: "#444444" } }).png().toBuffer();
+  const guide = await prepareEmptyRoomAnnotationGuide({ ...frame, imageUrl: `data:image/png;base64,${bytes.toString("base64")}` }, [dab]);
+  const sample = (left, top) => sharp(decodeImageDataUrl(guide.imageUrl)).extract({ left, top, width: 1, height: 1 }).raw().toBuffer();
+  const [dot, outside] = await Promise.all([sample(157, 109), sample(146, 108)]);
+  const opacity = EMPTY_ROOM_ANNOTATION_STYLE.groupedBrushOpacity;
+  const color = Buffer.from(emptyRoomAnnotationColor(0, dab.color).slice(1), "hex");
+  const expected = color.map(channel => Math.round(68 * (1 - opacity) + channel * opacity));
+  assert.ok(dot.every((channel, index) => Math.abs(channel - expected[index]) < 18), `点涂像素 ${dot}`);
+  assert.ok(outside.every(channel => Math.abs(channel - 68) < 8), `点涂以外保持底图 ${outside}`);
+});
+
+test("逐笔粗细应用于描边和单点，交叠处只合成一次透明度", async () => {
+  const { min, max, default: defaultWidth } = EMPTY_ROOM_BRUSH_WIDTH;
+  const strokes = [
+    [{ x: 0.15, y: 0.5 }, { x: 0.85, y: 0.5 }],
+    [{ x: 0.5, y: 0.25 }, { x: 0.5, y: 0.75 }],
+    [{ x: 0.8, y: 0.8 }],
+  ];
+  const base = { ...brushGroup, strokes };
+  const frame = { width: 320, height: 240 };
+  const bytes = await sharp({ create: { ...frame, channels: 3, background: "#444444" } }).png().toBuffer();
+  const source = { ...frame, imageUrl: `data:image/png;base64,${bytes.toString("base64")}` };
+  const [legacy, defaults, varied] = await Promise.all([
+    prepareEmptyRoomAnnotationGuide(source, [base]),
+    prepareEmptyRoomAnnotationGuide(source, [{ ...base, strokeWidths: Array(strokes.length).fill(defaultWidth) }]),
+    prepareEmptyRoomAnnotationGuide(source, [{ ...base, strokeWidths: [min, max, max] }]),
+  ]);
+  assert.equal(defaults.sha256, legacy.sha256);
+  assert.notEqual(varied.sha256, legacy.sha256);
+  const pixels = await sharp(decodeImageDataUrl(varied.imageUrl)).raw().toBuffer();
+  const sample = (x, y) => pixels.subarray((y * frame.width + x) * 3, (y * frame.width + x) * 3 + 3);
+  const color = Buffer.from(emptyRoomAnnotationColor(0, base.color).slice(1), "hex");
+  const opacity = EMPTY_ROOM_ANNOTATION_STYLE.groupedBrushOpacity;
+  const paint = color.map(channel => Math.round(68 * (1 - opacity) + channel * opacity));
+  for (const pixel of [sample(68, 120), sample(166, 72), sample(160, 120), sample(264, 192)]) {
+    assert.ok(pixel.every((channel, index) => Math.abs(channel - paint[index]) < 20), `粗细笔画和交叠均按单层合成 ${pixel}`);
+  }
+  for (const pixel of [sample(68, 124), sample(172, 72), sample(272, 192), sample(216, 160)]) {
+    assert.ok(pixel.every(channel => Math.abs(channel - 68) < 8), `笔画宽度和间隙以外保持底图 ${pixel}`);
+  }
+});
+
+test("只有同色多笔能逐笔提交有限粗细，数值保存四位精度", () => {
+  const normalize = (...emptyRoomAnnotations) => normalizeEmptyRoomAnnotations({ featureMode: "emptyRoom", emptyRoomAnnotations });
+  assert.deepEqual(normalize(variedBrushGroup), [variedBrushGroup]);
+  assert.deepEqual(normalize({ ...brushGroup, strokeWidths: [0.04555, 0.03995] })[0].strokeWidths, [0.0456, 0.04]);
+  const { min, max } = EMPTY_ROOM_BRUSH_WIDTH;
+  for (const strokeWidths of [[], [min], [min, max, min], [min, max + 0.00001], [min - 0.00001, max],
+    [min, Infinity], [min, NaN], [String(min), max], [null, min], null, { 0: min, 1: max }]) {
+    assert.throws(() => normalize({ ...brushGroup, strokeWidths }), { statusCode: 400 });
+  }
+  assert.throws(() => normalize({ ...mark, strokeWidths: [min] }), { statusCode: 400 });
+  assert.throws(() => normalize({ kind: "freehand", points: mark.points, strokeWidths: [min] }), { statusCode: 400 });
+});
+
+test("同色分组拒绝重复颜色、非法映射、无有效笔画和新旧几何混传", () => {
+  const validStroke = brushGroup.strokes[0];
+  const invalid = [
+    [{ ...brushGroup, color: "#7497c5" }], [brushGroup, { ...brushGroup }],
+    [{ ...brushGroup, strokes: [] }], [{ ...brushGroup, strokes: [[validStroke[0], validStroke[0]]] }],
+    [{ ...brushGroup, points: validStroke }], [{ ...brushGroup, kind: "line" }],
+    [{ ...brushGroup, strokes: Array.from({ length: EMPTY_ROOM_ANNOTATION_LIMITS.maxStrokesPerColor + 1 }, () => validStroke) }],
+    [{ ...brushGroup, strokes: [Array.from({ length: EMPTY_ROOM_ANNOTATION_LIMITS.maxBrushPoints + 1 }, () => validStroke[0])] }],
+  ];
+  for (const emptyRoomAnnotations of invalid) {
+    assert.throws(() => normalizeEmptyRoomAnnotations({ featureMode: "emptyRoom", emptyRoomAnnotations }), { statusCode: 400 });
+  }
+});
+
+test("涂色分组最大常规提交保留全部坐标和粗细于飞书生成参数", () => {
+  const { maxAnnotations, maxStrokesPerColor, maxBrushPoints, maxPoints, maxNameLength, maxLabelLength } = EMPTY_ROOM_ANNOTATION_LIMITS;
+  const createPoints = count => Array.from({ length: count }, (_, index) => ({
+    x: (1001 + 10 * index) / 10_000,
+    y: (2003 + 10 * (index ** 2 % 61)) / 10_000,
+  }));
+  const details = { name: "名".repeat(maxNameLength), label: "详".repeat(maxLabelLength) };
+  const annotations = [
+    ...EMPTY_ROOM_BRUSH_COLORS.map(({ id }) => ({ kind: "freehand", color: id,
+      strokes: Array.from({ length: maxStrokesPerColor }, () => createPoints(maxBrushPoints)),
+      strokeWidths: Array.from({ length: maxStrokesPerColor }, (_, index) => index % 2 ? EMPTY_ROOM_BRUSH_WIDTH.min : EMPTY_ROOM_BRUSH_WIDTH.max), ...details })),
+    ...Array.from({ length: maxAnnotations - EMPTY_ROOM_BRUSH_COLORS.length }, () => ({ kind: "freehand", points: createPoints(maxPoints), ...details })),
+  ];
+  const emptyRoomAnnotations = normalizeEmptyRoomAnnotations({ featureMode: "emptyRoom", emptyRoomAnnotations: annotations });
+  const record = buildRecordFields({ actualSize: "1408x1056", actualOutputFormat: "png", durationMs: 100, modelLabel: "Flux2 Klein",
+    preview: { outputFormat: "png", ratio: "4:3", referenceImageCount: 1, size: "1408x1056", resolution: "2K", transport: "comfyui" },
+    finalPrompt: "完整设计要求",
+    workflow: { feature: "empty-room-design", emptyRoomAnnotations, negativePrompt: "负".repeat(8000) },
+  });
+  assert.deepEqual(emptyRoomAnnotations, annotations);
+  assert.deepEqual(JSON.parse(record["生成参数"]).workflow.emptyRoomAnnotations, annotations);
+  assert.ok(Buffer.byteLength(record["生成参数"], "utf8") < 100_000);
+});
+
 test("其他功能、旧房、无原图和超出原图的标注在生成任务入队前返回 400", async () => {
-  assert.deepEqual(supportedGenerationFeatureCapabilities().emptyRoom, { annotations: true, annotationVersion: 2 });
+  assert.deepEqual(supportedGenerationFeatureCapabilities().emptyRoom, { annotations: true, annotationVersion: 6 });
   assert.throws(() => normalizeEmptyRoomAnnotations({ featureMode: "emptyRoom", emptyRoomAnnotations: [{ ...mark, points: [null, {}] }] }), { statusCode: 400 });
   const source = await referenceImage();
   const handler = createGenerationJobApiHandler({
@@ -211,6 +446,9 @@ test("其他功能、旧房、无原图和超出原图的标注在生成任务�
     ["whiteModel", { referenceImages: [source] }],
     ["emptyRoom", { designScenario: "room-renovation", referenceImages: [source] }],
     ["emptyRoom", {}],
+    ["emptyRoom", { referenceImages: [source], emptyRoomAnnotations: [brushGroup, brushGroup] }],
+    ["emptyRoom", { referenceImages: [source], emptyRoomAnnotations: [{ ...brushGroup, strokeWidths: [0.045] }] }],
+    ["emptyRoom", { referenceImages: [source], emptyRoomAnnotations: [{ ...textNote, label: " " }] }],
     ["emptyRoom", { referenceImages: [source], emptyRoomAnnotations: [{ ...mark, points: [{ x: -1, y: 0.2 }, mark.points[1]] }] }],
   ]) {
     const response = {};
@@ -218,4 +456,24 @@ test("其他功能、旧房、无原图和超出原图的标注在生成任务�
       items: [{ input: { modelKey: "gptImage2" } }], sharedInput: { emptyRoomAnnotations: [mark], ...sharedInput } } }, response, "/api/generation-jobs");
     assert.equal(response.status, 400);
   }
+});
+
+test("空房后台任务把逐笔粗细、独立文字和已有图形透传至实际生成服务", async () => {
+  const source = await referenceImage();
+  let executeJob;
+  let received;
+  const handler = createGenerationJobApiHandler({
+    generationJobs: { enqueue(jobId, meta, execute) { executeJob = execute; return { jobId, ...meta }; } },
+    generationService: { executeForMode(featureMode, input) { received = { featureMode, input }; return {}; } },
+    readJson: async request => request.body,
+    sendJson(response, status) { response.status = status; },
+  });
+  const response = {};
+  await handler({ method: "POST", body: { featureMode: "emptyRoom", jobId: "generation-text-annotation",
+    items: [{ input: { modelKey: "gptImage2" } }],
+    sharedInput: { referenceImages: [source], emptyRoomAnnotations: [textNote, mark, variedBrushGroup] } } }, response, "/api/generation-jobs");
+  assert.equal(response.status, 202);
+  await executeJob(() => {});
+  assert.equal(received.featureMode, "emptyRoom");
+  assert.deepEqual(received.input.emptyRoomAnnotations, [textNote, mark, variedBrushGroup]);
 });

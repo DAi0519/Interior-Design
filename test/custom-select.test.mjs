@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、node:fs/promises、custom-select.js 原生适配器、choice-select 指针稳定器及共享视觉入口
- * [OUTPUT]: 验证主鼠标焦点、触摸与辅助点击、纯黑选中与已有勾线焦点反馈，标签打开共享菜单，搜索单选的原生值/change/动态选项/禁用和空占位合同
+ * [OUTPUT]: 验证指针与焦点反馈、标签打开共享菜单、搜索单选的值/change/动态选项/禁用和空占位、收起短名和原标签的独立传递
  * [POS]: test 的跨浏览器自定义下拉竞态与搜索单选原生适配回归测试，不启动浏览器或真实请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -79,6 +79,18 @@ test("搜索风格仅单选，空值显示占位且选择同步原生 change", (
   ui.binding.onChange(["missing"]);
   assert.equal(ui.select.value, "modern");
   assert.equal(ui.select.changeEvents.length, 1);
+});
+
+test("原生选项将收起短名和菜单全名分别传给共享组件", () => {
+  const ui = searchableSelectFixture();
+  ui.select.options = [{ value: "auto", textContent: "跟随原图 · 智能适配", dataset: { compactLabel: "跟随原图" } }];
+  ui.select.value = "auto";
+  ui.mutate();
+  const { catalog, keys } = ui.renders.at(-1);
+  assert.deepEqual(keys, ["auto"]);
+  assert.deepEqual(ui.binding.presentOption(catalog[0]), {
+    label: "跟随原图 · 智能适配", compactLabel: "跟随原图", selectable: true,
+  });
 });
 
 test("关联标签点击同款按钮并阻止原生弹层，交互元素、禁用和销毁保留各自语义", () => {

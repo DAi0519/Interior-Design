@@ -1,14 +1,32 @@
 /**
  * [INPUT]: 依赖空房原图身份、任务阶段、画板和共享结果视图
- * [OUTPUT]: 驱动右侧空房原图标注、结果切换、首页缩略图入口、草稿恢复和运行能力校验
+ * [OUTPUT]: 驱动右侧空房原图标注、结果切换、首页缩略图入口和草稿恢复，校验未完成的标注与逐笔粗细等服务能力
  * [POS]: public 的空房设计上传与标注画板之间的控制器，由首页和专用工作台共用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-import { createEmptyRoomAnnotationBoard } from "./empty-room-annotation.js?v=3";
-import { bindImageToolWorkspace } from "./image-outpaint-workspace.js?v=3";
+import { createEmptyRoomAnnotationBoard } from "./empty-room-annotation.js?v=12";
+import { bindImageToolWorkspace } from "./image-outpaint-workspace.js?v=4";
 
-export function bindEmptyRoomAnnotationControl({ root = document, getSource, getMode, isWorkspace, isSupported, onChange, showToast }) {
+export function emptyRoomAnnotationAvailability(marks, version = 0) {
+  if (!marks.length || version >= 6) return null;
+  if (marks.some(mark => Array.isArray(mark?.strokes) && Array.isArray(mark.strokeWidths))) {
+    return "支持调节粗细的涂色标注需要新版工作台服务，请重启工作台后再试";
+  }
+  if (version >= 5) return null;
+  if (marks.some(mark => mark?.kind === "text")) {
+    return "文字标注需要新版工作台服务，请重启工作台后再试";
+  }
+  if (version >= 4) return null;
+  const groups = marks.filter(mark => Array.isArray(mark?.strokes));
+  if (groups.some(({ strokes }) => strokes.some(stroke => Array.isArray(stroke) && stroke.length === 1))) {
+    return "点状涂色标注需要新版工作台服务，请重启工作台后再试";
+  }
+  if (groups.length) return version >= 3 ? null : "彩色涂色标注需要新版工作台服务，请重启工作台后再试";
+  return version >= 2 ? null : "当前工作台服务尚未支持新版空房标注，请重新启动服务或清除标注再试";
+}
+
+export function bindEmptyRoomAnnotationControl({ root = document, getSource, getMode, isWorkspace, getAnnotationVersion, onChange, showToast }) {
   const homeBoard = createEmptyRoomAnnotationBoard();
   const host = root.querySelector("#emptyRoomAnnotationHost");
   let sourceId;
@@ -126,8 +144,6 @@ export function bindEmptyRoomAnnotationControl({ root = document, getSource, get
   return { decoratePreview, value, restore, syncWorkspace, setStage,
     hideWorkspace: () => workspace.setActive(false),
     validation() {
-      if (inlineBoard.hasPending?.()) return "请先完成多边形，或按 Escape 取消当前绘制";
-      return value().length && !isSupported()
-        ? "当前工作台服务尚未支持新版空房标注，请重新启动服务或清除标注再试" : null;
+      return inlineBoard.pendingMessage() || emptyRoomAnnotationAvailability(value(), getAnnotationVersion());
     } };
 }

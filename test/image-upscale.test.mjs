@@ -311,7 +311,7 @@ test("攸行工作流保留 3B 原图直入、GPU 缓存与 6K 尺寸合同", ()
   assert.equal(workflow["75"].inputs.max_resolution, 6144);
 });
 
-test("图片超分服务只调用专用图片客户端并返回实际输出尺寸", async () => {
+test("图片超分服务分别保留发给专用客户端的目标和模型回包尺寸", async () => {
   let request = null;
   let requestOptions = null;
   const progress = [];
@@ -346,7 +346,9 @@ test("图片超分服务只调用专用图片客户端并返回实际输出尺�
   assert.equal(request.resolution, "8K");
   assert.equal(request.width, 8192);
   assert.equal(request.height, 8192);
-  assert.equal(result.request.size, "8192x4096");
+  assert.equal(result.request.size, "8192x8192");
+  assert.equal(result.request.requestedSize, "8192x8192");
+  assert.deepEqual([result.upstream.metadata.outputWidth, result.upstream.metadata.outputHeight], [8192, 4096]);
   assert.equal(result.request.syncMode, "local-only");
   assert.equal(result.sync.status, "skipped");
   assert.equal(requestOptions.executionTimeoutMs, IMAGE_UPSCALE_8K_TIMEOUT_MS);

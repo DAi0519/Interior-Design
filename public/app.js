@@ -5,32 +5,32 @@
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { isEmptyRoomDesign } from "./room-renovation.js";
-import { bindAnalysisDiagramControls } from "./analysis-diagram-controls.js?v=6";
+import { bindAnalysisDiagramControls } from "./analysis-diagram-controls.js?v=7";
 import { bindAiRenderStudioHost } from "./ai-render-studio-host.js?v=18";
 import { SCENE_CAST_MODE } from "./scene-cast-handoff.js";
 import { FURNITURE_SHOWCASE_MODE } from "./furniture-showcase-config.js";
 import { bindConfigRefresh, effectEnhancementPromptStatus } from "./config-refresh.js";
 import { bindConnectionCenter } from "./connection-center.js?v=11";
-import { createAppElements } from "./app-elements.js?v=4";
-import { bindFeatureDrafts, designPromptConfiguration, designSourceValidation, loadWorkbenchStartup, platformStyleAvailability, renderConnectionAvailability, renderModelParameterNote, renderPromptAgentContext as renderAgentContext, renderPromptAgentModels as renderAgentControls, renderQualityControl, updateReferenceRequirements as renderReferenceControls } from "./app-config-controls.js?v=8";
-import { bindDesignInputs } from "./design-inputs.js?v=5";
-import { bindEmptyRoomAnnotationControl } from "./empty-room-annotation-control.js?v=4";
+import { createAppElements } from "./app-elements.js?v=6";
+import { bindFeatureDrafts, designPromptConfiguration, designSourceValidation, loadWorkbenchStartup, platformStyleAvailability, renderConnectionAvailability, renderModelParameterNote, renderPromptAgentContext as renderAgentContext, renderPromptAgentModels as renderAgentControls, renderQualityControl, updateReferenceRequirements as renderReferenceControls } from "./app-config-controls.js?v=9";
+import { bindDesignInputs } from "./design-inputs.js?v=6";
+import { bindEmptyRoomAnnotationControl } from "./empty-room-annotation-control.js?v=12";
 import { bindPanoramaLightingControls } from "./panorama-lighting-controls.js";
 import { bindLightingTransferControls } from "./lighting-transfer-controls.js";
 import { bindEffectBeautificationControls } from "./effect-beautification-controls.js";
 import { bindFluxNegativePrompt } from "./flux-negative-prompt.js";
 import { bindGenerationCount } from "./generation-count.js";
-import { bindGenerationSizeControls, SOURCE_ASPECT_OPTION } from "./generation-size-controls.js?v=2";
+import { bindGenerationSizeControls, SOURCE_ASPECT_OPTION } from "./generation-size-controls.js?v=5";
 import { bindWorkbenchGenerationDraft, workbenchGenerationInput, workbenchPromptIdentity } from "./workbench-generation-draft.js?v=6";
 import { bindGenerationActions } from "./generation-actions.js?v=4";
-import { bindGenerationResults } from "./generation-results.js?v=24";
+import { bindGenerationResults } from "./generation-results.js?v=29";
 import { bindGenerationTaskController } from "./generation-task-controller.js?v=6";
-import { bindHomeComposerFeatures, bindHomeImageChat } from "./home-image-chat.js?v=58";
-import { bindImageTools } from "./image-tools.js?v=10";
+import { bindHomeComposerFeatures, bindHomeImageChat } from "./home-image-chat.js?v=68";
+import { bindImageTools } from "./image-tools.js?v=17";
 import { beautificationItemsForSelection, buildGenerationJobRequest, generationItemsForSelection, generationLoadingCopy, panoramaItemsForSelection } from "./generation-task-request.js?v=1";
 import { createGenerationTask } from "./generation-task-state.js?v=2";
 import { describeFinalModelOption, finalModelCatalogStatus } from "./final-model-availability.js";
-import { bindModelMultiSelect } from "./model-multi-select.js?v=5";
+import { bindModelMultiSelect } from "./model-multi-select.js?v=7";
 import { bindPromptAgentVersionSelect } from "./prompt-agent-version-select.js?v=2";
 import { bindReferenceUpload } from "./reference-upload.js?v=7";
 import { bindRefinedModelControls, createRefinedModelSelection } from "./refined-model-controls.js";
@@ -39,7 +39,7 @@ import { bindWhiteModelRenderMode } from "./white-model-render-mode.js";
 import { bindWhiteModelLighting } from "./white-model-lighting.js";
 import { analysisReferenceValidation, generationFeatureUnavailableReason, panoramaModelSelectable, referenceCapability, referenceSubject, singleReferenceValidation } from "./model-capabilities.js?v=6";
 import { api } from "./workbench-utils.js";
-import "./custom-select.js?v=11";
+import "./custom-select.js?v=13";
 const state = {
   availablePromptAgents: new Map(),
   catalog: [],
@@ -74,7 +74,7 @@ const featureDrafts = bindFeatureDrafts({ elements, state });
 const aiRenderStudioHost = bindAiRenderStudioHost();
 const emptyRoomAnnotation = bindEmptyRoomAnnotationControl({ getMode: () => state.featureMode, isWorkspace: () => !homeChat.active(),
   getSource: () => referenceUpload?.imagesForScope("emptyRoom")[0], showToast,
-  isSupported: () => state.generationFeatureCapabilities?.emptyRoom?.annotationVersion >= 2,
+  getAnnotationVersion: () => state.generationFeatureCapabilities?.emptyRoom?.annotationVersion,
   onChange: () => generationActions.clearReusable() });
 const homeChat = bindHomeImageChat({
   send: prompt => void generate({ homePrompt: prompt }),
@@ -248,7 +248,7 @@ function selectFeatureMode(featureMode, { navigation = false, home = homeChat.ac
   elements.imageRelightSection.classList.toggle("hidden", featureMode !== "imageRelight");
   elements.imageOutpaintSection.classList.toggle("hidden", featureMode !== "imageOutpaint");
   const toolCountAvailable = state.generationFeatureCapabilities?.[featureMode]?.multipleOutputs === true;
-  elements.parameterSection.classList.toggle("hidden", Boolean(imageTool) && featureMode !== "imageUpscale" && !toolCountAvailable);
+  elements.parameterSection.classList.toggle("hidden", generationSize.placeOutputFields(featureMode));
   elements.resolutionField.classList.toggle("hidden", ["imageOutpaint", "imageMultiAngle", "imageMaskFill", "imageRelight"].includes(featureMode));
   elements.modelSection.classList.toggle("hidden", Boolean(imageTool));
   elements.effectEnhancementSection.classList.toggle("hidden", !isEffectEnhancement);
@@ -560,7 +560,7 @@ async function generate({ forcePromptRegeneration = false, homePrompt, annotatio
     const savedDraft = generationDraft.remember(request, baseInput, generationItems, comparisonImage);
     if (homeChat.active()) {
       homeChat.start(task.jobId, imageTool?.chatMessage?.(markDraft) || (homePrompt ?? (featureMode === "free" ? freePrompt : homeChat.promptText())),
-        generationTasks.view(featureMode), homePrompt !== undefined || Boolean(markDraft));
+        generationTasks.view(featureMode), homePrompt !== undefined || Boolean(markDraft), markDraft);
     }
     generationTasks.start(task, { comparisonImage });
     await savedDraft;

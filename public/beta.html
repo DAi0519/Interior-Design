@@ -1,6 +1,6 @@
 <!--
-  [INPUT]: 依赖共享工作台侧栏、功能目录和参数分区，以及 beta-layout.js 的窄屏面板与批次进度状态
-  [OUTPUT]: 提供共享任务与输出分区、整批机位风格和人宠参考表单、独立滚动的样本与进度、两级额度提示、连接中心与固定批次操作栏
+  [INPUT]: 依赖户型与机位的共享底部画板工具条。依赖共享工作台侧栏、功能目录和参数分区，以及 beta-layout.js 的窄屏面板与批次进度状态
+  [OUTPUT]: 提供共享任务与出图分区、整行扩图和超分工作流、家具场景多选与导演、整批机位风格及人宠参考、样本与进度和固定批次操作栏
   [POS]: public 的独立批量跑图配置与任务监控页，负责样本、生成设置、进度和异常预警可见性；飞书仍是结果真源，不承载 Style DNA 反推或 AI 评分
   [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -12,9 +12,9 @@
     <meta name="color-scheme" content="light" />
     <link rel="preload" href="/vendor/inter-variable-latin.woff2" as="font" type="font/woff2" crossorigin />
     <title>Canvas Lab · 批量跑图</title>
-    <link rel="stylesheet" href="/parameter-section.css?v=1" />
-    <link rel="stylesheet" href="/beta.css?v=61" />
-    <link rel="stylesheet" href="/beta-house-plan.css?v=4" />
+    <link rel="stylesheet" href="/parameter-section.css?v=6" />
+    <link rel="stylesheet" href="/beta.css?v=64" />
+    <link rel="stylesheet" href="/beta-house-plan.css?v=7" />
     <link rel="stylesheet" href="/config-refresh-button.css?v=5" />
     <link rel="stylesheet" href="/effect-beautification.css?v=3" />
     <link rel="stylesheet" href="/refined-render.css?v=1" />
@@ -26,6 +26,7 @@
     <link rel="stylesheet" href="/app-update.css?v=4" />
     <link rel="stylesheet" href="/connection-center.css?v=20" />
     <link rel="stylesheet" href="/panel-copy.css?v=3" />
+    <link rel="stylesheet" href="/canvas-toolbar.css?v=2" />
     <link rel="stylesheet" href="/raycast-accent.css?v=45" />
     <script src="/product-navigation.js?v=14"></script>
   </head>
@@ -53,7 +54,7 @@
           </section>
           <section class="feature-directory-group" aria-labelledby="batchRenderTitle">
             <h2><button id="batchRenderTitle" type="button" data-feature-group-toggle aria-expanded="false" aria-controls="batchRenderTasks">AI渲染</button></h2>
-            <div id="batchRenderTasks" class="feature-directory-items" role="radiogroup" aria-labelledby="batchRenderTitle" data-beta-task-modes="floorPlanCamera whiteModel refinedModel effectBeautification effectEnhancement panoramaEnhancement textureEnhancement sceneCast" hidden></div>
+            <div id="batchRenderTasks" class="feature-directory-items" role="radiogroup" aria-labelledby="batchRenderTitle" data-beta-task-modes="furnitureShowcase floorPlanCamera whiteModel refinedModel effectBeautification effectEnhancement panoramaEnhancement textureEnhancement sceneCast" hidden></div>
           </section>
           <section class="feature-directory-group" aria-labelledby="batchEditTitle">
             <h2><button id="batchEditTitle" type="button" data-feature-group-toggle aria-expanded="false" aria-controls="batchEditTasks">AI编辑</button></h2>
@@ -115,7 +116,7 @@
             <div class="beta-workspace-panels">
               <section id="betaSettingsPanel" class="beta-settings-panel" aria-labelledby="betaSettingsTitle">
                 <header class="beta-pane-heading section-heading"><h2 id="betaSettingsTitle">设置</h2></header>
-                <div id="betaConfigScroll" class="beta-config-scroll" tabindex="0" aria-label="任务与输出设置">
+                <div id="betaConfigScroll" class="beta-config-scroll" tabindex="0" aria-label="任务设置与出图参数">
                   <section id="taskSettingsSection" class="panel-section beta-settings" aria-labelledby="taskSettingsTitle">
                     <div class="section-heading">
                       <h2 id="taskSettingsTitle">任务设置</h2>
@@ -172,6 +173,18 @@
                           <input id="multiAngleElevation" type="range" min="-30" max="90" step="1" value="90" aria-label="俯仰角度" aria-describedby="multiAngleElevationValue" />
                         </label>
                         <label class="field"><span>景别</span><select id="multiAngleDistance"><option value="0">特写</option><option value="50" selected>标准</option><option value="100">远景</option></select></label>
+                      </div>
+                      <div id="betaFurnitureFields" class="beta-task-field-group" hidden>
+                        <div class="section-heading">
+                          <div class="config-heading-label">
+                            <h3>场景模板</h3>
+                            <button id="betaFurnitureRefresh" class="config-refresh-button config-refresh-button--icon" type="button" aria-label="刷新家具宣传图配置" title="刷新家具宣传图配置">
+                              <svg class="refresh-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons/refresh.svg#refresh"></use></svg>
+                            </button>
+                          </div>
+                        </div>
+                        <div id="betaFurnitureScenes"></div>
+                        <label class="field" for="betaFurnitureDirector"><span>推理模型</span><select id="betaFurnitureDirector"></select></label>
                       </div>
                       <div id="betaSceneCastFields" class="beta-task-field-group" hidden>
                         <div class="section-heading"><h3>整批共用角色</h3></div>
@@ -236,41 +249,41 @@
                     </div>
                   </section>
 
-                  <section class="panel-section beta-settings beta-output-settings" aria-labelledby="outputSettingsTitle">
+                  <section class="panel-section beta-settings beta-output-settings output-parameters" aria-labelledby="outputSettingsTitle">
                     <div class="section-heading">
-                      <h2 id="outputSettingsTitle">输出设置</h2>
-                      <small id="outputSettingsHint">可多选全部可用模型</small>
+                      <h2 id="outputSettingsTitle">出图参数</h2>
+                      <small id="outputSettingsHint"></small>
                     </div>
                     <div class="beta-settings-fields">
                       <div id="outpaintFields" class="beta-outpaint-fields hidden">
-                        <div class="beta-output-controls">
-                          <div class="field"><span>扩图工作流 <small class="beta-field-qualifier">可多选</small></span><div id="outpaintWorkflowOptions" role="group" aria-label="扩图工作流"></div></div>
-                          <label class="field"><span>画幅比例</span><select id="outpaintRatioSelect" data-dropdown-placement="top"><option value="original">原比例</option><option value="1:1">1:1</option><option value="4:3">4:3</option><option value="16:9">16:9</option><option value="3:4">3:4</option><option value="9:16">9:16</option></select></label>
-                          <label class="field"><span>扩图倍率</span><select id="outpaintMultipleSelect" data-dropdown-placement="top"><option value="1.5">1.5 倍</option><option value="2">2 倍</option><option value="3">3 倍</option></select></label>
+                        <div class="output-parameter-fields">
+                          <div class="field" data-output-parameter="model" data-output-parameter-wide><span>扩图工作流 <small class="beta-field-qualifier">可多选</small></span><div id="outpaintWorkflowOptions" role="group" aria-label="扩图工作流"></div></div>
+                          <label class="field" data-output-parameter="ratio"><span>比例</span><select id="outpaintRatioSelect" data-dropdown-placement="top"><option value="original">原比例</option><option value="1:1">1:1</option><option value="4:3">4:3</option><option value="16:9">16:9</option><option value="3:4">3:4</option><option value="9:16">9:16</option></select></label>
+                          <label class="field" data-output-parameter="multiple"><span>扩图倍率</span><select id="outpaintMultipleSelect" data-dropdown-placement="top"><option value="1.5">1.5 倍</option><option value="2">2 倍</option><option value="3">3 倍</option></select></label>
                         </div>
                         <small class="beta-outpaint-hint">整批共用画幅与倍率，原图居中，固定 2K 输出。Sunburst 超限图等比缩小，超宽画幅保全图补边。</small>
                         <small id="outpaintAvailability" class="beta-outpaint-availability hidden" role="status"></small>
                       </div>
                       <div id="upscaleFields" class="beta-upscale-fields hidden">
-                        <div class="beta-output-controls">
-                          <div class="field"><span>超分工作流 <small class="beta-field-qualifier">可多选</small></span><div id="upscaleWorkflowOptions" role="group" aria-label="超分工作流"></div></div>
-                          <label id="upscaleResolutionField" class="field"><span>输出尺寸</span><select id="upscaleResolutionSelect" aria-label="超分输出尺寸" data-dropdown-placement="top"></select></label>
+                        <div class="output-parameter-fields">
+                          <div class="field" data-output-parameter="model" data-output-parameter-wide><span>超分工作流 <small class="beta-field-qualifier">可多选</small></span><div id="upscaleWorkflowOptions" role="group" aria-label="超分工作流"></div></div>
+                          <label id="upscaleResolutionField" class="field" data-output-parameter="resolution"><span>分辨率</span><select id="upscaleResolutionSelect" aria-label="超分输出尺寸" data-dropdown-placement="top"></select></label>
                         </div>
                         <small id="upscaleResolutionNote" class="beta-upscale-hint">按所选工作流的共同尺寸输出，保持每张原图比例。</small>
                         <small id="upscaleAvailability" class="beta-upscale-availability hidden" role="status"></small>
                       </div>
-                      <div id="multiAngleModelField" class="field hidden"><span>出图模型 <small class="beta-field-qualifier">可多选</small></span><div id="multiAngleModelOptions" role="group" aria-label="多角度出图模型"></div></div>
+                      <div id="multiAngleModelField" class="output-parameter-fields hidden"><div class="field" data-output-parameter="model"><span>模型 <small class="beta-field-qualifier">可多选</small></span><div id="multiAngleModelOptions" role="group" aria-label="多角度出图模型"></div></div></div>
                       <div id="ordinaryOutputFields" class="beta-ordinary-output">
-                        <div class="beta-output-controls">
-                          <div class="field"><span>出图模型 <small class="beta-field-qualifier">可多选</small></span><div id="modelOptions" class="model-options" role="group" aria-label="出图模型"></div></div>
-                          <div class="output-grid">
-                            <label class="field"><span>输出比例</span><select id="ratioSelect" data-dropdown-placement="top"></select></label>
-                            <label class="field"><span>分辨率</span><select id="resolutionSelect" data-dropdown-placement="top"></select></label>
-                            <label id="qualityField" class="field"><span id="qualityLabel">质量档</span><select id="qualitySelect" data-dropdown-placement="top"></select></label>
-                            <div id="betaCameraOutputFields" class="beta-camera-output-fields hidden">
-                              <label class="field"><span>每模型张数</span><select id="betaCameraCount" aria-label="每模型张数" data-dropdown-placement="top"></select></label>
-                              <label id="betaCameraComplexityField" class="field hidden"><span>GPT 生图思考</span><select id="betaCameraComplexity" aria-label="GPT 生图思考" data-dropdown-placement="top"></select></label>
+                        <div class="output-parameter-fields">
+                          <div class="field" data-output-parameter="model"><span>模型 <small class="beta-field-qualifier">可多选</small></span><div id="modelOptions" class="model-options" role="group" aria-label="出图模型"></div></div>
+                          <div class="beta-output-specs" data-output-parameter-group>
+                            <label class="field" data-output-parameter="ratio"><span>比例</span><select id="ratioSelect" data-dropdown-placement="top"></select></label>
+                            <label class="field" data-output-parameter="resolution"><span>分辨率</span><select id="resolutionSelect" data-dropdown-placement="top"></select></label>
+                            <div id="betaCameraOutputFields" class="hidden" data-output-parameter-group>
+                              <label class="field" data-output-parameter="count"><span>张数 <small class="beta-field-qualifier">每个模型</small></span><select id="betaCameraCount" aria-label="每模型张数" data-dropdown-placement="top"></select></label>
+                              <label id="betaCameraComplexityField" class="field hidden" data-output-parameter="extra"><span>GPT 生图思考</span><select id="betaCameraComplexity" aria-label="GPT 生图思考" data-dropdown-placement="top"></select></label>
                             </div>
+                            <label id="qualityField" class="field" data-output-parameter="quality"><span id="qualityLabel">质量档</span><select id="qualitySelect" data-dropdown-placement="top"></select></label>
                           </div>
                         </div>
                         <details id="negativePromptField" class="beta-disclosure hidden">
@@ -426,7 +439,7 @@
         </div>
       </section>
     </template>
-    <script type="module" src="/beta-app.js?v=85"></script>
+    <script type="module" src="/beta-app.js?v=95"></script>
     <script type="module" src="/feature-catalog.js?v=10"></script>
     <dialog id="featureCatalogDialog" class="feature-catalog-dialog" aria-labelledby="featureCatalogTitle">
       <header class="feature-catalog-header">
@@ -442,29 +455,48 @@
       <p id="featureCatalogEmpty" class="feature-catalog-empty" hidden>没有匹配的任务</p>
     </dialog>
     <dialog id="housePlanAnnotationDialog" class="house-plan-beta-dialog" aria-labelledby="housePlanAnnotationTitle">
-      <div class="section-heading"><h2 id="housePlanAnnotationTitle">空间标注</h2><button id="housePlanAnnotationCancel" class="quiet-button" type="button">取消</button></div>
-      <p id="housePlanAnnotationHint">先拖动框选主卧</p>
-      <div class="house-plan-beta-stage"><canvas id="housePlanAnnotationCanvas" aria-label="框选户型空间" tabindex="0"></canvas></div>
-      <div class="house-plan-beta-tools">
-        <div class="house-plan-beta-space">
-          <label for="housePlanSpace">标注空间</label>
-          <select id="housePlanSpace" aria-label="标注空间" data-dropdown-placement="up"><option>主卧</option><option>次卧</option><option>儿童房</option><option>书房</option><option>客厅</option><option>餐厅</option><option>厨房</option><option>卫生间</option><option>阳台</option><option value="custom">自定义</option></select>
-          <input id="housePlanCustomSpace" aria-label="自定义空间名称" maxlength="40" placeholder="空间名称" hidden />
+      <div class="section-heading">
+        <h2 id="housePlanAnnotationTitle">空间标注</h2>
+        <div class="house-plan-beta-heading-actions">
+          <button id="housePlanAnnotationCancel" class="quiet-button" type="button">取消</button>
+          <button id="housePlanAnnotationSave" class="quiet-button house-plan-beta-save" type="button">保存标注</button>
         </div>
-        <div class="house-plan-beta-history"><button id="housePlanAnnotationUndo" class="quiet-button" type="button">撤销</button><button id="housePlanAnnotationClear" class="quiet-button" type="button">清空</button></div>
-        <button id="housePlanAnnotationSave" class="quiet-button house-plan-beta-save" type="button">保存标注</button>
+      </div>
+      <p id="housePlanAnnotationHint" role="status">请先标注主卧</p>
+      <p id="housePlanAnnotationInstructions" class="visually-hidden">先拖动框选主卧，再选择空间类型继续标注。</p>
+      <div class="house-plan-beta-stage"><canvas id="housePlanAnnotationCanvas" aria-label="框选户型空间" aria-describedby="housePlanAnnotationInstructions housePlanAnnotationHint" tabindex="0"></canvas></div>
+      <div class="canvas-toolbar-dock house-plan-beta-dock">
+        <div class="house-plan-beta-tools canvas-toolbar" role="group" aria-label="空间标注工具">
+          <div class="canvas-toolbar-group canvas-toolbar-compact-picker" role="group" aria-label="选择标注空间">
+            <select id="housePlanSpace" aria-label="标注空间" data-dropdown-placement="top"><option>主卧</option><option>次卧</option><option>儿童房</option><option>书房</option><option>客厅</option><option>餐厅</option><option>厨房</option><option>卫生间</option><option>阳台</option><option value="custom">自定义</option></select>
+            <input id="housePlanCustomSpace" aria-label="自定义空间名称" maxlength="40" placeholder="空间名称" hidden />
+          </div>
+          <div class="canvas-toolbar-group" role="group" aria-label="修改标注">
+            <button id="housePlanAnnotationUndo" class="canvas-toolbar-button canvas-toolbar-icon" type="button" aria-label="撤销"><svg aria-hidden="true"><use href="/icons/workbench.svg?v=4#canvas-undo"></use></svg><span class="canvas-toolbar-label" aria-hidden="true">撤销</span></button>
+            <button id="housePlanAnnotationClear" class="canvas-toolbar-button canvas-toolbar-icon" type="button" aria-label="清空"><svg aria-hidden="true"><use href="/icons/workbench.svg?v=4#canvas-clear"></use></svg><span class="canvas-toolbar-label" aria-hidden="true">清空</span></button>
+          </div>
+        </div>
       </div>
     </dialog>
     <dialog id="betaCameraDialog" class="house-plan-beta-dialog" aria-labelledby="betaCameraTitle">
-      <div class="section-heading"><h2 id="betaCameraTitle">设置机位</h2><button id="betaCameraCancel" class="quiet-button" type="button">取消</button></div>
-      <p id="betaCameraHelp">点放相机，按住拖动设定朝向。方向键移动机位。</p>
+      <div class="section-heading">
+        <h2 id="betaCameraTitle">设置机位</h2>
+        <div class="house-plan-beta-heading-actions">
+          <button id="betaCameraCancel" class="quiet-button" type="button">取消</button>
+          <button id="betaCameraSave" class="quiet-button house-plan-beta-save" type="button" disabled>保存机位</button>
+        </div>
+      </div>
+      <p id="betaCameraHelp" class="visually-hidden">点放相机，按住拖动设定朝向。方向键移动机位。</p>
+      <span id="betaCameraPosition" aria-live="polite">请在图上点放相机</span>
       <div class="house-plan-beta-stage"><canvas id="betaCameraCanvas" aria-label="平面图机位编辑" aria-describedby="betaCameraHelp" tabindex="0"></canvas></div>
-      <div class="house-plan-beta-tools beta-camera-tools">
-        <span id="betaCameraPosition">请在图上点放相机</span>
-        <label class="field"><span>朝向 °</span><input id="betaCameraHeading" type="number" min="0" max="359" step="1" aria-label="相机朝向" /></label>
-        <label class="field"><span>水平视野 °</span><input id="betaCameraFov" type="number" min="35" max="100" step="1" aria-label="水平视野" /></label>
-        <div class="house-plan-beta-space"><label><input id="betaCameraShowFrame" type="checkbox" checked disabled /> 显示取景框</label></div>
-        <button id="betaCameraSave" class="quiet-button house-plan-beta-save" type="button" disabled>保存机位</button>
+      <div class="canvas-toolbar-dock house-plan-beta-dock">
+        <div class="house-plan-beta-tools beta-camera-tools canvas-toolbar" role="group" aria-label="机位调整工具">
+          <div class="canvas-toolbar-group" role="group" aria-label="镜头参数">
+            <label class="field"><span>朝向 °</span><input id="betaCameraHeading" type="number" min="0" max="359" step="1" aria-label="相机朝向" /></label>
+            <label class="field"><span>水平视野 °</span><input id="betaCameraFov" type="number" min="35" max="100" step="1" aria-label="水平视野" /></label>
+          </div>
+          <div class="canvas-toolbar-group house-plan-beta-space" role="group" aria-label="取景设置"><label><input id="betaCameraShowFrame" type="checkbox" checked disabled /> 显示取景框</label></div>
+        </div>
       </div>
     </dialog>
     <dialog id="productSidebarDialog" class="product-sidebar-dialog" aria-label="工作台导航"></dialog>

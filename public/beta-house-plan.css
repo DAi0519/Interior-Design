@@ -1,45 +1,46 @@
 /**
- * [INPUT]: 依赖 beta.css 的字段、按钮及尺寸令牌和 beta.html 的户型标注与机位弹窗
- * [OUTPUT]: 提供布局标注与机位弹窗的自适应画布、共用触控尺寸和中性键盘焦点
+ * [INPUT]: 依赖 beta.css 的字段、按钮及尺寸令牌、beta.html 的户型标注与机位弹窗及共享浮动画布工具栏
+ * [OUTPUT]: 提供布局标注与机位弹窗的自适应画布、标题行保存与取消、共享工具栏留距、紧凑空间下拉、字段键盘焦点及户型模式的规格显隐
  * [POS]: public 的 Beta 户型布局和机位专用样式
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-.house-plan-beta-dialog { width: min(1000px, calc(100vw - 32px)); max-height: 92dvh; border: 1px solid var(--line); border-radius: 12px; padding: 20px; color: var(--ink); background: var(--panel); }
+.house-plan-beta-dialog { --house-plan-beta-inset: 20px; width: min(1000px, calc(100vw - 32px)); max-height: 92dvh; border: 1px solid var(--line); border-radius: 12px; padding: var(--house-plan-beta-inset) 0 0; color: var(--ink); background: var(--panel); }
 .house-plan-beta-dialog::backdrop { background: rgb(20 20 24 / 35%); }
-.house-plan-beta-stage { display: grid; place-items: center; min-height: 160px; margin: 16px 0; background: var(--panel-soft); }
-#housePlanAnnotationCanvas { display: block; max-width: 100%; max-height: 60dvh; object-fit: contain; touch-action: none; cursor: crosshair; }
-.house-plan-beta-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-top: 14px; border-top: 1px solid var(--line); }
-.house-plan-beta-space { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; min-width: 0; }
+.house-plan-beta-dialog[open] { display: flex; flex-direction: column; }
+.house-plan-beta-dialog > :not(.house-plan-beta-stage) { flex-shrink: 0; }
+.house-plan-beta-dialog > .section-heading { flex-wrap: nowrap; gap: 8px; padding-inline: var(--house-plan-beta-inset); }
+.house-plan-beta-dialog > .section-heading h2 { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.house-plan-beta-heading-actions { display: flex; flex: none; align-items: center; gap: 6px; }
+.house-plan-beta-dialog > :is(#housePlanAnnotationHint, #betaCameraPosition) { margin-inline: var(--house-plan-beta-inset); }
+.house-plan-beta-stage { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; min-block-size: 0; margin: 16px var(--house-plan-beta-inset) var(--canvas-toolbar-above); background: var(--panel-soft); }
+:is(#housePlanAnnotationCanvas, #betaCameraCanvas) { display: block; max-inline-size: 100%; max-block-size: min(60dvh, 100%); object-fit: contain; touch-action: none; cursor: crosshair; }
 .house-plan-beta-space > label { color: var(--small-ink); font-size: 12px; white-space: nowrap; }
-.house-plan-beta-space label:has(input) { align-items: center; display: inline-flex; gap: 6px; min-height: var(--beta-control-height); }
+.house-plan-beta-space label:has(input) { align-items: center; display: inline-flex; gap: var(--canvas-toolbar-gap); min-block-size: var(--canvas-toolbar-hit); }
 .house-plan-beta-space label:has(input:enabled) { cursor: pointer; }
-.house-plan-beta-space .model-picker { width: 144px; }
-#housePlanCustomSpace { width: 150px; min-width: 0; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); font: inherit; }
-.house-plan-beta-history { display: flex; align-items: center; gap: 4px; margin-left: auto; }
-.house-plan-beta-history .quiet-button { border-color: transparent; background: transparent; box-shadow: none; }
-.house-plan-beta-save { margin-left: 8px; }
-:is(#housePlanCustomSpace, .house-plan-beta-tools :where(input, button:not(.model-picker-trigger))):focus-visible {
-  background: var(--line-strong);
-  outline: 2px solid var(--small-ink);
+#housePlanCustomSpace { inline-size: min(116px, 100%); min-inline-size: 0; min-block-size: var(--canvas-toolbar-hit); padding: 0 8px; border: 1px solid var(--line); border-radius: var(--canvas-toolbar-key-radius); background: var(--panel); color: var(--ink); font: inherit; font-size: 12px; }
+.beta-camera-tools .field { display: flex; align-items: center; gap: var(--canvas-toolbar-gap); margin: 0; white-space: nowrap; }
+.beta-camera-tools .field > input { inline-size: 62px; min-block-size: var(--canvas-toolbar-hit); }
+:is(#housePlanCustomSpace, .beta-camera-tools .field > input):focus-visible {
+  outline: 2px solid var(--brand-key-focus, #6d6e75);
+  outline-offset: -2px;
+}
+.beta-camera-tools input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--brand-key-focus, #6d6e75);
   outline-offset: 2px;
 }
 @media (forced-colors: active) {
-  :is(#housePlanCustomSpace, .house-plan-beta-tools :where(input, button:not(.model-picker-trigger))):focus-visible {
-    background: Highlight;
-    color: HighlightText;
-    forced-color-adjust: none;
+  :is(#housePlanCustomSpace, .beta-camera-tools input):focus-visible {
+    outline-color: Highlight;
   }
 }
 @media (max-width: 600px) {
-  .house-plan-beta-dialog { padding: 14px; }
-  .house-plan-beta-space { width: 100%; }
-  .house-plan-beta-space .model-picker { flex: 1; width: auto; min-width: 120px; }
-  #housePlanCustomSpace { flex-basis: 100%; width: 100%; }
-  .house-plan-beta-history { margin-left: 0; }
-  .house-plan-beta-save { margin-left: auto; }
+  .house-plan-beta-dialog { --house-plan-beta-inset: 14px; }
+}
+@media (max-width: 900px), (any-pointer: coarse) {
+  #housePlanCustomSpace { font-size: 16px; }
 }
 #housePlanPromptLink { color: var(--muted); font-size: 12px; text-underline-offset: 3px; }
 
-#ordinaryOutputFields.is-house-plan .output-grid { display: none; }
+#ordinaryOutputFields.is-house-plan .beta-output-specs { display: none; }
 
 .reference-item [data-house-plan-annotation] { grid-column: 1 / -1; justify-self: start; width: auto; max-width: 100%; white-space: nowrap; }

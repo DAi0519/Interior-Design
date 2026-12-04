@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享光影控制器、单项请求投影、同表三类精模完整Prompt目录/统一名称、Beta模型和轻量恢复值
- * [OUTPUT]: 对外提供纯词完整Prompt与双图版本分流、纯词旧规则身份清理、光影×模式settings、独立计数/准入及纯词草稿记忆，不持久化上传图片
+ * [OUTPUT]: 对外提供批量精模仅提示词的光影卡片多选、整批氛围参考图、逐项设置、计数与准入，以及卡片与纯词版本恢复
  * [POS]: public 的 Beta 精模光影适配器，与设计风格/旧时段天气参数隔离
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -23,7 +23,7 @@ export function createBetaRefinedRenderConfiguration({ elements, fillSelect, get
   bindControls = bindRefinedLightingControls }) {
   let baseVersion = "", referenceDisplayed = false;
   const controls = bindControls({ root: elements.refinedRenderFields,
-    allowMultiplePresets: true,
+    allowMultiplePresets: true, presetExecution: "prompt-only",
     onChange() { renderPrompt(); onChange?.(); }, showToast,
     getPolicy: () => getState().catalog?.referenceImage || {
       accept: ["image/png", "image/jpeg", "image/webp"], maxBytesPerImage: 8 * 1024 * 1024,

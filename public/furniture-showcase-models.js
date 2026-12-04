@@ -116,7 +116,7 @@ export function bindFurnitureImageModel(container, { ratio, resolution, onChange
         return ratio.options.length > 1 ? "请选择所选模型共同支持的画幅。" : "所选模型没有共同画幅，请调整生图模型。";
       }
       if (resolution.selectedOptions[0]?.disabled) return "请选择当前画幅和所选模型支持的分辨率。";
-      return keys.length ? "" : "当前没有支持此画幅和分辨率的生图模型，请调整出图设置。";
+      return keys.length ? "" : "当前没有支持此比例和分辨率的模型，请调整出图参数。";
     },
     request() {
       const keys = selectedKeys();

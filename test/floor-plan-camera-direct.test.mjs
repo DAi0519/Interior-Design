@@ -125,7 +125,7 @@ test('主工作台 Qwen 直出只走 ComfyUI，归档与成图共享裁剪标注
 test('直出批次的原文和无框机位图随每张图送模、恢复和归档', { timeout: 5000 }, async context => {
   const body = { ...await directInput(), jobId: 'camera-direct-batch-0001', imageCount: 2,
     modelSelections: [{ key: 'gptImage26Flare', complexity: 'high' }, { key: 'banana21' }] };
-  body.camera.guideDepth = .65;
+  body.camera.guideDepth = .30;
   body.camera.showFrame = false;
   const payloads = [], archived = [];
   const outputImages = new Map(await Promise.all(imageModelKeys.map(async key => {
@@ -197,7 +197,7 @@ test('直出批次的原文和无框机位图随每张图送模、恢复和归�
   const framedGuide = await prepareFloorPlanCameraInput({ ...await directInput(), modelKey: 'banana21',
     camera: { ...body.camera, showFrame: true } }, { getModels });
   const guidePixel = async url => [...await sharp(Buffer.from(url.split(',')[1], 'base64'))
-    .extract({ left: 123, top: 60, width: 1, height: 1 }).removeAlpha().raw().toBuffer()];
+    .extract({ left: 123, top: 75, width: 1, height: 1 }).removeAlpha().raw().toBuffer()];
   assert.deepEqual(await guidePixel(submitted), [255, 255, 255], '取消取景框须擦除实际送模图的矩形边线');
   assert.notDeepEqual(await guidePixel(framedGuide.guide.imageUrl), [255, 255, 255]);
   const submittedSha256 = hash(Buffer.from(submitted.split(',')[1], 'base64'));
@@ -226,7 +226,7 @@ test('直出批次的原文和无框机位图随每张图送模、恢复和归�
   assert.equal((await request('POST', jobsPath, body)).data.job.status, 'success');
   assert.equal((await request('GET', jobPath)).data.job.status, 'success');
   await assert.rejects(request('POST', jobsPath, { ...body, userRequirements: `${userRequirements}\n再加一扇窗` }), { statusCode: 409 });
-  await assert.rejects(request('POST', jobsPath, { ...body, camera: { ...body.camera, guideDepth: .66 } }), { statusCode: 409 });
+  await assert.rejects(request('POST', jobsPath, { ...body, camera: { ...body.camera, guideDepth: .31 } }), { statusCode: 409 });
   await assert.rejects(request('POST', jobsPath, { ...body, camera: { ...body.camera, showFrame: true } }), { statusCode: 409 });
   assert.equal(payloads.length, 4);
   assert.equal(archived.length, 4);

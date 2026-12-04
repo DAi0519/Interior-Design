@@ -1,11 +1,11 @@
 /**
  * [INPUT]: 依赖 parameter-section.css、index.html 的语义类名与各浏览器控制器写入的 hidden/selected/loading/refreshing/dragging 状态
- * [OUTPUT]: 含独立超分双噪声字段间距；对外提供页面基础、纯文字品牌锚点、共享上传网格的单双行对齐与单图替换反馈、配置刷新、按压反馈、基础对话框和响应式适配
+ * [OUTPUT]: 含独立超分双噪声字段间距、出图模型标签和状态的基线对齐；对外提供页面基础、纯文字品牌锚点、共享上传网格的单双行对齐、缩略图同心圆角与单图替换反馈、配置刷新、按压反馈、基础对话框和响应式适配
  * [POS]: public 的基础样式入口，与 connection-center.css/result.css 分担连接、输入和输出视觉职责
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-@import url("/parameter-section.css?v=1");
+@import url("/parameter-section.css?v=6");
 
 :root {
   color-scheme: light;
@@ -213,15 +213,6 @@ input::placeholder {
   color: #a4aaa1;
 }
 
-.size-badge {
-  background: #f1f3ee;
-  border-radius: 999px;
-  color: #687063;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 10px;
-  padding: 5px 8px;
-}
-
 .reference-list {
   display: grid;
   gap: 7px;
@@ -238,10 +229,11 @@ input::placeholder {
 }
 
 .reference-item {
+  --reference-item-radius: 9px;
   align-items: center;
   background: #f7f8f5;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: var(--reference-item-radius);
   display: grid;
   gap: 8px;
   grid-template-columns: 34px minmax(0, 1fr) 24px;
@@ -255,6 +247,9 @@ input::placeholder {
   object-fit: cover;
   width: 34px;
 }
+
+.reference-list > .reference-item { border-radius: var(--reference-item-radius); }
+.reference-list > .reference-item img { border-radius: 3px; }
 
 .reference-item div {
   min-width: 0;
@@ -419,9 +414,12 @@ button.reference-drop-zone {
   grid-template-columns: 1fr 1fr;
 }
 
+:where(.field > span) {
+  display: block;
+}
+
 .field > span {
   color: var(--muted);
-  display: block;
   font-size: 10px;
   font-weight: 600;
   margin: 0 0 6px 2px;

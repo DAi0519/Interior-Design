@@ -1,28 +1,66 @@
 /**
- * [INPUT]: 依赖模型目录、共享摄影机球与镜头界面、尺寸策略、原图、工作流配置、当前工具状态与统一任务接口
- * [OUTPUT]: bindImageMultiAngle 单图工具控制器，公开能力/尺寸与Sunburst质量档位记忆、机位预览/结果切换、冻结模型/档位/机位请求和飞书同步结果任务。从成片恢复原机位、模型及质量。
+ * [INPUT]: 依赖模型目录、共享短名与质量档文案、共享摄影机球、尺寸策略、原图、工作流配置、当前工具状态与统一任务接口
+ * [OUTPUT]: bindImageMultiAngle 单图工具控制器，提供共享出图参数中的整行模型选项和可选质量、机位微调与重置、尺寸及档位记忆、请求冻结和历史恢复。
  * [POS]: public 的多角度主工作台适配层，不持有模型路径或提示词
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { bindCameraSphere } from "./camera-sphere.js";
 import { cameraSphereMarkup, setCameraSpherePhoto } from "./camera-sphere-controls.js";
 import { planMultiAngleImage, MULTI_ANGLE_IMAGE_POLICY } from "./image-multi-angle-geometry.js";
+import { outputModelName } from "./output-model-name.js";
+import { QUALITY_LABELS } from "./model-capabilities.js";
 
 const camera = cameraSphereMarkup();
 const CONTROLS = `
   ${camera.heading("imageMultiAngleTitle")}
   ${camera.stage}
-  <div class="cs-model-group"><div class="cs-label" id="multiAngleModelLabel">生成模型</div><div class="cs-models" data-angle-models role="group" aria-labelledby="multiAngleModelLabel"></div></div>
-  <label class="cs-quality-group" data-angle-quality-field hidden><span class="cs-label">质量档位</span><select aria-label="多角度质量档位" data-angle-quality></select></label>
+  <section class="output-parameters" aria-labelledby="multiAngleOutputTitle">
+    <div class="section-heading"><h2 id="multiAngleOutputTitle">出图参数</h2></div>
+    <div class="output-parameter-fields">
+      <div class="field" data-output-parameter="model" data-output-parameter-wide><span id="multiAngleModelLabel">模型</span><div class="cs-models" data-angle-models role="group" aria-labelledby="multiAngleModelLabel"></div></div>
+      <label class="field cs-quality-group" data-angle-quality-field data-output-parameter="quality" hidden><span>质量档</span><select aria-label="多角度质量档位" data-angle-quality></select></label>
+    </div>
+  </section>
   ${camera.controls}
   <p class="compact-config-note">调整机位后点击 START，实际视角以出图为准。</p>
   <div class="multi-angle-output"><span>输出尺寸 <output data-angle-size>长边最高 2K</output></span><span>长边最高 2048px</span></div>
   <p data-angle-status class="compact-config-note" role="status">读取工作流中…</p>
 `;
 
+function mountCanvasToolbar(root) {
+  const stage = root.querySelector(".cs-stage");
+  const create = (className) => {
+    const element = root.ownerDocument.createElement("div");
+    element.className = className;
+    return element;
+  };
+  const dock = create("cs-toolbar-dock canvas-toolbar-dock");
+  const toolbar = create("canvas-toolbar");
+  toolbar.setAttribute("role", "group");
+  toolbar.setAttribute("aria-label", "机位调整工具");
+  toolbar.addEventListener("pointerdown", event => event.stopPropagation());
+  const nudgeGroup = create("canvas-toolbar-group");
+  const resetGroup = create("canvas-toolbar-group");
+  for (const direction of ["left", "up", "down", "right"]) {
+    const button = stage.querySelector(`[data-nudge="${direction}"]`);
+    button.classList.add("canvas-toolbar-button", "canvas-toolbar-icon");
+    button.title = button.getAttribute("aria-label");
+    nudgeGroup.append(button);
+  }
+  const reset = root.querySelector("[data-reset]");
+  reset.classList.add("canvas-toolbar-button", "canvas-toolbar-icon");
+  reset.setAttribute("aria-label", "重置机位");
+  reset.querySelector("span").classList.add("sr-only");
+  resetGroup.append(reset);
+  toolbar.append(nudgeGroup, resetGroup);
+  dock.append(root.querySelector(".multi-angle-output"), toolbar);
+  stage.append(dock);
+}
+
 export function bindImageMultiAngle({ root, getSourceImage, onChange, emptyModel, emptySize, exactSize, uploadInput,
   isActive = () => true, onSourceChange = () => {} }) {
   root.innerHTML = CONTROLS;
+  mountCanvasToolbar(root);
   let config = { available: false, reason: "多角度工作流读取中" };
   let modelKey = "qwenMultiAngle";
   let quality = "medium";
@@ -42,7 +80,8 @@ export function bindImageMultiAngle({ root, getSourceImage, onChange, emptyModel
     if (options.length && !options.includes(quality)) quality = model.defaultQuality || options[0];
     qualitySelect.replaceChildren(...options.map(value => {
       const option = document.createElement("option");
-      option.value = option.textContent = value;
+      option.value = value;
+      option.textContent = QUALITY_LABELS[value] || value;
       option.selected = value === quality;
       return option;
     }));
@@ -58,7 +97,7 @@ export function bindImageMultiAngle({ root, getSourceImage, onChange, emptyModel
       const button = document.createElement("button");
       button.type = "button";
       button.dataset.angleModel = model.key;
-      button.textContent = model.key === "qwenMultiAngle" ? "Qwen" : model.key === "gptImage25Sunburst" ? "Sunburst" : model.label;
+      button.textContent = model.key === "qwenMultiAngle" ? "Qwen" : outputModelName(model.label).name;
       button.title = model.available ? model.label : `${model.label}：${model.reason}`;
       button.setAttribute("aria-label", model.label);
       button.setAttribute("aria-pressed", String(model.key === modelKey));

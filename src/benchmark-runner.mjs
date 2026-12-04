@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 benchmark-plan-input.mjs 的计划输入规则、benchmark-base-schema.mjs 的稳定模型标签解析、带样本类型准入标记的 Benchmark Base 快照、冻结实验输出规格、Style DNA/Prompt Agent 发布资源、模型 Provider 矩阵、参考图校验、OneAPI Prompt 客户端、按模型解析的图像客户端与可选取消信号
- * [OUTPUT]: 对外提供任意质量配置作为唯一实验因子的确定性横评计划、持久化 Run/历史模型名宽表进度重建、按实验阶段共享或隔离冻结 Prompt、飞书模型横评/Prompt 横评类型映射、OneAPI 真实费用传递、Provider 分辨率路由、可用性预检及可取消/断点续跑执行器
+ * [INPUT]: 依赖横评计划准入、冻结实验规格、飞书快照、Style DNA/Prompt Agent、模型客户端、结果图片字节和可选取消信号
+ * [OUTPUT]: 提供单变量横评计划、冻结 Prompt、进度恢复与可取消执行，保存真实费用，将送模规格与成图文件参数分列，明细和宽表共用一份结果字节
  * [POS]: src 的单变量横评应用服务，以一图一行的结果为真源、Prompt 批次为冻结实验产物，并分离 Prompt 与最终出图 Provider
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -24,6 +24,8 @@ import {
   selectedIdSet,
   versionedResource,
 } from "./benchmark-plan-input.mjs";
+import { loadImageBytes } from "./image-artifact.mjs";
+import { readImageHeader } from "./image-dimensions.mjs";
 import { createGenerationRequest, publicModelCatalog } from "./model-config.mjs";
 import { getPublishedPromptAgent } from "./prompt-agent.mjs";
 import { normalizeReferenceImage } from "./reference-image.mjs";
@@ -459,6 +461,10 @@ async function generateRun({
   const imageClient = await imageClientForModel(run.config);
   const attempt = run.nextAttempt;
   const runId = runIdForAttempt(run.runId, attempt);
+  const { outputFormat: format, quality, ratio, resolution, sourceNearest } = run.config.output;
+  const configuredOutput = { format, quality, ratio, resolution, sourceNearest };
+  let requested;
+  let actual;
   let resultRecordId = await store.saveRunResult({
     attempt,
     caseRecordId: reference.sampleRecordId,
@@ -466,13 +472,7 @@ async function generateRun({
     experimentId: group.groupId,
     experimentType: group.variableStage === "prompt" ? "Prompt 横评" : "模型横评",
     model: run.config.imageModelLabel,
-    output: JSON.stringify({
-      format: run.config.output.outputFormat,
-      quality: run.config.output.quality,
-      ratio: run.config.output.ratio,
-      resolution: run.config.output.resolution,
-      sourceNearest: run.config.output.sourceNearest,
-    }),
+    output: JSON.stringify(configuredOutput),
     promptCost: reference.promptCost,
     promptCostUsd: reference.promptCostUsd,
     promptDurationSeconds: reference.promptDurationSeconds,
@@ -511,20 +511,20 @@ async function generateRun({
         },
       },
     );
+    const preview = generation.preview;
+    requested = { format: preview.outputFormat, quality: preview.quality, ratio: preview.ratio,
+      resolution: preview.resolution, size: preview.size, inferenceSize: preview.inferenceSize };
     const result = await imageClient.generateImage(generation.request, { signal });
     signal?.throwIfAborted();
     if (!result.images?.[0]) throw new Error("出图模型没有返回图片");
-    await store.uploadResultImage(
-      resultRecordId,
-      result.images[0],
-      run.config.output.outputFormat,
-    );
-    await store.uploadComparisonImage(
-      comparisonRecordId,
-      run.config.imageModelLabel,
-      result.images[0],
-      run.config.output.outputFormat,
-    );
+    const bytes = await loadImageBytes(result.images[0].url);
+    signal?.throwIfAborted();
+    const header = readImageHeader(bytes);
+    if (!header) throw new Error("无法读取生成结果的真实尺寸和格式");
+    actual = { format: header.type.slice("image/".length), width: header.width, height: header.height };
+    const artifact = { bytes, type: header.type };
+    await store.uploadResultImage(resultRecordId, artifact);
+    await store.uploadComparisonImage(comparisonRecordId, run.config.imageModelLabel, artifact);
     resultRecordId = await store.saveRunResult(
       {
         attempt,
@@ -534,13 +534,7 @@ async function generateRun({
         experimentId: group.groupId,
         experimentType: group.variableStage === "prompt" ? "Prompt 横评" : "模型横评",
         model: run.config.imageModelLabel,
-        output: JSON.stringify({
-          format: run.config.output.outputFormat,
-          quality: run.config.output.quality,
-          ratio: run.config.output.ratio,
-          resolution: run.config.output.resolution,
-          sourceNearest: run.config.output.sourceNearest,
-        }),
+        output: JSON.stringify({ ...configuredOutput, requested, actual }),
         promptCost: reference.promptCost,
         promptCostUsd: reference.promptCostUsd,
         promptDurationSeconds: reference.promptDurationSeconds,
@@ -569,12 +563,7 @@ async function generateRun({
         experimentId: group.groupId,
         experimentType: group.variableStage === "prompt" ? "Prompt 横评" : "模型横评",
         model: run.config.imageModelLabel,
-        output: JSON.stringify({
-          format: run.config.output.outputFormat,
-          quality: "medium",
-          resolution: run.config.output.resolution,
-          sourceNearest: run.config.output.sourceNearest,
-        }),
+        output: JSON.stringify({ ...configuredOutput, requested, actual }),
         promptCost: reference.promptCost,
         promptCostUsd: reference.promptCostUsd,
         promptDurationSeconds: reference.promptDurationSeconds,

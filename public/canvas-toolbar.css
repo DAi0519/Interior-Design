@@ -1,0 +1,274 @@
+/*
+ * [INPUT]: 依赖画板底部操作区、视口安全区、共享下拉触发器、可访问按钮名称与工作台中性色令牌。
+ * [OUTPUT]: 提供 8px 上方间距、16px 底部安全间距、两侧等距的浮动工具条及统一键面间隔、圆角和焦点反馈。
+ * [POS]: public 各画板和视口的共享视觉组件，可用于独立页、工作台与内嵌画板。
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+
+:root {
+  --canvas-toolbar-above: 8px;
+  --canvas-toolbar-bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  --canvas-toolbar-gutter: 8px;
+  --canvas-toolbar-gap: 4px;
+}
+
+.canvas-toolbar-dock {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--canvas-toolbar-above);
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  padding: 0 var(--canvas-toolbar-gutter) var(--canvas-toolbar-bottom);
+}
+
+.outpaint-workspace-footer.canvas-toolbar-dock:empty {
+  display: none;
+}
+
+.outpaint-workspace:has(> .canvas-toolbar-dock:not(:empty), > .outpaint-workspace-canvas .canvas-toolbar) > .outpaint-workspace-canvas {
+  flex: 1 1 0;
+  block-size: auto;
+}
+
+.canvas-toolbar {
+  --canvas-toolbar-hit: 40px;
+  --canvas-toolbar-radius: 13px;
+  --canvas-toolbar-inset: 4px;
+  --canvas-toolbar-key-radius: calc(var(--canvas-toolbar-radius) - var(--canvas-toolbar-inset));
+  --canvas-toolbar-ink: var(--brand-key-ink, #5b5b61);
+  --canvas-toolbar-surface: var(--brand-key-bg, #fff);
+  --canvas-toolbar-shadow: 0 0 0 1px rgb(27 27 32 / 8%), 0 2px 5px rgb(27 27 32 / 7%), 0 8px 20px -6px rgb(27 27 32 / 12%);
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 1;
+  gap: var(--canvas-toolbar-gap);
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  box-sizing: border-box;
+  padding: var(--canvas-toolbar-inset);
+  border: 0;
+  border-radius: var(--canvas-toolbar-radius);
+  background: var(--canvas-toolbar-surface);
+  color: var(--canvas-toolbar-ink);
+  box-shadow: var(--canvas-toolbar-shadow);
+}
+
+.canvas-toolbar .canvas-toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--canvas-toolbar-gap);
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.canvas-toolbar .canvas-toolbar-group:not([hidden], .hidden) ~ .canvas-toolbar-group {
+  padding-inline-start: var(--canvas-toolbar-gap);
+  border-inline-start: 1px solid var(--brand-key-border, #e3e3e6);
+}
+
+.canvas-toolbar:is([hidden], .hidden),
+.canvas-toolbar-dock:is([hidden], .hidden),
+.canvas-toolbar :is(.canvas-toolbar-group, .canvas-toolbar-button):is([hidden], .hidden) {
+  display: none;
+}
+
+.canvas-toolbar .canvas-toolbar-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: none;
+  box-sizing: border-box;
+  min-inline-size: var(--canvas-toolbar-hit);
+  min-block-size: var(--canvas-toolbar-hit);
+  block-size: auto;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--canvas-toolbar-key-radius);
+  background: transparent;
+  color: var(--canvas-toolbar-ink);
+  box-shadow: none;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms ease-out, color 150ms ease-out;
+}
+
+.canvas-toolbar .canvas-toolbar-button:is(.canvas-toolbar-icon, .canvas-view-button) {
+  inline-size: var(--canvas-toolbar-hit);
+  padding: 0;
+}
+
+.canvas-toolbar .canvas-toolbar-button > svg {
+  display: block;
+  flex: none;
+  inline-size: 17px;
+  block-size: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.canvas-toolbar .canvas-toolbar-button:enabled:active {
+  background: var(--brand-key-active-bg, #dedfe3);
+}
+
+.canvas-toolbar .canvas-toolbar-button:focus-visible {
+  outline: none;
+  background: var(--brand-key-active-bg, #dedfe3);
+  color: var(--brand-key-strong-ink, #202024);
+  -webkit-text-stroke: .4px currentColor;
+}
+
+.canvas-toolbar .canvas-toolbar-button:focus-visible > svg {
+  stroke-width: 2.3;
+}
+
+.canvas-toolbar .canvas-toolbar-button:enabled:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]) {
+  background: var(--brand-key-selected-bg, #000);
+  color: var(--brand-key-selected-ink, #fff);
+}
+
+.canvas-toolbar .canvas-toolbar-button:disabled {
+  opacity: .4;
+  cursor: default;
+}
+
+.canvas-toolbar :is(.model-picker > .model-picker-trigger, select:not(.custom-select-native)) {
+  box-sizing: border-box;
+  min-inline-size: var(--canvas-toolbar-hit);
+  min-block-size: var(--canvas-toolbar-hit);
+  border: 0;
+  border-radius: var(--canvas-toolbar-key-radius);
+  background: transparent;
+  box-shadow: none;
+  font-size: 12px;
+}
+
+.canvas-toolbar .model-picker > .model-picker-trigger:is(:focus-visible, [aria-expanded="true"]),
+.canvas-toolbar select:not(.custom-select-native):focus-visible {
+  outline: none;
+}
+
+.canvas-toolbar .model-picker > .model-picker-trigger[aria-expanded="true"],
+.canvas-toolbar select:not(.custom-select-native):focus-visible {
+  background: var(--brand-key-active-bg, #dedfe3);
+}
+
+.canvas-toolbar-compact-picker > :is(.model-picker, select) {
+  --model-picker-menu-min-width: 96px;
+  flex: none;
+  inline-size: 72px;
+}
+
+.canvas-toolbar-compact-picker > .model-picker > .model-picker-trigger {
+  gap: 4px;
+  padding-inline: 8px;
+}
+
+.canvas-toolbar-compact-picker .model-picker-chevron {
+  flex-basis: 12px;
+  inline-size: 12px;
+}
+
+.canvas-toolbar-label {
+  position: absolute;
+  z-index: 1;
+  inset-block-end: calc(100% + 7px);
+  inset-inline-start: 50%;
+  padding: 4px 7px;
+  border-radius: 5px;
+  background: var(--brand-key-strong-ink, #202024);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1.35;
+  opacity: 0;
+  transform: translate(-50%, 2px);
+  pointer-events: none;
+  transition: opacity 150ms ease-out, transform 150ms ease-out;
+}
+
+.canvas-toolbar-button:focus-visible > .canvas-toolbar-label {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.canvas-toolbar-field {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .canvas-toolbar .canvas-toolbar-button:enabled:hover:not(:focus-visible, [aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]) {
+    background: var(--brand-key-disabled-bg, #f3f3f4);
+    color: var(--brand-key-strong-ink, #202024);
+  }
+
+  .canvas-toolbar .model-picker > .model-picker-trigger:enabled:hover:not(:focus-visible, [aria-expanded="true"]),
+  .canvas-toolbar select:not(.custom-select-native):enabled:hover:not(:focus-visible) {
+    background: var(--brand-key-disabled-bg, #f3f3f4);
+  }
+
+  .canvas-toolbar-button:hover > .canvas-toolbar-label {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@media (max-width: 900px), (any-pointer: coarse) {
+  .canvas-toolbar {
+    --canvas-toolbar-hit: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canvas-toolbar .canvas-toolbar-button,
+  .canvas-toolbar-label {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .canvas-toolbar {
+    outline: 1px solid CanvasText;
+  }
+
+  .canvas-toolbar .canvas-toolbar-button:enabled:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]) {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .canvas-toolbar .canvas-toolbar-button:focus-visible,
+  .canvas-toolbar select:not(.custom-select-native):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -3px;
+  }
+
+  .canvas-toolbar .model-picker > .model-picker-trigger[aria-expanded="true"] {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  .canvas-toolbar .model-picker > .model-picker-trigger[aria-expanded="true"] .model-picker-chevron {
+    color: currentColor;
+  }
+}

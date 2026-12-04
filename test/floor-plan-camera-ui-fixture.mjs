@@ -30,13 +30,13 @@ const config = { available: true, featureMode: 'floorPlanCamera', workflowVersio
   batch: { imageCounts: [1, 2, 3, 4], maxImages: 12 },
   archive: { required: true, available: true },
   cameraDefaults: { x: .5, y: .5, heading: 0, fov: 60, height: 1.5 },
-  cameraLimits: { guideDepth: [.05, 1.5], showFrame: true },
+  cameraLimits: { guideDepth: [.05, .35], showFrame: true },
   defaultAgentModel: 'gemini3pro', agentModels: [
     { key: 'gemini3pro', id: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro', available: true, selectable: true },
     { key: 'gpt', id: 'gpt-5.5', label: 'GPT 5.5', available: true, selectable: true }],
   defaultModel: 'gptImage25Sunburst', models: ['gptImage25Sunburst', 'gptImage26Sunburst'].map(modelOption),
   resolutions: ['1K', '2K', '4K'], aspectRatios: ['16:9', '4:3', '1:1'], prompt: { code: 'floor-plan-camera-agent', version: 8, sha256: 'a'.repeat(64) } };
-const source = name => ({ name: `${name}.png`, type: 'image/png', width: 1200, height: 600, size: 128, dataUrl: `data:image/png;base64,${Buffer.from(name).toString('base64')}` });
+const source = name => ({ name: `${name}.png`, type: 'image/png', width: 1200, height: 600, size: 128, dataUrl: `data:image/png;base64,iVBORw0KGgoAAAAN${Buffer.from(name).toString('base64')}` });
 const rendered = camera => ({ action: 'render', source: { fileName: '原户型.png' }, camera, model: { label: 'GPT 2.5' }, image: { url: source('效果图').dataUrl, width: 2048, height: 1152 } });
 async function fixture({ saved, respond = async () => ({ job: { status: 'failed', error: '模拟失败' } }), configuration = config,
   wallAnalysis = {}, bounds = canvasBounds, embedded = false } = {}) {
@@ -171,6 +171,11 @@ async function fixture({ saved, respond = async () => ({ job: { status: 'failed'
   const fire = async (id, event = 'click', values = {}) => { await node(id).fire(event, values); await settle(); };
   await settle();
   return { node, calls, storage, downloads, drawing, mounting, body, reveals, imageViewers, resultCards, findCardContent, resultDetails, resultPrompt, resultSpecs, settle, models: () => picker.keys,
+    loadResultImage: async (card = resultCards()[0], width = 2048, height = 1152) => {
+      const image = card.querySelector('.result-output-image');
+      Object.assign(image, { naturalWidth: width, naturalHeight: height });
+      await image.fire('load');
+    },
     styleOptions: () => stylePicker.options, styleSelection: () => stylePicker.keys[0],
     annotations: () => calls.filter(call => call.path.endsWith('/annotation')),
     posts: () => calls.filter(call => call.method === 'POST' && !call.path.endsWith('/annotation')), reads: () => calls.filter(call => call.path.includes('/jobs/')),

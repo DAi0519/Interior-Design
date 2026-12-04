@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖六套SeedVR2参数、独立超分双噪声数值合同、原图真实尺寸、20MP整图预算或固定5K节点合同、Base64与冻结版本/产物键
- * [OUTPUT]: 对外提供目录/尺寸、双噪声规范化与实际送模元数据、KS直入6K固定5120推理后6144交付、其他KS档位20MP计划、旧面积几何与独立Flux后置默认键
+ * [OUTPUT]: 对外提供目录/尺寸、双噪声规范化及独立请求尺寸和实测成品尺寸元数据、KS直入6K固定5120推理后6144交付、其他KS档位20MP计划、旧面积几何与独立Flux后置默认键
  * [POS]: src 的图片超分工作流真源，把编辑器 JSON 收敛为可独立提交或嵌入 Flux 的最小执行图
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -519,10 +519,10 @@ export function imageUpscaleWorkflowMetadata({
     inputMegapixels: workflow.inputMegapixels,
     model: workflow.model,
     outputFilename,
-    outputHeight: actualOutputHeight || height,
+    ...([actualOutputWidth, actualOutputHeight].every(value => Number.isSafeInteger(value) && value > 0)
+      ? { outputWidth: actualOutputWidth, outputHeight: actualOutputHeight } : {}),
     ...(selectedResolution.scale ? { outputScale: selectedResolution.scale } : {}),
     outputSha256,
-    outputWidth: actualOutputWidth || width,
     promptId,
     queueDurationMs,
     requestedOutputHeight: height,

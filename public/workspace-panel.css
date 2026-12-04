@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖共享工作台外壳、导航的表头行高、参数栏和移动抽屉、真实参数宽度与视觉令牌
- * [OUTPUT]: 结果画布顶部留 12px。提供功能直链布局隔离、统一参数边距、独立滚动、结果预览限高、短线调宽、收起后的分隔线展开箭头与窄屏抽屉
+ * [INPUT]: 依赖工作台外壳、参数栏、移动抽屉、工具画布及视觉令牌
+ * [OUTPUT]: 提供独立参数滚动、结果预览限高、工作台画布贴底、分隔线调宽与窄屏抽屉
  * [POS]: public 主工作台主题后的布局覆盖层，仅约束workspace-panel结构，不修改Beta或动态业务控件
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -85,6 +85,10 @@ html.feature-workspace-pending .workspace > .result-panel {
 
 .workspace-panel-layout > .result-panel {
   padding: 12px clamp(16px, 2vw, 28px) 16px;
+}
+
+.workspace-panel-layout > .result-panel:has(> .outpaint-workspace:not(.hidden)) {
+  padding-block-end: 0;
 }
 
 /* -------- 参数使用实际余宽并触发容器适配，只在非法尾段临时裁剪 -------- */
@@ -276,12 +280,7 @@ html.feature-workspace-pending .workspace > .result-panel {
   inset-inline-start: 0;
 }
 
-#workspacePanelResize:focus-visible .workspace-panel-grip {
-  background: var(--text, #202024);
-  block-size: 40px;
-  inline-size: 3px;
-}
-
+#workspacePanelResize:focus-visible .workspace-panel-grip,
 #workspacePanelResize:active .workspace-panel-grip,
 .is-panel-resizing .workspace-panel-grip {
   background: var(--text, #202024);

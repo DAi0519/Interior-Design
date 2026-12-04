@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 result-receipt、generation-results、任务控制器、工作台草稿与二次编辑请求构建，以及结果视觉源码
- * [OUTPUT]: 验证共享成片卡片、对比、逐图规格、全景像素与飞书回执及历史恢复，覆盖标注尺寸与单条快照
+ * [INPUT]: 依赖成片卡片、任务控制器、工作台草稿、二次编辑请求与首页对话
+ * [OUTPUT]: 验证成片对比、全景按已加载图片标注实际像素、历史恢复与标注消息的编号引用
  * [POS]: test 的生成结果对比专项测试，不提交真实生图任务或持久化图片数据
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -16,9 +16,10 @@ import {
 } from "../public/generation-results.js";
 import { bindGenerationTaskController } from "../public/generation-task-controller.js";
 import { createGenerationTask } from "../public/generation-task-state.js";
+import { renderHomeImageChatMessage } from "../public/home-image-chat.js";
 import { buildMaskFillJobRequest, MASK_FILL_ANNOTATION_MODE } from "../public/image-mask-fill-geometry.js";
 import { generationResultParameters } from "../public/result-parameters.js";
-import { createImageResultCard, resultOutputSpecs } from "../public/result-receipt.js";
+import { createImageResultCard, resultOutputSpecs, submittedImagePrompt } from "../public/result-receipt.js";
 import { bindWorkbenchGenerationDraft } from "../public/workbench-generation-draft.js";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
@@ -68,7 +69,7 @@ test("首页嵌入的结果区只隔离宽度，让卡片决定对话滚动高�
     read("../public/home-image-chat.css"), read("../public/index.html"),
   ]);
   assert.match(chat, /^#homeImageChat #resultStage\s*\{[^}]*container-type:\s*inline-size;/m);
-  assert.match(html, /home-image-chat\.css\?v=51/);
+  assert.match(html, /home-image-chat\.css\?v=52/);
 });
 
 test("首页人宠对话以等待区和画廊的内容决定结果高度", async () => {
@@ -291,6 +292,7 @@ test("首页历史用对应任务的成功卡和原图，不把失败写入图�
   assert.match(archive, /if \(view\.stage !== "results"\) return/);
   assert.match(archive, /renderHistory\(outputs, view, homeJobId\)/);
   assert.match(archive, /if \(!outputs\.childElementCount\) return/);
+  assert.match(archive, /turn\.append\(prompt\.cloneNode\(true\)\)/);
   assert.match(gallery, /outcome\.status === "fulfilled" && outcome\.value\?\.images\?\.\[0\]\?\.url/);
   assert.match(gallery, /renderedResults\?\.jobId === jobId && renderedResults\.outcomes === outcomes/);
   assert.match(gallery, /resultCard\(outcome, \{ comparisonImage, featureMode, jobId \}\)/);
@@ -308,6 +310,7 @@ function galleryFixture() {
   const doc = {
     createElement: tag => Object.assign(new Element(), { tagName: tag?.toUpperCase() }),
     createElementNS: namespace => Object.assign(new Element(), { namespaceURI: namespace }),
+    createDocumentFragment: () => Object.assign(new Element(), { nodeType: 11 }),
   };
   class Element {
     ownerDocument = doc;
@@ -340,7 +343,12 @@ function galleryFixture() {
     removeAttribute(name) { this.attributes.delete(name); }
     addEventListener(name, callback) { this.listeners.set(name, callback); }
     append(...nodes) {
-      for (const node of nodes) {
+      for (const item of nodes) {
+        if (item?.nodeType === 11) {
+          this.append(...item.children);
+          continue;
+        }
+        const node = typeof item === "string" ? Object.assign(new Element(), { text: item }) : item;
         node.remove();
         node.parent = this;
         this.children.push(node);
@@ -367,11 +375,28 @@ function galleryFixture() {
     ["empty", "error", "errorMessage", "gallery", "loading", "loadingLabel"].map(key => [key, doc.createElement()]),
   );
   const fulfilled = (label, sync) => ({ status: "fulfilled", item: { label }, value: {
-    images: [{ url: "data:image/png;base64,aW1hZ2U=" }], durationMs: 10, request: { size: "1024x1024", outputFormat: "png" },
+    images: [{ url: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/rS0AAAAASUVORK5CYII=" }], durationMs: 10, request: { size: "1024x1024", outputFormat: "png" },
     sync,
   } });
   return { doc, elements, fulfilled };
 }
+
+test("首页标注已发消息保留正文的引用顺序及逐项要求，普通消息保持原文", () => {
+  const { doc } = galleryFixture();
+  const message = doc.createElement("p");
+  renderHomeImageChatMessage(message, "普通文本回退", {
+    prompt: "把 [@mark:#2:沙发] 改白，再处理 [@mark:#1:墙面]。",
+    annotations: [{ number: 1, label: "墙 <b>面</b>", description: "刷浅灰" },
+      { number: 2, label: "沙发", description: "改白" }],
+  });
+  const chips = () => message.querySelectorAll(".image-mark-edit-chip");
+  assert.deepEqual(chips().map(chip => chip.dataset.chatMarkReference), ["2", "1"]);
+  assert.equal(message.textContent, "把 2 沙发 改白，再处理 1 墙 <b>面</b>（刷浅灰）。");
+
+  renderHomeImageChatMessage(message, "普通提示词");
+  assert.equal(message.textContent, "普通提示词");
+  assert.deepEqual(chips(), []);
+});
 
 test("共享成片卡片包括媒体区、操作和默认折叠的逐图回执", () => {
   const { doc } = galleryFixture();
@@ -391,25 +416,113 @@ test("共享成片卡片包括媒体区、操作和默认折叠的逐图回执",
   assert.equal(details.children[0].textContent, "全部参数");
   assert.equal(details.attributes.has("open"), false);
   const fields = details.querySelector(".result-receipt-parameters").children.map(node => node.textContent);
-  assert.deepEqual(fields, ["出图模型", "模型 A", "成图尺寸", "1024 × 1024", "格式", "PNG"]);
+  assert.deepEqual(fields, ["请求模型", "模型 A", "成图尺寸", "1024 × 1024", "格式", "PNG"]);
   assert.equal(details.querySelector(".result-final-prompt").textContent, prompt);
 });
 
-test("全景成片卡在图片加载后显示实测像素，并单列请求尺寸", () => {
+test("共享入口的各项成片依据文件展示，无法读取时不补报请求参数", async () => {
   const { elements, fulfilled } = galleryFixture();
+  const html = await read("../public/index.html");
+  const independent = new Set(["styleDna", "aiRenderStudio", "floorPlanCamera", "housePlanLayout", "furnitureShowcase"]);
+  const sharedModes = [...new Set([...html.matchAll(/data-feature-mode="([^"]+)"/g)].map(([, mode]) => mode))]
+    .filter(mode => !independent.has(mode));
+  assert.equal(sharedModes.length, 18);
+  const results = bindGenerationResults({ elements, showToast: assert.fail });
+  for (const featureMode of sharedModes) {
+    const outcome = fulfilled(featureMode);
+    Object.assign(outcome.value.request, { size: "4096x2048", requestedSize: "4096x2048", ratio: "2:1", resolution: "4K", quality: "medium", requestedQuality: "high", outputFormat: "webp" });
+    outcome.value.upstream = { metadata: { actualOutputWidth: 4096, actualOutputHeight: 2048, prompt: "来源不明的候选提示词" } };
+    results.showResults([outcome], { featureMode });
+    const card = elements.gallery.children[0];
+    const summary = card.querySelector(".result-receipt-specs");
+    const details = card.querySelector(".result-receipt-parameters");
+    const valueFor = label => details.children.find(node => node.tagName === "DT" && node.textContent === label)?.nextElementSibling?.textContent;
+    const image = card.querySelector(".result-output-image");
+    assert.equal(valueFor("请求尺寸"), "4096 × 2048", featureMode);
+    assert.equal(valueFor("请求格式"), "WEBP", featureMode);
+    assert.equal(valueFor("请求质量"), "high", featureMode);
+    assert.equal(valueFor("成图尺寸"), "未读取", featureMode);
+    assert.equal(valueFor("格式"), "PNG", featureMode);
+    assert.equal(card.querySelector(".result-final-prompt"), undefined, featureMode);
+    assert.equal(summary.textContent, "PNG", featureMode);
+    Object.assign(image, { naturalWidth: 1440, naturalHeight: 1080 });
+    image.listeners.get("load")();
+    assert.equal(summary.textContent, "4:3 · 1440 × 1080 · PNG", featureMode);
+    assert.equal(valueFor("成图尺寸"), "1440 × 1080", featureMode);
+    image.listeners.get("error")();
+    assert.equal(valueFor("成图尺寸"), "读取失败", featureMode);
+    assert.equal(summary.textContent, "PNG", featureMode);
+  }
+});
+
+test("原图、实际压缩送模图与请求推理尺寸分别展示", () => {
+  const result = { request: { size: "1536x1024", referenceImages: [{ width: 6000, height: 4000 }] },
+    upstream: { metadata: { submittedReferenceImages: [{ ordinal: 1, width: 4200, height: 2800, format: "jpeg" }],
+      inferenceDimensionSource: "configured-target", inferenceSize: 2048, requestedInferenceWidth: 2048, requestedInferenceHeight: 1360 } } };
+  const frozenInput = { referenceImages: [{ width: 2048, height: 1024 }] };
+  const params = new Map(generationResultParameters(result, frozenInput, "imageMaskFill"));
+  assert.equal(params.get("原图尺寸"), "6000 × 4000");
+  assert.equal(params.get("提交快照原图尺寸"), undefined);
+  const oldResult = new Map(generationResultParameters({}, frozenInput, "free"));
+  assert.equal(oldResult.get("原图尺寸"), undefined);
+  assert.equal(oldResult.get("提交快照原图尺寸"), "2048 × 1024");
+  assert.equal(params.get("送模输入尺寸"), "图 1 · 4200 × 2800 · JPEG");
+  assert.equal(params.get("请求推理尺寸"), "2048 × 1360");
+  assert.equal(params.get("已回读推理尺寸（长边 px）"), undefined);
+  assert.equal(params.get("请求尺寸"), "未记录", "历史回包尺寸没有证据时不当请求尺寸");
+});
+
+test("结果回执只展示明确的送模词，实际尺寸不拼接来源不同的半个尺寸", () => {
+  assert.equal(submittedImagePrompt({ request: { prompt: "用户草稿" }, upstream: { metadata: { prompt: "旧候选词" } } }), undefined);
+  assert.equal(submittedImagePrompt({ upstream: { metadata: { prompt: "送模词", submittedPromptSha256: "f".repeat(64) } } }), "送模词");
+  const specs = resultOutputSpecs({ images: [{ width: 2048 }], upstream: { metadata: { actualOutputHeight: 720 } },
+    request: { size: "4096x2048", outputFormat: "png", ratio: "2:1", quality: "high" } });
+  assert.deepEqual(specs, { size: undefined, ratio: undefined, format: undefined });
+});
+
+test("全景当前和历史成片卡用加载像素更新折叠摘要，并区分原图、请求和成图尺寸", () => {
+  const { doc, elements, fulfilled } = galleryFixture();
   const outcome = fulfilled("Banana 2");
-  Object.assign(outcome.value.request, { size: "5760x2880", resolution: "4K", ratio: "2:1" });
-  const results = bindGenerationResults({ elements, showToast() {} });
+  Object.assign(outcome.value.request, {
+    size: "5760x2880", resolution: "4K", ratio: "2:1",
+    referenceImages: [{ width: 2880, height: 1440 }],
+  });
+  Object.assign(outcome.value.images[0], { width: 5760, height: 2880 });
+  outcome.value.actual = { aspectRatio: "3:2", actualOutputWidth: 4096, actualOutputHeight: 2048, outputResolution: "4K" };
+  outcome.value.upstream = { metadata: { actualOutputWidth: 8192, actualOutputHeight: 4096, outputResolution: "4K" } };
+  const results = bindGenerationResults({ elements, showToast: assert.fail });
+
+  function verifyCard(card) {
+    const image = card.querySelector(".result-output-image");
+    const receipt = card.querySelector(".result-receipt-details");
+    const synopsis = card.querySelector(".result-receipt-specs");
+    const fields = card.querySelector(".result-receipt-parameters");
+    const valueFor = label => fields.children.find(node => node.tagName === "DT" && node.textContent === label)?.nextElementSibling?.textContent;
+
+    assert.equal(receipt.attributes.has("open"), false);
+    assert.equal(valueFor("原图尺寸"), "2880 × 1440");
+    assert.equal(valueFor("请求尺寸"), "5760 × 2880");
+    assert.equal(valueFor("成图尺寸"), "未读取");
+    assert.doesNotMatch(synopsis.textContent, /5760|4096|8192|4K|2:1|3:2/);
+
+    Object.assign(image, { naturalWidth: 1440, naturalHeight: 720 });
+    image.listeners.get("load")();
+    assert.equal(valueFor("画幅"), "2:1");
+    assert.equal(valueFor("成图尺寸"), "1440 × 720");
+    assert.match(synopsis.textContent, /1440 × 720/);
+    assert.match(synopsis.textContent, /2:1/);
+    assert.doesNotMatch(synopsis.textContent, /5760|4096|8192|4K|3:2/);
+    assert.doesNotMatch(fields.textContent, /4096|8192|4K|3:2/);
+  }
+
   results.showResults([outcome], { featureMode: "panoramaEnhancement" });
-  const card = elements.gallery.children[0];
-  const image = card.querySelector(".result-output-image");
-  const fields = card.querySelector(".result-receipt-parameters");
-  assert.match(fields.textContent, /成图尺寸未读取/);
-  Object.assign(image, { naturalWidth: 1440, naturalHeight: 720 });
-  image.listeners.get("load")();
-  assert.match(fields.textContent, /成图尺寸1440 × 720/);
-  assert.match(fields.textContent, /请求尺寸5760 × 2880/);
-  assert.doesNotMatch(fields.textContent, /4K/);
+  verifyCard(elements.gallery.children[0]);
+
+  const historical = structuredClone(outcome);
+  historical.value.request.panoramaLighting = { mode: "preserve" };
+  const archive = doc.createElement("div");
+  results.showArchive(archive, { outcomes: [historical] });
+  verifyCard(archive.children[0]);
 });
 
 test("有对应快照的成功图可逐张复用，移入首页历史时保留任务身份", async () => {
@@ -495,8 +608,15 @@ test("成片画廊只显示逐图卡片，共用规格与实际生图词在图�
   assert.ok(firstCard.children[0].classList.contains("result-media"));
   assert.ok(firstCard.children[1].classList.contains("result-receipt"));
   assert.equal(firstCard.querySelector(".result-final-prompt").textContent, prompt);
-  assert.equal(firstCard.querySelector(".result-receipt-specs").textContent, "1024 × 1024");
-  assert.equal(secondCard.querySelector(".result-receipt-specs").textContent, "2048 × 2048");
+  const load = (card, size) => {
+    const image = card.querySelector(".result-output-image");
+    Object.assign(image, { naturalWidth: size, naturalHeight: size });
+    image.listeners.get("load")();
+  };
+  load(firstCard, 1024);
+  load(secondCard, 1440);
+  assert.equal(firstCard.querySelector(".result-receipt-specs").textContent, "1:1 · 1024 × 1024");
+  assert.equal(secondCard.querySelector(".result-receipt-specs").textContent, "1:1 · 1440 × 1440");
   for (const card of [firstCard, secondCard]) {
     assert.match(card.querySelector(".result-receipt-parameters").textContent, /格式PNG/);
   }
@@ -504,7 +624,8 @@ test("成片画廊只显示逐图卡片，共用规格与实际生图词在图�
   assert.equal(secondCard.querySelector(".result-final-prompt"), undefined, "草稿不作为最终提示词");
   results.showResults([first], { featureMode: "free" });
   assert.equal(elements.gallery.nextElementSibling, trailing);
-  assert.equal(elements.gallery.querySelector(".result-receipt-specs").textContent, "1024 × 1024 · PNG");
+  load(elements.gallery.children[0], 1024);
+  assert.equal(elements.gallery.querySelector(".result-receipt-specs").textContent, "1:1 · 1024 × 1024 · PNG");
 });
 
 test("历史精模的全部参数默认收起，按成片显示冻结设置与实际送模词", () => {
@@ -519,13 +640,17 @@ test("历史精模的全部参数默认收起，按成片显示冻结设置与�
   results.showResults([output], { featureMode: "refinedModel", jobId: "archived" });
   const card = elements.gallery.querySelector(".result-card");
   const details = card.querySelector(".result-receipt-details");
+  const image = card.querySelector(".result-output-image");
+  Object.assign(image, { naturalWidth: 1440, naturalHeight: 1080 });
+  image.listeners.get("load")();
   assert.match(details.children[0].textContent, /^全部参数/);
   assert.equal(details.attributes.has("open"), false);
   const list = details.querySelector(".result-receipt-parameters");
   const params = new Map(list.children.filter((_, index) => index % 2 === 0)
     .map((key, index) => [key.textContent, list.children[index * 2 + 1].textContent]));
-  assert.equal(params.get("出图模型"), "Seedream 5.5");
-  assert.equal(params.get("画幅"), "3:4");
+  assert.equal(params.get("请求模型"), "Seedream 5.5");
+  assert.equal(params.get("画幅"), "4:3");
+  assert.equal(params.get("请求画幅"), "3:4");
   assert.equal(params.get("光影模板"), "纱幕漫光 · v2");
   assert.equal(params.get("渲染方式"), "仅提示词");
   assert.equal(params.get("Prompt 版本"), "v6");

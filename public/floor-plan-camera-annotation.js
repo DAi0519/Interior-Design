@@ -4,7 +4,7 @@
  * [POS]: public 的机位标注渲染，编辑手柄由画布控制器单独绘制
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import { cameraGuide, cameraMarkerRadius, cameraViewFrame, directionPoint } from './floor-plan-camera-geometry.js?v=12';
+import { cameraGuide, cameraMarkerRadius, cameraViewFrame, directionPoint } from './floor-plan-camera-geometry.js?v=14';
 
 const BLUE = '#2563eb';
 const ANGLE_OPACITY = 0.7;

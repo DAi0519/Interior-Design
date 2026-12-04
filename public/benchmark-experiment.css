@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 benchmark.html 的实验草稿字段、benchmark.css 的设计令牌与 benchmark-workspace 宽度容器
- * [OUTPUT]: 对外提供实验因子、选择器与计数同组、紧凑候选值、按剩余工作区宽度重排的固定参数栅格与不可用状态
+ * [INPUT]: 依赖 benchmark.html 的实验草稿字段、benchmark.css 的设计令牌、benchmark-workspace 宽度容器与共享出图布局
+ * [OUTPUT]: 对外提供实验因子、选择器与计数同组、紧凑候选值、出图分区紧凑尺寸、按剩余工作区宽度重排的固定参数栅格与不可用状态
  * [POS]: public 的 Benchmark 实验配置增量视觉层，与样本集增量样式分责
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -70,8 +70,11 @@
   min-width: 0;
 }
 
-.parameter-grid.volume {
-  grid-template-columns: repeat(2, minmax(0, 220px));
+.benchmark-output-parameters {
+  --parameter-section-divider: 0;
+  --parameter-section-inset: 0px;
+  --parameter-section-padding-block: 16px 0;
+  max-inline-size: 452px;
 }
 
 .parameter-grid > label {
@@ -184,8 +187,7 @@
 }
 
 @container benchmark-workspace (max-width: 1000px) {
-  .parameter-grid,
-  .parameter-grid.volume {
+  .parameter-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     max-width: none;
   }
@@ -212,7 +214,6 @@
 
   .experiment-meta-grid,
   .parameter-grid,
-  .parameter-grid.volume,
   .experiment-card .config-options {
     grid-template-columns: 1fr;
   }

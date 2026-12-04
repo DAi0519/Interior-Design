@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 node:fs/os/path、benchmark-base-config/schema.mjs 的稳定模型标签解析、benchmark-review.mjs、image-artifact.mjs、lark-cli.mjs 与带人工准入类型及空间/五维标签的 Benchmark Base 五张运行主表
- * [OUTPUT]: 对外提供 Benchmark 配置解析/按实时字段类型与单选项校验的全部普通回填、分页快照、含空间和五个独立维度的样本录入/样本集批量重命名、Prompt/Run/三维评分及可读细则/评审时间/真实费用幂等写入、按页面语义筛选飞书横评对比/运行明细/结果报告视图、当前模型名与历史宽表附件列兼容读写
+ * [INPUT]: 依赖 Benchmark 五表字段、飞书 CLI、已核对的成图字节与历史附件图片头
+ * [OUTPUT]: 提供 Benchmark 配置校验、分页快照、样本及 Prompt/Run/评分写入、飞书视图链接和按实际格式保存的横评结果附件
  * [POS]: src 的 Benchmark 飞书持久化边界，以模型结果为运行真源、横评宽表为展示派生层
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -22,7 +22,8 @@ import {
   selectValue,
   validateBenchmarkBaseConfig,
 } from "./benchmark-base-config.mjs";
-import { extensionForImageFormat, loadImageBytes } from "./image-artifact.mjs";
+import { loadImageBytes } from "./image-artifact.mjs";
+import { readImageHeader } from "./image-dimensions.mjs";
 import { runLarkCli } from "./lark-cli.mjs";
 import { recordIdFrom } from "./lark-sync.mjs";
 
@@ -643,8 +644,9 @@ export function createBenchmarkBaseStore(config, { run = runLarkCli } = {}) {
         recordId: result.recordId,
         tableId: config.resultTableId,
       });
+      const type = readImageHeader(bytes)?.type || mimeTypeFromName(attachment.name);
       return {
-        dataUrl: `data:${mimeTypeFromName(attachment.name)};base64,${bytes.toString("base64")}`,
+        dataUrl: `data:${type};base64,${bytes.toString("base64")}`,
         name: attachment.name,
       };
     },
@@ -741,25 +743,21 @@ export function createBenchmarkBaseStore(config, { run = runLarkCli } = {}) {
       );
     },
 
-    async uploadComparisonImage(recordId, modelLabel, image, outputFormat) {
-      const extension = extensionForImageFormat(outputFormat);
-      const bytes = await loadImageBytes(image.url);
+    async uploadComparisonImage(recordId, modelLabel, { bytes, type }) {
       await uploadAttachment({
         bytes,
         fieldId: await comparisonFieldId(modelLabel),
-        fileName: `result.${extension}`,
+        fileName: `result.${extensionForMimeType(type)}`,
         recordId,
         tableId: config.compareTableId,
       });
     },
 
-    async uploadResultImage(recordId, image, outputFormat) {
-      const extension = extensionForImageFormat(outputFormat);
-      const bytes = await loadImageBytes(image.url);
+    async uploadResultImage(recordId, { bytes, type }) {
       await uploadAttachment({
         bytes,
         fieldId: await resultFieldId("生成结果图"),
-        fileName: `result.${extension}`,
+        fileName: `result.${extensionForMimeType(type)}`,
         recordId,
         tableId: config.resultTableId,
       });
@@ -775,10 +773,11 @@ export function createBenchmarkBaseStore(config, { run = runLarkCli } = {}) {
         recordId: sourceRecordId,
         tableId: config.compareTableId,
       });
+      const header = readImageHeader(bytes);
       await uploadAttachment({
         bytes,
         fieldId: await resultFieldId("生成结果图"),
-        fileName: `result.${extension}`,
+        fileName: `result.${header ? extensionForMimeType(header.type) : extension}`,
         recordId: targetRecordId,
         tableId: config.resultTableId,
       });

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 ai-render-studio.css 的无外框嵌入结果面、工作台参数、共享上传、下拉、START及生图反馈样式
- * [OUTPUT]: 参数分区继承共享距离与分隔线； 提供逐角色控件、人数宠物与年龄性别的同行文字基线、两行两列的出图设置、模型多选菜单、共享结果区内距和原渲染参数排版
+ * [OUTPUT]: 参数分区和出图布局继承共享样式；提供逐角色控件、人数宠物与年龄性别的同行文字基线、模型多选菜单、共享结果区内距和原渲染参数排版
  * [POS]: public 的人物宠物合成局部样式，主工作台负责参数伸缩、抽屉和START停靠
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -117,8 +117,6 @@
   background: var(--surface-hover);
 }
 .scene-cast-role-hint { color: var(--muted); font-size: 12px; margin: 0; }
-.scene-cast-output .field { min-inline-size: 0; }
-.scene-cast-output .field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #castModel .model-picker-trigger { --model-picker-menu-min-width: 240px; }
 #castSourceDetails > summary { color: var(--text); cursor: pointer; font-size: 12px; min-height: 32px; padding: 8px 0; }
 @media (hover: hover) and (pointer: fine) {

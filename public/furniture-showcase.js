@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖场景及模型多选、画幅与分辨率合同、照片原图与 GLB 取景、任务及画廊工具
- * [OUTPUT]: 提交冻结的场景、模型、画幅、分辨率和单张 GLB 取景，复用整批任务并回显成片、同步状态及提示词
+ * [OUTPUT]: 提交冻结的场景、模型、画幅、分辨率和单张 GLB 取景，显示张数作用范围，支持用底部工具栏查看机位和切换视图，复用整批任务并回显成片、同步状态及提示词
  * [POS]: public 的家具宣传图工作区控制器，主工作台和独立页共用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -12,9 +12,9 @@ import { referenceImageMime } from "./reference-image-format.js";
 import { bindResultImageViewer } from "./result-image-viewer.js";
 import { bindGenerationSync } from "./generation-sync.js?v=1";
 import { bindFurnitureModelOrbit } from "./furniture-model-orbit.js?v=3";
-import { bindFurnitureImageModel } from "./furniture-showcase-models.js?v=3";
-import { bindFurnitureScenes } from "./furniture-showcase-scenes.js?v=5";
-import { bindFurnitureCount, bindFurnitureResultGallery, furnitureOutputs } from "./furniture-showcase-results.js?v=13";
+import { bindFurnitureImageModel } from "./furniture-showcase-models.js?v=4";
+import { bindFurnitureScenes } from "./furniture-showcase-scenes.js?v=7";
+import { bindFurnitureCount, bindFurnitureResultGallery, furnitureOutputs } from "./furniture-showcase-results.js?v=14";
 import {
   bindFurnitureShowcaseCamera, DEFAULT_FURNITURE_VIEW, DEFAULT_FURNITURE_HEIGHT,
   furnitureCameraLabel,
@@ -36,7 +36,7 @@ if (mountWorkspaceControls("furnitureShowcase", settings, actions)) {
   sidebar.remove();
   document.body.classList.add("studio-integrated", "furniture-docked");
 } else {
-  void import("./custom-select.js?v=11");
+  void import("./custom-select.js?v=13");
 }
 
 const state = {
@@ -332,8 +332,8 @@ function render() {
   imageModel.setLocked(locked || state.configLoading);
   imageCount.lock(locked || state.configLoading);
   setVisibility("ModelComparisonHint", state.config?.supportsModelComparison === true);
-  const countLabel = sceneCount > 1 ? (modelCount > 1 ? "每组张数" : "每场景张数") : modelCount > 1 ? "每模型张数" : "生成张数";
-  if (by("CountLabel").textContent !== countLabel) by("CountLabel").textContent = countLabel;
+  const countScope = sceneCount > 1 ? (modelCount > 1 ? "每组" : "每场景") : modelCount > 1 ? "每模型" : "";
+  notice("CountLabel", countScope);
   const groups = [sceneCount > 1 && `${sceneCount} 个场景`, modelCount > 1 && `${modelCount} 个模型`].filter(Boolean);
   notice("BatchTotal", groups.length && modelCount
     ? `${groups.join(" × ")} × ${perGroupCount} 张，共 ${total} 张${overLimit ? `（每批最多 ${limit} 张）` : ""}` : "");
@@ -352,13 +352,24 @@ function render() {
   const showResult = Boolean(result && state.view === "result" && !working);
   const showSource = !working && state.view === "source";
   const showPreview = Boolean(image && showSource);
-  setVisibility("ViewActions", Boolean(result && !working));
-  for (const [button, view] of viewTabs) button.setAttribute("aria-selected", String(state.view === view));
+  const showViewActions = Boolean(result && !working);
+  const showCameraReadout = showViewActions && showPreview && threeD;
+  setVisibility("ViewActions", showViewActions);
+  setVisibility("CameraReadout", showCameraReadout);
+  const previewLabel = by("PreviewLabel"), sourceCaption = by("SourceCaption");
+  const labelTarget = showCameraReadout ? by("CameraReadout") : sourceCaption;
+  if (previewLabel.parentElement !== labelTarget) labelTarget.prepend(previewLabel);
+  sourceCaption.classList.toggle("sr-only", showCameraReadout);
+  for (const [button, view] of viewTabs) {
+    const selected = state.view === view;
+    button.setAttribute("aria-selected", String(selected));
+    button.tabIndex = selected ? 0 : -1;
+  }
   const sourceTab = by("ShowSource");
   const sourceLabel = threeD ? "调整机位" : "参考图";
-  if (sourceTab.title !== sourceLabel) {
-    sourceTab.title = sourceLabel;
+  if (sourceTab.getAttribute("aria-label") !== sourceLabel) {
     sourceTab.setAttribute("aria-label", sourceLabel);
+    sourceTab.querySelector(".canvas-toolbar-label").textContent = sourceLabel;
     by("SourceViewIcon").setAttribute("href", `/icons/workbench.svg#${threeD ? "camera" : "image"}`);
   }
   setVisibility("SourceView", showSource);
@@ -369,7 +380,8 @@ function render() {
   by("OrbitFrame").classList.toggle("is-orbitable", orbitable);
   setVisibility("OrbitHint", orbitable);
   const sourcePreview = by("SourcePreview");
-  if (orbitable) sourcePreview.setAttribute("aria-describedby", by("OrbitHint").id);
+  const sourceDescription = [showCameraReadout && previewLabel.id, orbitable && by("OrbitHint").id].filter(Boolean).join(" ");
+  if (sourceDescription) sourcePreview.setAttribute("aria-describedby", sourceDescription);
   else sourcePreview.removeAttribute("aria-describedby");
   const previewAlt = threeD ? "实际送图预览" : "家具参考图";
   if (sourcePreview.alt !== previewAlt) {
@@ -384,9 +396,9 @@ function render() {
   if (showPreview) {
     if (threeD) {
       const label = furnitureCameraLabel(camera.view, camera.viewHeight);
-      by("PreviewLabel").textContent = `${orbitable ? "三维取景" : "实际送图预览"} · ${label}`;
+      previewLabel.textContent = `${orbitable ? "三维取景" : "实际送图预览"} · ${label}`;
       by("LivePreview").style.setProperty("--furniture-aspect", image.width ? `${image.width} / ${image.height}` : aspectFor(by("Ratio").value));
-    } else by("PreviewLabel").textContent = "参考图";
+    } else previewLabel.textContent = "参考图";
     setImage("SourcePreview", image.dataUrl);
   } else if (!busy) setImage("SourcePreview");
 }
@@ -665,6 +677,18 @@ const resultGallery = bindFurnitureResultGallery(by("ResultGallery"), {
 });
 const viewTabs = [[by("ShowSource"), "source"], [by("ShowInput"), "input"], [by("ShowResult"), "result"]];
 for (const [button, view] of viewTabs) button.addEventListener("click", () => { state.view = view; render(); });
+by("ViewActions").addEventListener("keydown", event => {
+  const current = viewTabs.findIndex(([button]) => button === event.target);
+  if (current < 0 || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+  event.preventDefault();
+  const last = viewTabs.length - 1;
+  const next = event.key === "Home" ? 0 : event.key === "End" ? last
+    : (current + (event.key === "ArrowLeft" ? last : 1)) % viewTabs.length;
+  const [button, view] = viewTabs[next];
+  state.view = view;
+  render();
+  button.focus({ preventScroll: true });
+});
 bindUpload();
 for (const id of ["SourcePreview", "SubmittedPreview"]) {
   const image = by(id);

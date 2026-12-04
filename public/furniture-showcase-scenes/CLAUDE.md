@@ -19,4 +19,18 @@ CLAUDE.md: 场景实拍照片的来源、许可及转换记录
 
 缩略图以家具为视觉主体，供工作台识别对应场景类型。照片通过 [Unsplash License](https://unsplash.com/license) 取得，按 640×400 裁切并编码为 JPEG，仅用于场景选择。成片生成依据场景类型、用户提交的家具视图和拍摄要求自主设计布景。
 
+## 飞书场景封面
+
+自然户外（`landscape_outdoor` v8）沿用 v1 的林间营地实拍封面，摄影来源同 `woodland_camp.jpg`。
+
+景观庭院（`landscape_courtyard` v1）使用柏林融水苑实拍。Anagoria 摄于 2019-04-07，按 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) 使用，[原照片](https://commons.wikimedia.org/w/index.php?oldid=879779462)。封面保留原构图，缩至 1280×720 后存入飞书，工作台按需转换为 WebP 缩略图。
+
+景观庭院（`landscape_courtyard` v2 换图后至 v8）使用用户选定的 Tribù 葡萄牙 Melides 露台广告实拍，已与用户截图核对。飞书保存 1652×925 的照片原文件，工作台按需转换为 WebP 缩略图。[Melides Art Place 项目图集](https://www.melidesartplace.com/interior-and-homeware/tribu-production-portugal?itemId=j0z6hm9rorysxp8178mn8a0z04qxvg)
+
+景观庭院 v2 初版封面使用 2024 年切尔西花展 WaterAid 示范花园实拍。Daderot 摄，按 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) 使用，[原照片](https://commons.wikimedia.org/wiki/File:WaterAid_Garden_-_Chelsea_Flower_Show_2024_-_DSC01979.jpg)。
+
+建筑光影（`architectural_light` v1）使用鹿特丹 FENIX 博物馆的窗影与木长凳实拍。Fer Troulik 摄，按 [Unsplash License](https://unsplash.com/license) 使用，[原照片](https://unsplash.com/photos/empty-room-with-large-windows-and-wooden-bench-F985EJTGrxA/)。封面裁切为 1280×720 后存入飞书，工作台按需转换为 WebP 缩略图。
+
+北欧风室内（`scandinavian_interior` v1 至 v5）使用用户提供的彩色北欧客厅参考图。封面裁切为 721×406，保留主体家具、浅木和主要色块，存入飞书后由工作台按需转换为 WebP 缩略图。
+
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md

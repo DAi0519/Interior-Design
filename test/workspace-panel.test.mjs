@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、工作台配置面板控制器与内存 DOM/存储/尺寸及媒体查询替身
- * [OUTPUT]: 验证参数分隔线点击、触摸、键盘及拖动，桌面恢复按钮与跨布局归焦、宽度记忆、旧偏好兼容、取消保护和移动抽屉
+ * [OUTPUT]: 验证参数分隔线点按保持原宽、拖动与键盘调宽和收展、桌面恢复按钮、跨布局归焦、宽度记忆和移动抽屉
  * [POS]: test 的主工作台配置布局行为测试，不启动浏览器、不读写真实存储或调用模型
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -287,7 +287,7 @@ function tapSeparator(ui, pointerType, jitter) {
   ui.resizer.emit("click", { ...pointer, detail: 1 });
 }
 
-test("分隔线区分拖动和单击，点击及触摸都只收展一次并保留焦点", t => {
+test("分隔线横拖调宽，鼠标点击、轻触及合成点击保持当前宽度", t => {
   const ui = fixture(t, { remembered: { width: 504, parameterWidth: 360 } });
   beginDrag(ui);
   moveDrag(ui, 411);
@@ -298,18 +298,13 @@ test("分隔线区分拖动和单击，点击及触摸都只收展一次并保�
   assert.equal(ui.resizer.getAttribute("aria-valuenow"), "267");
 
   tapSeparator(ui, "mouse", 1);
-  assert.equal(ui.controller.state().width, 144);
-  assert.equal(ui.resizer.getAttribute("aria-valuenow"), "0");
-  assert.equal(ui.doc.activeElement, ui.resizer);
-  assert.equal(ui.content.inert, true);
-  assert.equal(ui.writes.length, 2);
-
   tapSeparator(ui, "touch", 7);
+  ui.resizer.emit("click", { detail: 0 });
   assert.equal(ui.controller.state().width, 411);
   assert.equal(ui.resizer.getAttribute("aria-valuenow"), "267");
   assert.equal(ui.doc.activeElement, ui.resizer);
   assert.equal(ui.content.inert, false);
-  assert.equal(ui.writes.length, 3);
+  assert.equal(ui.writes.length, 1);
 
   const swipe = { button: 0, isPrimary: true, pointerId: 1, pointerType: "touch", clientX: 411, clientY: 250 };
   ui.resizer.emit("pointerdown", swipe);
@@ -317,13 +312,13 @@ test("分隔线区分拖动和单击，点击及触摸都只收展一次并保�
   ui.resizer.emit("pointerup", { ...swipe, clientX: 426, clientY: 270 });
   ui.resizer.emit("click", { ...swipe, detail: 1 });
   assert.equal(ui.controller.state().width, 411);
-  assert.equal(ui.writes.length, 3);
+  assert.equal(ui.writes.length, 1);
 
   beginDrag(ui);
   moveDrag(ui, 413);
   endDrag(ui);
   assert.equal(ui.controller.state().width, 413);
-  assert.equal(ui.writes.length, 4);
+  assert.equal(ui.writes.length, 2);
 
   ui.resize(900);
   assert.equal(ui.doc.activeElement, ui.launcher);
@@ -355,14 +350,17 @@ test("Enter 收展参数配置，重新加载后默认展开并恢复最后一�
   assert.equal(reloaded.controller.state().width, 411);
   assert.equal(reloaded.resizer.getAttribute("aria-valuenow"), "267");
   assert.equal(reloaded.doc.activeElement, reloaded.resizer);
-  reloaded.resizer.emit("click", { detail: 0 });
-  assert.equal(reloaded.controller.state().width, 144);
 });
 
 test("收起时显示原生恢复按钮，恢复原宽并在窄屏时归焦参数入口", t => {
   const ui = fixture(t, { remembered: { width: 411, parameterWidth: 360 } });
   assert.equal(ui.restoreButton.hidden, true);
+  beginDrag(ui);
+  moveDrag(ui, 144);
+  endDrag(ui);
   tapSeparator(ui, "mouse", 1);
+  tapSeparator(ui, "touch", 7);
+  assert.equal(ui.writes.length, 1);
   assert.equal(ui.controller.state().collapsed, true);
   assert.equal(ui.restoreButton.hidden, false);
 
@@ -378,7 +376,7 @@ test("收起时显示原生恢复按钮，恢复原宽并在窄屏时归焦参�
   assert.equal(ui.restoreButton.hidden, true);
   assert.equal(ui.doc.activeElement, ui.resizer);
 
-  tapSeparator(ui, "mouse", 1);
+  ui.resizer.emit("keydown", { key: "Enter" });
   ui.restoreButton.focus();
   ui.resize(900);
   assert.equal(ui.restoreButton.hidden, true);
@@ -461,7 +459,7 @@ test("旧收起记录仍以原可读宽度展开，收起后可以从分隔线�
   const ui = fixture(t, { remembered: { width: 80, parameterWidth: 360 } });
   assert.equal(ui.controller.state().width, 504);
   assert.equal(ui.resizer.hidden, false);assert.equal(ui.resizer.inert, false);
-  tapSeparator(ui);
+  ui.resizer.emit("keydown", { key: "Enter" });
   assert.equal(ui.controller.state().width, 144);assert.equal(ui.controller.state().navigationWidth, 144);
   beginDrag(ui);moveDrag(ui, 260);endDrag(ui);
   assert.equal(ui.controller.state().width, 368);
@@ -575,7 +573,7 @@ test("窗口临时变窄夹紧整体和参数可用宽度，恢复空间后还�
 
 test("参数收空后目录留在独立侧栏，并保留功能名称与标签", t => {
   const ui = fixture(t, { remembered: { width: 80, parameterWidth: 360 } });
-  tapSeparator(ui);
+  ui.controller.close();
   assert.equal(ui.controller.state().navigationWidth, 144);
   assert.equal(ui.controller.state().parameterVisible, 0);
   assert.equal(ui.root.style.getPropertyValue("--workspace-parameter-visible-width"), "0px");
@@ -644,7 +642,7 @@ test("移动参数抽屉只响应遮罩上的完整点击，选中文字拖到�
 
 test("900px抽屉回到901px桌面时保留原节点与独立目录，分隔条仍可拖回", t => {
   const ui = fixture(t, { remembered: { width: 80, parameterWidth: 360 } });
-  tapSeparator(ui);
+  ui.controller.close();
   ui.resize(900);ui.controller.open();ui.flush();
   assert.equal(ui.controller.state().mobile, true);
   assert.equal(ui.root.style.getPropertyValue("--workspace-parameter-visible-width"), "304px");

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖生图工作台独立侧栏的功能按钮、配置栏、原生 dialog、共享 select 适配、指针/RAF/观察器和可选本机存储
- * [OUTPUT]: 提供桌面默认宽度、参数栏收展、收起后的展开按钮、宽度记忆、移动参数抽屉与当前功能标题
+ * [OUTPUT]: 提供桌面默认宽度、参数栏拖动与键盘收展、收起后的展开按钮、宽度记忆、移动参数抽屉与当前功能标题
  * [POS]: public 的生图工作台布局控制器，仅维护面板呈现，不改变上传、生成配置或后台任务
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -236,8 +236,7 @@ export function bindWorkspacePanel({
     if (commit && previous.changed) persistGeometry(preview || previous.start, true);
     preview = null;root.classList.remove("is-panel-resizing");
     if (resizer.hasPointerCapture?.(previous.id)) resizer.releasePointerCapture(previous.id);
-    if (commit && !previous.axis) toggleParameterPanel();
-    else render();
+    render();
   }
   function finishKeyboard(commit) {
     if (!keyboard) return;
@@ -309,7 +308,7 @@ export function bindWorkspacePanel({
     if (dismiss) close();
   });
 
-  // -------- 短按收展，横移超过阈值才拖宽，纵向移开也不触发短按 --------
+  // -------- 横移超过阈值才调宽，纵向手势保持当前宽度 --------
   function queueDrag(event) {
     if (!drag || drag.id !== event.pointerId || !Number.isFinite(event.clientX)) return;
     const dx = event.clientX - drag.x;
@@ -349,10 +348,6 @@ export function bindWorkspacePanel({
   listen(resizer, "pointerup", event => { if (drag?.id === event.pointerId) { queueDrag(event);finishDrag(true); } });
   for (const name of ["pointercancel", "lostpointercapture"]) listen(resizer, name, event => {
     if (drag?.id === event.pointerId) finishDrag(false);
-  });
-  // -------- 指针在释放时已经处理；零点击计数保留给辅助技术 --------
-  listen(resizer, "click", event => {
-    if (!mobile && !drag && event.detail === 0 && !event.pointerType) toggleParameterPanel();
   });
   listen(resizer, "keydown", event => {
     if (event.isComposing || event.keyCode === 229) return;

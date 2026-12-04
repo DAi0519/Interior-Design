@@ -1,13 +1,14 @@
 /**
  * [INPUT]: 依赖商品原图或单张 GLB 取景、摄影导演、飞书场景提示词、共享模型尺寸矩阵、任务批处理和 OneAPI
- * [OUTPUT]: 提供场景目录、分辨率与画幅能力、冻结的送模尺寸及带实际像素和模板身份的逐图回执
+ * [OUTPUT]: 提供场景目录、分辨率与画幅能力、摄影导演 v4 全英文送模词及带实际像素和模板身份的逐图回执
  * [POS]: src 的家具宣传图生成服务，同一商品与机位用于所有场景，各场景共用自身摄影方案，以图 1 保真
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { decodeImageDataUrl, fitImageDataUrlForRequest, loadImageBytes, DEFAULT_MAX_IMAGE_BASE64_BYTES } from "./image-artifact.mjs";
-import { executeFurnitureDirector, prepareFurnitureDirector, readFurnitureDirectorConfig } from "./furniture-showcase-director.mjs";
+import { executeFurnitureDirector, FURNITURE_ENGLISH_DIRECTION_LABELS, prepareFurnitureDirector,
+  readFurnitureDirectorConfig } from "./furniture-showcase-director.mjs";
 import { runGenerationJobBatch } from "./generation-jobs.mjs";
 import { MODEL_CONFIGS } from "./model-config.mjs";
 import { normalizeReferenceImage, REFERENCE_IMAGE_POLICY } from "./reference-image.mjs";
@@ -16,7 +17,7 @@ import { FURNITURE_ACTIVE_SCENES, FURNITURE_SCENES, FURNITURE_FALLBACK_SCENE, FU
   FURNITURE_LIGHTING } from "../public/furniture-showcase-config.js";
 
 export const FURNITURE_SHOWCASE_FEATURE = "furnitureShowcase";
-const WORKFLOW = Object.freeze({ key: "furniture-showcase", label: "家具宣传图", version: "2026-12-04.furniture-showcase.49" });
+const WORKFLOW = Object.freeze({ key: "furniture-showcase", label: "家具宣传图", version: "2026-12-04.furniture-showcase.51" });
 const IMAGE_POLICY = Object.freeze({ accept: REFERENCE_IMAGE_POLICY.accept,
   maxBytesPerImage: REFERENCE_IMAGE_POLICY.maxBytesPerImage, maxDimension: 4096, maxPixels: 16_777_216 });
 const IMAGE_MIME = Object.freeze({ png: "image/png", jpeg: "image/jpeg", webp: "image/webp" });
@@ -280,12 +281,16 @@ function automaticScene(hint) {
   return FURNITURE_FALLBACK_SCENE;
 }
 
-const FIXED_REFERENCE_VIEW = "严格保持参考图的物品视角和透视，不要改变";
 const PRODUCT_FIDELITY = "写实呈现参考家具，保持原有轮廓、比例、构件、材质和颜色。";
 const LIGHTING_PROMPTS = Object.freeze({
   soft_daylight: "用柔和漫射日光表现家具材质，保留贴近地面的浅接触影。",
   warm_light: "用柔和暖光表现家具形体，保持原本的颜色和材质。",
   studio_soft: "用柔和的棚拍光表现表面纹理，控制高光。",
+});
+const ENGLISH_LIGHTING_PROMPTS = Object.freeze({
+  soft_daylight: "Use soft, diffused daylight to reveal the furniture's materials, with faint contact shadows close to the ground.",
+  warm_light: "Use soft, warm light to model the furniture's form while preserving its original colors and materials.",
+  studio_soft: "Use soft studio light to show surface texture and keep highlights controlled.",
 });
 
 function perspectiveNotes(geometry) {
@@ -295,7 +300,7 @@ function perspectiveNotes(geometry) {
   return `地平线约在参考画面顶部向下 ${position}% 处。`;
 }
 
-function createPrompt({ scene, detailTarget, lighting, requirements, geometry, directorDirection }) {
+function createPrompt({ scene, detailTarget, lighting, requirements, geometry, directorDirection, openingLine }) {
   const setting = [directorDirection?.setting ? (scene.template ? null : SCENE_BRIEFS[scene.id]) : scene.setting,
     directorDirection?.setting, perspectiveNotes(geometry)]
     .filter(Boolean).join(" ");
@@ -309,7 +314,7 @@ function createPrompt({ scene, detailTarget, lighting, requirements, geometry, d
     additions && `遵循补充要求：${JSON.stringify(additions)}。`]
     .filter(Boolean).join(" ");
   return [
-    FIXED_REFERENCE_VIEW,
+    openingLine,
     `商品：${PRODUCT_FIDELITY}`,
     `布景：${setting}`,
     directorDirection?.text,
@@ -318,6 +323,19 @@ function createPrompt({ scene, detailTarget, lighting, requirements, geometry, d
     directorDirection?.equipment && `摄影器材：${directorDirection.equipment}`,
     details && `补充要求：${details}`,
   ].filter(Boolean).join("\n");
+}
+
+function createEnglishPrompt({ lighting, geometry, directorDirection, openingLine }) {
+  const horizon = geometry && (geometry.horizonY < 0 ? "The horizon is above the image frame."
+    : `The horizon is approximately ${Math.round(geometry.horizonY * 100)}% down from the top of the reference image.`);
+  const fields = { ...directorDirection,
+    setting: [directorDirection.setting, horizon].filter(Boolean).join(" "),
+    lighting: `${ENGLISH_LIGHTING_PROMPTS[lighting] ?? directorDirection.lighting} Contact shadows, reflections and highlights follow the same key-light direction. Preserve material detail in highlights and shadows.`,
+    ...(directorDirection.detailTarget ? { detailTarget: `Frame the specified detail to show its texture and construction clearly: ${directorDirection.detailTarget}` } : {}),
+  };
+  return [openingLine, "Product: Render the reference furniture realistically, preserving its silhouette, proportions, components, materials and colors.",
+    ...Object.entries(FURNITURE_ENGLISH_DIRECTION_LABELS).flatMap(([field, label]) => fields[field] ? [`${label}: ${fields[field]}`] : []),
+  ].join("\n");
 }
 
 export async function prepareFurnitureShowcaseInput(input, catalog, { getDirectorPrompt, sceneTemplates } = {}) {
@@ -491,10 +509,14 @@ function comparisonImage(source) {
 async function executeScenePlans(scenePlans, plan, { director, source, geometry, client, onProgress }) {
   async function execute(scenePlan) {
     const scene = scenePlan.definition;
+    const englishOutput = director?.asset.englishOutput;
+    const lightingPrompts = englishOutput ? ENGLISH_LIGHTING_PROMPTS : LIGHTING_PROMPTS;
     const directorReceipt = director ? await executeFurnitureDirector({ director, client, source, scene,
       plan: { ...plan, scene: scenePlan.scene, resolvedScene: scenePlan.resolvedScene },
-      geometry, lightingOverride: LIGHTING_PROMPTS[plan.lighting] }) : null;
-    const prompt = directorReceipt ? createPrompt({ ...plan, scene, geometry, directorDirection: directorReceipt.direction }) : scenePlan.prompt;
+      geometry, lightingOverride: lightingPrompts[plan.lighting] }) : null;
+    const renderPrompt = englishOutput ? createEnglishPrompt : createPrompt;
+    const prompt = directorReceipt ? renderPrompt({ ...plan, scene, geometry,
+      directorDirection: directorReceipt.direction, openingLine: director.asset.openingLine }) : scenePlan.prompt;
     return { ...scenePlan, receipt: { prompt, submittedPromptSha256: sha256(prompt), director: directorReceipt } };
   }
   if (!director) return Promise.all(scenePlans.map(execute));

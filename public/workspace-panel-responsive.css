@@ -55,7 +55,7 @@
     white-space: normal;
   }
 
-  #configurationPanel .control-panel-scroll :is(.micro-status, .size-badge) {
+  #configurationPanel .control-panel-scroll .micro-status {
     max-width: 100%;
     overflow-wrap: anywhere;
     white-space: normal;

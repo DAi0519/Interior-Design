@@ -1,13 +1,14 @@
 /**
- * [INPUT]: 依赖二次编辑模型目录、主图和参考图、遮罩画布、标注编辑器、请求规则及任务摘要
- * [OUTPUT]: 提供四种二次编辑方式，标注编辑复用现有预览、画布工具栏与指令区域，冻结与恢复实际提交的编辑草稿
+ * [INPUT]: 依赖二次编辑模型目录、共享质量档文案、主图和参考图、遮罩画布、标注编辑器、请求规则及任务摘要
+ * [OUTPUT]: 提供四种二次编辑方式、共享出图参数分区与各自显隐的分辨率/质量字段、共用遮罩与标注工具栏，以及编辑草稿冻结和恢复
  * [POS]: public 的区域编辑控制器，不持有上游地址或工作流正文；换模型保留三类独立历史，当前工具决定请求，权限失效及旧服务缺少对应选区能力时阻断原选择
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { bindReferenceUpload } from "./reference-upload.js?v=2";
 import { bindMaskFillCanvas } from "./image-mask-fill-canvas.js";
-import { bindImageMarkEdit, markEditChatMessage } from "./image-mark-edit.js";
+import { bindImageMarkEdit, markEditChatMessage } from "./image-mark-edit.js?v=4";
+import { QUALITY_LABELS } from "./model-capabilities.js";
 import { buildMaskFillJobRequest, MASK_FILL_IMAGE_POLICY,
   MASK_FILL_ANNOTATION_MODE, MASK_FILL_MODES, MASK_FILL_MODELS, maskFillModel, MASK_FILL_INFERENCE_TIERS, MASK_FILL_GPT_RESOLUTIONS,
   maskFillGptOutputSize, maskFillOutputSize, maskFillImageIssue, maskFillMode, maskFillPromptOptional,
@@ -25,11 +26,12 @@ const REMOVAL_PROMPTS = {
   selection: "去除框选区域的物品，其余保持不变，最后去掉蓝色框。",
   mask: "去除涂抹区域的物品，其余保持不变。",
 };
+const canvasButton = (attributes, label, icon) => `<button type="button" class="canvas-toolbar-button canvas-toolbar-icon" ${attributes}
+  aria-label="${label}" title="${label}"><svg aria-hidden="true"><use href="/icons/workbench.svg?v=4#canvas-${icon}"></use></svg></button>`;
 const CONTROLS = `
   <div class="mask-fill-settings panel-section-group">
   <section class="mask-fill-setup" aria-labelledby="imageMaskFillTitle">
   <div class="section-heading"><h2 id="imageMaskFillTitle">编辑设置</h2><span data-mask-availability class="micro-status" aria-live="polite">读取中</span></div>
-  <label class="field"><span>编辑模型</span><select data-mask-model aria-label="二次编辑模型">${MASK_FILL_MODELS.map(model => `<option value="${model.key}">${model.label}</option>`).join("")}</select></label>
   <div class="mask-fill-mode-field"><span class="mask-fill-field-label">编辑方式</span><div class="mask-fill-modes" role="radiogroup" aria-label="二次编辑模式">
     <button type="button" data-mask-mode="prompt" role="radio" aria-checked="true" class="selected">提示词编辑</button>
     <button type="button" data-mask-mode="reference" role="radio" aria-checked="false">参考图编辑</button>
@@ -55,11 +57,12 @@ const CONTROLS = `
     <label class="mask-fill-instruction"><span id="maskFillInstructionTitle" data-mask-prompt-label>编辑指令</span><textarea data-mask-prompt maxlength="8000" aria-label="二次编辑指令" rows="5"></textarea></label>
     <div data-mask-mark-composer hidden></div>
   </section>
-  <section data-mask-api-settings aria-labelledby="maskFillOutputTitle" hidden>
-    <div class="section-heading"><h2 id="maskFillOutputTitle">出图设置</h2></div>
-    <div class="field-grid">
-      <label class="field"><span>输出档位</span><select data-mask-output aria-label="GPT二次编辑输出档位">${MASK_FILL_GPT_RESOLUTIONS.map(value => `<option value="${value}">${value}</option>`).join("")}</select></label>
-      <label class="field"><span>生成质量</span><select data-mask-quality aria-label="GPT二次编辑生成质量"><option value="medium">medium</option></select></label>
+  <section class="output-parameters" aria-labelledby="maskFillOutputTitle">
+    <div class="section-heading"><h2 id="maskFillOutputTitle">出图参数</h2></div>
+    <div class="output-parameter-fields">
+      <label class="field" data-output-parameter="model"><span>模型</span><select data-mask-model aria-label="二次编辑模型">${MASK_FILL_MODELS.map(model => `<option value="${model.key}">${model.label}</option>`).join("")}</select></label>
+      <label class="field" data-mask-resolution-field data-output-parameter="resolution" hidden><span>分辨率</span><select data-mask-output aria-label="GPT二次编辑输出档位">${MASK_FILL_GPT_RESOLUTIONS.map(value => `<option value="${value}">${value}</option>`).join("")}</select></label>
+      <label class="field" data-mask-quality-field data-output-parameter="quality" hidden><span>质量档</span><select data-mask-quality aria-label="GPT二次编辑生成质量"><option value="medium">${QUALITY_LABELS.medium}</option></select></label>
     </div>
   </section>
   <section data-mask-parameters aria-labelledby="maskFillSelectionTitle">
@@ -71,26 +74,31 @@ const CONTROLS = `
   </section>
   </div>
   <div class="mask-fill-preview" aria-label="遮罩绘制区">
-    <p class="mask-fill-empty" data-mask-empty>上传原图，在这里涂抹需要编辑的区域</p>
+    <p class="mask-fill-empty" data-mask-empty>上传原图开始编辑</p>
     <div class="mask-fill-frame" data-mask-frame hidden><img data-mask-source alt="二次编辑原图" draggable="false" /><canvas data-mask-canvas aria-label="用画笔涂白需要编辑的区域，支持鼠标和触屏"></canvas></div>
     <div data-mask-mark-editor hidden></div>
   </div>
   <div class="mask-fill-toolbar" aria-label="二次编辑工具">
-    <div class="mask-fill-drawing-actions" role="group" aria-label="遮罩绘制工具">
-      <button type="button" data-mask-tool="brush" aria-pressed="true" class="selected">画笔</button>
-      <button type="button" data-mask-tool="erase" aria-pressed="false">擦除</button>
-      <button type="button" data-mask-tool="box" aria-pressed="false" hidden>框选</button>
-      <button type="button" data-mask-tool="lasso" aria-pressed="false" hidden>圈选</button>
-      <button type="button" data-mask-undo disabled>撤销</button><button type="button" data-mask-clear disabled>清空</button>
+    <p data-mask-drawing-status class="compact-config-note" aria-live="polite"></p>
+    <div class="mask-fill-drawing-actions canvas-toolbar" role="group" aria-label="遮罩绘制工具">
+      <div class="canvas-toolbar-group" role="group" aria-label="选择绘制方式">
+        ${canvasButton('data-mask-tool="brush" aria-pressed="true"', "画笔", "brush")}
+        ${canvasButton('data-mask-tool="erase" aria-pressed="false"', "擦除", "eraser")}
+        ${canvasButton('data-mask-tool="box" aria-pressed="false" hidden', "框选", "area")}
+        ${canvasButton('data-mask-tool="lasso" aria-pressed="false" hidden', "圈选", "lasso")}
+      </div>
+      <div class="canvas-toolbar-group" role="group" aria-label="修改遮罩">
+        ${canvasButton("data-mask-undo disabled", "撤销", "undo")}
+        ${canvasButton("data-mask-clear disabled", "清空", "clear")}
+      </div>
+      <label class="mask-fill-brush canvas-toolbar-field"><span>画笔大小 <output data-mask-brush-size>32px</output></span><input data-mask-brush type="range" min="4" max="128" step="1" value="32" aria-label="画笔大小" /></label>
     </div>
-    <div class="mask-fill-drawing-actions" data-mask-mark-toolbar hidden></div>
-    <label class="mask-fill-brush"><span>画笔大小 <output data-mask-brush-size>32px</output></span><input data-mask-brush type="range" min="4" max="128" step="1" value="32" aria-label="画笔大小" /></label>
-    <p data-mask-drawing-status class="compact-config-note" aria-live="polite">上传原图后，涂抹需要编辑的区域</p>
+    <div data-mask-mark-toolbar hidden></div>
   </div>
 `;
 
 export function bindImageMaskFill({ root, getSourceImage, onChange, onSourceChange = () => {},
-  showToast = () => {}, emptyModel, emptySize, exactSize, isActive = () => true, recognize, onMarkSend, onMarkModeChange = () => {} }) {
+  showToast = () => {}, emptyModel, emptySize, exactSize, isActive = () => true, recognize, onMarkSend, revealComposer, onMarkModeChange = () => {} }) {
   root.innerHTML = CONTROLS;
   const by = selector => root.querySelector(selector);
   const modeButtons = [...root.querySelectorAll("[data-mask-mode]")];
@@ -126,7 +134,7 @@ export function bindImageMaskFill({ root, getSourceImage, onChange, onSourceChan
   const drawing = bindMaskFillCanvas({ preview, toolbar,
     getBrushSize: () => brush.value, onChange: () => { renderMaskControls(); renderStatus(); onChange(); } });
   const markEditor = onMarkSend && bindImageMarkEdit({ root: by("[data-mask-mark-editor]"), toolbarHost: markToolbar,
-    composerHost: markComposer, recognize, onSend: onMarkSend, onChange, showToast });
+    composerHost: markComposer, revealComposer, recognize, onSend: onMarkSend, onChange, showToast });
   const referenceUpload = bindReferenceUpload({ count: by("[data-mask-reference-count]"),
     dropZone: by("[data-mask-reference-drop]"), input: by("[data-mask-reference-input]"),
     list: by("[data-mask-reference-list]"), getLimit: () => 1,
@@ -253,7 +261,7 @@ export function bindImageMaskFill({ root, getSourceImage, onChange, onSourceChan
     const choices = model?.qualityOptions;
     if (!choices?.length) return;
     const previous = quality.value;
-    quality.innerHTML = choices.map(value => `<option value="${value}">${value}</option>`).join("");
+    quality.innerHTML = choices.map(value => `<option value="${value}">${QUALITY_LABELS[value] || value}</option>`).join("");
     quality.value = choices.includes(previous) ? previous : model.defaultQuality;
   }
 
@@ -293,10 +301,10 @@ export function bindImageMaskFill({ root, getSourceImage, onChange, onSourceChan
     const source = getSourceImage();
     const sunburst = selectedModel().provider === "oneapi";
     const qwen = selectedModel().key === "qwenImageEdit2511";
-    by("[data-mask-api-settings]").hidden = !sunburst;
+    by("[data-mask-resolution-field]").hidden = by("[data-mask-quality-field]").hidden = !sunburst;
     by("[data-mask-tier-field]").hidden = sunburst || qwen;
     drawing.setBoxSelectionAvailable(sunburst);
-    drawing.setMaskOptional(sunburst);
+    drawing.setMaskOptional(sunburst && selectedMode !== "remove");
     drawing.setSource(source);
     markEditor?.setSource(source);
     markEditor?.setActive(markMode());

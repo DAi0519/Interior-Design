@@ -207,14 +207,14 @@ test('v9 将向左拍摄的图上侧映射到画面右侧，历史 Agent 输入�
   const freeform = JSON.parse(buildFloorPlanCameraAgentInput({ ...input, prompt: { version: 10 } }));
   assert.match(freeform.camera.frame_directions_on_plan.note, /图纸方位只用于内部换算.*最终取景正文中的位置一律以成片为基准/);
   assert.equal(Object.hasOwn(freeform.camera, 'guide_depth_short_side_ratio'), false);
-  const extended = JSON.parse(buildFloorPlanCameraAgentInput({ ...input, camera: { ...input.camera, guideDepth: .62 }, prompt: { version: 10 } }));
-  assert.equal(extended.camera.guide_depth_short_side_ratio, .62);
+  const extended = JSON.parse(buildFloorPlanCameraAgentInput({ ...input, camera: { ...input.camera, guideDepth: .32 }, prompt: { version: 10 } }));
+  assert.equal(extended.camera.guide_depth_short_side_ratio, .32);
   assert.equal(extended.camera.full_frame_equivalent_focal_length_mm, freeform.camera.full_frame_equivalent_focal_length_mm);
   assert.match(extended.camera.field_of_view_interpretation, /取景标记远边表示用户希望覆盖的参考范围。.*实际开角和首墙/);
   assert.match(extended.camera.field_of_view_interpretation, /浅蓝矩形/);
-  const unframed = JSON.parse(buildFloorPlanCameraAgentInput({ ...input, camera: { ...input.camera, guideDepth: .62, showFrame: false },
+  const unframed = JSON.parse(buildFloorPlanCameraAgentInput({ ...input, camera: { ...input.camera, guideDepth: .32, showFrame: false },
     guide: { ...input.guide, visibilityMode: 'estimated-wall-occlusion' }, prompt: { version: 10 } }));
-  assert.equal(unframed.camera.guide_depth_short_side_ratio, .62);
+  assert.equal(unframed.camera.guide_depth_short_side_ratio, .32);
   assert.match(unframed.camera.field_of_view_interpretation, /虚线三角的两侧表示水平开角.*淡蓝填色仅示意三角内的首墙遮挡/);
   assert.doesNotMatch(unframed.camera.field_of_view_interpretation, /浅蓝矩形/);
   const legacy = JSON.parse(buildFloorPlanCameraAgentInput({ ...input, prompt: { version: 8 } }));

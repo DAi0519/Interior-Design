@@ -293,6 +293,23 @@ test("远程 URL 和已成形 data URL 保持不变", () => {
   );
 });
 
+test("Responses 从返回原件读取成图像素和真实格式，请求尺寸原样送出", async (context) => {
+  const output = await sharp({ create: { width: 1440, height: 720, channels: 3, background: "#264862" } }).png().toBuffer();
+  context.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.match(url, /\/responses$/);
+    const sent = JSON.parse(options.body);
+    assert.equal(sent.tools[0].size, "5760x2880");
+    assert.equal(sent.tools[0].image_format, "jpg");
+    return Response.json({ output_format: "jpeg", output: [{ type: "image_generation_call", result: output.toString("base64") }] });
+  });
+  const result = await createOneApiClient("test-key").generateImage({
+    model: "gemini-3.1-flash-image-preview", output_format: "jpeg", size: "5760x2880", prompt: "保留全景布局",
+    images: [{ image_url: "data:image/png;base64,aW5wdXQ=" }],
+  });
+  assert.equal(result.outputFormat, "png");
+  assert.deepEqual(result.images, [{ type: "image/png", width: 1440, height: 720, url: `data:image/png;base64,${output.toString("base64")}` }]);
+});
+
 test("Responses 与 Chat Completions 文本都能提取", () => {
   assert.equal(extractResponseText({ output_text: "  first  " }), "first");
   assert.equal(
@@ -363,7 +380,7 @@ test("同步Responses仅GPT2.6三档complexity进入工具，非法值在HTTP前
   assert.equal(calls.length, 8);
 });
 
-test("OneAPI 图生图发送前压缩超限参考图并记录脱敏诊断", async (context) => {
+test("OneAPI 按实际送出的收缩后参考图记录尺寸、格式与脱敏诊断", async (context) => {
   const originalFetch = globalThis.fetch;
   const diagnostics = [];
   let requestBody;
@@ -389,10 +406,11 @@ test("OneAPI 图生图发送前压缩超限参考图并记录脱敏诊断", asyn
   const oversized = png.toString("base64");
   assert.ok(Buffer.byteLength(oversized, "ascii") > DEFAULT_MAX_IMAGE_BASE64_BYTES);
 
-  await createOneApiClient("test-key", {
+  const unchanged = "data:image/png;base64,aW1hZ2U=";
+  const result = await createOneApiClient("test-key", {
     diagnosticSink: (event) => diagnostics.push(event),
   }).generateImage({
-    images: [{ image_url: `data:image/png;base64,${oversized}` }],
+    images: [{ image_url: unchanged }, { image_url: `data:image/png;base64,${oversized}` }],
     model: "doubao-seedream-5.0-pro",
     n: 1,
     output_format: "png",
@@ -401,9 +419,13 @@ test("OneAPI 图生图发送前压缩超限参考图并记录脱敏诊断", asyn
     size: "2880x1440",
   });
 
-  const sent = requestBody.input[0].content[1].image_url;
+  assert.equal(requestBody.input[0].content[1].image_url, unchanged);
+  const sent = requestBody.input[0].content[2].image_url;
   assert.match(sent, /^data:image\/jpeg;base64,/);
   assert.ok(Buffer.byteLength(sent.split(",")[1], "ascii") <= DEFAULT_MAX_IMAGE_BASE64_BYTES);
+  const sentImage = await sharp(Buffer.from(sent.split(",")[1], "base64")).metadata();
+  assert.deepEqual(result.metadata.submittedReferenceImages,
+    [{ ordinal: 2, width: sentImage.width, height: sentImage.height, format: sentImage.format }]);
   assert.equal(diagnostics.length, 1);
   assert.deepEqual(
     {
@@ -413,7 +435,7 @@ test("OneAPI 图生图发送前压缩超限参考图并记录脱敏诊断", asyn
     },
     {
       event: "image_input_compressed",
-      imageCount: 1,
+      imageCount: 2,
       model: "doubao-seedream-5.0-pro",
     },
   );

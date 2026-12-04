@@ -1,6 +1,6 @@
 /*
- * [INPUT]: 依赖空房画板的工作区与 Dialog 结构、图片与 Canvas 叠层及工作台中性色令牌。
- * [OUTPUT]: 提供空房画布、底部浮动工具条、侧边标注浮窗与首页缩略图角标的响应式样式。
+ * [INPUT]: 依赖空房画板的工作区与 Dialog 结构、图片与 Canvas 叠层、文字位置属性及工作台中性色令牌。
+ * [OUTPUT]: 提供原图适配、底部工具条、标注浮窗和按需提示，画布文字便签支持原位编辑。画笔浮层由 empty-room-annotation-brush.css 提供。
  * [POS]: public 空房设计的预处理画板视觉层，与 empty-room-annotation.js 配套。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -70,8 +70,6 @@
 
 .empty-room-annotation-editor {
   --annotation-hit: 40px;
-  --annotation-rail: 46px;
-  --annotation-gap: 8px;
   --annotation-panel: var(--panel, #fcfcfd);
   --annotation-control: var(--brand-key-bg, #fff);
   --annotation-line: var(--brand-key-border, #e3e3e6);
@@ -79,18 +77,18 @@
   --annotation-ink: var(--brand-key-strong-ink, #202024);
   --annotation-quiet: var(--brand-key-ink, #5b5b61);
   --annotation-focus: var(--brand-key-focus, #6d6e75);
-  --annotation-image-height: clamp(140px, calc(100dvh - 182px), 720px);
+  --annotation-text-background: #fff4b8;
+  --annotation-text-foreground: #202024;
   --annotation-dock-shadow: 0 0 0 1px rgb(27 27 32 / 8%), 0 2px 5px rgb(27 27 32 / 7%), 0 8px 20px -6px rgb(27 27 32 / 12%);
   --annotation-card-shadow: 0 0 0 1px rgb(27 27 32 / 9%), 0 3px 8px rgb(27 27 32 / 8%), 0 20px 48px -14px rgb(27 27 32 / 21%);
   box-sizing: border-box;
   color: var(--annotation-ink);
-  container: empty-room-annotation-workspace / inline-size;
 }
 
 .empty-room-annotation-dialog {
   inline-size: min(1080px, calc(100% - 40px));
+  block-size: min(860px, calc(100dvh - 40px));
   max-inline-size: none;
-  max-block-size: calc(100dvh - 40px);
   margin: auto;
   overflow: auto;
   padding: 0;
@@ -98,6 +96,11 @@
   border-radius: 14px;
   background: var(--annotation-panel);
   box-shadow: var(--brand-modal-shadow, 0 24px 80px rgb(26 26 34 / 22%));
+}
+
+.empty-room-annotation-dialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
 .empty-room-annotation-dialog::backdrop {
@@ -126,7 +129,14 @@
   text-wrap: balance;
 }
 
-.empty-room-annotation-editor button {
+.empty-room-annotation-header-actions,
+.empty-room-annotation-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.empty-room-annotation-editor button:where(:not(.canvas-toolbar-button, .empty-room-annotation-text-note)) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -150,34 +160,34 @@
   padding: 0;
 }
 
-.empty-room-annotation-editor button:focus-visible,
+.empty-room-annotation-editor button:where(:not(.canvas-toolbar-button, .empty-room-annotation-text-note)):focus-visible,
 .empty-room-annotation-inspector :is(input, textarea):focus-visible {
   outline: 2px solid var(--annotation-focus);
   outline-offset: 2px;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .empty-room-annotation-editor button:enabled:hover {
+  .empty-room-annotation-editor button:where(:not(.canvas-toolbar-button, .empty-room-annotation-text-note)):enabled:hover {
     background: var(--brand-key-disabled-bg, #f3f3f4);
     color: var(--annotation-ink);
   }
 }
 
-.empty-room-annotation-editor button:enabled:active {
+.empty-room-annotation-editor button:where(:not(.canvas-toolbar-button, .empty-room-annotation-text-note)):enabled:active {
   background: var(--brand-key-active-bg, #dedfe3);
 }
 
-.empty-room-annotation-editor button[aria-pressed="true"]:enabled {
+.empty-room-annotation-editor button:where(:not(.canvas-toolbar-button, .empty-room-annotation-text-note))[aria-pressed="true"]:enabled {
   background: var(--brand-key-selected-bg, #000);
   color: var(--brand-key-selected-ink, #fff);
 }
 
-.empty-room-annotation-editor button:disabled {
+.empty-room-annotation-editor button:where(:not(.canvas-toolbar-button, .empty-room-annotation-text-note)):disabled {
   opacity: .4;
   cursor: default;
 }
 
-.empty-room-annotation-editor button > svg {
+.empty-room-annotation-editor button:where(:not(.canvas-toolbar-button, .empty-room-annotation-text-note)) > svg {
   inline-size: 17px;
   block-size: 17px;
   pointer-events: none;
@@ -193,19 +203,20 @@
 }
 
 .empty-room-annotation-stage {
+  position: relative;
   display: grid;
   place-items: center;
   min-inline-size: 0;
-  min-block-size: min(240px, var(--annotation-image-height));
-  padding: 8px calc(var(--annotation-rail) + 14px);
+  min-block-size: 0;
+  padding: 8px;
   color: var(--annotation-muted);
   font-size: 13px;
-  container-type: inline-size;
+  container-type: size;
 }
 
 .empty-room-annotation-frame {
   position: relative;
-  inline-size: min(100cqi, calc(var(--annotation-image-height) * var(--annotation-source-ratio, 1)));
+  inline-size: min(100cqi, calc(100cqb * var(--annotation-source-ratio, 1)));
   aspect-ratio: var(--annotation-source-ratio, 1);
   overflow: hidden;
   border-radius: 4px;
@@ -244,75 +255,164 @@
   cursor: default;
 }
 
+.empty-room-annotation-frame canvas[data-annotation-text-placement] {
+  cursor: text;
+}
+
 .empty-room-annotation-frame canvas:focus-visible {
   outline: 2px solid var(--annotation-focus);
   outline-offset: -3px;
 }
 
-.empty-room-annotation-side {
+.empty-room-annotation-text-layer {
   position: absolute;
-  z-index: 1;
-  inset-block: 0;
-  inset-inline-end: 3px;
-  display: grid;
-  align-items: center;
-  inline-size: var(--annotation-rail);
+  inset: 0;
   pointer-events: none;
 }
 
-.empty-room-annotation-editor [data-annotation-panel-trigger] {
+.empty-room-annotation-text-note {
+  position: absolute;
+  top: var(--annotation-text-y, 0%);
+  left: var(--annotation-text-x, 0%);
+  inline-size: max-content;
+  max-inline-size: min(18em, 100%);
+  max-block-size: 100%;
+  box-sizing: border-box;
+  padding: .4em .6em;
+  appearance: none;
+  border: 0;
+  border-radius: .4em;
+  background: var(--annotation-text-background);
+  color: var(--annotation-text-foreground);
+  box-shadow: 0 1px 3px rgb(27 27 32 / 16%);
+  font: 600 var(--annotation-text-font, 14px) / 1.35 var(--font-sans, system-ui, sans-serif);
+  text-align: start;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  touch-action: none;
+}
+
+.empty-room-annotation-text-layer[data-annotation-text-interactive] .empty-room-annotation-text-note {
+  pointer-events: auto;
+  cursor: grab;
+}
+
+.empty-room-annotation-text-layer[data-annotation-text-interactive] .empty-room-annotation-text-note:active {
+  cursor: grabbing;
+}
+
+.empty-room-annotation-text-note[data-selected] {
+  z-index: 1;
+  background: color-mix(in srgb, var(--annotation-text-background), #ffda6b 28%);
+}
+
+.empty-room-annotation-text-note:focus-visible {
+  outline: 2px solid var(--annotation-focus);
+  outline-offset: -2px;
+}
+
+.empty-room-annotation-text-editor {
+  position: absolute;
+  z-index: 2;
+  top: var(--annotation-text-editor-y, 8px);
+  left: var(--annotation-text-editor-x, 8px);
   display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 2px;
-  min-block-size: 56px;
-  inline-size: 100%;
-  padding: 0;
-  border-radius: 11px;
-  background: var(--annotation-control);
-  box-shadow: var(--annotation-dock-shadow);
+  gap: var(--canvas-toolbar-above);
+  inline-size: min(252px, calc(100% - 2 * var(--canvas-toolbar-gutter)));
+  max-block-size: calc(100% - 2 * var(--canvas-toolbar-above));
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--canvas-toolbar-gutter);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  border-radius: 10px;
+  background: var(--annotation-text-background);
+  color: var(--annotation-text-foreground);
+  box-shadow: var(--annotation-card-shadow);
   pointer-events: auto;
 }
 
-.empty-room-annotation-editor [data-annotation-panel-trigger][aria-expanded="true"] {
-  background: var(--brand-key-primary-bg, #f8f8f9);
+.empty-room-annotation-text-editor textarea {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 64px;
+  padding: 8px;
+  resize: none;
+  border: 1px solid rgb(74 56 24 / 18%);
+  border-radius: 6px;
+  background: rgb(255 255 255 / 72%);
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.45;
+  user-select: text;
+}
+
+.empty-room-annotation-text-editor textarea:focus-visible {
+  outline: 2px solid var(--annotation-focus);
+  outline-offset: -2px;
+}
+
+.empty-room-annotation-text-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--canvas-toolbar-gap);
+}
+
+.empty-room-annotation-text-actions [data-annotation-text-delete] {
+  margin-inline-end: auto;
+}
+
+.empty-room-annotation-editor .empty-room-annotation-text-actions button[type="submit"]:enabled {
+  background: var(--annotation-ink);
+  color: #fff;
+}
+
+.empty-room-annotation-side {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  pointer-events: none;
+}
+
+.empty-room-annotation-toolbar [data-annotation-panel-trigger][aria-expanded="true"]:enabled {
+  background: var(--brand-key-active-bg, #dedfe3);
   color: var(--annotation-ink);
 }
 
-.empty-room-annotation-side[data-panel-open]::before {
-  content: "";
-  position: absolute;
-  inset-block-start: 50%;
-  inset-inline-end: 100%;
-  inline-size: var(--annotation-gap);
-  block-size: 56px;
-  transform: translateY(-50%);
-  pointer-events: auto;
-}
-
 [data-annotation-panel-count],
-.empty-room-annotation-notes output,
-.empty-room-annotation-number {
+.empty-room-annotation-notes output {
   font-variant-numeric: tabular-nums;
 }
 
-[data-annotation-panel-count] {
-  min-inline-size: 2ch;
-  color: var(--annotation-muted);
-  font-size: 10px;
-  line-height: 1.2;
-  text-align: center;
+.empty-room-annotation-toolbar [data-annotation-panel-count] {
+  position: absolute;
+  inset-block-end: 5px;
+  inset-inline-end: 4px;
+  display: grid;
+  place-items: center;
+  inline-size: 14px;
+  block-size: 11px;
+  border-radius: 4px;
+  background: var(--annotation-control);
+  color: var(--annotation-ink);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1;
+  pointer-events: none;
 }
 
 .empty-room-annotation-notes {
   position: absolute;
-  inset-block-start: 50%;
-  inset-inline-end: calc(100% + var(--annotation-gap));
+  bottom: var(--annotation-notes-bottom, calc(100% + var(--canvas-toolbar-above)));
+  left: var(--annotation-notes-offset, var(--canvas-toolbar-gutter));
   display: grid;
   align-content: start;
   gap: 10px;
-  inline-size: min(278px, calc(100cqi - var(--annotation-rail) - 22px));
-  max-block-size: calc(100% - 20px);
+  inline-size: min(278px, calc(100% - 2 * var(--canvas-toolbar-gutter)));
+  max-block-size: var(--annotation-notes-max-height, 65dvh);
   box-sizing: border-box;
   margin: 0;
   padding: 12px;
@@ -321,7 +421,6 @@
   border-radius: 14px;
   background: var(--annotation-control);
   box-shadow: var(--annotation-card-shadow);
-  transform: translateY(-50%);
   pointer-events: auto;
   scrollbar-width: thin;
   scrollbar-color: rgb(0 0 0 / 20%) transparent;
@@ -329,8 +428,8 @@
 }
 
 @keyframes annotation-card-appear {
-  from { opacity: 0; translate: 4px 0; }
-  to { opacity: 1; translate: 0 0; }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .empty-room-annotation-notes-header {
@@ -402,17 +501,12 @@
   text-overflow: ellipsis;
 }
 
-.empty-room-annotation-number {
-  display: grid;
-  place-items: center;
+.empty-room-annotation-list-color {
   flex: none;
-  inline-size: 20px;
-  block-size: 20px;
+  inline-size: 8px;
+  block-size: 8px;
   border-radius: 50%;
   background: var(--annotation-mark);
-  color: var(--annotation-ink);
-  font-size: 11px;
-  font-weight: 600;
 }
 
 .empty-room-annotation-inspector {
@@ -473,104 +567,32 @@
 
 .empty-room-annotation-footer {
   position: relative;
-  display: grid;
-  grid-template-areas: "hint" "tools";
-  grid-template-rows: minmax(var(--annotation-hit), auto) auto;
-  justify-items: center;
-  align-items: center;
-  padding: 0 4px max(10px, env(safe-area-inset-bottom));
 }
 
 .empty-room-annotation-footer [data-annotation-hint] {
-  grid-area: hint;
+  display: grid;
+  align-items: center;
+  min-block-size: var(--annotation-hit);
   max-inline-size: 40ch;
   padding-inline: 4px;
   text-align: center;
   text-wrap: balance;
 }
 
-.empty-room-annotation-footer:has([data-annotation-finish]:not([hidden])) [data-annotation-hint] {
-  opacity: 0;
+.empty-room-annotation-footer [data-annotation-hint]:empty {
+  position: absolute;
+  min-block-size: 0;
 }
 
 .empty-room-annotation-footer [data-annotation-finish] {
-  grid-area: hint;
   min-block-size: var(--annotation-hit);
   padding-inline: 12px;
   background: var(--annotation-control);
   box-shadow: var(--annotation-dock-shadow);
 }
 
-.empty-room-annotation-toolbar {
-  grid-area: tools;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  max-inline-size: 100%;
-  padding: 4px;
-  border-radius: 13px;
-  background: var(--annotation-control);
-  box-shadow: var(--annotation-dock-shadow);
-}
-
-.empty-room-annotation-tools,
-.empty-room-annotation-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.empty-room-annotation-toolbar .empty-room-annotation-actions {
-  padding-inline-start: 4px;
-  border-inline-start: 1px solid var(--annotation-line);
-}
-
-.empty-room-annotation-toolbar button {
-  position: relative;
-  flex: none;
-  inline-size: var(--annotation-hit);
-  padding: 0;
-  border-radius: 9px;
-}
-
-.empty-room-annotation-tool-label {
-  position: absolute;
-  z-index: 1;
-  inset-block-end: calc(100% + 7px);
-  inset-inline-start: 50%;
-  padding: 4px 7px;
-  border-radius: 5px;
-  background: var(--annotation-ink);
-  color: var(--annotation-control);
-  font-size: 11px;
-  line-height: 1.35;
-  opacity: 0;
-  transform: translate(-50%, 2px);
-  pointer-events: none;
-  transition: opacity 150ms ease-out, transform 150ms ease-out;
-}
-
-.empty-room-annotation-toolbar button:focus-visible .empty-room-annotation-tool-label {
-  opacity: 1;
-  transform: translate(-50%, 0);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .empty-room-annotation-toolbar button:hover .empty-room-annotation-tool-label {
-    opacity: 1;
-    transform: translate(-50%, 0);
-  }
-}
-
-.empty-room-annotation-dialog .empty-room-annotation-footer {
-  grid-template-areas: "hint" "tools" "commit";
-}
-
-.empty-room-annotation-footer > .empty-room-annotation-actions {
-  grid-area: commit;
-  justify-self: end;
-  gap: 4px;
-  padding: 6px 8px 0;
+.empty-room-annotation-toolbar [aria-expanded="true"] > .canvas-toolbar-label {
+  display: none;
 }
 
 .empty-room-annotation-editor button.empty-room-annotation-apply {
@@ -579,11 +601,11 @@
   box-shadow: inset 0 0 0 1px var(--brand-key-primary-border, #c5c6cb);
 }
 
-.empty-room-annotation-editor :is([data-annotation-panel-trigger], [data-annotation-apply]):enabled {
+.empty-room-annotation-editor [data-annotation-apply]:enabled {
   transition: background-color 150ms ease-out, color 150ms ease-out, transform 150ms ease-out;
 }
 
-.empty-room-annotation-editor :is([data-annotation-panel-trigger], [data-annotation-apply]):enabled:active {
+.empty-room-annotation-editor [data-annotation-apply]:enabled:active {
   transform: scale(.97);
 }
 
@@ -605,13 +627,7 @@
 }
 
 #emptyRoomAnnotationWorkspace > .outpaint-workspace-canvas {
-  flex: 1 1 0;
-  block-size: auto;
-  padding: 6px;
-}
-
-#emptyRoomAnnotationWorkspace > .outpaint-workspace-footer:empty {
-  display: none;
+  padding: 6px 0 0;
 }
 
 .empty-room-annotation-inline {
@@ -623,64 +639,8 @@
   outline-offset: -2px;
 }
 
-.empty-room-annotation-inline .empty-room-annotation-stage {
-  min-block-size: 0;
-  container-type: size;
-}
-
-.empty-room-annotation-inline .empty-room-annotation-frame {
-  inline-size: min(100cqi, calc(100cqb * var(--annotation-source-ratio, 1)));
-}
-
 .result-panel:has(> .image-tool-view-switch:not(.hidden)) .empty-room-annotation-inline .empty-room-annotation-body {
   margin-block-start: var(--annotation-hit);
-}
-
-@container empty-room-annotation-workspace (min-width: 640px) {
-  .empty-room-annotation-dialog .empty-room-annotation-footer {
-    grid-template: "hint hint hint" minmax(var(--annotation-hit), auto) " . tools commit" auto / minmax(0, 1fr) auto minmax(0, 1fr);
-  }
-
-  .empty-room-annotation-footer > .empty-room-annotation-actions {
-    padding-block-start: 0;
-  }
-}
-
-@container empty-room-annotation-workspace (max-width: 540px) {
-  .empty-room-annotation-stage {
-    padding-inline: 4px;
-  }
-
-  .empty-room-annotation-side {
-    align-items: start;
-    padding-block-start: 9px;
-  }
-
-  .empty-room-annotation-side[data-panel-open]::before {
-    inset-block-start: 65px;
-    inset-inline-end: 0;
-    inline-size: 100%;
-    block-size: var(--annotation-gap);
-    transform: none;
-  }
-
-  .empty-room-annotation-notes {
-    inset-block-start: 73px;
-    inset-inline-end: 0;
-    inline-size: min(284px, calc(100cqi - 12px));
-    max-block-size: calc(100% - 79px);
-    transform: none;
-  }
-
-  .empty-room-annotation-toolbar {
-    gap: 3px;
-    padding: 3px;
-  }
-
-  .empty-room-annotation-tools,
-  .empty-room-annotation-toolbar .empty-room-annotation-actions {
-    gap: 0;
-  }
 }
 
 @media (max-width: 900px), (any-pointer: coarse) {
@@ -688,23 +648,39 @@
     --annotation-hit: 44px;
   }
 
-  .empty-room-annotation-inspector :is(input, textarea) {
+  .empty-room-annotation-inspector :is(input, textarea),
+  .empty-room-annotation-text-editor textarea {
     font-size: 16px;
+  }
+}
+
+@media (any-pointer: coarse) {
+  .empty-room-annotation-text-note::before {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    inline-size: max(100%, var(--annotation-hit));
+    block-size: max(100%, var(--annotation-hit));
+    transform: translate(-50%, -50%);
   }
 }
 
 @media (max-width: 720px) {
   .empty-room-annotation-dialog {
-    --annotation-image-height: clamp(180px, 54dvh, 440px);
     inline-size: calc(100% - 20px);
-    max-block-size: calc(100dvh - 20px);
+    block-size: min(600px, calc(100dvh - 20px));
+  }
+}
+
+@media (hover: none) {
+  .empty-room-annotation-toolbar .canvas-toolbar-button:not(:focus-visible) > .canvas-toolbar-label {
+    display: none;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .empty-room-annotation-editor button,
-  .empty-room-annotation-editor :is([data-annotation-panel-trigger], [data-annotation-apply]):enabled,
-  .empty-room-annotation-tool-label {
+  .empty-room-annotation-editor button:where(:not(.canvas-toolbar-button, .empty-room-annotation-text-note)),
+  .empty-room-annotation-editor [data-annotation-apply]:enabled {
     transition: none;
   }
 
@@ -712,26 +688,28 @@
     animation: none;
   }
 
-  .empty-room-annotation-editor :is([data-annotation-panel-trigger], [data-annotation-apply]):enabled:active {
+  .empty-room-annotation-editor [data-annotation-apply]:enabled:active {
     transform: none;
   }
 }
 
 @media (forced-colors: active) {
-  .empty-room-annotation-toolbar,
   .empty-room-annotation-notes,
-  .empty-room-annotation-editor [data-annotation-panel-trigger] {
+  .empty-room-annotation-text-editor,
+  .empty-room-annotation-text-note:not(:focus-visible) {
     outline: 1px solid CanvasText;
   }
 
-  .empty-room-annotation-editor button[aria-pressed="true"]:enabled {
+  .empty-room-annotation-toolbar [data-annotation-panel-trigger][aria-expanded="true"]:enabled {
     forced-color-adjust: none;
     background: Highlight;
     color: HighlightText;
   }
 
-  .empty-room-annotation-tool-label {
-    background: CanvasText;
-    color: Canvas;
+  .empty-room-annotation-editor button:where(:not(.canvas-toolbar-button, .empty-room-annotation-text-note))[aria-pressed="true"]:enabled,
+  .empty-room-annotation-text-note[data-selected] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
   }
 }

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖扩图控制器的浮点视觉几何和固定基准图片、transform 四角/倍率控件、workspace 主画布/结果切换、index.html 与共享令牌
- * [OUTPUT]: 对外提供固定 2K 构图的引擎/模型控件、含原比例的两行三列画幅控件、贴边图标页签/棋盘格画布、结果图上方留位、直接跟手的图片变换与四角缩放、原图大小浮层及单行尺寸/居中栏
+ * [OUTPUT]: 提供固定 2K 构图、模型和画幅控件、视图键、棋盘格画布、图片变换与四角缩放、共享底部操作边距及无描边的倍率选中态
  * [POS]: public 的 AI扩图视觉层，沿用工作台银灰表面与纯黑选中按钮，独立适配桌面和窄屏
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -75,15 +75,10 @@
   cursor: grabbing;
 }
 
-.image-outpaint-setting {
-  margin-bottom: 14px;
-}
-
 .image-outpaint-model-field {
   display: grid;
   gap: 7px;
   grid-template-columns: minmax(0, 1fr);
-  margin-bottom: 14px;
 }
 
 .image-outpaint-model-field label {
@@ -122,7 +117,6 @@
   display: grid;
   gap: 7px;
   grid-template-columns: minmax(0, 1fr);
-  margin-bottom: 14px;
 }
 
 .image-outpaint-engine {
@@ -162,7 +156,6 @@
 }
 
 .image-outpaint-ratio:focus-visible,
-.image-outpaint-position-reset:focus-visible,
 .image-outpaint-engine:focus-visible {
   outline: 2px solid var(--brand-key-focus, #6d6e75);
   outline-offset: 2px;
@@ -174,31 +167,6 @@
   box-shadow: none;
   color: var(--muted);
   cursor: default;
-}
-
-.image-outpaint-position {
-  align-items: center;
-  display: flex;
-  gap: 8px;
-  justify-content: space-between;
-  margin-top: 8px;
-}
-
-.image-outpaint-position-reset {
-  background: var(--brand-key-bg, #fff);
-  border: 1px solid var(--brand-key-border, var(--line));
-  border-radius: var(--choice-control-radius);
-  box-shadow: var(--brand-key-shadow, var(--choice-control-shadow));
-  color: var(--text);
-  font-size: 11px;
-  margin-left: auto;
-  min-height: 28px;
-  padding: 0 10px;
-}
-
-.image-outpaint-position-reset:disabled {
-  box-shadow: none;
-  color: var(--muted);
 }
 
 .image-outpaint-output {
@@ -301,15 +269,6 @@
   outline: none;
 }
 
-.outpaint-workspace-footer {
-  align-items: center;
-  display: grid;
-  flex-shrink: 0;
-  gap: 16px;
-  grid-template-columns: max-content minmax(0, 1fr);
-  padding: 12px 0 0;
-}
-
 .outpaint-workspace .image-outpaint-output {
   align-items: center;
   flex-direction: row;
@@ -322,23 +281,6 @@
   font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
-}
-
-.outpaint-workspace .image-outpaint-position {
-  gap: 8px;
-  flex-wrap: wrap;
-  margin: 0;
-}
-
-.outpaint-workspace .image-outpaint-canvas-hint {
-  min-width: 0;
-}
-
-.outpaint-workspace .image-outpaint-position-reset {
-  flex-shrink: 0;
-  font-size: 12px;
-  min-height: 34px;
-  padding: 0 12px;
 }
 
 /* ---- 原图四角与倍率设置 ---- */
@@ -417,26 +359,8 @@
 
 .image-outpaint-scale-status.is-visible { opacity: 1; }
 
-.image-outpaint-settings {
-  align-items: center;
-  background: var(--brand-key-bg, #fff);
-  border: 1px solid var(--brand-key-border, var(--line));
-  border-radius: var(--choice-control-radius);
-  box-shadow: var(--brand-key-shadow, var(--choice-control-shadow));
-  color: var(--text);
-  display: inline-flex;
-  flex-shrink: 0;
-  font-size: 12px;
-  gap: 10px;
-  min-height: 34px;
-  order: -1;
-  padding: 0 10px;
-  white-space: nowrap;
-}
-
 .image-outpaint-settings-value { color: var(--muted); font-variant-numeric: tabular-nums; }
-.image-outpaint-settings::after { border: solid currentColor; border-width: 0 1px 1px 0; content: ""; height: 4px; transform: translateY(-2px) rotate(45deg); width: 4px; }
-.image-outpaint-settings:disabled { box-shadow: none; color: var(--muted); }
+.image-outpaint-settings::after { border: solid currentColor; border-width: 0 1px 1px 0; content: ""; height: 4px; margin-inline-start: 3px; transform: translateY(-2px) rotate(45deg); width: 4px; }
 
 .image-outpaint-scale-popover {
   background: var(--panel, #fff);
@@ -466,32 +390,17 @@
   font-size: 12px;
   min-height: 38px;
 }
-.image-outpaint-scale-preset[aria-pressed="true"] { background: #000; border-color: #000; color: #fff; }
+.image-outpaint-scale-preset[aria-pressed="true"] { background: #000; border-color: #000; box-shadow: none; color: #fff; }
 .image-outpaint-scale-preset:disabled { box-shadow: none; color: var(--muted); }
-.image-outpaint-settings:focus-visible,
-.image-outpaint-scale-preset:focus-visible,
+.image-outpaint-scale-preset:focus-visible:not([aria-pressed="true"]),
 .image-outpaint-scale-range:focus-visible { outline: 2px solid var(--brand-key-focus, #6d6e75); outline-offset: 2px; }
+.image-outpaint-scale-preset[aria-pressed="true"]:focus-visible { outline: none; -webkit-text-stroke: .5px currentColor; }
 .image-outpaint-scale-range { accent-color: #17181c; cursor: pointer; display: block; margin: 0; min-height: 24px; padding: 0; width: 100%; }
 .image-outpaint-scale-ends { color: var(--muted); display: flex; font-size: 11px; justify-content: space-between; margin-top: 4px; }
 
 @media (max-width: 1100px) {
-  .outpaint-workspace-footer {
-    gap: 10px;
-  }
-
-  .outpaint-workspace .image-outpaint-output {
-    align-items: center;
-    flex-direction: row;
-  }
-
   .outpaint-workspace-canvas {
     padding: 20px;
-  }
-}
-
-@media (min-width: 761px) and (max-width: 1100px) {
-  .outpaint-workspace-footer {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -501,13 +410,10 @@
     height: clamp(300px, 64dvh, 480px);
     padding: 20px;
   }
-
 }
 
 @media (hover: hover) and (pointer: fine) {
   .image-outpaint-ratio:not(:disabled):not(.selected):hover,
-  .image-outpaint-position-reset:not(:disabled):hover,
-  .image-outpaint-settings:not(:disabled):hover,
   .image-outpaint-scale-preset:not(:disabled):not([aria-pressed="true"]):hover,
   .image-outpaint-engine:not(:disabled):not(.selected):hover {
     background: var(--brand-key-hover-bg, #fafafa);

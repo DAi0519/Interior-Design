@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 result.css 的结果按钮语义、theme.css 的银灰令牌、raycast-accent.css 的共享弹层配色与 Pannellum 内部容器
- * [OUTPUT]: 对外提供全景结果预览入口、同源银灰命令栏与加载提示、沉浸式暗色画布、品牌键帽操作与窄屏适配
+ * [INPUT]: 依赖 result.css 的结果按钮语义、theme.css 的银灰令牌、共享底部工具栏与弹层配色，以及 Pannellum 内部容器
+ * [OUTPUT]: 提供全景预览入口、沉浸式画布、相对弹窗和全屏统一内距的居中工具栏及窄屏适配
  * [POS]: public 的全景预览视觉层，仅在 panoramaEnhancement 结果主动打开时显示
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -23,21 +23,17 @@
 
 .panorama-viewer-shell {
   display: grid;
-  grid-template-rows: 44px minmax(0, 1fr) 32px;
+  grid-template-rows: 44px minmax(0, 1fr);
   height: 100%;
 }
 
-.panorama-viewer-header,
-.panorama-viewer-footer {
+.panorama-viewer-header {
   align-items: center;
   background: var(--panel, #fcfcfd);
+  border-bottom: 1px solid var(--line, #e2e2e5);
   color: var(--text, #202024);
   display: flex;
   flex: 0 0 auto;
-}
-
-.panorama-viewer-header {
-  border-bottom: 1px solid var(--line, #e2e2e5);
   gap: 12px;
   justify-content: space-between;
   padding: 6px 10px 6px 12px;
@@ -61,12 +57,6 @@
   flex: 0 0 auto;
   height: 6px;
   width: 6px;
-}
-
-.panorama-viewer-actions {
-  display: flex;
-  flex: 0 0 auto;
-  gap: 6px;
 }
 
 .panorama-viewer-action {
@@ -105,49 +95,25 @@
   height: 100%;
   min-height: 0;
   overflow: hidden;
+  position: relative;
   width: 100%;
 }
 
-.panorama-viewer-footer {
-  border-top: 1px solid var(--line, #e2e2e5);
-  color: var(--muted, #67676d);
-  font-size: 10px;
-  justify-content: center;
-  letter-spacing: 0.01em;
-  padding: 0 12px;
-  text-align: center;
+.panorama-viewer-dock {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.panorama-viewer-dock .canvas-toolbar {
+  pointer-events: auto;
 }
 
 /* -------------------------------------------------------------------------- */
 /* PANNELLUM CONTROLS                                                         */
 /* -------------------------------------------------------------------------- */
-
-.panorama-viewer-canvas .pnlm-controls-container {
-  left: 8px;
-  top: 4px;
-}
-
-.panorama-viewer-canvas .pnlm-controls {
-  background-color: var(--brand-key-bg, #fff);
-  border: 1px solid var(--brand-key-border, #e3e3e6);
-  border-radius: var(--brand-control-radius, 6px);
-  box-shadow: var(--brand-key-shadow);
-  margin-top: 6px;
-  overflow: hidden;
-}
-
-.panorama-viewer-canvas .pnlm-control:hover {
-  background-color: var(--brand-key-hover-bg, #fafafa);
-}
-
-.panorama-viewer-canvas .pnlm-zoom-in {
-  border-radius: 5px 5px 0 0;
-}
-
-.panorama-viewer-canvas .pnlm-zoom-out {
-  border-radius: 0 0 5px 5px;
-  border-top-color: var(--line, #e2e2e5);
-}
 
 .panorama-viewer-canvas .pnlm-load-box,
 .panorama-viewer-canvas .pnlm-info-box {
@@ -185,10 +151,6 @@
     width: 100vw;
   }
 
-  .panorama-viewer-shell {
-    grid-template-rows: 44px minmax(0, 1fr) 32px;
-  }
-
   .panorama-viewer-title {
     max-width: 48vw;
     overflow: hidden;
@@ -203,21 +165,16 @@
   }
 
   .panorama-viewer-header,
-  .panorama-viewer-footer,
   .panorama-viewer-canvas .pnlm-load-box,
   .panorama-viewer-canvas .pnlm-info-box {
     background: var(--panel, #fcfcfd);
   }
 
-  .panorama-viewer-canvas .pnlm-controls {
-    background-color: var(--panel, #fcfcfd);
-  }
 }
 
 @media (prefers-contrast: more) {
   .panorama-viewer-dialog,
-  .panorama-viewer-action,
-  .panorama-viewer-canvas .pnlm-controls {
+  .panorama-viewer-action {
     border-color: #73747a;
   }
 }

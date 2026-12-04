@@ -532,8 +532,8 @@ test("AI扩图只呈现比例与位置复位并固定2K，目标控件使用单�
   assert.match(controller, /resolution: OUTPAINT_RESOLUTION/);
   assert.match(controller, /let selectedRatio = "original"/);
   assert.match(html, /id="imageOutpaintPositionReset"/);
-  assert.match(html, /<label for="imageOutpaintModelSelect">扩图模型<\/label>/);
-  assert.match(html, /<select id="imageOutpaintModelSelect"[^>]*aria-label="扩图模型"[^>]*aria-describedby="imageOutpaintModelStatus"/);
+  assert.match(html, /id="imageOutpaintTitle">出图参数[\s\S]*?class="output-parameter-fields"[\s\S]*?data-output-parameter="model"[^>]*>\s*<span>模型<\/span>[\s\S]*?<label for="imageOutpaintModelSelect">Flux 型号<\/label>/);
+  assert.match(html, /<select id="imageOutpaintModelSelect"[^>]*aria-describedby="imageOutpaintModelStatus"/);
   assert.match(html, /id="imageOutpaintModelStatus"[^>]*aria-live="polite"/);
   assert.match(html, /id="imageOutpaintOutputSize" aria-live="polite"/);
   assert.match(html, /href="\/image-outpaint.css\?v=\d+"/);

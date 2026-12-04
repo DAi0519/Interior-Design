@@ -1,6 +1,6 @@
 <!--
-  [INPUT]: 依赖空房图标注弹层样式及分析图固定模板参数区和样式；依赖 Canvas Action Display 字形子集、按需全景预览与逐图下载共享样式，依赖 icons/refresh.svg 的共享刷新符号；依赖scene-cast.css提供工作台挂载后的合成控件局部样式；依赖reference-upload-icons.svg提供共享上传图标；依赖effect-beautification-controls.js的六氛围及新增共享光影卡片互斥选择；依赖white-model-lighting.js的白模自动/纯词光影；依赖lighting-transfer-controls.js的独立效果图光影转换，依赖panel-copy.css统一辅助说明/维护入口展示策略，依赖config-refresh-button.css的标题旁配置刷新共享刷新样式、refined-model-controls.js与refined-lighting-controls.js/css光影库/参考图/版本配置；依赖image-relight.js/css的GPT光照模板/可选点线面光源编辑及逐灯两种模式；依赖 image-mask-fill.js/css 和 image-mark-edit.css 的二次编辑遮罩与标注画布；依赖product-navigation.js/css与icons/workbench.svg的共用导航侧栏，依赖workspace-panel.js/css和workspace-panel-responsive.css的满视口布局/参数栏收展和抽屉，依赖feature-catalog.js与feature-directory.css的分组和搜索；依赖choice-select共享下拉组件及custom-select原生表单适配；依赖共享摄影机球与多角度单图控制器；依赖home-image-chat-focus.css提供输入淡彩边缘动效，依赖home-image-chat.js/css的首页功能选择、原表单快捷下拉和低频弹层、对话内嵌原画布与工具操作区，以及app.js、共享任务/上传/结果/连接中心、设计/渲染/创作控件及既有视觉资源
-  [OUTPUT]: 空房设计在右侧工作区挂载原图标注，首页对话使用缩略图入口。AI设计提供分析图入口、分析底图、固定模板选择与刷新、生成按钮旁的拦截提示；共享参数分区覆盖各功能，精模补充要求与版本按各自分区展示； 参数栏收起时在分隔线处提供展开箭头；配置刷新图标贴风格、Agent 与 Prompt 分区标题；功能页直链首帧屏蔽未接管的参数与结果，未选择功能时首帧提供满宽工作区与静态首页生图对话，功能页保留无标题带的画布、风格反推底部操作；侧栏底部额度和查询时间两级提示、刷新和可点击的版本号；AI渲染包含添加人物/宠物保活入口；提供AI渲染分组的平面图机位渲染独立入口；含GPT2.6 Sunburst/Flare独立模型身份； 独立超分双噪声数字控件；对外提供AI渲染台正式目录与同源宿主样式，提供AI渲染分组的白模/精模及光影转换入口/独立光影选择容器，白模在设计风格后默认自动/可选单卡纯词光影；对外提供质感增强飞书固定Prompt版本/上架及刷新、AI渲染单图质感增强入口、不展示控件外说明/维护入口且真实错误可见的参数面板、AI编辑打光/五效果模板与可选点线面光源编辑/逐灯两种模式和二次编辑入口与共用的大画布、START、飞书同步及标注改图；旧房改造独立入口与空房共用的单流程设计和结果展示、共享版本检查入口与更新下载弹层、满视口画布、可折叠工作台导航侧栏、独立参数栏、四组功能目录与跨组别名搜索、共享侧栏的生图测试与批量跑图双入口及黑白当前态、中性焦点反馈、以 AI设计/AI渲染/AI编辑/AI创作分组且将图片超分、AI扩图与多角度归入AI编辑、左侧内嵌目录、与配置滚动区分离且不遮挡内容的标志性盒橙 START 动作栏、效果图美化原六氛围与新增共享光影模板互斥单选、效果图氛围转换当前上架 Prompt 版本及可独立/组合的天气与时段选项、独立全景R5_4工作流、默认原光影独立首卡/光影模板与自定义要求的全景图美化入口及专属 360°结果预览、精模必选预设卡片/氛围参考光影选择与常显 Prompt 版本/刷新和补充要求、白模/空房设计/风格转换/图片超分/AI扩图/自由生图/风格反推入口、Flux/Qwen/Sunburst 扩图引擎、独立 Flux 模型、默认原比例及五预设画幅与固定 2K 输出、主区域棋盘格构图与贴近画布的输出尺寸/居中栏、默认攸行 3B 的图片超分六工作流、SeedVR2 7B 原图直入与KS预缩放/原图直入的2X/4K/6K对照选项、各工作流独立合法尺寸目录及说明、按功能保留的生成中/结果区、首页生成记录及当前任务原图/结果图滑动对比、空房房间类型必填与线上家具目录/“其他”条件输入、默认空白的正向提示词、提示词前置的主图与可选风格参考双上传、同宽可搜索单选下拉承载的白模/空房智能默认和平台风格、风格转换明确平台或参考图风格及已选摘要/简洁搜索且不设数量上限的出图模型选择、Flux 默认/自定义负向 Prompt 实验、替代格式控件且向上展开的单模型 1–4 张下拉、固定 PNG 输出、按功能切换且直接显示的独立 Agent 配置、Flux 双档位与多结果画廊；影响选择的时段优先规则与多模型参数来源贴近对应控件
+  [INPUT]: 依赖共享底部画板工具条、空房图标注弹层及分析图固定模板参数样式；依赖 Canvas Action Display 字形子集、按需全景预览与逐图下载共享样式，依赖 icons/refresh.svg 的共享刷新符号；依赖scene-cast.css提供工作台挂载后的合成控件局部样式；依赖reference-upload-icons.svg提供共享上传图标；依赖effect-beautification-controls.js的六氛围及新增共享光影卡片互斥选择；依赖white-model-lighting.js的白模自动/纯词光影；依赖lighting-transfer-controls.js的独立效果图光影转换，依赖panel-copy.css统一辅助说明/维护入口展示策略，依赖config-refresh-button.css的标题旁配置刷新共享刷新样式、refined-model-controls.js与refined-lighting-controls.js/css光影库/参考图/版本配置；依赖image-relight.js/css的GPT光照模板/可选点线面光源编辑及逐灯两种模式；依赖 image-mask-fill.js/css 和 image-mark-edit.css 的二次编辑遮罩与标注画布；依赖product-navigation.js/css与icons/workbench.svg的共用导航侧栏，依赖workspace-panel.js/css和workspace-panel-responsive.css的满视口布局/参数栏收展和抽屉，依赖feature-catalog.js与feature-directory.css的分组和搜索；依赖choice-select共享下拉组件及custom-select原生表单适配；依赖共享摄影机球与多角度单图控制器；依赖home-image-chat-focus.css提供输入淡彩边缘动效，依赖home-image-chat.js/css的首页功能选择、原表单快捷下拉和低频弹层、对话内嵌原画布与工具操作区，以及app.js、共享任务/上传/结果/连接中心、设计/渲染/创作控件及既有视觉资源
+  [OUTPUT]: 空房设计在右侧工作区挂载原图标注，首页对话使用缩略图入口。AI设计提供分析图入口、分析底图、固定模板选择与刷新、生成按钮旁的拦截提示；共享参数分区覆盖各功能，主工作台原生模型、比例、分辨率、张数和可用的额外字段同属出图参数，首页弹窗用相同结构，精模补充要求与版本按各自分区展示； 参数分隔线支持拖动调宽和键盘收展，收起时提供独立展开箭头；配置刷新图标贴风格、Agent 与 Prompt 分区标题；功能页直链首帧屏蔽未接管的参数与结果，未选择功能时首帧提供满宽工作区与静态首页生图对话，功能页保留无标题带的画布、风格反推底部操作；侧栏底部额度和查询时间两级提示、刷新和可点击的版本号；AI渲染包含添加人物/宠物保活入口；提供AI渲染分组的平面图机位渲染独立入口；含GPT2.6 Sunburst/Flare独立模型身份； 独立超分双噪声数字控件；对外提供AI渲染台正式目录与同源宿主样式，提供AI渲染分组的白模/精模及光影转换入口/独立光影选择容器，白模在设计风格后默认自动/可选单卡纯词光影；对外提供质感增强飞书固定Prompt版本/上架及刷新、AI渲染单图质感增强入口、不展示控件外说明/维护入口且真实错误可见的参数面板、AI编辑打光/五效果模板与可选点线面光源编辑/逐灯两种模式和二次编辑入口与共用的大画布、START、飞书同步及标注改图；旧房改造独立入口与空房共用的单流程设计和结果展示、共享版本检查入口与更新下载弹层、满视口画布、可折叠工作台导航侧栏、独立参数栏、四组功能目录与跨组别名搜索、共享侧栏的生图测试与批量跑图双入口及黑白当前态、中性焦点反馈、以 AI设计/AI渲染/AI编辑/AI创作分组且将图片超分、AI扩图与多角度归入AI编辑、左侧内嵌目录、与配置滚动区分离且不遮挡内容的标志性盒橙 START 动作栏、效果图美化原六氛围与新增共享光影模板互斥单选、效果图氛围转换当前上架 Prompt 版本及可独立/组合的天气与时段选项、独立全景R5_4工作流、默认原光影独立首卡/光影模板与自定义要求的全景图美化入口及专属 360°结果预览、精模必选预设卡片/氛围参考光影选择与常显 Prompt 版本/刷新和补充要求、白模/空房设计/风格转换/图片超分/AI扩图/自由生图/风格反推入口、Flux/Qwen/Sunburst 扩图引擎、独立 Flux 模型、默认原比例及五预设画幅与固定 2K 输出、主区域棋盘格构图与贴近画布的输出尺寸/居中栏、默认攸行 3B 的图片超分六工作流、SeedVR2 7B 原图直入与KS预缩放/原图直入的2X/4K/6K对照选项、各工作流独立合法尺寸目录及说明、按功能保留的生成中/结果区、首页生成记录及当前任务原图/结果图滑动对比、空房房间类型必填与线上家具目录/“其他”条件输入、默认空白的正向提示词、提示词前置的主图与可选风格参考双上传、同宽可搜索单选下拉承载的白模/空房智能默认和平台风格、风格转换明确平台或参考图风格及已选摘要/简洁搜索且不设数量上限的出图模型选择、Flux 默认/自定义负向 Prompt 实验、替代格式控件且向上展开的单模型 1–4 张下拉、固定 PNG 输出、按功能切换且直接显示的独立 Agent 配置、Flux 双档位与多结果画廊；影响选择的时段优先规则与多模型参数来源贴近对应控件
   [POS]: public 的单页入口，渲染台、平面机位、添加人物/宠物及家具宣传图的参数和 START 使用共享栏位，结果或画布由保活宿主隔离；被 server.mjs 作为根页面提供
   [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -14,12 +14,12 @@
     <link rel="preload" href="/vendor/inter-variable-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/canvas-action-display.woff2" as="font" type="font/woff2" crossorigin />
     <title>Canvas Lab · 生图测试</title>
-    <link rel="stylesheet" href="/styles.css?v=14" />
+    <link rel="stylesheet" href="/styles.css?v=19" />
     <link rel="stylesheet" href="/result.css?v=27" />
     <link rel="stylesheet" href="/result-image-download.css?v=2" />
     <link rel="stylesheet" href="/generation-feedback.css?v=4" />
     <link rel="stylesheet" href="/canvas-view-controls.css?v=4" />
-    <link rel="stylesheet" href="/panorama-viewer.css?v=2" />
+    <link rel="stylesheet" href="/panorama-viewer.css?v=3" />
     <link rel="stylesheet" href="/theme.css?v=41" />
     <link rel="stylesheet" href="/config-refresh-button.css?v=5" />
     <link rel="stylesheet" href="/effect-beautification.css?v=3" />
@@ -32,31 +32,33 @@
     <link rel="stylesheet" href="/product-navigation.css?v=32" />
     <link rel="stylesheet" href="/white-model-render-mode.css?v=7" />
     <link rel="stylesheet" href="/empty-room-type.css?v=3" />
-    <link rel="stylesheet" href="/empty-room-annotation.css?v=4" />
+    <link rel="stylesheet" href="/empty-room-annotation.css?v=11" />
+    <link rel="stylesheet" href="/empty-room-annotation-brush.css?v=1" />
     <link rel="stylesheet" href="/analysis-diagram.css?v=6" />
-    <link rel="stylesheet" href="/image-outpaint.css?v=15" />
-    <link rel="stylesheet" href="/image-multi-angle.css?v=8" />
-    <link rel="stylesheet" href="/image-mask-fill.css?v=5" />
-    <link rel="stylesheet" href="/image-mark-edit.css?v=3" />
-    <link rel="stylesheet" href="/image-relight.css?v=3" />
+    <link rel="stylesheet" href="/image-outpaint.css?v=17" />
+    <link rel="stylesheet" href="/image-multi-angle.css?v=11" />
+    <link rel="stylesheet" href="/image-mask-fill.css?v=6" />
+    <link rel="stylesheet" href="/image-mark-edit.css?v=5" />
+    <link rel="stylesheet" href="/image-relight.css?v=4" />
     <link rel="stylesheet" href="/app-update.css?v=4" />
     <link rel="stylesheet" href="/connection-center.css?v=20" />
-    <link rel="stylesheet" href="/workspace-panel.css?v=24" />
+    <link rel="stylesheet" href="/workspace-panel.css?v=25" />
     <link rel="stylesheet" href="/workspace-panel-responsive.css?v=4" />
     <link rel="stylesheet" href="/ai-render-studio-host.css?v=7" />
-    <link rel="stylesheet" href="/ai-render-studio.css?v=15" />
-    <link rel="stylesheet" href="/floor-plan-camera.css?v=46" />
-    <link rel="stylesheet" href="/scene-cast.css?v=24" />
-    <link rel="stylesheet" href="/furniture-showcase.css?v=25" />
+    <link rel="stylesheet" href="/ai-render-studio.css?v=17" />
+    <link rel="stylesheet" href="/floor-plan-camera.css?v=49" />
+    <link rel="stylesheet" href="/scene-cast.css?v=25" />
+    <link rel="stylesheet" href="/furniture-showcase.css?v=27" />
     <link rel="stylesheet" href="/panel-copy.css?v=3" />
     <link rel="stylesheet" href="/feature-directory.css?v=15" />
-    <link rel="stylesheet" href="/home-image-chat.css?v=51" />
+    <link rel="stylesheet" href="/home-image-chat.css?v=52" />
     <link rel="stylesheet" href="/home-image-chat-focus.css?v=16" />
     <link rel="stylesheet" href="/home-image-chat-responsive.css?v=21" />
     <link rel="stylesheet" href="/parameter-popover.css?v=5" />
     <link rel="stylesheet" href="/workspace-quick-parameters.css?v=2" />
-    <link rel="stylesheet" href="/home-image-chat-tools.css?v=25" />
-    <link rel="stylesheet" href="/home-image-chat-parameter-dialog.css?v=7" />
+    <link rel="stylesheet" href="/home-image-chat-tools.css?v=26" />
+    <link rel="stylesheet" href="/home-image-chat-parameter-dialog.css?v=9" />
+    <link rel="stylesheet" href="/canvas-toolbar.css?v=2" />
     <link rel="stylesheet" href="/raycast-accent.css?v=45" />
     <script src="/product-navigation.js?v=16" data-home-image-chat></script>
   </head>
@@ -351,69 +353,76 @@
             </div>
             <p id="promptAgentNote" class="compact-config-note">用于理解白模并整合最终提示词。</p>
           </section>
-          <section id="imageUpscaleSection" class="panel-section generation-control hidden" aria-labelledby="imageUpscaleTitle">
+          <section id="imageUpscaleSection" class="panel-section output-parameters generation-control hidden" aria-labelledby="imageUpscaleTitle">
             <div class="section-heading">
-              <h2 id="imageUpscaleTitle">超分工作流</h2>
+              <h2 id="imageUpscaleTitle">出图参数</h2>
               <span id="imageUpscaleAvailability" class="micro-status">检测中</span>
             </div>
-            <div id="imageUpscaleWorkflowList" class="model-option-list" role="radiogroup" aria-describedby="imageUpscaleNote"></div>
-            <div class="field-grid image-upscale-noise-fields"><label class="field" for="imageUpscaleInputNoiseScale"><span>输入噪声</span><input id="imageUpscaleInputNoiseScale" type="number" min="0" max="1" step="0.001" value="0" inputmode="decimal" title="input_noise_scale" aria-describedby="imageUpscaleNote" disabled /></label><label class="field" for="imageUpscaleLatentNoiseScale"><span>潜空间噪声</span><input id="imageUpscaleLatentNoiseScale" type="number" min="0" max="1" step="0.001" value="0" inputmode="decimal" title="latent_noise_scale" aria-describedby="imageUpscaleNote" disabled /></label></div>
+            <div class="output-parameter-fields">
+              <div class="field" data-output-parameter="model" data-output-parameter-wide>
+                <span id="imageUpscaleWorkflowLabel">超分工作流</span>
+                <div id="imageUpscaleWorkflowList" class="model-option-list" role="radiogroup" aria-labelledby="imageUpscaleWorkflowLabel" aria-describedby="imageUpscaleNote"></div>
+              </div>
+            </div>
+            <div class="output-parameter-fields image-upscale-noise-fields">
+              <label class="field" data-output-parameter="noise" for="imageUpscaleInputNoiseScale"><span>输入噪声</span><input id="imageUpscaleInputNoiseScale" type="number" min="0" max="1" step="0.001" value="0" inputmode="decimal" title="input_noise_scale" aria-describedby="imageUpscaleNote" disabled /></label>
+              <label class="field" data-output-parameter="noise" for="imageUpscaleLatentNoiseScale"><span>潜空间噪声</span><input id="imageUpscaleLatentNoiseScale" type="number" min="0" max="1" step="0.001" value="0" inputmode="decimal" title="latent_noise_scale" aria-describedby="imageUpscaleNote" disabled /></label>
+            </div>
             <p id="imageUpscaleNote" class="compact-config-note" aria-live="polite">正在读取超分工作流…</p>
           </section>
           <section id="imageMultiAngleSection" class="panel-section generation-control hidden" aria-labelledby="imageMultiAngleTitle"></section>
           <section id="imageMaskFillSection" class="panel-section-group generation-control hidden" aria-labelledby="imageMaskFillTitle"></section>
           <section id="imageRelightSection" class="panel-section-group generation-control hidden" aria-labelledby="imageRelightTitle"></section>
-          <section id="imageOutpaintSection" class="panel-section generation-control hidden" aria-labelledby="imageOutpaintTitle">
+          <section id="imageOutpaintSection" class="panel-section output-parameters generation-control hidden" aria-labelledby="imageOutpaintTitle">
             <div class="section-heading">
-              <h2 id="imageOutpaintTitle">扩图设置</h2>
+              <h2 id="imageOutpaintTitle">出图参数</h2>
               <span id="imageOutpaintAvailability" class="micro-status" aria-live="polite">读取中</span>
             </div>
-            <div class="image-outpaint-engines" role="radiogroup" aria-label="扩图引擎" aria-describedby="imageOutpaintNote">
-              <button class="image-outpaint-engine selected" data-outpaint-engine="comfyui" type="button" role="radio" aria-checked="true" title="ComfyUI · Flux Fill" aria-label="ComfyUI · Flux Fill" disabled>ComfyUI · Flux Fill</button>
-              <button class="image-outpaint-engine" data-outpaint-engine="qwenImageEdit2511" type="button" role="radio" aria-checked="false" title="Qwen Image Edit 2511" aria-label="Qwen Image Edit 2511" disabled>Qwen Image Edit 2511</button>
-              <button class="image-outpaint-engine" data-outpaint-engine="gptImage25Sunburst" type="button" role="radio" aria-checked="false" title="GPT Image 2.5 Sunburst" aria-label="GPT Image 2.5 Sunburst" disabled>GPT Image 2.5 Sunburst</button>
-              <button class="image-outpaint-engine" data-outpaint-engine="gptImage26Sunburst" type="button" role="radio" aria-checked="false" title="GPT Image 2.6 Sunburst" aria-label="GPT Image 2.6 Sunburst" disabled>GPT Image 2.6 Sunburst</button>
-              <button class="image-outpaint-engine" data-outpaint-engine="gptImage26Flare" type="button" role="radio" aria-checked="false" title="GPT Image 2.6 Flare" aria-label="GPT Image 2.6 Flare" disabled>GPT Image 2.6 Flare</button>
-            </div>
-            <div id="imageOutpaintModelField" class="compact-config-field image-outpaint-model-field">
-              <label for="imageOutpaintModelSelect">扩图模型</label>
-              <select id="imageOutpaintModelSelect" aria-label="扩图模型" aria-describedby="imageOutpaintModelStatus" disabled>
-                <option value="">正在读取模型</option>
-              </select>
-              <span id="imageOutpaintModelStatus" class="image-outpaint-model-status hidden" aria-live="polite"></span>
-            </div>
-            <div class="image-outpaint-setting">
-              <span id="imageOutpaintRatioLabel" class="image-outpaint-setting-label">画幅比例</span>
-              <div class="image-outpaint-ratios" role="radiogroup" aria-labelledby="imageOutpaintRatioLabel">
-                <button class="image-outpaint-ratio selected" data-outpaint-ratio="original" type="button" role="radio" aria-checked="true">原比例</button>
-                <button class="image-outpaint-ratio" data-outpaint-ratio="1:1" type="button" role="radio" aria-checked="false">1:1</button>
-                <button class="image-outpaint-ratio" data-outpaint-ratio="4:3" type="button" role="radio" aria-checked="false">4:3</button>
-                <button class="image-outpaint-ratio" data-outpaint-ratio="16:9" type="button" role="radio" aria-checked="false">16:9</button>
-                <button class="image-outpaint-ratio" data-outpaint-ratio="3:4" type="button" role="radio" aria-checked="false">3:4</button>
-                <button class="image-outpaint-ratio" data-outpaint-ratio="9:16" type="button" role="radio" aria-checked="false">9:16</button>
+            <div class="output-parameter-fields">
+              <div class="field" data-output-parameter="model" data-output-parameter-wide>
+                <span>模型</span>
+                <div class="image-outpaint-engines" role="radiogroup" aria-label="扩图引擎" aria-describedby="imageOutpaintNote">
+                  <button class="image-outpaint-engine selected" data-outpaint-engine="comfyui" type="button" role="radio" aria-checked="true" title="ComfyUI · Flux Fill" aria-label="ComfyUI · Flux Fill" disabled>ComfyUI · Flux Fill</button>
+                  <button class="image-outpaint-engine" data-outpaint-engine="qwenImageEdit2511" type="button" role="radio" aria-checked="false" title="Qwen Image Edit 2511" aria-label="Qwen Image Edit 2511" disabled>Qwen Image Edit 2511</button>
+                  <button class="image-outpaint-engine" data-outpaint-engine="gptImage25Sunburst" type="button" role="radio" aria-checked="false" title="GPT Image 2.5 Sunburst" aria-label="GPT Image 2.5 Sunburst" disabled>GPT Image 2.5 Sunburst</button>
+                  <button class="image-outpaint-engine" data-outpaint-engine="gptImage26Sunburst" type="button" role="radio" aria-checked="false" title="GPT Image 2.6 Sunburst" aria-label="GPT Image 2.6 Sunburst" disabled>GPT Image 2.6 Sunburst</button>
+                  <button class="image-outpaint-engine" data-outpaint-engine="gptImage26Flare" type="button" role="radio" aria-checked="false" title="GPT Image 2.6 Flare" aria-label="GPT Image 2.6 Flare" disabled>GPT Image 2.6 Flare</button>
+                </div>
+              </div>
+              <div class="image-outpaint-setting" data-output-parameter="ratio" data-output-parameter-wide>
+                <span id="imageOutpaintRatioLabel" class="image-outpaint-setting-label">比例</span>
+                <div class="image-outpaint-ratios" role="radiogroup" aria-labelledby="imageOutpaintRatioLabel">
+                  <button class="image-outpaint-ratio selected" data-outpaint-ratio="original" type="button" role="radio" aria-checked="true">原比例</button>
+                  <button class="image-outpaint-ratio" data-outpaint-ratio="1:1" type="button" role="radio" aria-checked="false">1:1</button>
+                  <button class="image-outpaint-ratio" data-outpaint-ratio="4:3" type="button" role="radio" aria-checked="false">4:3</button>
+                  <button class="image-outpaint-ratio" data-outpaint-ratio="16:9" type="button" role="radio" aria-checked="false">16:9</button>
+                  <button class="image-outpaint-ratio" data-outpaint-ratio="3:4" type="button" role="radio" aria-checked="false">3:4</button>
+                  <button class="image-outpaint-ratio" data-outpaint-ratio="9:16" type="button" role="radio" aria-checked="false">9:16</button>
+                </div>
+              </div>
+              <div id="imageOutpaintModelField" class="compact-config-field image-outpaint-model-field" data-output-parameter="variant" data-output-parameter-wide>
+                <label for="imageOutpaintModelSelect">Flux 型号</label>
+                <select id="imageOutpaintModelSelect" aria-describedby="imageOutpaintModelStatus" disabled>
+                  <option value="">正在读取模型</option>
+                </select>
+                <span id="imageOutpaintModelStatus" class="image-outpaint-model-status hidden" aria-live="polite"></span>
               </div>
             </div>
             <figure class="image-outpaint-preview" aria-label="原图在所选引擎扩展画布中的位置预览">
               <p id="imageOutpaintPreviewEmpty" class="image-outpaint-preview-empty">上传图片后预览扩展范围</p>
-              <div id="imageOutpaintCanvas" class="image-outpaint-canvas hidden" tabindex="0" role="group" aria-label="原图位置，使用方向键调整，Home 键居中" title="拖动原图调整构图">
+              <div id="imageOutpaintCanvas" class="image-outpaint-canvas hidden" tabindex="0" role="group" aria-label="原图位置，使用方向键调整，Home 键居中" aria-describedby="imageOutpaintCanvasHint" title="拖动原图调整构图">
                 <img id="imageOutpaintSourceImage" class="image-outpaint-source-image" alt="扩图原图的位置预览" />
               </div>
             </figure>
-            <div class="image-outpaint-position">
+            <div class="image-outpaint-position canvas-toolbar" role="group" aria-label="扩图构图工具">
               <p id="imageOutpaintCanvasHint" class="image-outpaint-canvas-hint sr-only hidden">拖动原图或四角调整构图，棋盘格区域由 AI 补全</p>
-              <button id="imageOutpaintPositionReset" class="image-outpaint-position-reset" type="button" disabled>居中</button>
+              <div class="canvas-toolbar-group">
+                <button id="imageOutpaintPositionReset" class="image-outpaint-position-reset canvas-toolbar-button canvas-toolbar-icon" type="button" aria-label="居中" disabled><svg aria-hidden="true"><use href="/icons/workbench.svg?v=4#canvas-center"></use></svg><span class="canvas-toolbar-label" aria-hidden="true">居中</span></button>
+              </div>
             </div>
             <div class="image-outpaint-output"><span class="sr-only">输出尺寸</span><output id="imageOutpaintOutputSize" aria-live="polite">上传图片后计算</output></div>
             <p id="imageOutpaintError" class="image-outpaint-error hidden" role="alert"></p>
             <p id="imageOutpaintNote" class="compact-config-note">选择画幅，原图会按比例适配 2K 画布。</p>
-          </section>
-          <section id="modelSection" class="panel-section generation-control" aria-labelledby="modelTitle">
-            <div class="section-heading">
-              <h2 id="modelTitle">出图模型</h2>
-              <span id="modelAvailability" class="micro-status">等待连接</span>
-            </div>
-            <div id="modelSelect" class="model-option-list" role="group" aria-describedby="modelNote"></div>
-            <p id="modelNote" class="compact-config-note" data-selection-rule hidden></p>
           </section>
           <section class="panel-section generation-control" aria-labelledby="referenceTitle">
             <div class="section-heading">
@@ -487,31 +496,37 @@
               当前使用系统默认；填写后整段覆盖，仅影响 Flux2 Klein。
             </p>
           </section>
-          <section id="parameterSection" class="panel-section generation-control" aria-labelledby="parameterTitle">
+          <section id="parameterSection" class="panel-section output-parameters generation-control" aria-labelledby="parameterTitle">
             <div class="section-heading">
-              <h2 id="parameterTitle">参数</h2>
-              <span id="exactSize" class="size-badge">—</span>
+              <h2 id="parameterTitle">出图参数</h2>
             </div>
-            <div class="field-grid">
-              <label id="ratioField" class="field">
-                <span>画幅比例</span>
+            <div class="output-parameter-fields">
+              <div id="modelSection" class="field" data-output-parameter="model">
+                <span class="output-model-label"><span id="modelTitle">模型</span><small id="modelAvailability" class="micro-status">等待连接</small></span>
+                <div id="modelSelect" class="model-option-list" role="group" aria-labelledby="modelTitle" aria-describedby="modelNote"></div>
+                <p id="modelNote" class="compact-config-note" data-selection-rule hidden></p>
+              </div>
+              <label id="ratioField" class="field" data-output-parameter="ratio">
+                <span>比例</span>
                 <select id="ratioSelect"></select>
               </label>
-              <label id="resolutionField" class="field">
+              <label id="resolutionField" class="field" data-output-parameter="resolution">
                 <span>分辨率</span>
-                <select id="resolutionSelect"></select>
+                <select id="resolutionSelect" aria-label="分辨率" aria-describedby="exactSize outputSizeIssue"></select>
+                <small id="exactSize" class="sr-only"></small>
+                <small id="outputSizeIssue" class="compact-config-note error" role="status" hidden></small>
               </label>
-              <label id="generationCountField" class="field">
-                <span>生成张数</span>
-                <select id="generationCountSelect" aria-label="生成张数" data-dropdown-placement="top">
+              <label id="generationCountField" class="field" data-output-parameter="count">
+                <span>张数</span>
+                <select id="generationCountSelect" aria-label="张数" data-dropdown-placement="top">
                   <option value="1">1 张</option>
                   <option value="2">2 张</option>
                   <option value="3">3 张</option>
                   <option value="4">4 张</option>
                 </select>
               </label>
-              <label id="qualityField" class="field">
-                <span id="qualityLabel">生成质量</span>
+              <label id="qualityField" class="field" data-output-parameter="quality">
+                <span>质量档</span>
                 <select id="qualitySelect"></select>
               </label>
             </div>
@@ -537,7 +552,7 @@
             </div>
           </section>
         </aside>
-        <div id="workspacePanelResize" class="workspace-panel-resize" role="separator" tabindex="0" aria-label="参数配置" aria-orientation="vertical" aria-controls="configurationPanel" aria-keyshortcuts="Enter" title="点击或按 Enter 收展，拖动调宽">
+        <div id="workspacePanelResize" class="workspace-panel-resize" role="separator" tabindex="0" aria-label="参数配置" aria-orientation="vertical" aria-controls="configurationPanel" aria-keyshortcuts="Enter" title="拖动调宽，按 Enter 收展">
           <span class="workspace-panel-grip" aria-hidden="true"></span>
         </div>
         <button id="workspacePanelRestore" type="button" aria-label="展开参数" title="展开参数" aria-controls="configurationPanel" hidden>
@@ -649,7 +664,7 @@
                       <span class="home-image-chat-camera-attach-short" aria-hidden="true">换图</span>
                     </button>
                     <div class="home-image-chat-settings">
-                      <label class="field home-image-chat-free-model"><span>出图模型</span><select class="home-image-chat-model" aria-label="出图模型" disabled><option>出图模型</option></select></label>
+                      <label class="field home-image-chat-free-model" data-output-parameter="model"><span>模型</span><select class="home-image-chat-model" aria-label="模型" disabled><option>出图模型</option></select></label>
                     </div>
                     <div class="home-image-chat-inline-parameters"></div>
                     <div class="home-image-chat-tool-quick"></div>
@@ -669,7 +684,10 @@
               </form>
             </div>
             <div class="home-image-chat-parameter-source">
-              <section class="home-image-chat-size-options" aria-label="出图规格"></section>
+              <section class="panel-section output-parameters home-image-chat-size-options" aria-labelledby="homeImageChatOutputTitle" data-home-native-output>
+                <div class="section-heading"><h2 id="homeImageChatOutputTitle">出图参数</h2></div>
+                <div class="output-parameter-fields"></div>
+              </section>
               <div class="home-image-chat-tool-settings" aria-label="功能参数"></div>
             </div>
             <dialog id="homeImageChatParameterDialog" class="home-image-chat-parameter-dialog" aria-labelledby="homeImageChatParameterTitle">
@@ -740,13 +758,22 @@
       <div class="panorama-viewer-shell">
         <header class="panorama-viewer-header">
           <h2 id="panoramaViewerTitle" class="panorama-viewer-title">360°预览</h2>
-          <div class="panorama-viewer-actions">
-            <button id="panoramaViewerReset" class="panorama-viewer-action" type="button">复位视角</button>
-            <button id="panoramaViewerClose" class="panorama-viewer-action" type="button">关闭</button>
-          </div>
+          <button id="panoramaViewerClose" class="panorama-viewer-action" type="button">关闭</button>
         </header>
-        <div id="panoramaViewerCanvas" class="panorama-viewer-canvas" aria-label="360°全景图预览"></div>
-        <footer class="panorama-viewer-footer">拖拽环视 · 滚轮或双指缩放 · 左上角可进入全屏</footer>
+        <div id="panoramaViewerCanvas" class="panorama-viewer-canvas" aria-label="360°全景图预览" aria-describedby="panoramaViewerHint"></div>
+        <div id="panoramaViewerDock" class="canvas-toolbar-dock panorama-viewer-dock" hidden>
+          <p id="panoramaViewerHint" class="sr-only">拖拽或使用方向键环视。使用滚轮、双指手势、加减键或缩放按钮改变视野。</p>
+          <div class="canvas-toolbar" role="group" aria-label="全景预览工具">
+            <div class="canvas-toolbar-group">
+              <button id="panoramaViewerZoomIn" class="canvas-toolbar-button canvas-toolbar-icon" type="button" aria-label="放大"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10h10m-5-5v10" /></svg><span class="canvas-toolbar-label" aria-hidden="true">放大</span></button>
+              <button id="panoramaViewerZoomOut" class="canvas-toolbar-button canvas-toolbar-icon" type="button" aria-label="缩小"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10h10" /></svg><span class="canvas-toolbar-label" aria-hidden="true">缩小</span></button>
+            </div>
+            <div class="canvas-toolbar-group">
+              <button id="panoramaViewerReset" class="canvas-toolbar-button canvas-toolbar-icon" type="button" aria-label="复位视角"><svg aria-hidden="true"><use href="/icons/workbench.svg?v=4#canvas-center"></use></svg><span class="canvas-toolbar-label" aria-hidden="true">复位视角</span></button>
+              <button id="panoramaViewerFullscreen" class="canvas-toolbar-button canvas-toolbar-icon" type="button" aria-label="全屏" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3H3v4m10-4h4v4M3 13v4h4m10-4v4h-4" /></svg><span class="canvas-toolbar-label" aria-hidden="true">全屏</span></button>
+            </div>
+          </div>
+        </div>
       </div>
     </dialog>
     <dialog id="workspacePanelDialog" class="workspace-panel-dialog" aria-label="功能与生成配置"></dialog>
@@ -765,8 +792,8 @@
     </dialog>
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
     <script type="module" src="/app-update.js?v=5"></script>
-    <script type="module" src="/app.js?v=181"></script>
-    <script type="module" src="/workspace-panel.js?v=17"></script>
+    <script type="module" src="/app.js?v=203"></script>
+    <script type="module" src="/workspace-panel.js?v=18"></script>
     <script type="module" src="/feature-catalog.js?v=10"></script>
     <dialog id="productSidebarDialog" class="product-sidebar-dialog" aria-label="工作台导航"></dialog>
   </body>

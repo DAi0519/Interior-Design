@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、node:fs 与 Beta 功能目录/旧房准入和共享空房判定、HTML/CSS/样本库/预警组件/浏览器编排器、批次图片去重、飞书 Base 存储和 server 路由源码
- * [OUTPUT]: 覆盖批量任务与人宠参考图请求、草稿、共享任务与输出分区、桌面和窄屏面板、样本工具栏、配置刷新、进度和预警、启动反馈和恢复操作
+ * [OUTPUT]: 覆盖批量任务与人宠参考图请求、机位取景距离及旧草稿迁移、共享任务与输出分区、桌面和窄屏面板、样本工具栏、配置刷新、进度和预警、启动反馈和恢复操作
  * [POS]: test 的批量跑图页面合同测试，不启动浏览器或发送真实请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -17,7 +17,7 @@ import { betaJobWarnings, renderBetaMonitor, renderBetaWarnings } from "../publi
 import { cameraGuide } from "../public/floor-plan-camera-geometry.js";
 import { beautificationItemsForSelection, beautificationSettingsForSelection } from "../public/generation-task-request.js";
 
-test("Beta机位使用原尺寸底图，保存逐样本取景框设置并冻结直出批次", async (t) => {
+test("Beta机位使用原尺寸底图，迁移旧取景距离并冻结逐样本直出配置", async (t) => {
   const createNode = () => {
     const classes = new Set();
     return Object.assign(new EventTarget(), { value: "", children: [], classList: {
@@ -32,9 +32,9 @@ test("Beta机位使用原尺寸底图，保存逐样本取景框设置并冻结�
   };
   const cameras = {
     first: { x: 0.3, y: 0.4, heading: 25, fov: 48 },
-    second: { x: 0.7, y: 0.5, heading: 200, fov: 52 },
+    second: { x: 0.7, y: 0.5, heading: 200, fov: 52, guideDepth: .35 },
   };
-  let savedDraft = JSON.stringify({ imageCount: 2, cameras });
+  let savedDraft = JSON.stringify({ imageCount: 2, cameras: { ...cameras, second: { ...cameras.second, guideDepth: .85 } } });
   const [width, height] = [400, 320];
   const dialog = getElementById("betaCameraDialog");
   const canvas = getElementById("betaCameraCanvas");
@@ -63,7 +63,7 @@ test("Beta机位使用原尺寸底图，保存逐样本取景框设置并冻结�
     prompt: { version: 3, sha256: "prompt-sha" }, defaultAgentModel: "qwen",
     agentModels: [{ key: "qwen", label: "Qwen", selectable: true }],
     models: [model], batch: { imageCounts: [1, 2], maxImages: 4 }, cameraDefaults: { heading: 0, fov: 50, height: 1.5 },
-    cameraLimits: { guideDepth: [.05, 1.5], showFrame: true }, workflowVersion: "v1",
+    cameraLimits: { guideDepth: [.05, .35], showFrame: true }, workflowVersion: "v1",
   };
   const imageDataUrl = "data:image/png;base64,aGlnaC1yZXM=";
   t.mock.method(globalThis, "fetch", async url => ({ ok: true, json: async () =>
@@ -126,9 +126,10 @@ test("Beta机位使用原尺寸底图，保存逐样本取景框设置并冻结�
   assert.equal(showFrame.checked, true);
   assert.equal(showFrame.disabled, false);
   const guide = cameraGuide(cameras.first, width, height);
+  assert.equal(guide.depth, .20);
   const { x, y } = guide.depthHandle;
   const pointer = (clientX, clientY) => ({ clientX, clientY, pointerId: 1, pointerType: "mouse", button: 0 });
-  const farPoint = pointer(x + guide.direction.x * 48, y + guide.direction.y * 48);
+  const farPoint = pointer(x + guide.direction.x * 32, y + guide.direction.y * 32);
   canvas.onpointerdown(pointer(x, y));
   canvas.onpointermove(farPoint);
   canvas.onpointermove(pointer(x, y));
@@ -140,7 +141,7 @@ test("Beta机位使用原尺寸底图，保存逐样本取景框设置并冻结�
   canvas.onpointermove(farPoint);
   canvas.onpointerup(farPoint);
   getElementById("betaCameraSave").onclick();
-  const expectedDepth = Math.round((guide.depth + .15) * 10000) / 10000;
+  const expectedDepth = .30;
   const expectedPose = { ...cameras.first, guideDepth: expectedDepth };
   assert.deepEqual(JSON.parse(savedDraft).cameras.first, expectedPose);
   await openCamera();
@@ -159,15 +160,15 @@ test("Beta机位使用原尺寸底图，保存逐样本取景框设置并冻结�
   assert.match(getElementById("betaCameraHelp").textContent, /虚线三角远边的白色握把/);
   const hiddenGuide = cameraGuide({ ...expectedPose, showFrame: false }, width, height);
   const handle = hiddenGuide.depthHandle;
-  const fartherPoint = pointer(handle.x + hiddenGuide.direction.x * 16, handle.y + hiddenGuide.direction.y * 16);
+  const fartherPoint = pointer(handle.x + hiddenGuide.direction.x * 80, handle.y + hiddenGuide.direction.y * 80);
   canvas.onpointerdown(pointer(handle.x, handle.y));
   assert.equal(canvas.dataset.depthDrag, "active");
   canvas.onpointermove(fartherPoint);
   canvas.onpointerup(fartherPoint);
   getElementById("betaCameraSave").onclick();
-  const resizedPose = { ...expectedPose, guideDepth: Math.round((expectedDepth + .05) * 10000) / 10000 };
+  const resizedPose = { ...expectedPose, guideDepth: .35 };
   assert.deepEqual(run()[0].input.camera, { ...resizedPose, height: 1.5, showFrame: false });
-  config = { ...config, cameraLimits: { guideDepth: [.05, 1.5] } };
+  config = { ...config, cameraLimits: { guideDepth: [.05, .35] } };
   await controller.refresh();
   assert.throws(run, /更新服务后提交不带取景框的机位/);
   await openCamera();
@@ -177,7 +178,7 @@ test("Beta机位使用原尺寸底图，保存逐样本取景框设置并冻结�
   await controller.refresh();
   assert.match(controller.reason(), /刷新配置以使用已调整的视野范围/);
   assert.throws(run, /刷新配置以使用已调整的视野范围/);
-  config = { ...config, cameraLimits: { guideDepth: [.05, 1.5], showFrame: true } };
+  config = { ...config, cameraLimits: { guideDepth: [.05, .35], showFrame: true } };
   await controller.refresh();
   await openCamera();
   showFrame.checked = true;
@@ -263,7 +264,7 @@ test("批量跑图任务目录、并排工作台与任务进度", async () => {
   const taskGroups = [...sidebar.matchAll(/data-beta-task-modes="([^"]+)"/g)].map(([, keys]) => keys.split(" "));
   assert.deepEqual(taskGroups, [
     ["housePlanLayout", "emptyRoom", "roomRenovation", "styleTransfer"],
-    ["floorPlanCamera", "whiteModel", "refinedModel", "effectBeautification", "effectEnhancement", "panoramaEnhancement", "textureEnhancement", "sceneCast"],
+    ["furnitureShowcase", "floorPlanCamera", "whiteModel", "refinedModel", "effectBeautification", "effectEnhancement", "panoramaEnhancement", "textureEnhancement", "sceneCast"],
     ["imageUpscale", "imageOutpaint", "imageMultiAngle"],
     ["free"],
   ]);
@@ -276,7 +277,7 @@ test("批量跑图任务目录、并排工作台与任务进度", async () => {
   assert.match(css, /\.beta-grid > \[hidden\] \{ display: none; \}/);
   assert.doesNotMatch(html, /betaFeatureOptions|data-feature-mode=/);
   assert.deepEqual(Object.entries(BETA_FEATURE_COPY).map(([key, copy]) => [key, copy.label]), [
-    ["housePlanLayout", "户型平面布局"], ["floorPlanCamera", "平面图机位渲染"], ["sceneCast", "添加人物/宠物"], ["whiteModel", "白模渲染"], ["emptyRoom", "空房设计"], ["roomRenovation", "旧房改造"], ["styleTransfer", "风格转换"],
+    ["housePlanLayout", "户型平面布局"], ["floorPlanCamera", "平面图机位渲染"], ["furnitureShowcase", "家具宣传图"], ["sceneCast", "添加人物/宠物"], ["whiteModel", "白模渲染"], ["emptyRoom", "空房设计"], ["roomRenovation", "旧房改造"], ["styleTransfer", "风格转换"],
     ["refinedModel", "精模渲染"], ["textureEnhancement", "质感增强"], ["effectEnhancement", "效果图氛围转换"],
     ["effectBeautification", "效果图美化"], ["panoramaEnhancement", "全景图美化"],
     ["free", "自由生图"], ["imageOutpaint", "AI扩图"], ["imageMultiAngle", "多角度"], ["imageUpscale", "AI超分"],
@@ -298,7 +299,7 @@ test("批量跑图任务目录、并排工作台与任务进度", async () => {
   assert.doesNotMatch(html, /styleDnaReverse|风格反推/);
   assert.match(html, /id="sourceFilesInput"[^>]*multiple/);
   assert.doesNotMatch(html, /class="beta-hero"|选择样本集，设置后运行。/);
-  assert.match(html, /可多选全部可用模型/);
+  assert.match(html, /data-output-parameter="model"><span>模型 <small class="beta-field-qualifier">可多选<\/small>/);
   assert.match(html, /结果自动同步飞书/);
   assert.match(html, /<h2 id="betaSampleTitle">样本集<\/h2>/);
   assert.doesNotMatch(html, /<span>0[1-4]<\/span>/);
@@ -318,11 +319,11 @@ test("批量跑图任务目录、并排工作台与任务进度", async () => {
   assert.doesNotMatch(html, /BATCH GENERATION|<p class="eyebrow">RUNS|一条 Case/);
   assert.match(html, /custom-select\.css\?v=19/);
   assert.match(html, /generation-actions\.css\?v=18/);
-  assert.match(html, /href="\/parameter-section\.css\?v=1"[\s\S]*href="\/beta\.css\?v=61"/);
+  assert.match(html, /href="\/parameter-section\.css\?v=6"[\s\S]*href="\/beta\.css\?v=64"/);
   assert.match(html, /beta-app\.js\?v=\d+/);
   assert.match(html, /<select id="betaCameraMode"[^>]*aria-label="机位生成模式"/);
   assert.match(html, /<textarea id="betaCameraDirectPrompt"[^>]*maxlength="4000"[^>]*aria-required="true"/);
-  assert.match(source, /createBetaFloorPlanCameraConfiguration[^\n]+"\.\/beta-floor-plan-camera\.js\?v=14"/);
+  assert.match(source, /createBetaFloorPlanCameraConfiguration[^\n]+"\.\/beta-floor-plan-camera\.js\?v=16"/);
   assert.match(html, /<input id="betaCameraShowFrame" type="checkbox" checked disabled[^>]*> 显示取景框/);
   assert.match(html, /id="multiAngleTopDownButton"[^>]*>正俯视/);
   assert.match(html, /id="multiAngleElevation"[^>]*min="-30" max="90"/);
@@ -334,13 +335,16 @@ test("批量跑图任务目录、并排工作台与任务进度", async () => {
   assert.match(source, /sceneCastConfiguration\.buildItems\(cases, selectedModels\(\), startedAt\)/);
   assert.match(source, /sceneCast: sceneCastConfiguration\.payload\(\)/);
   assert.match(betaFeatureUnavailableReason("sceneCast", {}), /更新工作台服务/);
+  assert.match(html, /id="betaFurnitureFields"[^>]*hidden[\s\S]*?id="betaFurnitureScenes"[\s\S]*?id="betaFurnitureDirector"/);
+  assert.match(source, /furnitureConfiguration\.buildItems\(cases, selectedModels\(\), startedAt\)/);
+  assert.match(betaFeatureUnavailableReason("furnitureShowcase", {}), /更新工作台服务/);
   assert.equal(betaFeatureUnavailableReason("sceneCast", { features: ["sceneCast"] }), null);
-  assert.match(html, /id="upscaleResolutionField"[^>]*><span>输出尺寸<\/span>/);
+  assert.match(html, /id="upscaleResolutionField"[^>]*><span>分辨率<\/span>/);
   assert.match(html, /id="upscaleResolutionSelect"[^>]*aria-label="超分输出尺寸"[^>]*><\/select>/);
   assert.match(html, /id="upscaleResolutionNote"[^>]*>按所选工作流的共同尺寸输出，保持每张原图比例。/);
-  assert.match(source, /createBetaUpscaleConfiguration[^\n]+"\.\/beta-upscale\.js\?v=3"/);
+  assert.match(source, /createBetaUpscaleConfiguration[^\n]+"\.\/beta-upscale\.js\?v=5"/);
   assert.doesNotMatch(html, /model-picker\.css/);
-  assert.match(source, /import \{ bindModelMultiSelect \} from "\.\/model-multi-select\.js\?v=5"/);
+  assert.match(source, /import \{ bindModelMultiSelect \} from "\.\/model-multi-select\.js\?v=7"/);
   assert.match(source, /const modelSelection = bindModelMultiSelect\(\{/);
   assert.match(source, /modelSelection\.render\(runnable, state\.selectedModelKeys\)/);
   assert.match(source, /state\.selectedModelKeys = refinedModelSelection\.chooseByUser\(state\.featureMode, keys\);\s*renderOutputControls\(\);\s*saveConfiguration\(\);/);
@@ -353,7 +357,10 @@ test("批量跑图任务目录、并排工作台与任务进度", async () => {
   assert.match(configuration, /configurationState = "saved"/);
   assert.match(html, /class="beta-config-scroll"/);
   assert.match(html, /<section id="taskSettingsSection" class="panel-section beta-settings"[^>]*>\s*<div class="section-heading">[\s\S]*?<\/div>\s*<div class="beta-settings-fields">/);
-  assert.match(html, /<section class="panel-section beta-settings beta-output-settings"[^>]*>\s*<div class="section-heading">[\s\S]*?<\/div>\s*<div class="beta-settings-fields">/);
+  assert.match(html, /<section class="panel-section beta-settings beta-output-settings output-parameters"[^>]*>\s*<div class="section-heading">\s*<h2 id="outputSettingsTitle">出图参数<\/h2>[\s\S]*?<\/div>\s*<div class="beta-settings-fields">/);
+  assert.match(html, /data-output-parameter="model" data-output-parameter-wide><span>扩图工作流/);
+  assert.match(html, /data-output-parameter="model" data-output-parameter-wide><span>超分工作流/);
+  assert.match(html, /id="ordinaryOutputFields"[\s\S]*?class="output-parameter-fields"[\s\S]*?data-output-parameter="model"[\s\S]*?data-output-parameter="ratio"[\s\S]*?data-output-parameter="resolution"[\s\S]*?data-output-parameter="count"/);
   assert.match(html, /id="sourceFilesDropZone" class="reference-drop-zone"/);
   assert.match(html, /id="styleReferenceList" class="reference-list upload-reference-list"/);
   assert.match(html, /id="runButton" class="generate-button functional-accent-button"/);
@@ -390,7 +397,7 @@ test("批量跑图任务目录、并排工作台与任务进度", async () => {
   assert.match(source, /packBatchAssets\(buildItems\(startedAt\), state\.featureMode\)/);
   assert.match(assetSource, /export function packBatchAssets\(items, featureMode\)/);
   assert.match(assetSource, /referenceAssetKey/);
-  assert.match(source, /import "\.\/custom-select\.js\?v=11"/);
+  assert.match(source, /import "\.\/custom-select\.js\?v=13"/);
   assert.match(source, /import \{ createBetaSampleLibrary \} from "\.\/beta-sample-library\.js\?v=15"/);
   assert.match(source, /sampleSetId: sampleLibrary\.activeSampleSetId\(\)/);
   assert.match(source, /sampleId: currentCase\.caseId/);
@@ -450,12 +457,11 @@ test("批量跑图任务目录、并排工作台与任务进度", async () => {
   assert.doesNotMatch(css, /\.sample-set-save\s*\{[^}]*brand-primary-shadow/s);
   assert.match(css, /\.run-bar\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/);
   assert.match(css, /\.beta-settings\s*\{[^}]*grid-template-columns:\s*minmax\(0, 560px\);/);
-  assert.match(css, /\.beta-output-controls\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/s);
   assert.match(css, /\.beta-task-heading\s*\{[^}]*block-size:\s*var\(--workbench-header-height\);/s);
   assert.match(css, /\.beta-config-scroll\b[\s\S]*?scrollbar-gutter:\s*stable;/s);
   assert.match(css, /\.run-bar\s*\{[^}]*overflow:\s*hidden;[^}]*scrollbar-gutter:\s*stable;/s);
   assert.match(css, /\.beta-config-scroll\s*\{[^}]*--parameter-section-inset:\s*var\(--beta-section-inset\);[^}]*--parameter-section-padding-block:\s*16px 20px;/s);
-  assert.match(css, /\.beta-settings-fields,[^{]*\.beta-output-controls\s*\{[^}]*gap:\s*var\(--beta-field-gap\);/);
+  assert.match(css, /\.beta-settings-fields,[^{]*\.beta-upscale-fields\s*\{[^}]*gap:\s*var\(--beta-field-gap\);/);
   assert.doesNotMatch(css, /\.beta-section\b|margin-block-end:\s*-4px/);
   assert.doesNotMatch(css, /\.section-heading > div > span/);
   assert.match(css, /\.beta-shell\s*\{[^}]*overflow:\s*auto;/s);

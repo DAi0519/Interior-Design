@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖实验配置 DOM、/api/catalog 模型矩阵、/api/styles 脱敏资源目录与含稳定模型ID的 Benchmark Base 配置模板
- * [OUTPUT]: 对外提供系统实验 ID、八类可扩展单变量因子注册表、候选值控制器、按稳定模型ID恢复历史模板、输出能力联动与通用实验草稿
+ * [OUTPUT]: 对外提供实验 ID、八类单变量因子与切换时重算的出图规格、历史模板恢复、选项全名及闭合短名与通用实验草稿
  * [POS]: public 的 Benchmark 实验配置控制器，将任意质量配置映射为“固定控制项 + 唯一实验因子”，与页面编排和执行分责
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -61,7 +61,7 @@ export function experimentResolutionOptions(models, ratio) {
   if (sourceModels.length && presetModels.length) {
     const defaults = [...new Set(models.map((model) => model.defaultResolution))];
     const label = defaults.length === 1 ? `各模型 ${defaults[0]}` : "各模型默认档位";
-    return [{ label: `智能适配 · ${label}`, value: "adaptive" }];
+    return [{ label: `智能适配 · ${label}`, compactLabel: defaults.length === 1 ? label : "按模型默认", value: "adaptive" }];
   }
   return intersect(models.map((model) => modelResolutions(model, ratio))).map((value) => ({
     label: value === "source" ? "原图尺寸" : value,
@@ -71,10 +71,11 @@ export function experimentResolutionOptions(models, ratio) {
 
 function setOptions(select, options, preferred = "") {
   const previous = preferred || select.value;
-  select.replaceChildren(...options.map(({ disabled = false, label, value }) => {
+  select.replaceChildren(...options.map(({ disabled = false, label, compactLabel, value }) => {
     const option = document.createElement("option");
     option.disabled = disabled;
     option.textContent = label;
+    if (compactLabel) option.dataset.compactLabel = compactLabel;
     option.value = value;
     return option;
   }));
@@ -120,7 +121,7 @@ export function createExperimentDraftController({ byId, escapeHtml, onChange }) 
       .filter((ratio) => ratio !== "source");
     const ratioSelect = byId("experimentRatioSelect");
     setOptions(ratioSelect, [
-      { label: "跟随原图 · 最近合法比例", value: "source" },
+      { label: "跟随原图 · 最近合法比例", compactLabel: "跟随原图", value: "source" },
       ...ratios.map((ratio) => ({ label: ratio, value: ratio })),
     ], preferred.ratio);
     setOptions(
@@ -214,7 +215,7 @@ export function createExperimentDraftController({ byId, escapeHtml, onChange }) 
     byId("variantSelectionMeta").textContent = `已选 ${state.selections[state.variableKey].length} / 可用 ${selectable.length}`;
   }
 
-  function setVariableKey(nextKey, selectedValues = []) {
+  function setVariableKey(nextKey, selectedValues = [], preferred = {}) {
     if (state.variableKey !== nextKey && byId("configOptions").children.length) {
       state.selections[state.variableKey] = checkedVariantValues();
     }
@@ -223,8 +224,10 @@ export function createExperimentDraftController({ byId, escapeHtml, onChange }) 
     EXPERIMENT_VARIABLES.forEach(({ fieldId, key }) => {
       byId(fieldId).classList.toggle("hidden", key === state.variableKey);
     });
+    const comparesModels = state.variableKey === "image-model";
+    if (!comparesModels) syncOutputOptions(preferred);
     renderVariants(selectedValues);
-    if (state.variableKey === "image-model") syncOutputOptions();
+    if (comparesModels) syncOutputOptions(preferred);
   }
 
   function configVariableValue(config, key) {
@@ -262,9 +265,8 @@ export function createExperimentDraftController({ byId, escapeHtml, onChange }) 
     byId("experimentFixedImageModelSelect").value = configVariableValue(first, "image-model");
     byId("promptBatchesInput").value = first.promptBatches;
     byId("perBatchImagesInput").value = first.perBatchImages;
-    syncOutputOptions(preset);
     const variableKey = inferTemplateVariable(configs);
-    setVariableKey(variableKey, unique(configs.map((config) => configVariableValue(config, variableKey))));
+    setVariableKey(variableKey, unique(configs.map((config) => configVariableValue(config, variableKey))), preset);
     onChange();
   }
 
@@ -293,10 +295,7 @@ export function createExperimentDraftController({ byId, escapeHtml, onChange }) 
       .filter((model) => state.supportedLabels.has(model.label))
       .map((model) => ({ label: model.label, value: model.key })));
     if (groups.length) loadPreset(groups[0]);
-    else {
-      syncOutputOptions();
-      setVariableKey("image-model");
-    }
+    else setVariableKey("image-model");
   }
 
   function input() {

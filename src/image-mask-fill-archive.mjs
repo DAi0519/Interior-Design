@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖批次、遮罩和标注模式合同、输入/结果元数据与实际送模辅助图
- * [OUTPUT]: 二次编辑字段与模型标签真源，校验遮罩/圈选/编号图及真实Prompt；标注复用既有提示词模式选项，参数保存目标和回执
+ * [OUTPUT]: 将确认的局部推理尺寸与目标区分。 二次编辑字段与模型标签真源，校验遮罩/圈选/编号图及真实Prompt；标注复用既有提示词模式选项，参数保存目标和回执
  * [POS]: src 的二次编辑归档边界，由应用服务与 lark-sync 共享，不执行 GPU 或飞书写操作
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -24,8 +24,7 @@ export const IMAGE_MASK_FILL_ARCHIVE_MODE_LABELS = Object.freeze(["提示词编�
 export function maskFillRecordFields(workflow) {
   if (workflow?.feature !== "image-mask-fill") return {};
   const mode = resolveImageMaskFillMode(workflow.mode === MARK_EDIT_MODE.key ? "prompt" : workflow.mode);
-  const unknownOriginal = ["original", "1mp"].includes(workflow.inferenceTier) && workflow.inferenceSize == null;
-  if ((!unknownOriginal && (!Number.isInteger(workflow.inferenceSize) || workflow.inferenceSize < 1 || workflow.inferenceSize > 16384)) || !Number.isInteger(workflow.maskExpand)
+  if ((workflow.inferenceSize != null && (!Number.isInteger(workflow.inferenceSize) || workflow.inferenceSize < 1 || workflow.inferenceSize > 16384)) || !Number.isInteger(workflow.maskExpand)
     || workflow.maskExpand < 0 || workflow.maskExpand > 256 || !workflow.workflowVersion) throw new TypeError("二次编辑归档参数或版本缺失");
   return { "二次编辑模式": mode.label, "局部推理尺寸（px）": workflow.inferenceSize ?? null,
     "遮罩扩展（px）": workflow.maskExpand, "二次编辑工作流版本": workflow.workflowVersion };
@@ -67,20 +66,22 @@ export function buildImageMaskFillArchive({ input, validated, result, maskImage 
   const originalSource = normalizeReferenceImage(input.referenceImages?.[0]);
   const originalReference = mode.key === "reference" ? normalizeReferenceImage(input.fillReferenceImage) : null;
   const tier = maskFillInferenceTier(validated.inferenceTier, validated.modelKey);
-  const inferenceSize = metadata.inferenceSize ?? (tier.key === "original" ? null : validated.inferenceSize);
   const provider = validated.provider || "comfyui";
+  const hasMeasuredInference = provider !== "oneapi" && metadata.inferenceDimensionSource === "history";
+  const inferenceSize = hasMeasuredInference ? metadata.inferenceSize ?? null : null;
+  const requestedInferenceSize = provider !== "oneapi" && tier.key !== "original" ? validated.inferenceSize : undefined;
   return {
     durationMs: result.durationMs, finalPrompt: metadata.prompt, sourcePrompt: validated.prompt,
     modelLabel: provider === "oneapi" ? MODEL_CONFIGS[validated.modelKey].label
       : validated.modelKey === "qwenImageEdit2511" ? "Qwen Image Edit 2511" : IMAGE_MASK_FILL_ARCHIVE_MODEL_LABEL,
     preview: { ...result.request, ...operationFields, ...(fillReferencePurpose ? { fillReferencePurpose } : {}),
-      resolution: metadata.outputResolution || tier.key, inferenceSize, syncMode: "lark", provider, transport: result.upstream.transport },
+      resolution: result.request?.resolution || tier.key, inferenceSize, requestedInferenceSize, syncMode: "lark", provider, transport: result.upstream.transport },
     referenceImages: [originalSource], resultImage: result.images[0], maskImage, fillReferenceImage: originalReference, boxedSourceImage,
     workflow: { ...normalizeGenerationBatch(input), ...metadata, feature: "image-mask-fill", provider,
-      mode: mode.key, ...operationFields, inferenceTier: tier.key, inferenceSize,
+      mode: mode.key, ...operationFields, inferenceTier: tier.key, inferenceSize, requestedInferenceSize,
       ...(fillReferencePurpose ? { fillReferencePurpose } : {}),
-      inferenceWidth: metadata.inferenceWidth ?? (tier.key === "original" ? null : validated.inferenceWidth),
-      inferenceHeight: metadata.inferenceHeight ?? (tier.key === "original" ? null : validated.inferenceHeight), maskExpand: validated.maskExpand,
+      inferenceWidth: hasMeasuredInference ? metadata.inferenceWidth ?? null : null,
+      inferenceHeight: hasMeasuredInference ? metadata.inferenceHeight ?? null : null, maskExpand: validated.maskExpand,
       workflowId: result.workflow.key, workflowVersion: result.workflow.version,
       promptSource: provider === "oneapi"
         ? result.upstream.transport === "responses-background" ? "submitted Responses background prompt" : "submitted Images edits prompt"

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖主图上传描述、共享画布工具条和指令挂载点、目标识别与任务提交回调
- * [OUTPUT]: 提供标注画布、共享栏位中的点选/框选与行内引用、逐目标编辑卡、草稿快照和对话摘要
+ * [OUTPUT]: 提供无选中框的标注画布、底部工具栏、逐目标编辑卡、含修改要求的行内引用和可恢复草稿
  * [POS]: public 的二次编辑标注模式，在共享画布和指令栏内编辑，原图字节与模型调用由宿主保管
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -13,7 +13,7 @@ const MAX_PROMPT = 8000;
 const GUTTER = 8;
 const CARD_GAP = 10;
 const PIN_GAP = 27;
-const MARK_TOKEN = /\[@mark:#(\d+):[^\]\n]*\]/g;
+export const MARK_REFERENCE_TOKEN = /\[@mark:#(\d+):[^\]\n]*\]/g;
 const clamp = (value, low, high) => Math.min(Math.max(value, low), Math.max(low, high));
 let sequence = 0;
 
@@ -39,22 +39,22 @@ function payloadMark(mark) {
 }
 
 export function markEditPromptText(prompt) {
-  return String(prompt ?? "").replace(MARK_TOKEN, "#$1");
+  return String(prompt ?? "").replace(MARK_REFERENCE_TOKEN, "#$1");
 }
 
 export function markEditChatMessage(draft) {
   if (!draft?.annotations?.length) return "";
-  const prompt = draft.prompt?.replace(MARK_TOKEN, "").trim() ? markEditPromptText(draft.prompt) : "";
+  const prompt = draft.prompt?.replace(MARK_REFERENCE_TOKEN, "").trim() ? markEditPromptText(draft.prompt) : "";
   return [prompt, ...draft.annotations.map(mark =>
     `#${mark.number} ${[mark.label, mark.description].filter(Boolean).join(" · ")}`)].filter(Boolean).join("\n");
 }
 
-function badgePosition(x, y, width, height, placed, boxed) {
+function badgePosition(x, y, width, height, placed) {
   const offsets = [[0, -PIN_GAP], [PIN_GAP, 0], [-PIN_GAP, 0], [0, PIN_GAP],
     [PIN_GAP, PIN_GAP], [-PIN_GAP, -PIN_GAP], [PIN_GAP, -PIN_GAP], [-PIN_GAP, PIN_GAP]];
   const fit = (left, top) => [clamp(left, Math.min(13, width / 2), width - 13), clamp(top, Math.min(13, height / 2), height - 13)];
   const clear = ([left, top]) => placed.every(([px, py]) => Math.hypot(px - left, py - top) >= PIN_GAP);
-  const initial = fit(boxed ? x - 11 : x, boxed ? y - 11 : y);
+  const initial = fit(x, y);
   if (clear(initial)) return initial;
   for (let ring = 1; ring <= 6; ring += 1) {
     for (const [dx, dy] of offsets) {
@@ -81,17 +81,20 @@ function cardPosition(anchor, viewport, width, height) {
 
 function controls(id) {
   return `
-    <div class="image-mark-edit-toolbar" role="group" aria-label="标注工具">
-      <button type="button" data-tool="point" aria-pressed="true">点选</button>
-      <button type="button" data-tool="box" aria-pressed="false">框选</button>
+    <div class="image-mark-edit-toolbar">
       <span data-mark-count></span>
+      <div class="canvas-toolbar" role="group" aria-label="标注工具">
+        <div class="canvas-toolbar-group" role="group" aria-label="标注形状">
+          <button type="button" class="canvas-toolbar-button canvas-toolbar-icon" data-tool="point" aria-pressed="true" aria-label="点选" title="点选"><svg aria-hidden="true"><use href="/icons/workbench.svg?v=4#canvas-point"></use></svg></button>
+          <button type="button" class="canvas-toolbar-button canvas-toolbar-icon" data-tool="box" aria-pressed="false" aria-label="框选" title="框选"><svg aria-hidden="true"><use href="/icons/workbench.svg?v=4#canvas-area"></use></svg></button>
+        </div>
+      </div>
     </div>
     <p class="image-mark-edit-empty">上传原图后，点选或框选要修改的物件。</p>
     <div class="image-mark-edit-frame" tabindex="0" role="group" aria-label="标注画布" aria-describedby="${id}-help" hidden>
       <img alt="待编辑原图" draggable="false">
-      <div class="image-mark-edit-geometry" aria-hidden="true"></div>
       <div class="image-mark-edit-pins"></div>
-      <span class="image-mark-edit-draft" aria-hidden="true" hidden></span>
+      <div class="image-mark-edit-endpoints" aria-hidden="true" hidden><span></span><span></span></div>
       <span class="image-mark-edit-cursor" aria-hidden="true" hidden></span>
     </div>
     <p id="${id}-help" class="sr-only">用方向键移动画布光标，Shift 加速。按 Enter 或空格点选。框选时按两次确定两个角，Escape 取消。</p>
@@ -118,7 +121,7 @@ function controls(id) {
     </section>`;
 }
 
-export function bindImageMarkEdit({ root, toolbarHost, composerHost, onChange = () => {}, onSend, recognize, showToast = () => {} }) {
+export function bindImageMarkEdit({ root, toolbarHost, composerHost, revealComposer = () => {}, onChange = () => {}, onSend, recognize, showToast = () => {} }) {
   const doc = root.ownerDocument;
   const view = doc.defaultView;
   const id = `imageMarkEdit${++sequence}`;
@@ -128,9 +131,8 @@ export function bindImageMarkEdit({ root, toolbarHost, composerHost, onChange = 
   const frame = select(".image-mark-edit-frame");
   const sourceElement = frame.querySelector("img");
   const empty = select(".image-mark-edit-empty");
-  const geometry = select(".image-mark-edit-geometry");
   const pins = select(".image-mark-edit-pins");
-  const guide = select(".image-mark-edit-draft");
+  const guide = select(".image-mark-edit-endpoints");
   const crosshair = select(".image-mark-edit-cursor");
   const editor = select(".image-mark-edit-input");
   const toolbar = select(".image-mark-edit-toolbar");
@@ -172,15 +174,22 @@ export function bindImageMarkEdit({ root, toolbarHost, composerHost, onChange = 
   const findMark = number => marks.find(mark => mark.number === Number(number));
   const usable = () => active && Boolean(source) && !busy && !sending;
   const chipNodes = () => [...editor.querySelectorAll("[data-mark-reference]")];
-  const isIncluded = number => chipNodes().some(chip => Number(chip.dataset.markReference) === number);
+  const referenceChip = number => chipNodes().find(chip => Number(chip.dataset.markReference) === number);
 
   function updateChip(chip, mark) {
     const locate = chip.querySelector("[data-locate]");
+    const note = locate.querySelector("[data-mark-note]");
     const number = String(mark.number);
     const label = labelOf(mark);
+    const requirement = mark.description.trim();
     if (locate.children[0].textContent !== number) locate.children[0].textContent = number;
     if (locate.children[1].textContent !== label) locate.children[1].textContent = label;
+    if (note.textContent !== requirement) note.textContent = requirement;
+    note.hidden = !requirement;
+    locate.title = [label, requirement].filter(Boolean).join(" · ");
     locate.setAttribute("aria-label", `定位标注 ${number} ${label}`);
+    if (requirement) locate.setAttribute("aria-description", requirement);
+    else locate.removeAttribute("aria-description");
     chip.querySelector("[data-remove-reference]").setAttribute("aria-label", `移除引用 ${number} ${label}`);
   }
 
@@ -189,7 +198,7 @@ export function bindImageMarkEdit({ root, toolbarHost, composerHost, onChange = 
     chip.className = "image-mark-edit-chip";
     chip.contentEditable = "false";
     chip.dataset.markReference = String(mark.number);
-    chip.innerHTML = '<button type="button" data-locate><span aria-hidden="true"></span><span></span></button><button type="button" data-remove-reference>×</button>';
+    chip.innerHTML = '<button type="button" data-locate><span aria-hidden="true"></span><span></span><span data-mark-note hidden></span></button><button type="button" data-remove-reference>×</button>';
     updateChip(chip, mark);
     return chip;
   }
@@ -217,10 +226,16 @@ export function bindImageMarkEdit({ root, toolbarHost, composerHost, onChange = 
     range.insertNode(fragment);
     range.setStartAfter(nodes.at(-1));
     range.collapse(true);
+    return focusComposer(range);
+  }
+
+  function focusComposer(range) {
     savedRange = range.cloneRange();
+    revealComposer(editor);
     if (!editor.getClientRects().length) return false;
     editor.focus({ preventScroll: true });
     if (doc.activeElement !== editor) return false;
+    editor.scrollIntoView({ block: "nearest", inline: "nearest" });
     const selection = doc.getSelection();
     selection.removeAllRanges();
     selection.addRange(range);
@@ -258,7 +273,7 @@ export function bindImageMarkEdit({ root, toolbarHost, composerHost, onChange = 
     const used = new Set();
     const nodes = [];
     let end = 0;
-    for (const match of prompt.matchAll(MARK_TOKEN)) {
+    for (const match of prompt.matchAll(MARK_REFERENCE_TOKEN)) {
       nodes.push(doc.createTextNode(prompt.slice(end, match.index)));
       const number = Number(match[1]);
       const mark = findMark(number);
@@ -277,39 +292,21 @@ export function bindImageMarkEdit({ root, toolbarHost, composerHost, onChange = 
     savedRange = null;
   }
 
-  function setRect(element, selection) {
-    element.style.left = `${selection.x * 100}%`;
-    element.style.top = `${selection.y * 100}%`;
-    element.style.width = `${selection.width * 100}%`;
-    element.style.height = `${selection.height * 100}%`;
+  function showEndpoints(start, end) {
+    [start, end].forEach(({ x, y }, index) => {
+      Object.assign(guide.children[index].style, { left: `${x * 100}%`, top: `${y * 100}%` });
+    });
+    guide.hidden = false;
   }
 
   function paintMarks() {
     const { width, height } = frame.getBoundingClientRect();
     if (!width || !height) return;
-    const shapes = doc.createDocumentFragment();
     const placed = [];
-    const included = new Set(chipNodes().map(chip => Number(chip.dataset.markReference)));
     for (const mark of marks) {
-      const selection = mark.selection;
-      if (selection.type === "box") {
-        const box = doc.createElement("span");
-        box.className = "image-mark-edit-box";
-        setRect(box, selection);
-        shapes.append(box);
-      }
-      const x = selection.x * width;
-      const y = selection.y * height;
-      const [left, top] = badgePosition(x, y, width, height, placed, selection.type === "box");
+      const { x, y, width: boxWidth = 0, height: boxHeight = 0 } = mark.selection;
+      const [left, top] = badgePosition((x + boxWidth / 2) * width, (y + boxHeight / 2) * height, width, height, placed);
       placed.push([left, top]);
-      const distance = Math.hypot(left - x, top - y);
-      if (distance >= 9) {
-        const line = doc.createElement("span");
-        line.className = "image-mark-edit-leader";
-        Object.assign(line.style, { left: `${x}px`, top: `${y}px`, width: `${distance}px`,
-          transform: `rotate(${Math.atan2(top - y, left - x)}rad)` });
-        shapes.append(line);
-      }
       let badge = badgeNodes.get(mark.number);
       if (!badge) {
         badge = doc.createElement("button");
@@ -326,13 +323,11 @@ export function bindImageMarkEdit({ root, toolbarHost, composerHost, onChange = 
       Object.assign(badge.style, { left: `${left}px`, top: `${top}px` });
       badge.setAttribute("aria-label", `标注 ${mark.number} ${labelOf(mark)}`);
       badge.setAttribute("aria-expanded", String(openNumber === mark.number));
-      badge.toggleAttribute("data-referenced", included.has(mark.number));
       badge.disabled = !usable();
     }
     for (const [number, badge] of badgeNodes) {
       if (!findMark(number)) { badge.remove(); badgeNodes.delete(number); }
     }
-    geometry.replaceChildren(shapes);
   }
 
   function positionCard() {
@@ -364,7 +359,8 @@ export function bindImageMarkEdit({ root, toolbarHost, composerHost, onChange = 
     if (!mark) return;
     recognition.textContent = mark.pending ? "正在识别目标…" : mark.recognitionNote || "";
     recognition.hidden = !recognition.textContent;
-    include.disabled = !usable() || isIncluded(mark.number);
+    include.disabled = !usable();
+    include.textContent = referenceChip(mark.number) ? "定位到对话" : "添加到对话";
     send.disabled = !usable() || typeof onSend !== "function" || !mark.description.trim();
     name.disabled = description.disabled = !usable();
     card.querySelector('[data-card-action="delete"]').disabled = !usable();
@@ -509,14 +505,13 @@ export function bindImageMarkEdit({ root, toolbarHost, composerHost, onChange = 
       keyboardPoint = { x: clamp(keyboardPoint.x + step * direction[0], 0, 1), y: clamp(keyboardPoint.y + step * direction[1], 0, 1) };
       Object.assign(crosshair.style, { left: `${100 * keyboardPoint.x}%`, top: `${100 * keyboardPoint.y}%` });
       crosshair.hidden = false;
-      if (keyboardStart) setRect(guide, boxFrom(keyboardStart, keyboardPoint));
+      if (keyboardStart) showEndpoints(keyboardStart, keyboardPoint);
     } else if ((event.key === "Enter" || event.key === " ") && !event.repeat) {
       event.preventDefault();
       if (tool === "point") selectAt(keyboardPoint, keyboardPoint, "point", true);
       else if (!keyboardStart) {
         keyboardStart = keyboardPoint;
-        setRect(guide, boxFrom(keyboardStart, keyboardPoint));
-        guide.hidden = false;
+        showEndpoints(keyboardStart, keyboardPoint);
         announce("已设置起点，移动光标后确认");
       } else {
         const start = keyboardStart;
@@ -553,8 +548,7 @@ export function bindImageMarkEdit({ root, toolbarHost, composerHost, onChange = 
   });
   frame.addEventListener("pointermove", event => {
     if (pointer?.id !== event.pointerId || pointer.tool !== "box") return;
-    setRect(guide, boxFrom(pointer.start, pointAt(event)));
-    guide.hidden = false;
+    showEndpoints(pointer.start, pointAt(event));
   });
   frame.addEventListener("pointerup", event => {
     if (pointer?.id !== event.pointerId) return;
@@ -626,16 +620,24 @@ export function bindImageMarkEdit({ root, toolbarHost, composerHost, onChange = 
         frame.focus({ preventScroll: true });
         announce(`已删除标注 ${mark.number}`);
         break;
-      case "include":
-        if (!isIncluded(mark.number)) {
-          const anchor = badgeNodes.get(mark.number);
-          closeCard();
-          const focused = insertAtCaret(createChip(mark), doc.createTextNode("\u00a0"));
-          if (!focused) anchor?.focus({ preventScroll: true });
+      case "include": {
+        const existing = referenceChip(mark.number);
+        closeCard();
+        let focused;
+        if (existing) {
+          const range = doc.createRange();
+          range.setStartAfter(existing);
+          range.collapse(true);
+          focused = focusComposer(range);
+        } else {
+          if (validRange(savedRange)) savedRange.collapse(false);
+          focused = insertAtCaret(createChip(mark), doc.createTextNode("\u00a0"));
           changed();
-          announce(`已添加标注 ${mark.number} 到编辑指令`);
+          announce(`已添加标注 ${mark.number} 到对话`);
         }
+        if (!focused) badgeNodes.get(mark.number)?.focus({ preventScroll: true });
         break;
+      }
       case "send":
         sending = true;
         closeCard();

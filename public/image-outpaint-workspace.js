@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖预览节点、共享结果面板和画布视图控件、上传原图、生成任务阶段与画布显示/隐藏回调
+ * [INPUT]: 依赖预览节点、共享结果面板、视图控件与底部操作栏、上传原图、生成任务阶段及画布显示/隐藏回调
  * [OUTPUT]: 支持工具更新预览页签的可访问名称。 对外提供可配置的bindImageToolWorkspace及兼容bindImageOutpaintWorkspace，使用可键盘操作的图标页签切换大画布与任务结果；新图保持构图直至新任务开始，离开预览时关闭设置并保留结果。对外提供复用后返回预览的操作。
  * [POS]: public 的扩图/多角度/二次编辑/打光共享工作区呈现层，由 image-tools 在功能控制器初始化后绑定，不接触几何或生成请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -26,7 +26,7 @@ export function bindImageToolWorkspace({ root, onShow = () => {}, onHide = () =>
   workspace.setAttribute("role", "tabpanel");
   workspace.setAttribute("aria-labelledby", `${prefix}PreviewTab`);
   const canvas = create("div", "outpaint-workspace-canvas");
-  const footer = create("div", "outpaint-workspace-footer");
+  const footer = create("div", "outpaint-workspace-footer canvas-toolbar-dock");
   canvas.append(root.querySelector(previewSelector));
   footer.append(...footerSelectors.map(selector => root.querySelector(selector)));
   workspace.append(canvas, footer);

@@ -1,11 +1,12 @@
 /**
- * [INPUT]: 依赖 image-artifact 的请求图片体积收敛、model-config 的思考强度准入、oneapi-image-async 的后台提交/轮询、undici Agent 与取消信号，接收公司 API Key 和可选的本机模型供应商路由
- * [OUTPUT]: 对外提供按额度/目录/提示词/出图/分析/评审/风格反推独立限时的 OneAPI 客户端、主动取消、Prompt Agent 单/双图及可选输出预算与完整性校验、空或截断回复的已知费用回执、请求侧图片压缩、可选complexity图生图、透明PNG遮罩编辑、图片/PDF评审及阶段脱敏诊断
+ * [INPUT]: 依赖 image-artifact 的请求图片体积收敛、image-dimensions 的图片头识别、model-config 的思考强度准入、oneapi-image-async 的后台提交/轮询、undici Agent 与取消信号，接收公司 API Key 和可选的本机模型供应商路由
+ * [OUTPUT]: 对外提供按额度/目录/提示词/出图/分析/评审/风格反推独立限时的 OneAPI 客户端、主动取消、Prompt Agent 单/双图及可选输出预算与完整性校验、空或截断回复的已知费用回执、请求侧图片压缩并公开实际改写后的尺寸和格式、内联回包实测宽高和格式、可选complexity图生图、透明PNG遮罩编辑、图片/PDF评审及阶段脱敏诊断
  * [POS]: src 的外部服务边界，Claude 双图评分走 Chat Completions，分析/多模态及无mask异步编辑走 Responses，文生图与透明遮罩编辑走 Images generations/edits，并集中记录不含 Key/Prompt/图片正文的失败诊断
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { fitImageDataUrlForRequest } from "./image-artifact.mjs";
+import { readImageHeader } from "./image-dimensions.mjs";
 import { runAsyncImageEdit } from "./oneapi-image-async.mjs";
 import { normalizeImageComplexity } from "./model-config.mjs";
 import { Agent } from "undici";
@@ -46,7 +47,12 @@ async function prepareGenerationImages(images) {
     (total, image) => total + (imageBase64Length(image.image_url) || 0),
     0,
   );
-  return { images: prepared, originalBase64Bytes, sentBase64Bytes };
+  const submittedReferenceImages = prepared.flatMap((image, index) => {
+    if (image.image_url === images[index].image_url) return [];
+    const header = inlineImageInfo(image.image_url)?.header;
+    return header ? [{ ordinal: index + 1, width: header.width, height: header.height, format: header.type.slice(6) }] : [];
+  });
+  return { images: prepared, originalBase64Bytes, sentBase64Bytes, submittedReferenceImages };
 }
 
 export class OneApiError extends Error {
@@ -93,7 +99,15 @@ function imageSource(entry, outputFormat) {
   const encoded = entry.b64_json || entry.result || null;
   if (!encoded) return null;
   if (/^(?:https?:|data:image\/)/.test(encoded)) return encoded;
-  return `data:image/${outputFormat};base64,${encoded}`;
+  return `data:image/${outputFormat === "jpg" ? "jpeg" : outputFormat};base64,${encoded}`;
+}
+
+function inlineImageInfo(url) {
+  const prefix = /^data:image\/[a-z0-9.+-]+;base64,/i.exec(url)?.[0];
+  if (!prefix) return null;
+  const encoded = url.slice(prefix.length);
+  const header = readImageHeader(Buffer.from(encoded, "base64"));
+  return header ? { header, encoded } : null;
 }
 
 export function normalizeImages(body, outputFormat) {
@@ -103,13 +117,12 @@ export function normalizeImages(body, outputFormat) {
       ? body.output.filter((item) => item.type === "image_generation_call")
       : [];
 
-  return entries
-    .map((entry) => {
-      return {
-        url: imageSource(entry, outputFormat),
-      };
-    })
-    .filter((image) => image.url);
+  return entries.flatMap(entry => {
+    const url = imageSource(entry, outputFormat);
+    if (!url) return [];
+    const inline = inlineImageInfo(url);
+    return [inline ? { url: `data:${inline.header.type};base64,${inline.encoded}`, ...inline.header } : { url }];
+  });
 }
 
 export function extractResponseText(body) {
@@ -172,7 +185,8 @@ function imageGenerationResult(body, generationRequest, transport) {
     ...responseUsage(body),
     created: body.created_at || body.created || null,
     images,
-    outputFormat: body.output_format || generationRequest.output_format,
+    outputFormat: images.every(({ type }) => type && type === images[0].type)
+      ? images[0].type.slice(6) : body.output_format || generationRequest.output_format,
     quality: generationRequest.quality || null,
     requestId: body.id || null,
     transport,
@@ -651,8 +665,10 @@ export function createOneApiClient(
     async generateImage(generationRequest) {
       const useResponses = Boolean(generationRequest.images?.length);
       let preparedRequest = generationRequest;
+      let submittedReferenceImages = [];
       if (useResponses) {
         const preparedImages = await prepareGenerationImages(generationRequest.images);
+        submittedReferenceImages = preparedImages.submittedReferenceImages;
         preparedRequest = {
           ...generationRequest,
           images: preparedImages.images,
@@ -678,8 +694,10 @@ export function createOneApiClient(
         },
         { model: generationRequest.model || null, stage: "image" },
       );
-      return imageGenerationResult(body, generationRequest,
-        useResponses ? "responses" : "images-generations");
+      const result = imageGenerationResult(body, generationRequest, useResponses ? "responses" : "images-generations");
+      return submittedReferenceImages.length ? {
+        ...result, metadata: { ...result.metadata, submittedReferenceImages },
+      } : result;
     },
 
     async editImage(generationRequest) {

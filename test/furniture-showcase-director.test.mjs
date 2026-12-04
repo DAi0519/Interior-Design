@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖家具宣传图服务及可检查的飞书资产、视觉推理和图像模型替身
- * [OUTPUT]: 验证飞书原文、v2 结构化方案与旧格式兼容、实际送模字段、照片与 GLB 透视、批内回执与失败边界
+ * [OUTPUT]: 验证飞书原文、v2 结构化方案与旧格式兼容、v4 英文送模及翻译校验、照片与 GLB 透视、批内回执与失败边界
  * [POS]: test 的家具摄影导演合同，所有上游均为离线替身
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -22,7 +22,12 @@ const outputImage = pngUrl(await png(2048, "#252a2a"));
 const geometry = { horizonY: 0.5, cameraHeightRatio: 0.5, dimensionsMeters: { width: 0.83, height: 0.69, depth: 0.72 } };
 const input = { sourceImage, sourceKind: "model", view: "front_right_45", scene: "wood_dining_room", directorModelKey: "deepseekFlashVisionExp",
   perspective: geometry };
+const openingLine = "沿用参考图的家具朝向与透视。";
 const originalMotherPrompt = [
+  "# 生图首句",
+  "",
+  openingLine,
+  "",
   "# 角色与目标",
   "根据商品身份、共同透视和场景摄影方向设计画面。",
   "",
@@ -107,7 +112,7 @@ test("按飞书版本冻结包括输出规则在内的母提示词原文，同�
         assert.deepEqual(request.images, [{ image_url: sourceImage.dataUrl }]);
         submittedPrompt = request.prompt;
         assert.deepEqual(promptHeadings(request.prompt), ["商品：", "布景：", "光影："]);
-        assert.equal(request.prompt.split("\n")[0], "严格保持参考图的物品视角和透视，不要改变");
+        assert.equal(request.prompt.split("\n")[0], openingLine);
         assert.match(request.prompt, /^布景：.*地平线约在参考画面顶部向下 50%/m);
         assert.doesNotMatch(request.prompt, /图 2|网格/);
         assert.ok(request.prompt.includes(setting));
@@ -426,7 +431,9 @@ test("单条摄影方案在兼容的两行和数组格式下统一保存与送�
 });
 
 test("自由段落、标题、JSON 或缺少旧标签的摄影方案均传给生图模型", async () => {
-  const prepared = await prepareFurnitureShowcaseInput(input, catalog, { getDirectorPrompt: async () => photographyV7Asset });
+  const prompt = `# 生图首句\r\n\r\n${photographyV7Asset.prompt.replaceAll("\n", "\r\n")}`;
+  const prepared = await prepareFurnitureShowcaseInput(input, catalog, { getDirectorPrompt: async () =>
+    ({ ...photographyV7Asset, prompt, sha256: sha256(prompt) }) });
   const prose = "把桌子放在窗边。\n\n用左侧的柔和日光照亮木纹。";
   const heading = `## 窗边布景\n${prose}`;
   const object = JSON.stringify({ 方案: prose.replaceAll("\n", " ") });
@@ -443,7 +450,7 @@ test("自由段落、标题、JSON 或缺少旧标签的摄影方案均传给生
         return { images: [{ url: outputImage }] };
       },
     } });
-    assert.equal(finalPrompt.split("\n")[0], "严格保持参考图的物品视角和透视，不要改变");
+    assert.match(finalPrompt, /^商品：/);
     if (expected !== incompleteFields) assert.doesNotMatch(finalPrompt, /\p{Script=Latin}/u);
     assert.ok(finalPrompt.includes(`\n${expected}\n`));
     assert.deepEqual(result.upstream.metadata.director.direction, { text: expected });
@@ -483,7 +490,7 @@ test("v2 规范化中文字段后按固定顺序送模，兼容围栏和分段�
       async generatePrompt({ userPrompt }) {
         const { output_format: format } = JSON.parse(userPrompt);
         assert.match(format, /只输出一个简体中文 JSON 对象.*布景、光影、摄影风格、摄影器材/);
-        assert.match(format, /布景聚焦可见空间和家具陈设.*视角与透视由最终送模首句统一约束/);
+        assert.match(format, /布景聚焦可见空间和家具陈设/);
         return { text };
       },
       async generateImage(request) {
@@ -493,7 +500,7 @@ test("v2 规范化中文字段后按固定顺序送模，兼容围栏和分段�
     } });
     const prompt = submitted.at(-1);
     assert.deepEqual(promptHeadings(prompt), ["商品：", "布景：", "光影：", "摄影风格：", "摄影器材：", "补充要求："]);
-    assert.equal(prompt.split("\n")[0], "严格保持参考图的物品视角和透视，不要改变");
+    assert.equal(prompt.split("\n")[0], openingLine);
     assert.equal(prompt.match(/透视/g)?.length, 1);
     const [, productLine] = prompt.split("\n");
     assert.doesNotMatch(productLine, /避免|不要|禁止|不得/);
@@ -513,6 +520,81 @@ test("v2 缺少必填摄影字段时指出缺项，正文不会直接送模", as
     async generatePrompt() { return { text: JSON.stringify({ 布景: "家具放在窗边。", 光影: "柔光。" }) }; },
     async generateImage() { assert.fail("缺字段时不应出图"); },
   } }), /摄影导演缺少摄影风格、摄影器材/);
+});
+
+const englishOpening = "Keep the exact furniture viewpoint and perspective shown in the reference image.";
+const v4Prompt = `# 生图首句\n\n${englishOpening}\n\n# 摄影\n沿用参考图视角。`;
+const englishAsset = { ...asset, version: 4, prompt: v4Prompt, sha256: sha256(v4Prompt) };
+const englishFields = { 布景: "Place the chair beside an oak table and a linen curtain.", 光影: "Diffuse the key light through the curtain.",
+  摄影风格: "Pia Ulin, soft lateral composition.", 摄影器材: "Nikon Z8 + NIKKOR Z 50mm" };
+
+test("v4 将中文细节与要求翻成英文，GLB 透视与显式光影进入同一份英文送模词", async () => {
+  const detailTarget = "扶手接缝";
+  const requirements = "保留天然木色。";
+  const prepared = await prepareFurnitureShowcaseInput({ ...input, composition: "detail", detailTarget, requirements, lighting: "warm_light" },
+    catalog, { getDirectorPrompt: async () => englishAsset });
+  let submitted;
+  const result = await executeFurnitureShowcase(prepared, { client: {
+    async generatePrompt({ systemPrompt, userPrompt }) {
+      assert.equal(systemPrompt, v4Prompt);
+      const context = JSON.parse(userPrompt);
+      assert.match(context.output_format, /exact keys 布景, 光影, 摄影风格, 摄影器材 with nonempty English strings/);
+      assert.match(context.output_format, /Preserve the scene template's visual intent.*explicit_lighting is supplied, apply it in 光影/);
+      assert.equal(context.detail_target, detailTarget);
+      assert.equal(context.user_requirements, requirements);
+      assert.match(context.explicit_lighting, /warm light/);
+      return { text: JSON.stringify({ ...englishFields, 细节目标: "Armrest joint", 补充要求: "Preserve the natural wood color." }) };
+    },
+    async generateImage({ prompt }) {
+      submitted = prompt;
+      return { images: [{ url: outputImage }] };
+    },
+  } });
+  assert.equal(submitted.split("\n")[0], englishOpening);
+  assert.deepEqual(promptHeadings(submitted), ["Product:", "Setting:", "Lighting:", "Photography style:", "Camera and lens:", "Detail target:", "Additional requirements:"]);
+  assert.match(submitted, /^Product:.*preserving its silhouette, proportions, components, materials and colors\./m);
+  assert.match(submitted, /^Setting:.*oak table.*50% down from the top of the reference image\./m);
+  assert.match(submitted, /^Lighting:.*warm light.*Contact shadows/m);
+  assert.match(submitted, /^Detail target:.*Armrest joint$/m);
+  assert.match(submitted, /^Additional requirements: Preserve the natural wood color\.$/m);
+  assert.doesNotMatch(submitted, /\p{Script=Han}|Diffuse the key light through the curtain/u);
+  assert.doesNotMatch(result.upstream.metadata.director.prompt, /\p{Script=Han}/u);
+  assert.equal(result.upstream.metadata.submittedPromptSha256, sha256(submitted));
+});
+
+test("v4 照片沿用参考视角，并为中文首句使用英文保真首句", async () => {
+  const { view, perspective, ...photoInput } = input;
+  const prompt = v4Prompt.replace(englishOpening, openingLine);
+  const requirements = "Leave the canvas uncluttered.";
+  const prepared = await prepareFurnitureShowcaseInput({ ...photoInput, sourceKind: "image", requirements }, catalog,
+    { getDirectorPrompt: async () => ({ ...englishAsset, prompt, sha256: sha256(prompt) }) });
+  const result = await executeFurnitureShowcase(prepared, { client: {
+    async generatePrompt({ userPrompt }) {
+      assert.equal(JSON.parse(userPrompt).camera, undefined);
+      return { text: JSON.stringify(englishFields) };
+    },
+    async generateImage({ prompt: submitted }) {
+      assert.match(submitted, /^Strictly preserve the furniture's viewpoint and perspective from the reference image\./);
+      assert.match(submitted, /^Lighting: Diffuse the key light through the curtain\./m);
+      assert.doesNotMatch(submitted, /horizon|\p{Script=Han}/u);
+      return { images: [{ url: outputImage }] };
+    },
+  } });
+  assert.equal(result.upstream.metadata.director.direction.requirements, requirements);
+});
+
+test("v4 阻止非英文摄影方案或未翻译的中文要求进入生图", async () => {
+  const prepared = await prepareFurnitureShowcaseInput({ ...input, requirements: "保留天然木色。" }, catalog,
+    { getDirectorPrompt: async () => englishAsset });
+  for (const [fields, missing] of [
+    [englishFields, /英文补充要求/],
+    [{ ...englishFields, 摄影器材: "Nikon Z8 搭配 50mm", 补充要求: "Preserve the natural wood color." }, /英文摄影器材/],
+  ]) {
+    await assert.rejects(executeFurnitureShowcase(prepared, { client: {
+      async generatePrompt() { return { text: JSON.stringify(fields) }; },
+      async generateImage() { assert.fail("非英文摄影方案不应出图"); },
+    } }), missing);
+  }
 });
 
 test("飞书资产坏摘要、无模型权限、旧接口直出各自保持边界", async () => {

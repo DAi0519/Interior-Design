@@ -146,8 +146,7 @@ a.connection-button {
 }
 
 .micro-status,
-.character-count,
-.size-badge {
+.character-count {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
 }
 
@@ -363,12 +362,6 @@ input::placeholder {
 
 select {
   color-scheme: light;
-}
-
-.size-badge {
-  background: var(--graphite);
-  border: 1px solid #d7d7db;
-  color: var(--muted);
 }
 
 .reference-list {

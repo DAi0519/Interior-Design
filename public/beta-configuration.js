@@ -1,11 +1,11 @@
 /**
  * [INPUT]: 依赖持久化函数、Beta表单、光影控制器、扩图/超分/多角度/添加人物/宠物/风格转换快照及重渲染回调
- * [OUTPUT]: 读取及保存当前任务草稿，按任务恢复共享表单、光影与提示词版本，恢复过程中不写入半完成草稿
+ * [OUTPUT]: 读写任务草稿，恢复共同出图规格、家具场景与导演、光影及提示词版本，避免写入半完成草稿
  * [POS]: public 的 Beta跑图配置生命周期控制器，连接纯状态存储与 beta-app 页面编排，不持有图片或任务结果
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-import { readBetaPageState, readBetaTaskDraft, saveBetaPageState } from "./beta-page-state.js?v=14";
+import { readBetaPageState, readBetaTaskDraft, saveBetaPageState } from "./beta-page-state.js?v=18";
 
 function restoreTextValue(input, value) {
   if (typeof value === "string") input.value = value;
@@ -87,6 +87,7 @@ export function createBetaConfigurationPersistence({
       multiAngle: pageState.multiAngle,
       outpaint: pageState.outpaint,
       sceneCast: pageState.sceneCast,
+      furnitureShowcase: pageState.furnitureShowcase,
       upscale: pageState.upscale,
       sampleSetIds: pageState.sampleSetIds,
       selectedModelKeys: pageState.selectedModelKeys,

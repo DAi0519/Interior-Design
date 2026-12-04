@@ -1,11 +1,11 @@
 /**
  * [INPUT]: 依赖共享参数分区与刷新符号、脱敏光照模板及 Prompt 版本、原灯和标注规则、原图、画布及任务摘要
- * [OUTPUT]: 提供生成设置、光照模板和光源标注分区；控光配置及画布同源分离，支持模板直接生成、自定义整体调灯和局部精修、草稿/换图/历史恢复及Prompt身份冻结；可注入AI渲染台资产编码及仅材质渲染准入
+ * [OUTPUT]: 提供生成设置、光照模板、底部光源标注工具栏及画布键盘说明；支持模板直接生成、自定义整体调灯和局部精修、草稿/换图/历史恢复及Prompt身份冻结；可注入AI渲染台资产编码及仅材质渲染准入
  * [POS]: public 的AI编辑打光控制器，复用既有主图与后台任务，不持有服务地址、模型密钥或Prompt正文
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-import { bindRelightCanvas } from "./image-relight-canvas.js";
+import { bindRelightCanvas } from "./image-relight-canvas.js?v=3";
 import { RELIGHT_MODEL_KEY, RELIGHT_IMAGE_POLICY, RELIGHT_TYPES, RELIGHT_MODES, RELIGHT_LIMITS, RELIGHT_ACTIONS, RELIGHT_ORIGINAL_LIGHT_ACTIONS,
   RELIGHT_RESOLUTIONS, normalizeRelightLights, normalizeRelightOriginalLights, relightImageIssue, relightOutputSize } from "./image-relight-geometry.js";
 import { RELIGHT_TEMPLATES, RELIGHT_BLEND_MODES, RELIGHT_LEGACY_TEMPLATES, RELIGHT_DEFAULT_TEMPLATE_KEY, relightTemplateDefinition, normalizeRelightSettings } from "./image-relight-presets.js";
@@ -15,6 +15,9 @@ const ACTION_LABEL = { brighten: "新增光源", darken: "减弱原灯", turnOff
 const EDIT_ACTIONS = RELIGHT_ACTIONS.filter(item => item.key !== "preserve");
 const ORIGINAL_ACTIONS = EDIT_ACTIONS.filter(item => item.key !== "brighten");
 const actionKey = light => light.action || "brighten";
+const canvasButton = (attributes, label, icon, title = label) => `<button type="button" class="canvas-toolbar-button canvas-toolbar-icon" ${attributes}
+  aria-label="${label}" title="${title}"><svg aria-hidden="true"><use href="/icons/workbench.svg?v=4#canvas-${icon}"></use></svg><span class="sr-only" data-relight-tool-label>${label}</span></button>`;
+const relightModelField = `<label class="field" data-output-parameter="model"><span>模型</span><select data-relight-model aria-label="打光生成模型"></select></label>`;
 const template = (compact) => `
   <div class="relight-settings${compact ? "" : " panel-section-group"}">
     <section class="relight-generation" aria-labelledby="imageRelightTitle">
@@ -27,11 +30,15 @@ const template = (compact) => `
         <span data-relight-availability class="micro-status" aria-live="polite">读取中</span>
         <a data-relight-prompt-link class="config-refresh-button" target="_blank" rel="noopener noreferrer" aria-label="打开飞书打光Prompt表" hidden>飞书</a>
       </div></div>
-      <label class="field"><span>生成模型</span><select data-relight-model aria-label="打光生成模型"></select></label>
+      ${compact ? relightModelField : ""}
       <p data-relight-context class="compact-config-note" hidden></p>
       <p data-relight-history-parameters class="compact-config-note" hidden></p>
       <p data-relight-status class="compact-config-note" role="status" hidden></p>
     </section>
+    ${compact ? "" : `<section class="output-parameters" aria-labelledby="imageRelightOutputTitle">
+      <div class="section-heading"><h2 id="imageRelightOutputTitle">出图参数</h2></div>
+      <div class="output-parameter-fields">${relightModelField}</div>
+    </section>`}
     <section class="relight-plan-section" aria-labelledby="relightTemplateLabel">
       <div class="section-heading"><h2 id="relightTemplateLabel">光照模板</h2></div>
       <div class="relight-template-field">
@@ -80,14 +87,20 @@ const template = (compact) => `
     <div class="relight-frame" data-relight-frame hidden><img data-relight-source alt="打光原图" draggable="false" /><canvas data-relight-canvas tabindex="0" aria-describedby="relightKeyboardHint" aria-label="光照标注画布"></canvas></div>
   </div>
   <div class="relight-toolbar" aria-label="光照标注工具">
-    <div class="relight-drawing-actions" role="group" aria-label="标注形状工具">
-      <button type="button" data-relight-tool="select" aria-pressed="false">选择</button>
-      ${RELIGHT_TYPES.map(type => `<button type="button" data-relight-tool="${type.key}" aria-pressed="${type.key === "point"}">${type.label}</button>`).join("")}
-      <button type="button" data-relight-add title="在画面中央添加当前类型的标注，再用方向键移至光源位置">添加</button>
-      <button type="button" data-relight-delete title="仅移除此处标注；关闭单个原灯请使用单灯精修" disabled>删除标注</button><button type="button" data-relight-undo disabled>撤销</button><button type="button" data-relight-clear disabled>清空</button>
-    </div>
     <p data-relight-drawing-status class="compact-config-note" aria-live="polite"></p>
-    <p id="relightKeyboardHint" class="relight-keyboard-hint">方向键移动标注 · 新增光源可用Shift＋方向键调整目标 · Delete删除标注 · 实际光效以生成结果为准</p>
+    <p id="relightKeyboardHint" class="sr-only">方向键移动标注。新增光源可用 Shift 加方向键调整照射目标。Delete 删除当前标注。</p>
+    <div class="relight-drawing-actions canvas-toolbar" role="group" aria-label="光照标注工具">
+      <div class="canvas-toolbar-group" role="group" aria-label="标注形状">
+        ${canvasButton('data-relight-tool="select" aria-pressed="false"', "选择", "select")}
+        ${RELIGHT_TYPES.map(type => canvasButton(`data-relight-tool="${type.key}" aria-pressed="${type.key === "point"}"`, type.label, type.key)).join("")}
+      </div>
+      <div class="canvas-toolbar-group" role="group" aria-label="修改光照标注">
+        ${canvasButton("data-relight-add", "添加", "add", "在画面中央添加当前类型的标注，再用方向键移至光源位置")}
+        ${canvasButton("data-relight-delete disabled", "删除标注", "delete", "仅移除此处标注；关闭单个原灯请使用单灯精修")}
+        ${canvasButton("data-relight-undo disabled", "撤销", "undo")}
+        ${canvasButton("data-relight-clear disabled", "清空", "clear")}
+      </div>
+    </div>
   </div>
 `;
 

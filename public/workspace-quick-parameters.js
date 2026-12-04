@@ -1,47 +1,47 @@
 /**
  * [INPUT]: 依赖对话嵌入的原工作区表单、共享下拉组件与光影区定位控制器
- * [OUTPUT]: 对话底栏同步原表单常用设置，包括家具场景及生图模型多选、GLB 视角、画幅和分辨率
+ * [OUTPUT]: 对话底栏同步原表单及其出图模型短名、扩图 Flux 型号、家具场景与模型多选、GLB 视角及出图规格
  * [POS]: public 的对话参数快捷条，独立工作区参数由自身表单管理
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import { bindChoiceSelect } from "./choice-select.js?v=4";
+import { bindChoiceSelect } from "./choice-select.js?v=6";
 import { toggleAvailableModels, toggleModelSelection } from "./model-multi-select.js";
 import { bindParameterPopover } from "./parameter-popover.js";
 
 const parametersByMode = {
   aiRenderStudio: ["#aiRenderStudioSettingsMount", [
-    ["#studioRenderStyle", "渲染风格"], ["#studioImageCount", "生成张数"], ["#studioLightingPresets", "光影", { lighting: true }],
+    ["#studioRenderStyle", "渲染风格"], ["[data-relight-model]", "模型"], ["#studioImageCount", "张数"], ["#studioLightingPresets", "光影", { lighting: true }],
   ]],
   housePlanLayout: ["#housePlanSettingsMount", [
-    ["#model", "生图模型"], ["#housePlanImageCount", "生成张数"],
+    ["#model", "模型"], ["#housePlanImageCount", "张数"],
   ]],
   floorPlanCamera: ["#floorPlanCameraSettingsMount", [
     ["#camera-generationMode", "生成模式"], ["#camera-style", "风格模板", { picker: true, searchPlaceholder: "搜索风格名称" }],
-    ["#camera-model", "生图模型", { picker: true }],
-    ["#camera-aspectRatio", "画幅"], ["#camera-resolution", "分辨率"], ["#camera-imageCount", "出图张数"],
+    ["#camera-model", "模型", { picker: true }],
+    ["#camera-aspectRatio", "比例"], ["#camera-resolution", "分辨率"], ["#camera-imageCount", "张数"],
   ]],
   sceneCast: ["#sceneCastSettingsMount", [
     ["#castPeopleCount", "人物数量", { unit: "人" }],
-    ["#castModel", "出图模型", { picker: true }], ["#castRatio", "画幅"], ["#castResolution", "分辨率"], ["#castImageCount", "生成张数"],
+    ["#castModel", "模型", { picker: true }], ["#castRatio", "比例"], ["#castResolution", "分辨率"], ["#castImageCount", "张数"],
   ]],
   furnitureShowcase: ["#furnitureShowcaseSettingsMount", [
     ["#furnitureScene", "场景", { picker: true, searchable: false }],
-    ["#furnitureModel", "生图模型", { picker: true }],
-    ["#furnitureView", "视角"], ["#furnitureRatio", "画幅"], ["#furnitureResolution", "分辨率"], ["#furnitureCount", "生成张数"],
+    ["#furnitureModel", "模型", { picker: true }],
+    ["#furnitureView", "视角"], ["#furnitureRatio", "比例"], ["#furnitureResolution", "分辨率"], ["#furnitureCount", "张数"],
   ]],
   imageOutpaint: ["#imageOutpaintSection", [
-    [".image-outpaint-engines", "扩图引擎"], ["#imageOutpaintModelSelect", "扩图模型"],
-    [".image-outpaint-ratios", "画幅"],
+    [".image-outpaint-engines", "模型"], ["#imageOutpaintModelSelect", "Flux 型号"],
+    [".image-outpaint-ratios", "比例"],
   ]],
   imageMultiAngle: ["#imageMultiAngleSection", [
-    ["[data-angle-models]", "生成模型"], [".cs-presets", "方位"], [".cs-framing", "景别"],
+    ["[data-angle-models]", "模型"], [".cs-presets", "方位"], [".cs-framing", "景别"],
   ]],
   imageMaskFill: ["#imageMaskFillSection", [
-    ["[data-mask-model]", "编辑模型"], [".mask-fill-modes", "编辑方式"],
-    ["[data-mask-output]", "输出档位"], ["[data-mask-quality]", "质量"],
+    ["[data-mask-model]", "模型"], [".mask-fill-modes", "编辑方式"],
+    ["[data-mask-output]", "分辨率"], ["[data-mask-quality]", "质量"],
   ]],
   imageRelight: ["#imageRelightSection", [
-    ["[data-relight-model]", "生成模型"], [".relight-template-grid", "光照模板"],
+    ["[data-relight-model]", "模型"], [".relight-template-grid", "光照模板"],
   ]],
   styleDna: ["#styleDnaControls", [
     ["#styleDnaModelSelect", "反推模型"],
@@ -93,6 +93,7 @@ export function bindWorkspaceQuickChoice(container, source, label, { picker = fa
   const choice = bindChoiceSelect({
     container, label, placeholder: label, multiple, searchPlaceholder,
     searchable: searchable ?? (multiple || Boolean(searchPlaceholder) || source.dataset.searchable === "true"),
+    outputModel: Boolean(source.closest('[data-output-parameter="model"]')),
     presentOption: row => ({ label: row.label, selectable: !row.disabled }),
     toggleSelection: toggleModelSelection,
     toggleAll: toggleAvailableModels,

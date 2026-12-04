@@ -71,6 +71,7 @@ test("功能目录与参数分别滚动，收起侧栏时保留查找入口，�
   assert.match(separator, /\baria-orientation="vertical"/);
   assert.match(separator, /\baria-controls="configurationPanel"/);
   assert.match(separator, /\baria-keyshortcuts="Enter"/);
+  assert.match(separator, /\btitle="拖动调宽，按 Enter 收展"/);
   assert.match(html, /<span class="workspace-panel-grip" aria-hidden="true"><\/span>/);
   const grip = panelCss.match(/^\.workspace-panel-grip\s*\{([^}]+)\}/m)?.[1] || "";
   assert.match(grip, /\binline-size: 2px;/);
@@ -177,7 +178,8 @@ test("首页无默认选中功能，复用自由生图提交和主结果区", as
   assert.match(app, /deactivateNativeCanvas: \(\) => imageTools\.setFeatureMode\(null\)/);
   assert.match(home, /if \(root\.dataset\.tool === "image"\) deactivateNativeCanvas\(\);\s*nativeTools\.unmount\(\);/);
   assert.match(home, /\["ratioField", "resolutionField", "generationCountField"\]/);
-  assert.match(home, /settings\.append\(field\)/);
+  assert.match(home, /generationFields\.filter\(usesHomeToolbar\)[\s\S]*?target\.append\(field\)/);
+  assert.match(html, /class="panel-section output-parameters home-image-chat-size-options"[\s\S]*?id="homeImageChatOutputTitle">出图参数/);
   assert.match(home, /anchor\.after\(field\)/);
   assert.match(home, /event\.shiftKey[^\n]*event\.isComposing/);
 });
@@ -188,7 +190,7 @@ test("所有生成功能先恢复顺序再把图片上传区置顶", async () =>
     readFile(new URL("../public/design-inputs.js", import.meta.url), "utf8"),
   ]);
 
-  assert.match(appSource, /from "\.\/design-inputs\.js\?v=5"/);
+  assert.match(appSource, /from "\.\/design-inputs\.js\?v=6"/);
   assert.match(source, /const reference = byId\("referenceInput"\)\.closest\("section"\)/);
   assert.match(source, /const emptyOrder = \[reference, styleReference, byId\("emptyRoomTypeSection"\)/);
   assert.match(source, /parent\.append\(\.\.\.originalOrder\)[\s\S]*parent\.prepend\(reference\)[\s\S]*reference\.after\(styleReference\)/s);

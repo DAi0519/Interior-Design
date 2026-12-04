@@ -1,12 +1,12 @@
 /**
  * [INPUT]: 依赖 Node fetch/WebSocket/crypto、comfyui-timing数字分段计时、共享超分能力与KS时限、可注入的工作流/输出节点/产物命名/元数据适配器、图片及取消信号
- * [OUTPUT]: 对外提供楚雄共享默认环境、只读GET网关/连接短暂失败重读与单次GPU提交、嵌入KS节点准入/时限及PNG精确交付，保留取消/耗时和未知提交不重提合同
+ * [OUTPUT]: 对外提供楚雄共享默认环境、只读GET网关/连接短暂失败重读与单次GPU提交、嵌入KS节点准入/时限及PNG精确交付、成品实际格式和尺寸，保留取消/耗时和未知提交不重提合同
  * [POS]: src 的通用 ComfyUI 传输边界，与 oneapi-client.mjs 并列并让 Flux 生图、SeedVR2 超分及 AI 扩图复用同一异步协议
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { createHash, randomInt, randomUUID } from "node:crypto";
-import { readImageDimensions } from "./image-dimensions.mjs";
+import { readImageDimensions, readImageHeader } from "./image-dimensions.mjs";
 import { createComfyTiming } from "./comfyui-timing.mjs";
 import { IMAGE_UPSCALE_KS_TIMEOUT_MS, IMAGE_UPSCALE_QUEUE_TIMEOUT_MS, verifyGraphCapabilities } from "./image-upscale-capabilities.mjs";
 import { FLUX_POST_UPSCALE_WORKFLOW_KEY } from "./image-upscale-workflow.mjs";
@@ -541,18 +541,18 @@ export function createComfyUiClient({
     if (bytes.length > MAX_OUTPUT_BYTES) {
       throw new ComfyUiError("ComfyUI 输出图片超过 60MB", 502, "output_too_large");
     }
-    const dimensions = readImageDimensions(bytes, contentType) || {};
+    const header = readImageHeader(bytes);
+    const type = header?.type || contentType;
     const outputSha256 = createHash("sha256").update(bytes).digest("hex");
     finishValidation?.();
     const finishBase64 = timing?.start("base64Ms", "view");
-    const url = `data:${contentType};base64,${bytes.toString("base64")}`;
+    const url = `data:${type};base64,${bytes.toString("base64")}`;
     finishBase64?.();
     return {
-      ...dimensions,
-      outputFormat: contentType === "image/jpeg" ? "jpeg" : contentType.split("/")[1],
+      image: { url, ...header },
+      outputFormat: type.slice(6),
       outputFilename,
       outputSha256,
-      url,
     };
   }
 
@@ -705,18 +705,18 @@ export function createComfyUiClient({
         const downloaded = await downloadOutput(output, artifactKey, signal, timing);
         finishDownload();
         if (embeddedKs && (downloaded.outputFormat !== "png"
-          || downloaded.width !== Number(generationRequest.upscale_width)
-          || downloaded.height !== Number(generationRequest.upscale_height))) {
+          || downloaded.image.width !== Number(generationRequest.upscale_width)
+          || downloaded.image.height !== Number(generationRequest.upscale_height))) {
           throw new ComfyUiError("KS后置超分成品必须是目标尺寸的PNG", 502, "output_dimensions", { promptId: acceptedPromptId });
         }
         const times = executionTimes(history, queuedAt);
         result = {
           created: times.created,
-          images: [{ url: downloaded.url }],
+          images: [downloaded.image],
           metadata: workflowMetadataFactory({
             historyOutputs: history.outputs,
-            actualOutputHeight: downloaded.height,
-            actualOutputWidth: downloaded.width,
+            actualOutputHeight: downloaded.image.height,
+            actualOutputWidth: downloaded.image.width,
             artifactKey,
             executionDurationMs: times.executionDurationMs,
             generationRequest,

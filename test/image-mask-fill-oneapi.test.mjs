@@ -233,6 +233,12 @@ test("仅GPT参考模式三定位可省略/空白指令，前端请求到实际�
     }
     assert.equal(Object.hasOwn(client.requests[0], "fillReferencePurpose"), false, "用途通过固定Prompt表达，不新增上游API字段");
     assert.equal(archive.finalPrompt, client.requests[0].prompt); assert.ok(archive.finalPrompt.trim());
+    assert.equal(result.finalPrompt, client.requests[0].prompt);
+    assert.equal(result.request.requestedSize, client.requests[0].size);
+    for (const field of ["inferenceWidth", "inferenceHeight", "inferenceSize"]) {
+      assert.equal(result.request[field] ?? null, null);
+      assert.equal(Object.hasOwn(result.upstream.metadata, field), false);
+    }
     assert.deepEqual(Buffer.from(result.images[0].url.split(",")[1], "base64"), client.results[0]);
     assert.equal(archive.referenceImages[0].imageUrl, descriptor(source).dataUrl);
     if (location === "selection") assert.equal(archive.boxedSourceImage.imageUrl, client.requests[0].images[0].image_url);

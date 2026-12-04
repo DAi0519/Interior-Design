@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、共享搜索单选/模型多选与全选/取消纯规则及内存 DOM/Popover 替身
- * [OUTPUT]: 验证模型选择、无搜索复选浮层、参数来源、键盘、触屏、输入法及共享浮层布局
+ * [OUTPUT]: 验证模型选择及收起短名、无搜索复选浮层、参数来源、键盘、触屏、输入法及共享浮层布局
  * [POS]: test 的 Main/Beta 模型与设计风格共享选择测试，不调用网络、真实浏览器或模型
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -246,6 +246,23 @@ function fixture({ nativePopover = true, presentOption, onChange, single = false
     flushFrames() { while (frames.length) frames.shift()(); },
   };
 }
+
+test("出图模型仅收起显示短名，单选和多选菜单用全名搜索及提交原键", () => {
+  for (const single of [true, false]) {
+    const ui = fixture({ single, choiceOptions: { outputModel: true } });
+    ui.controller.render(catalog, ["sunburst"]);
+    assert.deepEqual(ui.trigger.children[0].children.map(part => part.textContent), ["GPT ", "2.5 Sunburst"]);
+    assert.equal(ui.trigger.title, "GPT Image 2.5 Sunburst");
+    assert.match(ui.trigger.attributes.get("aria-label"), /GPT Image 2\.5 Sunburst/);
+    ui.trigger.click();
+    ui.search.value = "Image Flare";
+    ui.search.emit("input");
+    assert.equal(ui.row("sunburst").hidden, true);
+    assert.equal(ui.row("flare").children[0].textContent, "GPT Image 2.5 Flare");
+    ui.row("flare").click();
+    assert.deepEqual(ui.changes.at(-1), single ? ["flare"] : ["sunburst", "flare"]);
+  }
+});
 
 test("不同工作区的浮层跳过当前文档已占用的ID", () => {
   const first = fixture();

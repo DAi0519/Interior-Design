@@ -78,6 +78,7 @@ test("主工作台统一任务用专用客户端压到2K、直出并同步飞书
   assert.equal(output.value.request.syncMode, "lark");
   assert.equal(f.syncChecks(), 1);
   assert.equal(f.archive().finalPrompt, f.submitted().prompt);
+  assert.equal(output.value.finalPrompt, f.submitted().prompt);
   assert.match(f.submitted().prompt, /straight down for a 90-degree top-down view/);
   assert.equal(f.archive().workflow.feature, "image-multi-angle");
   assert.equal(f.archive().workflow.promptVersion, output.value.workflow.promptVersion);

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖机位/多角度/户型布局/人物宠物归档合同、Beta附件操作、只读CLI连接重试、三表Schema及各功能归档合同
- * [OUTPUT]: 提供独立功能的冻结配置、实际指令/生成参数和附件回读，以及样本原图、机位风格字段、人物宠物角色参考、全景规则和已有成品恢复校验
+ * [INPUT]: 依赖机位/多角度/户型布局/人物宠物/家具宣传图归档合同、Beta 附件操作、结果图片头和三表 Schema
+ * [OUTPUT]: 提供独立功能的冻结配置、实际指令/生成参数和附件回读，按结果字节记录文件格式和尺寸，支持样本原图及已有成品恢复校验
  * [POS]: src 的 批量跑图独立持久化边界，以样本集→样本→跑图明细组织资产，以测试时间分组隔离各批结果，并以飞书成功状态和结果附件回读共同裁决完成态
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -12,11 +12,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
-import {
-  createImagePreviewDataUrl,
-  extensionForImageFormat,
-  loadImageBytes,
-} from "./image-artifact.mjs";
+import { createImagePreviewDataUrl, extensionForImageFormat, loadImageBytes } from "./image-artifact.mjs";
+import { readImageHeader } from "./image-dimensions.mjs";
 import { runLarkCli } from "./lark-cli.mjs";
 import { createBetaSampleStore } from "./beta-sample-store.mjs";
 import { betaBaseContractError, betaRunModelLabel, normalizeBetaBaseError, verifyBetaBaseSchema } from "./beta-base-schema.mjs";
@@ -24,7 +21,8 @@ import { assertAttachmentReadback, downloadBetaAttachment, materializeImages, up
 import { assertFloorPlanCameraArchiveInput, BETA_FLOOR_PLAN_CAMERA_LABEL, floorPlanCameraArchiveSnapshot,
   restoreFloorPlanCameraArchiveSnapshot, verifyFloorPlanCameraArchive } from "./beta-floor-plan-camera-archive.mjs";
 import { BETA_MULTI_ANGLE_LABEL, multiAngleArchiveSnapshot, verifyBetaMultiAngleArchive } from "./beta-multi-angle-archive.mjs";
-import { actualImageSize, buildRecordFields, recordIdFrom } from "./lark-sync.mjs";
+import { actualImageSize, recordIdFrom } from "./lark-sync.mjs";
+import { betaResultCostUsd, betaResultVersion } from "./beta-generation-receipt.mjs";
 import { publicAgentModelCatalog } from "./agent-model-config.mjs";
 import { MODEL_CONFIGS, normalizeFluxPostUpscaleInput } from "./model-config.mjs";
 import { IMAGE_UPSCALE_DEFAULT_WORKFLOW_KEY, imageUpscaleWorkflow } from "./image-upscale-workflow.mjs";
@@ -35,6 +33,10 @@ import { isLightingReference } from "../public/refined-flux-reference.js";
 import { panoramaArchiveSnapshot, restorePanoramaArchiveSnapshot, verifyPanoramaArchive } from "./beta-panorama-archive-contract.mjs";
 import { BETA_SCENE_CAST_LABEL, sceneCastArchiveReferences, sceneCastArchiveSnapshot, sceneCastGeneratedFields,
   verifyRecoveredSceneCastInputs, verifySceneCastArchive } from "./beta-scene-cast-archive.mjs";
+import { BETA_FURNITURE_SHOWCASE_LABEL, furnitureShowcaseArchiveSnapshot, furnitureShowcaseSceneParameters,
+  verifyFurnitureShowcaseArchive } from "./beta-furniture-showcase-archive.mjs";
+
+export { betaResultCostUsd, betaResultVersion, captureBetaGenerationArchive } from "./beta-generation-receipt.mjs";
 
 async function archiveReferenceImages(input, featureMode = input?.featureMode, resolveLighting = resolveRefinedLightingInput) {
   if (featureMode === "sceneCast") return sceneCastArchiveReferences(input);
@@ -91,6 +93,7 @@ const FEATURE_LABELS = Object.freeze({
   effectBeautification: "效果图美化",
   panoramaEnhancement: "全景图美化",
   sceneCast: BETA_SCENE_CAST_LABEL,
+  furnitureShowcase: BETA_FURNITURE_SHOWCASE_LABEL,
   emptyRoom: "空房设计",
   roomRenovation: "旧房改造",
   free: "自由生图",
@@ -132,6 +135,7 @@ export function betaFeatureLabel(featureMode) {
 export function betaSceneParameters(input = {}) {
   return compactObject({
     ...housePlanArchiveSnapshot(input),
+    ...furnitureShowcaseSceneParameters(input),
     camera: input.featureMode === "floorPlanCamera" ? input.camera : undefined,
     cameraPose: input.featureMode === "imageMultiAngle" ? input.cameraPose : undefined,
     featureMode: input.featureMode,
@@ -160,6 +164,7 @@ export function betaConfigSnapshot(input = {}) {
     ...floorPlanCameraArchiveSnapshot(input),
     ...multiAngleArchiveSnapshot(input),
     ...sceneCastArchiveSnapshot(input),
+    ...furnitureShowcaseArchiveSnapshot(input),
     emptyRoomPromptAgentVersion: input.emptyRoomPromptAgentVersion,
     emptyRoomSmartDefaultVersion: input.emptyRoomSmartDefaultVersion,
     roomRenovationPromptAgentVersion: input.roomRenovationPromptAgentVersion,
@@ -230,69 +235,6 @@ function verifyRoomRenovationArchive(fields, snapshot) {
   }
 }
 
-export function betaResultVersion(result = {}) {
-  const workflowVersion = result.upstream?.metadata?.workflowVersion || result.workflow?.version;
-  const workflowKey = result.upstream?.metadata?.workflowId || result.workflow?.key;
-  const atmospherePrompt = result.atmospherePrompt || result.workflow?.atmospherePrompt;
-  const lighting = result.refinedLighting || result.workflow?.refinedLighting;
-  const panoramaLighting = result.panoramaLighting || result.workflow?.panoramaLighting || result.request?.panoramaLighting;
-  const beautificationLighting = result.effectBeautificationLighting || result.workflow?.effectBeautificationLighting || result.request?.effectBeautificationLighting;
-  const metadata = result.upstream?.metadata || result.workflow || {};
-  const postUpscale = metadata.postUpscale;
-  const postUpscaleKey = postUpscale?.workflowId || metadata.upscaleWorkflowKey;
-  const postUpscaleVersion = postUpscale?.workflowVersion || metadata.upscaleWorkflowVersion;
-  const values = [
-    workflowKey && workflowVersion ? `${workflowKey}@${workflowVersion}` : null,
-    postUpscaleKey && postUpscaleVersion ? `${postUpscaleKey}@${postUpscaleVersion}` : null,
-    result.prompt?.code && result.prompt?.version
-      ? `${result.prompt.code}@v${result.prompt.version}`
-      : null,
-    atmospherePrompt?.code && atmospherePrompt?.version
-      ? `${atmospherePrompt.code}@v${atmospherePrompt.version}`
-      : null,
-    result.promptAgent?.version ? `Prompt Agent v${result.promptAgent.version}` : null,
-    result.style?.code && result.style?.version
-      ? `${result.style.code}@v${result.style.version}`
-      : null,
-    ...[lighting?.rule, lighting?.preset].map(asset => asset?.code && asset?.version ? `${asset.code}@v${asset.version}` : null),
-    panoramaLighting?.preset?.code && panoramaLighting.preset.version
-      ? `${panoramaLighting.preset.code}@v${panoramaLighting.preset.version}` : null,
-    beautificationLighting?.preset?.code && beautificationLighting.preset.version
-      ? `${beautificationLighting.preset.code}@v${beautificationLighting.preset.version}` : null,
-    lighting?.mode === "preset" && isLightingReference(lighting) ? lighting.execution : null,
-  ].filter(Boolean);
-  return [...new Set(values)].join(" · ");
-}
-
-export function betaResultCostUsd(result = {}) {
-  const raw = result.upstream?.metadata?.costUsd
-      ?? result.upstream?.metadata?.usageCost?.costUsd
-      ?? result.upstream?.usageCost?.costUsd;
-  if (raw == null || raw === "") return null;
-  const value = Number(raw);
-  return Number.isFinite(value) && value >= 0 ? value : null;
-}
-
-// 仅供 Beta 服务端归档消费，不写旧表，也不进入浏览器任务快照。
-export function captureBetaGenerationArchive(input) {
-  const fields = buildRecordFields(input);
-  return {
-    generationId: null,
-    status: "skipped",
-    archiveFields: { ...compactObject({
-      "场景标签": [fields["空间类型"], fields["其他空间类型"]].filter(Boolean),
-      "最终 Prompt": fields["最终 Prompt"],
-      "设计方式": fields["设计方式"],
-      "风格选择": fields["风格选择"],
-      "家具选择": fields["家具选择"],
-      "Prompt融合": fields["Prompt融合"],
-      "Agent 编码": fields["Agent 编码"],
-      "Agent 版本": fields["Agent 版本"],
-      "生成参数": fields["生成参数"],
-    }), ...(input.workflow?.feature === "image-upscale" ? { "最终 Prompt": "" } : {}) },
-  };
-}
-
 function promptModelLabel(value, featureMode) {
   if (value == null || value === "") return null;
   if (typeof value !== "string") throw betaBaseContractError("Beta Prompt融合必须是单个模型标签");
@@ -306,7 +248,7 @@ function promptModelLabel(value, featureMode) {
 
 export function buildBetaRunFields({ batchId, featureMode, item, testTime }) {
   const attempt = Number(item.attempt || 1);
-  const input = ["floorPlanCamera", "imageMultiAngle", "imageUpscale", "panoramaEnhancement", "sceneCast", "textureEnhancement"].includes(featureMode)
+  const input = ["floorPlanCamera", "imageMultiAngle", "imageUpscale", "panoramaEnhancement", "sceneCast", "furnitureShowcase", "textureEnhancement"].includes(featureMode)
     ? { ...item.input, featureMode } : item.input;
   const modelLabel = betaRunModelLabel(item, featureMode);
   return {
@@ -436,7 +378,7 @@ export function createBetaBaseStore({
   return {
     verifySchema({ featureMode } = {}) {
       const featureLabels = Object.entries(FEATURE_LABELS)
-        .filter(([mode]) => !["floorPlanCamera", "imageMultiAngle", "sceneCast"].includes(mode) || mode === featureMode).map(([, label]) => label);
+        .filter(([mode]) => !["floorPlanCamera", "imageMultiAngle", "sceneCast", "furnitureShowcase"].includes(mode) || mode === featureMode).map(([, label]) => label);
       return verifyBetaBaseSchema({ config, featureLabels, featureMode, run });
     },
     config: {
@@ -461,6 +403,8 @@ export function createBetaBaseStore({
         || item.input?.styleReferenceImages?.length)) throw betaBaseContractError("AI超分归档需要唯一原图且不使用风格参考图");
       if (featureMode === "imageMultiAngle" && (item.input?.referenceImages?.length !== 1
         || item.input?.styleReferenceImages?.length)) throw betaBaseContractError("多角度归档需要唯一原图且不使用风格参考图");
+      if (featureMode === "furnitureShowcase" && (item.input?.referenceImages?.length !== 1
+        || item.input?.styleReferenceImages?.length)) throw betaBaseContractError("家具宣传图归档需要唯一商品原图");
       const styleReferences = await archiveReferenceImages(item.input, featureMode, resolveLighting);
       const fields = buildBetaRunFields({ batchId, featureMode, item, testTime });
       const recordId = await createRecord(
@@ -501,7 +445,7 @@ export function createBetaBaseStore({
           styleFiles.files,
           directory,
         );
-        if (item.usesSampleImage || ["floorPlanCamera", "housePlanLayout", "roomRenovation", "styleTransfer", "imageMultiAngle", "imageOutpaint", "imageUpscale", "panoramaEnhancement", "sceneCast", "textureEnhancement"].includes(featureMode)
+        if (item.usesSampleImage || ["floorPlanCamera", "housePlanLayout", "roomRenovation", "styleTransfer", "imageMultiAngle", "imageOutpaint", "imageUpscale", "panoramaEnhancement", "sceneCast", "furnitureShowcase", "textureEnhancement"].includes(featureMode)
           || featureMode === "refinedModel" && hasRefinedLightingInput(item.input)) {
           inputAttachments = { "输入图": inputFiles.sizes, "风格参考图": styleFiles.sizes };
         }
@@ -517,6 +461,7 @@ export function createBetaBaseStore({
       const frozen = runArchive?.fields;
       const cameraSnapshot = frozen?.["功能"] === BETA_FLOOR_PLAN_CAMERA_LABEL ? JSON.parse(frozen["配置快照"]) : null;
       const sceneCastSnapshot = frozen?.["功能"] === BETA_SCENE_CAST_LABEL ? JSON.parse(frozen["配置快照"]) : null;
+      const furnitureSnapshot = frozen?.["功能"] === BETA_FURNITURE_SHOWCASE_LABEL ? JSON.parse(frozen["配置快照"]) : null;
       const costUsd = betaResultCostUsd(result);
       const completionFields = {
         "状态": "成功",
@@ -532,15 +477,19 @@ export function createBetaBaseStore({
       try {
         const image = result.images?.[0];
         if (!image?.url) throw new Error("批量跑图没有可归档的结果图");
-        const format = result.request?.outputFormat || result.upstream?.outputFormat || "png";
-        const file = `result.${extensionForImageFormat(format) || "png"}`;
         resultBytes = await loadImageBytes(image.url);
+        const { width, height, type } = readImageHeader(resultBytes) || {};
+        if (!type) throw betaBaseContractError("无法读取生成结果的真实尺寸和格式");
+        const file = `result.${extensionForImageFormat(type.slice("image/".length))}`;
         const archiveFields = sceneCastSnapshot ? sceneCastGeneratedFields(result) : result.sync?.archiveFields;
         generatedFields = {
           ...archiveFields,
-          "Prompt融合": promptModelLabel(archiveFields?.["Prompt融合"], cameraSnapshot ? "floorPlanCamera" : undefined),
-          "尺寸": actualImageSize(resultBytes),
+          "Prompt融合": promptModelLabel(archiveFields?.["Prompt融合"],
+            furnitureSnapshot ? "furnitureShowcase" : cameraSnapshot ? "floorPlanCamera" : undefined),
+          "尺寸": `${width}x${height}`,
         };
+        if (archiveFields?.["生成参数"]) generatedFields["生成参数"] = JSON.stringify({
+          ...JSON.parse(archiveFields["生成参数"]), actualOutputFormat: type.slice("image/".length) });
         if (cameraSnapshot) {
           if (result.images.length !== 1) throw betaBaseContractError("平面图机位结果必须是唯一图片");
           verifyFloorPlanCameraArchive(generatedFields, cameraSnapshot, { imageBytes: resultBytes, completion: completionFields });
@@ -559,6 +508,12 @@ export function createBetaBaseStore({
           const { "状态": _status, "错误信息": _error, ...receipt } = completionFields;
           Object.assign(generatedFields, receipt);
           verifySceneCastArchive(generatedFields, sceneCastSnapshot, resultBytes);
+        }
+        if (furnitureSnapshot) {
+          if (result.images.length !== 1) throw betaBaseContractError("家具宣传图每个 Run 必须有唯一成片");
+          const { "状态": _status, "错误信息": _error, ...receipt } = completionFields;
+          Object.assign(generatedFields, receipt);
+          verifyFurnitureShowcaseArchive(generatedFields, furnitureSnapshot, resultBytes);
         }
         if (frozen) verifyFluxPostUpscaleArchive(generatedFields, JSON.parse(frozen["配置快照"]));
         if (frozen?.["功能"] === "户型平面布局") verifyHousePlanArchive(generatedFields, JSON.parse(frozen["配置快照"]), resultBytes);
@@ -770,6 +725,14 @@ export function createBetaBaseStore({
         if (featureMode === "sceneCast") {
           const actual = verifySceneCastArchive(fields, JSON.parse(frozen["配置快照"]), bytes);
           await verifyRecoveredSceneCastInputs(run, config, candidate.recordId, fields, actual, directory);
+        }
+        if (featureMode === "furnitureShowcase") {
+          const actual = verifyFurnitureShowcaseArchive(fields, JSON.parse(frozen["配置快照"]), bytes);
+          const [input] = fields["输入图"];
+          const sourceBytes = await downloadBetaAttachment(run, config, candidate.recordId, input.file_token, "input-image", directory);
+          if (sourceBytes.length !== Number(input.size) || createHash("sha256").update(sourceBytes).digest("hex") !== actual.originalSha256) {
+            throw betaBaseContractError("已有家具商品原图的附件与回执不一致");
+          }
         }
       } finally { await rm(directory, { force: true, recursive: true }); }
       const completion = { "状态": "成功", "错误信息": "" };

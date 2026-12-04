@@ -1,9 +1,11 @@
 /**
- * [INPUT]: 依赖 DOM/Popover、指针能力、选项目录与展示函数、多选业务规则及菜单方向设置
- * [OUTPUT]: bindChoiceSelect / filterChoiceCatalog / stabilizePointerFocus，统一单选列表与复选对话浮层，公开选择顺序，支持模态内挂载、菜单定位和宽度配置
+ * [INPUT]: 依赖 DOM/Popover、指针能力、选项目录与展示函数、多选业务规则、出图模型短名及菜单方向设置
+ * [OUTPUT]: bindChoiceSelect / filterChoiceCatalog / stabilizePointerFocus，统一单选与复选浮层，触发器可用 compactLabel 或出图模型短名，菜单、搜索及无障碍名称保留全名
  * [POS]: public 共享下拉组件库唯一渲染器；custom-select 适配原生表单，model-multi-select 注入模型规则
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+import { outputModelName } from "./output-model-name.js";
+
 const PANEL_MAX_HEIGHT = 330;
 const VIEWPORT_GUTTER = 12;
 const PANEL_GAP = 4;
@@ -38,7 +40,8 @@ export function filterChoiceCatalog(catalog, query = "") {
 export function bindChoiceSelect({ container, onChange, onMessage = () => {},
   presentOption = (model) => ({ label: model.label, selectable: true }), multiple = false,
   label = "选择选项", placeholder = "请选择", searchPlaceholder = "搜索选项名称",
-  searchable = true, placement = "auto", toggleSelection, toggleAll }) {
+  searchable = true, placement = "auto", toggleSelection, toggleAll,
+  outputModel = Boolean(container.closest?.('[data-output-parameter="model"]')) }) {
   const doc = container.ownerDocument || document;
   const win = doc.defaultView || window;
   const menuIsDialog = searchable || multiple;
@@ -93,6 +96,12 @@ export function bindChoiceSelect({ container, onChange, onMessage = () => {},
   const trigger = element("button", "model-picker-trigger custom-select-trigger");
   trigger.type = "button";
   const primary = element("span", "model-picker-primary");
+  const modelFamily = outputModel ? element("span", "model-picker-model-family") : null;
+  const modelName = outputModel ? element("span", "model-picker-model-name") : null;
+  if (outputModel) {
+    trigger.dataset.outputModelTrigger = "";
+    primary.append(modelFamily, modelName);
+  }
   const extra = multiple ? element("span", "model-picker-extra") : null;
   if (sideChoice) {
     trigger.dataset.choiceSide = "";
@@ -340,9 +349,19 @@ export function bindChoiceSelect({ container, onChange, onMessage = () => {},
     empty.hidden = matched.length > 0;
     if (count > 0 && !adjustable) container.dataset.choiceFixed = "";
     else delete container.dataset.choiceFixed;
-    const selectedLabels = selectedKeys.map((key) => catalog.find((model) => model.key === key))
-      .filter(Boolean).map((model) => presentOption(model).label || model.label);
-    primary.textContent = selectedLabels[0] || placeholder;
+    const selectedOptions = selectedKeys.map((key) => catalog.find((model) => model.key === key))
+      .filter(Boolean).map((model) => {
+        const { label, compactLabel } = presentOption(model);
+        return { label: label || model.label, compactLabel };
+      });
+    const selectedLabels = selectedOptions.map(({ label }) => label);
+    const selectedLabel = selectedOptions[0]?.compactLabel || selectedLabels[0] || placeholder;
+    if (outputModel) {
+      const { family, name } = outputModelName(selectedLabel);
+      modelFamily.hidden = !family;
+      modelFamily.textContent = family;
+      modelName.textContent = name;
+    } else primary.textContent = selectedLabel;
     if (extra) { extra.textContent = count > 1 ? `+${count - 1}` : ""; extra.hidden = count < 2; }
     trigger.title = selectedLabels.join("、");
     trigger.setAttribute("aria-label", multiple

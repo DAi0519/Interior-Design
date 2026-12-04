@@ -1,11 +1,11 @@
 /**
  * [INPUT]: 依赖首页对话工具槽、原生画布预览、共用结果区与原功能参数
- * [OUTPUT]: 原生编辑挂入共享画布，复用底栏和参数入口，将二次编辑参考图缩略图归到输入区上方
+ * [OUTPUT]: 原生编辑挂入共享画布，复用底栏和参数入口；二次编辑挂载参考图与当前提示词或标注输入
  * [POS]: public 的同页面对话工具挂载层，业务执行继续由原工作区控制器管理
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-import { bindEmbeddedWorkspaceQuickParameters } from "./workspace-quick-parameters.js?v=6";
+import { bindEmbeddedWorkspaceQuickParameters } from "./workspace-quick-parameters.js?v=22";
 
 const tools = {
   imageOutpaint: "imageOutpaintSection",
@@ -28,6 +28,7 @@ export function bindHomeNativeTools(homeRoot, { canvas, transcript }) {
   let clearQuickSettings;
   let settingsObserver;
   let promptField;
+  let markPromptHost;
   let promptRows;
   let restoreReferenceLabel;
 
@@ -50,6 +51,7 @@ export function bindHomeNativeTools(homeRoot, { canvas, transcript }) {
       promptField.placeholder = promptField.dataset.workspacePlaceholder || promptField.placeholder;
       promptField = null;
     }
+    markPromptHost = null;
     restoreReferenceLabel?.();
     restoreReferenceLabel = null;
     if (activeMode === "styleDna") {
@@ -83,6 +85,7 @@ export function bindHomeNativeTools(homeRoot, { canvas, transcript }) {
     if (mode === "imageMaskFill") {
       const promptBlock = featureSettings.querySelector(".mask-fill-prompt-block");
       promptField = promptBlock.querySelector("textarea");
+      markPromptHost = promptBlock.querySelector("[data-mask-mark-composer]");
       promptRows = promptField.rows;
       promptField.rows = 2;
       promptField.placeholder = promptField.dataset.homePlaceholder || "描述要编辑的内容…";
@@ -122,5 +125,8 @@ export function bindHomeNativeTools(homeRoot, { canvas, transcript }) {
     return true;
   }
 
-  return { supports: mode => Object.hasOwn(tools, mode), mount, unmount, active: () => activeMode, textField: () => promptField };
+  return {
+    supports: mode => Object.hasOwn(tools, mode), mount, unmount, active: () => activeMode,
+    textField: () => markPromptHost && !markPromptHost.hidden ? markPromptHost.querySelector(".image-mark-edit-input") : promptField,
+  };
 }

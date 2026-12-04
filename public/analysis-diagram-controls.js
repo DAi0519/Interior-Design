@@ -5,7 +5,7 @@
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-import { bindChoiceSelect } from "./choice-select.js?v=3";
+import { bindChoiceSelect } from "./choice-select.js?v=6";
 import {
   analysisTemplateParameterFields,
   analysisTemplateReferenceCount,

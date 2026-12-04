@@ -86,7 +86,7 @@ test("Qwen 2511 以原词和单张标注图生成 1280×720，返回同次产物
   assert.equal(result.metadata.promptId, promptId);
   assert.equal(result.metadata.workflowVersion, FLOOR_PLAN_CAMERA_QWEN.workflowVersion);
   assert.equal(result.metadata.referenceImageCount, 1);
-  assert.deepEqual(result.images, [{ url: `data:image/png;base64,${output.toString("base64")}` }]);
+  assert.deepEqual(result.images, [{ url: `data:image/png;base64,${output.toString("base64")}`, type: "image/png", width: 1280, height: 720 }]);
 });
 
 test("错误画幅、多参考及未装权重在提交前阻断", async () => {
