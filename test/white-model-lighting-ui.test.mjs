@@ -160,15 +160,18 @@ test("改变光影使提示词复用身份失效，已组装任务与失败重�
 });
 
 test("主工作台风格后挂载白模光影，刷新/复用/重试共用门禁且Beta不新增控件", async () => {
-  const [html, app, beta] = await Promise.all(["index.html", "app.js", "beta.html"].map(file => readFile(new URL(`../public/${file}`, import.meta.url), "utf8")));
+  const [html, app, beta, draft] = await Promise.all(["index.html", "app.js", "beta.html", "workbench-generation-draft.js"]
+    .map(file => readFile(new URL(`../public/${file}`, import.meta.url), "utf8")));
   assert.ok(html.indexOf('id="styleSection"') < html.indexOf('id="whiteModelLightingSection"'));
   assert.ok(html.indexOf('id="whiteModelLightingSection"') < html.indexOf('id="promptAgentSection"'));
   assert.match(app, /whiteModelLighting\.setVisible\(isWhiteModel\)/);
   assert.match(app, /whiteModelLighting\.setCapabilities\(catalogBody\.generationFeatureCapabilities\)/);
   assert.match(app, /onRefinedLighting\(config\)[^\n]*whiteModelLighting\.setLightingConfig\(config\)/);
-  assert.match(app, /state\.featureMode === "whiteModel" \? whiteModelLighting\.value\(\) : null/);
+  assert.match(app, /getPromptIdentity: \(\) => workbenchPromptIdentity\(draftContext\(\)\)/);
+  assert.match(draft, /state\.featureMode === "whiteModel" \? whiteModelLighting\.value\(\) : null/);
   assert.match(app, /state\.featureMode === "whiteModel" \? whiteModelLighting\.validation\(\)/);
-  assert.match(app, /retryButton\.addEventListener\("click", \(\) => generate\(\)\)/);
+  assert.match(app, /retryButton\.addEventListener\("click", \(\) => void generationDraft\.retry\(generationTasks\.task, generate\)\)/);
+  assert.match(draft, /if \(mode !== "imageMaskFill"\) return submit\(\)/);
   assert.doesNotMatch(beta, /whiteModelLightingSection/);
   assert.ok(app.split("\n").length <= 800);
 });

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享侧栏的折叠状态、生图测试和批量任务目录、搜索弹窗及共享视觉令牌
- * [OUTPUT]: 提供复用侧栏内距的功能目录和查找入口、视口居中的查找弹窗与可滚动结果、当前功能反色、触屏命中区及已选文字焦点
+ * [OUTPUT]: 提供复用侧栏内距的功能目录和查找入口、跨页统一的查找文字与分类标题行高、视口居中的查找弹窗与可滚动结果、当前功能反色、触屏命中区及已选文字焦点
  * [POS]: public 的共享分组目录与搜索样式
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -83,6 +83,11 @@
   display: flex;
   font-size: 12px;
   gap: 6px;
+}
+
+.product-sidebar-search .feature-catalog-trigger,
+#featureModeList [data-feature-group-toggle] {
+  line-height: normal;
 }
 
 .feature-catalog-trigger {

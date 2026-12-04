@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖共享自由设计正文校验/用户原文前置、白模/空房/旧房/风格转换的独立飞书Agent、白模可选纯词光影、房型/家具、Style DNA、主图/风格图、Flux负向Prompt、双Provider、批次/提示词缓存及可注入的模型客户端
- * [OUTPUT]: 对外提供用户要求前置的设计Agent输入/最终Prompt与同文归档；空房/旧房接受自由JSON或纯文本，白模/风格转换保持字段校验及独立System Prompt，成功结果含实际送模提示词
+ * [INPUT]: 依赖共享自由设计正文校验/用户原文前置、白模/空房/旧房/风格转换的独立飞书Agent、空房画板标注导引、白模可选纯词光影、房型/家具、Style DNA、主图/风格图、Flux负向Prompt、双Provider、批次/提示词缓存及可注入的模型客户端
+ * [OUTPUT]: 对外提供用户要求前置的设计Agent输入/最终Prompt与同文归档；空房画板按模型能力传递图文标注，空房/旧房接受自由JSON或纯文本，白模/风格转换保持字段校验及独立System Prompt，成功结果含实际送模提示词
  * [POS]: src 的设计模型渲染应用服务，在 Prompt 阶段按功能与模式选择稳定 Agent，再统一复用最终出图、画幅和归档链路
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -9,6 +9,13 @@ import { createHash } from "node:crypto";
 import { normalizeDesignPromptOutput as normalizeRoomDesignPromptOutput, prependDesignUserRequirements } from "./design-prompt-output.mjs";
 
 import { agentModelOrThrow } from "./agent-model-config.mjs";
+import {
+  appendEmptyRoomAnnotationInstructions,
+  EMPTY_ROOM_ANNOTATION_VERSION,
+  emptyRoomAnnotationAgentInstructions,
+  normalizeEmptyRoomAnnotations,
+  prepareEmptyRoomAnnotationGuide,
+} from "./empty-room-annotations.mjs";
 import { furniturePromptInput, normalizeFurnitureSelection } from "./empty-room-furniture.mjs";
 import {
   EMPTY_ROOM_TYPE_DETAIL_MAX_LENGTH,
@@ -292,6 +299,8 @@ export function normalizeStyleTransferSelection(input, { styleReferenceCount = n
 
 function promptResultCacheKey({
   agent,
+  annotationGuide,
+  annotations,
   designScenario,
   featureMode,
   furnitureSelection,
@@ -330,6 +339,7 @@ function promptResultCacheKey({
     styleReference?.width,
     styleReference?.height,
     ...(whiteModelLighting?.promptSha256 ? [JSON.stringify(whiteModelLighting)] : []),
+    ...(annotationGuide ? [EMPTY_ROOM_ANNOTATION_VERSION, annotationGuide.sha256, JSON.stringify(annotations)] : []),
   ];
   for (const part of parts) {
     hash.update(String(part ?? ""));
@@ -367,6 +377,7 @@ export async function executeWhiteModelWorkflow(
   if (designScenario !== undefined && (!emptyRoom || designScenario !== ROOM_RENOVATION_SCENARIO)) {
     throw workflowError("旧房提示词场景仅支持空房设计的 room-renovation");
   }
+  const annotations = normalizeEmptyRoomAnnotations(input, featureMode);
   const styleTransfer = featureMode === STYLE_TRANSFER_FEATURE_MODE;
   const roomType = emptyRoom ? normalizeEmptyRoomType(input.roomType) : null;
   if (emptyRoom && !String(input.roomType || "").trim()) {
@@ -417,6 +428,20 @@ export async function executeWhiteModelWorkflow(
   if (emptyRoom && !smartDefault && styleReferences.length > 0) {
     throw workflowError("空房平台风格模式不接收风格参考图，请改用智能默认");
   }
+  const annotationGuide = await prepareEmptyRoomAnnotationGuide(sourceImages[0], annotations);
+  const hasStyleReference = styleReferences.length > 0;
+  const imageModel = publicModelCatalog().find(entry => entry.key === String(input.modelKey || ""));
+  const annotationGuideReceipt = annotationGuide && {
+    version: EMPTY_ROOM_ANNOTATION_VERSION,
+    width: annotationGuide.width,
+    height: annotationGuide.height,
+    sha256: annotationGuide.sha256,
+    usedForImageGeneration: imageModel?.provider === "oneapi" && imageModel.maxReferenceImages >= 2,
+  };
+  const agentImages = annotationGuide
+    ? hasStyleReference ? [annotationGuide.imageUrl, styleReferences[0].imageUrl]
+      : [annotationGuide.agentSourceUrl, annotationGuide.imageUrl]
+    : [sourceImages[0].imageUrl, ...styleReferences.map(image => image.imageUrl)];
   const lighting = await resolveWhiteModelLightingInput({ ...input, featureMode }, {
     ...(loadLightingAssets ? { loadAssets: loadLightingAssets } : {}),
   });
@@ -487,20 +512,9 @@ export async function executeWhiteModelWorkflow(
   let promptGenerated = false;
   const generateFinalPrompt = async () => {
     promptGenerated = true;
-    const promptResult = await client.generatePrompt({
-      ...(styleReferences.length > 0
-        ? {
-            imageUrls: [
-              sourceImages[0].imageUrl,
-              styleReferences[0].imageUrl,
-            ],
-          }
-        : { imageUrl: sourceImages[0].imageUrl }),
-      model: promptModel.id,
-      systemPrompt: agent.systemPrompt,
-      userPrompt: styleTransfer
+    const userPrompt = styleTransfer
         ? buildStyleTransferPromptAgentInput({
-            hasStyleReference: styleReferences.length > 0,
+            hasStyleReference,
             renderMode,
             styleDna: style?.styleDna,
             userRequirements,
@@ -508,7 +522,7 @@ export async function executeWhiteModelWorkflow(
         : designScenario
           ? buildRoomRenovationPromptAgentInput({
               furnitureSelection,
-              hasStyleReference: styleReferences.length > 0,
+              hasStyleReference,
               roomType,
               roomTypeDetail,
               smartDefault,
@@ -519,7 +533,7 @@ export async function executeWhiteModelWorkflow(
         ? smartDefault
           ? buildEmptyRoomSmartDefaultPromptAgentInput({
               furnitureSelection,
-              hasStyleReference: styleReferences.length > 0,
+              hasStyleReference,
               roomType,
               roomTypeDetail,
               userRequirements,
@@ -533,16 +547,23 @@ export async function executeWhiteModelWorkflow(
             })
         : smartDefault
           ? buildSmartDefaultPromptAgentInput({
-              hasStyleReference: styleReferences.length > 0,
+              hasStyleReference,
               lightingPrompt: lighting.prompt,
               userRequirements,
             })
           : buildPromptAgentInput({
-              hasStyleReference: styleReferences.length > 0,
+              hasStyleReference,
               lightingPrompt: lighting.prompt,
               styleDna: style.styleDna,
               userRequirements,
-            }),
+            });
+    const promptResult = await client.generatePrompt({
+      ...(agentImages.length > 1 ? { imageUrls: agentImages } : { imageUrl: agentImages[0] }),
+      model: promptModel.id,
+      systemPrompt: agent.systemPrompt,
+      userPrompt: annotationGuide
+        ? `${userPrompt}\n\n${emptyRoomAnnotationAgentInstructions(annotations, { hasStyleReference })}`
+        : userPrompt,
     });
     if (emptyRoom) return normalizeRoomDesignPromptOutput(promptResult.text);
     return JSON.stringify(parsePromptAgentOutput(promptResult.text, {
@@ -553,6 +574,8 @@ export async function executeWhiteModelWorkflow(
     ? await promptResultCache.get(
         promptResultCacheKey({
           agent,
+          annotationGuide,
+          annotations,
           designScenario,
           featureMode,
           furnitureSelection,
@@ -571,20 +594,29 @@ export async function executeWhiteModelWorkflow(
       )
     : await generateFinalPrompt();
   // -------- 原文独立前置；保留 Agent 的自由正文或设计字段 --------
-  const finalPrompt = prependDesignUserRequirements(agentPrompt, userRequirements);
+  const finalPrompt = prependDesignUserRequirements(annotationGuideReceipt
+    ? appendEmptyRoomAnnotationInstructions(agentPrompt, annotations, annotationGuideReceipt)
+    : agentPrompt, userRequirements);
   const promptDurationMs = Date.now() - promptStartedAt;
   const promptReused = Boolean(promptResultCache && !promptGenerated);
   const generation = createGenerationRequest(
     {
       ...input,
       prompt: finalPrompt,
+      ...(annotationGuide ? { referenceImages: [
+        { name: sourceImages[0].fileName, dataUrl: annotationGuideReceipt.usedForImageGeneration
+          ? annotationGuide.agentSourceUrl : annotationGuide.sourceUrl },
+        ...(annotationGuideReceipt.usedForImageGeneration ? [
+          { name: annotationGuide.fileName, dataUrl: annotationGuide.imageUrl },
+        ] : []),
+      ] } : {}),
     },
     {
       compiledPrompt: emptyRoom || Boolean(userRequirements),
       preferSourceAspect: input.ratioMode !== "manual",
       sourceDimensions: {
-        height: sourceImages[0].height,
-        width: sourceImages[0].width,
+        height: annotationGuide?.sourceHeight ?? sourceImages[0].height,
+        width: annotationGuide?.sourceWidth ?? sourceImages[0].width,
       },
     },
   );
@@ -597,11 +629,11 @@ export async function executeWhiteModelWorkflow(
     provider: generation.provider,
     quality: result.quality ?? generation.preview.quality,
     transport: result.transport || "responses",
+    ...(annotationGuideReceipt ? { emptyRoomAnnotationGuide: annotationGuideReceipt } : {}),
   };
-  const imageModel = publicModelCatalog().find(
-    (entry) => entry.key === String(input.modelKey || ""),
-  );
-  const referenceImages = generation.request.images.map((image, index) => ({
+  const referenceImages = annotationGuide ? [sourceImages[0], annotationGuide].map(({ fileName, imageUrl, mimeType }) => ({
+    fileName, imageUrl, mimeType,
+  })) : generation.request.images.map((image, index) => ({
     fileName: generation.preview.referenceImages[index]?.fileName,
     imageUrl: image.image_url,
     mimeType: generation.preview.referenceImages[index]?.mimeType,
@@ -627,6 +659,7 @@ export async function executeWhiteModelWorkflow(
     ...(roomType ? { roomType } : {}),
     ...(roomTypeDetail ? { roomTypeDetail } : {}),
     ...(emptyRoom ? { furnitureSelection } : {}),
+    ...(annotationGuideReceipt ? { emptyRoomAnnotations: annotations, emptyRoomAnnotationGuide: annotationGuideReceipt } : {}),
     ...(designScenario ? { designScenario } : {}),
     selectionName: styleReference ? "参考图风格" : smartDefault ? "智能默认" : style.name,
     styleReferenceUsed: styleReferences.length > 0,
@@ -664,7 +697,7 @@ export async function executeWhiteModelWorkflow(
     images: result.images,
     promptAgent: {
       durationMs: promptDurationMs,
-      inputImageCount: 1 + styleReferences.length,
+      inputImageCount: agentImages.length,
       model: promptModel.id,
       name: agent.name,
       reused: promptReused,
@@ -674,6 +707,7 @@ export async function executeWhiteModelWorkflow(
     roomType,
     roomTypeDetail,
     ...(emptyRoom ? { furnitureSelection } : {}),
+    ...(annotationGuideReceipt ? { emptyRoomAnnotations: annotations } : {}),
     request: preview,
     style: style
       ? { code: style.code, name: style.name, version: style.version }

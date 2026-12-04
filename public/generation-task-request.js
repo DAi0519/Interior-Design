@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖统一生成输入、美化六档/模板逐项选择与Prompt版本、逐模型参数适配、精模光影/三方式多选与旧氛围兼容、各功能状态及后台批次元数据
- * [OUTPUT]: 对外提供美化/全景/精模多光影×模型独立展开与标签、美化逐项覆盖工作流/卡片/Prompt和精确总张数文案、精模逐模式版本及全景逐卡身份、单份共享图片载荷的后台请求
+ * [OUTPUT]: 对外提供美化/全景/精模多光影×模型独立展开与标签、美化逐项覆盖工作流/卡片/Prompt和精确总张数文案、精模逐模式版本及全景逐卡身份、单份共享图片和空房标注载荷的后台请求
  * [POS]: public 的生成任务请求组装层，介于页面状态与服务端任务契约之间
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -189,6 +189,7 @@ export function buildGenerationJobRequest({
       referenceImages: _referenceImages,
       styleReferenceImages: _styleReferenceImages,
       lightingReferenceImages: _lightingReferenceImages,
+      emptyRoomAnnotations: _emptyRoomAnnotations,
       ...input
     } = adapted;
     return { input, key: model.key, label: model.label };

@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖质感增强飞书Prompt版本、room-renovation 的空房模式判定、工作台已归一化的功能/模型/Prompt/图片/尺寸、精模预设提示词/上传参考及旧参数兼容、效果图氛围转换时段天气、美化六档与新增光影身份、全景美化与设计双模式状态
- * [OUTPUT]: 美化六档原样投影/新增光影固定low-natural且跨功能剥离；白模仅传自动null或单卡身份；光影转换/全景/精模独立光影投影；对外提供buildGenerationInput，质感固定词、旧房独立Agent版本与各功能参数隔离
- * [POS]: public 的生成输入领域映射层；分析图类型、表现风格和色板只随分析图任务提交
+ * [OUTPUT]: 空房标注仅随空房设计投影；美化六档原样投影/新增光影固定low-natural且跨功能剥离；白模仅传自动null或单卡身份；光影转换/全景/精模独立光影投影；对外提供buildGenerationInput，质感固定词、旧房独立Agent版本与各功能参数隔离
+ * [POS]: public 的生成输入领域映射层；飞书模板身份与变量只随分析图任务提交
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
@@ -24,6 +24,7 @@ export function buildGenerationInput({
   effectTime,
   effectWeather,
   emptyRoomFields,
+  emptyRoomAnnotations,
   featureMode,
   model,
   negativePrompt,
@@ -57,18 +58,14 @@ export function buildGenerationInput({
   return {
     featureMode: featureMode === "roomRenovation" ? "emptyRoom" : featureMode,
     ...(featureMode === "roomRenovation" ? { designScenario: "room-renovation" } : {}),
-    ...(featureMode === "analysisDiagram" ? {
-      analysisType: analysisDiagram?.analysisType,
-      analysisPaletteId: analysisDiagram?.analysisPaletteId,
-      analysisStyleId: analysisDiagram?.analysisStyleId,
-    } : {}),
+    ...(featureMode === "analysisDiagram" ? analysisDiagram : {}),
     modelKey: model?.key,
     negativePrompt: textureEnhancement || featureMode === "lightingTransfer" ? "" : String(negativePrompt || "").trim(),
     outputFormat: "png",
     prompt: featureMode === "lightingTransfer" ? String(prompt.lightingTransfer || "").trim() : featureMode === "refinedModel"
       ? prompt.refined
       : panoramaEnhancement ? String(prompt.panorama || "").trim()
-      : effectEnhancement || effectBeautificationRequest || textureEnhancement ? "" : prompt.free,
+      : effectEnhancement || effectBeautificationRequest || textureEnhancement || featureMode === "analysisDiagram" ? "" : prompt.free,
     quality: model?.qualityOptions.length ? quality || undefined : undefined,
     ratio,
     ratioMode,
@@ -92,6 +89,7 @@ export function buildGenerationInput({
     } : {}),
     renderMode: renderMode.mode,
     ...(emptyRoom ? emptyRoomFields : {}),
+    ...(featureMode === "emptyRoom" && emptyRoomAnnotations?.length ? { emptyRoomAnnotations } : {}),
     emptyRoomSmartDefaultVersion: emptyRoom && !renovation && renderMode.mode === "smart-default"
       ? renderMode.agentVersion || undefined
       : undefined,

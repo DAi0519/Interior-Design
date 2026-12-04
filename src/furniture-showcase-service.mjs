@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖商品原图或单张 GLB 取景与几何数据、摄影导演、场景目录、任务批处理和 OneAPI
- * [OUTPUT]: 提供全英文最终提示词、室内与景观布景、单图与数值透视、2K 能力、组合准入及逐图回执
+ * [INPUT]: 依赖商品原图或单张 GLB 取景、摄影导演、飞书场景提示词、共享模型尺寸矩阵、任务批处理和 OneAPI
+ * [OUTPUT]: 提供场景目录、分辨率与画幅能力、冻结的送模尺寸及带实际像素和模板身份的逐图回执
  * [POS]: src 的家具宣传图生成服务，同一商品与机位用于所有场景，各场景共用自身摄影方案，以图 1 保真
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -16,7 +16,7 @@ import { FURNITURE_ACTIVE_SCENES, FURNITURE_SCENES, FURNITURE_FALLBACK_SCENE, FU
   FURNITURE_LIGHTING } from "../public/furniture-showcase-config.js";
 
 export const FURNITURE_SHOWCASE_FEATURE = "furnitureShowcase";
-const WORKFLOW = Object.freeze({ key: "furniture-showcase", label: "家具宣传图", version: "2026-12-02.furniture-showcase.34" });
+const WORKFLOW = Object.freeze({ key: "furniture-showcase", label: "家具宣传图", version: "2026-12-04.furniture-showcase.49" });
 const IMAGE_POLICY = Object.freeze({ accept: REFERENCE_IMAGE_POLICY.accept,
   maxBytesPerImage: REFERENCE_IMAGE_POLICY.maxBytesPerImage, maxDimension: 4096, maxPixels: 16_777_216 });
 const IMAGE_MIME = Object.freeze({ png: "image/png", jpeg: "image/jpeg", webp: "image/webp" });
@@ -24,36 +24,37 @@ const MODEL_KEYS = Object.freeze(["banana21", "bananaPro", "banana2", "gptImage2
   "gptImage25Sunburst", "gptImage25Flare", "gptImage2", "seedream55", "seedream5Pro", "seedream5"]);
 const DEFAULT_MODEL_KEY = "seedream5Pro";
 const DEFAULT_MODEL_ORDER = [DEFAULT_MODEL_KEY, ...MODEL_KEYS.filter(key => key !== DEFAULT_MODEL_KEY)];
-const RESOLUTION = "2K";
+const DEFAULT_RESOLUTION = "2K";
+const RESOLUTIONS = Object.freeze(["512", "1K", "2K", "3K", "4K"]);
 const IMAGE_COUNTS = Object.freeze([1, 2, 3, 4]);
 const MAX_IMAGES_PER_TASK = 12;
-const MIN_OUTPUT_LONG_EDGE = 2048;
+const MIN_DEFAULT_OUTPUT_LONG_EDGE = 2048;
 const IMAGE_FIELDS = ["dataUrl", "name", "type", "size"];
 // cameraPose 仅供旧版照片请求通过校验，视角由输入照片决定。
 const INPUT_FIELDS = ["sourceImage", "sourceKind", "scene", "scenes", "resolvedScene", "view", "viewHeight", "front", "freeView", "cameraPose",
-  "composition", "detailTarget", "ratio", "lighting", "requirements", "modelKey", "modelKeys", "perspective", "directorModelKey", "imageCount"];
+  "composition", "detailTarget", "ratio", "resolution", "lighting", "requirements", "modelKey", "modelKeys", "perspective", "directorModelKey", "imageCount"];
 const SCENE_BRIEFS = Object.freeze({
-  indoor_life: "Show the planned furnishings and accessories in frame at their natural scale. Keep the featured furniture's silhouette and access clear. Project horizontal rug edges and vertical cabinet edges according to their respective directions.",
-  [FURNITURE_LANDSCAPE_OUTDOOR_SCENE]: "Keep the set within a step or two of the furniture. Arrange groups of plants and natural stones deliberately, with a restrained palette and one focal grouping behind and to the side. Short grass, moss or low ground cover can continue beneath and in front of the furniture. Keep the feet and their contact shadows visible. Any distant scenery should occupy a small, low-contrast part of the frame. Use natural ground, with no paving, buildings, platforms or runway structures.",
+  indoor_life: "在可入住的精装住宅中，围绕主商品组织一个主要生活区。主商品是沙发时，用尺度合适的低茶几与小沙发组成会客区，空间紧凑时用单椅代替小沙发。地毯和灯具围绕同一组家具安排，保持主商品轮廓清楚、背景简洁、通行空间充足。",
+  [FURNITURE_LANDSCAPE_OUTDOOR_SCENE]: "把布景集中在家具周围一两步的范围。用克制的配色布置成组植物和天然石块，在家具侧后方安排一处视觉重点。短草、苔藓或低矮地被可延伸到家具下方和前方，保持支脚和接触阴影清晰可见。远景占小面积，反差柔和。使用天然地面，避免铺装、建筑、平台和秀场设施。",
 });
 const SCENE_DIRECTIONS = Object.freeze({
-  minimal_studio: ["Use a muted seamless backdrop that blends into the supporting surface. Separate the silhouette through tonal contrast and leave deliberate negative space on one side.",
-    "Use one soft side light to define form and material, with gentle bounce to retain shadow texture and grounded contact shadows."],
-  indoor_life: [`${SCENE_BRIEFS.indoor_life} Choose a believable area suited to the furniture's use. Coordinate the room layout, textiles, lighting and accessories through a shared palette or recurring materials.`,
-    "Light the furniture and its background from a believable shared source. Describe how side light grazes a wall or fabric and fades farther into the room, revealing subtle texture and tonal variation."],
-  [FURNITURE_LANDSCAPE_OUTDOOR_SCENE]: [`${SCENE_BRIEFS[FURNITURE_LANDSCAPE_OUTDOOR_SCENE]} Frame a small part of the natural terrain like an outdoor fashion editorial. Balance broad ground cover against small areas of weathered stone or tufts of grass. Use the furniture contact points to set the ground plane. Show roots, rock bases, exposed upper surfaces and material transitions at the same camera pitch.`,
-    "Soften daylight with thin cloud or open shade. Let sky fill lift the grass and the shadow side of the furniture slightly. Keep smooth tonal transitions, visible material texture, and soft grounded contact shadows."],
-  sunlit_living_room: ["Place the furniture in a sitting area by a window with a few everyday objects.", "Warm daylight reaches the furniture and the adjacent floor."],
-  modern_apartment: ["Place the furniture in a city apartment corner, with simple wall and floor finishes and a few contemporary pieces that explain its use."],
-  wood_dining_room: ["Arrange a few wooden dining pieces around the furniture and leave enough room for people to move and sit comfortably."],
-  quiet_bedroom: ["Place the furniture in a quiet bedroom corner, with restrained textiles and a few useful bedside objects."],
-  study_corner: ["Create a reading or work area with a few books and everyday stationery. Keep the furniture silhouette clear."],
-  rooftop_terrace: ["Place the furniture on an open rooftop terrace. A low parapet and distant skyline convey elevation."],
-  garden_courtyard: ["Place the furniture in a planted outdoor sitting area. Use continuous ground and layered plants to show the depth of the garden courtyard."],
-  poolside: ["Set the furniture on a dry sitting area beside a pool, with a clear path along the water's edge."],
-  coastal_terrace: ["Place the furniture on a coastal terrace, with continuous ground nearby and open water visible in the distance."],
-  woodland_camp: ["Place the furniture on a level resting spot among the trees. Let trunks and ground cover give the background depth."],
-  covered_walkway: ["Place the furniture in a covered exterior passage. Continuous paving, columns and the open side define the space."],
+  minimal_studio: ["使用无缝白幕，背景自然过渡到承托面。让家具轮廓的视觉中心对齐画面中心，四周留白均衡。",
+    "用一束柔和侧光表现形体和材质，以少量反光保留暗部纹理，并让接触阴影贴地。"],
+  indoor_life: [`${SCENE_BRIEFS.indoor_life} 用一段连贯的墙面、窗帘或闭合柜面作为背景。相邻空间在画面边缘略有延伸，日常物件集中摆在一处。`,
+    "让家具和背景共享合理的光源。表现侧光擦过墙面或织物、向室内深处渐弱的过程，呈现细腻的纹理和明暗过渡。"],
+  [FURNITURE_LANDSCAPE_OUTDOOR_SCENE]: [`${SCENE_BRIEFS[FURNITURE_LANDSCAPE_OUTDOOR_SCENE]} 像拍摄户外时装大片一样取景，只展示小片自然地形。用成片地被与少量风化石块或草丛形成层次。根据家具落地点确定地面，呈现植物根部、石块底部、可见顶面与材质过渡。`,
+    "用薄云或开阔阴影柔化日光。让天空光略微提亮草地和家具暗面，保持平滑的明暗过渡、清楚的材质纹理和柔和的贴地接触影。"],
+  sunlit_living_room: ["把家具放在窗边休息区，布置少量日常用品。", "暖日光照到家具与周围地板。"],
+  modern_apartment: ["把家具放在城市公寓一角，用简洁的墙地饰面和少量当代家具说明其用途。"],
+  wood_dining_room: ["在主商品周围搭配少量木质餐厅家具，给人留出舒适的行走和坐卧空间。"],
+  quiet_bedroom: ["把家具放在安静的卧室一角，搭配克制的织物和少量实用的床边物品。"],
+  study_corner: ["布置阅读或工作区，摆放少量书籍和常用文具，保持家具轮廓清楚。"],
+  rooftop_terrace: ["把家具放在开阔的屋顶露台，用低女儿墙和远处天际线表现高度。"],
+  garden_courtyard: ["把家具放在绿植环绕的庭院休息区，用连续地面和有层次的植物表现纵深。"],
+  poolside: ["把家具放在泳池旁的干燥休息区，沿池边留出清晰的通道。"],
+  coastal_terrace: ["把家具放在海边露台，近处地面连续，远处能看到开阔水面。"],
+  woodland_camp: ["把家具放在树木间平整的休息处，用树干和地被植物表现背景纵深。"],
+  covered_walkway: ["把家具放在带顶的户外走廊，用连续铺地、立柱和开敞的一侧交代空间。"],
 });
 const normalizeSceneId = id => id === "natural_outdoors" || id === "semi_outdoor" ? FURNITURE_LANDSCAPE_OUTDOOR_SCENE : id;
 const SCENE_BY_ID = new Map(FURNITURE_SCENES.map(scene => {
@@ -68,34 +69,56 @@ const sha256 = value => createHash("sha256").update(value).digest("hex");
 const hasModel = (catalog, id) => Array.isArray(catalog) && catalog.some(entry => (entry?.id || entry?.name) === id);
 const dataUrl = (bytes, mimeType = "image/png") => `data:${mimeType};base64,${bytes.toString("base64")}`;
 const modelMethod = key => key.startsWith("gptImage") ? "editImageAsync" : "generateImage";
-const supportedRatios = model => FURNITURE_RATIOS.filter(ratio => model.sizes[ratio]?.[RESOLUTION]);
+const imageDimensions = size => size.split("x").map(Number);
 
-function defaultGenerationModelKey(ratio, catalog) {
+function furnitureSize(modelKey, ratio, resolution) {
+  const size = MODEL_CONFIGS[modelKey].sizes[ratio]?.[resolution];
+  if (!size || !withinAspect(...imageDimensions(size), ratio)) return null;
+  // -------- 同一图生图接口的 Banana 2 / 2:1 实测降档，仅保留 1440×720 --------
+  if (modelKey === "banana2" && ratio === "2:1" && resolution !== "1K") return null;
+  return size;
+}
+
+function defaultGenerationModelKey(ratio, resolution, catalog) {
   return DEFAULT_MODEL_ORDER.find(key => {
     const model = MODEL_CONFIGS[key];
-    return model.sizes[ratio]?.[RESOLUTION] && hasModel(catalog, model.id);
+    return furnitureSize(key, ratio, resolution) && hasModel(catalog, model.id);
   }) ?? null;
 }
 
-export async function readFurnitureShowcaseConfig({ getOneApiModels, getDirectorPrompt }) {
+export async function readFurnitureShowcaseConfig({ getOneApiModels, getDirectorPrompt, getSceneTemplates }) {
+  const templatesResult = getSceneTemplates
+    ? Promise.resolve().then(() => getSceneTemplates({ forceRefresh: true })).catch(() => null)
+    : null;
   let catalog = [], catalogError = false;
   try { catalog = await getOneApiModels(); }
   catch { catalogError = true; }
   const models = MODEL_KEYS.map(key => {
     const model = MODEL_CONFIGS[key];
-    return { key, id: model.id, label: model.label, available: hasModel(catalog, model.id), ratios: supportedRatios(model) };
+    const ratiosByResolution = Object.fromEntries(RESOLUTIONS.map(resolution =>
+      [resolution, FURNITURE_RATIOS.filter(ratio => furnitureSize(key, ratio, resolution))]));
+    return { key, id: model.id, label: model.label, available: hasModel(catalog, model.id),
+      ratios: ratiosByResolution[DEFAULT_RESOLUTION], ratiosByResolution };
   });
-  const defaultModelByRatio = Object.fromEntries(FURNITURE_RATIOS.map(ratio => [
-    ratio, defaultGenerationModelKey(ratio, catalog),
-  ]));
+  const defaultModelByResolution = Object.fromEntries(RESOLUTIONS.map(resolution => [resolution,
+    Object.fromEntries(FURNITURE_RATIOS.map(ratio => [ratio, defaultGenerationModelKey(ratio, resolution, catalog)]))]));
+  const defaultModelByRatio = defaultModelByResolution[DEFAULT_RESOLUTION];
   const available = models.some(model => model.available);
   const directorConfig = await readFurnitureDirectorConfig(catalog, getDirectorPrompt);
-  return { available, models, defaultModelByRatio, defaultModelKey: defaultModelByRatio["1:1"],
+  const templates = await templatesResult;
+  const scenes = getSceneTemplates ? (templates ?? []).map(({ id, label, group, version, previewUrl }) => ({
+    id, label, group, version, previewUrl,
+  })) : FURNITURE_ACTIVE_SCENES;
+  const defaultScene = scenes.some(scene => scene.id === FURNITURE_FALLBACK_SCENE) ? FURNITURE_FALLBACK_SCENE : scenes[0]?.id ?? null;
+  return { available, models, defaultModelByRatio, defaultModelByResolution, defaultModelKey: defaultModelByRatio["1:1"],
     reason: available ? null : catalogError ? "无法读取 OneAPI 模型权限，请检查连接" : "请连接有图像模型权限的 OneAPI Key",
-    resolution: RESOLUTION, ratios: FURNITURE_RATIOS, imagePolicy: IMAGE_POLICY, supportsPerspectiveGeometry: true, supportsFreeView: true,
+    resolution: DEFAULT_RESOLUTION, defaultResolution: DEFAULT_RESOLUTION, resolutions: RESOLUTIONS,
+    ratios: FURNITURE_RATIOS, imagePolicy: IMAGE_POLICY, supportsPerspectiveGeometry: true, supportsFreeView: true,
     supportsImageCameraPose: false, supportsModelComparison: true, supportsSceneComparison: true,
     imageCounts: IMAGE_COUNTS, maxImagesPerTask: MAX_IMAGES_PER_TASK, workflow: WORKFLOW,
-    scenes: FURNITURE_ACTIVE_SCENES, defaultScene: FURNITURE_FALLBACK_SCENE,
+    scenes, defaultScene,
+    ...(getSceneTemplates ? { sceneTemplatesEnabled: true, sceneReason: templates === null ? "飞书家具场景模板暂不可用，请刷新后重试。"
+      : scenes.length ? null : "飞书还没有上架的家具场景模板。" } : {}),
     ...directorConfig };
 }
 
@@ -115,13 +138,13 @@ export function readFurnitureShowcaseImageCount(value = IMAGE_COUNTS[0]) {
   return value;
 }
 
-function readSceneComparison(input) {
+function readSceneComparison(input, isAvailableScene) {
   if (!Object.hasOwn(input, "scenes")) return null;
   if (Object.hasOwn(input, "scene") || Object.hasOwn(input, "resolvedScene")) {
     throw fail("不能同时提交单个场景和多个场景");
   }
   const scenes = Array.isArray(input.scenes) ? input.scenes.map(normalizeSceneId) : [];
-  if (!scenes.length || scenes.some(scene => !ACTIVE_SCENE_IDS.has(scene))) {
+  if (!scenes.length || scenes.some(scene => !isAvailableScene(scene))) {
     throw fail("请至少选择一个当前可用的拍摄场景");
   }
   if (new Set(scenes).size !== scenes.length) throw fail("请选择不同的拍摄场景");
@@ -139,13 +162,14 @@ function readModelComparison(input) {
   return [...modelKeys];
 }
 
-export function readFurnitureShowcaseBatch(input) {
+export function readFurnitureShowcaseBatch(input, { isAvailableScene = id => ACTIVE_SCENE_IDS.has(id) } = {}) {
   const imageCount = readFurnitureShowcaseImageCount(input.imageCount);
-  const scenes = readSceneComparison(input);
+  const resolution = choice(input.resolution ?? DEFAULT_RESOLUTION, RESOLUTIONS, "分辨率");
+  const scenes = readSceneComparison(input, isAvailableScene);
   const modelKeys = readModelComparison(input);
   const totalImages = (scenes?.length ?? 1) * (modelKeys?.length ?? 1) * imageCount;
   if (totalImages > MAX_IMAGES_PER_TASK) throw fail(`每次最多生成 ${MAX_IMAGES_PER_TASK} 张家具宣传图`);
-  return { imageCount, totalImages, modelKeys, scenes };
+  return { imageCount, resolution, totalImages, modelKeys, scenes };
 }
 
 function readFreeView(raw) {
@@ -165,15 +189,27 @@ function text(value, limit, label) {
   return value.trim();
 }
 
-function chooseModel(modelKey, ratio, catalog) {
+function minFurnitureOutputLongEdge(modelKey, ratio, resolution, size) {
+  const requestedLongEdge = Math.max(...imageDimensions(size));
+  if (resolution !== DEFAULT_RESOLUTION) return requestedLongEdge;
+  // -------- 保留 2K 的历史容差，同时阻止超宽或竖长画幅的 1K 回包通过 --------
+  const lowerEdges = RESOLUTIONS.slice(0, RESOLUTIONS.indexOf(resolution)).flatMap(tier => {
+    const lowerSize = furnitureSize(modelKey, ratio, tier);
+    return lowerSize ? [Math.max(...imageDimensions(lowerSize)) + 1] : [];
+  });
+  return Math.min(requestedLongEdge, Math.max(MIN_DEFAULT_OUTPUT_LONG_EDGE, ...lowerEdges));
+}
+
+function chooseModel(modelKey, ratio, resolution, catalog) {
   if (modelKey != null) choice(modelKey, MODEL_KEYS, "图像模型");
-  const selected = modelKey ?? defaultGenerationModelKey(ratio, catalog);
-  if (!selected) throw fail(`当前 OneAPI Key 没有支持 ${ratio} 画幅的图像模型权限`, 409);
+  const selected = modelKey ?? defaultGenerationModelKey(ratio, resolution, catalog);
+  if (!selected) throw fail(`当前 OneAPI Key 没有支持 ${ratio} 画幅 / ${resolution} 的图像模型权限`, 409);
   const model = MODEL_CONFIGS[selected];
   if (!hasModel(catalog, model.id)) throw fail(`当前 OneAPI Key 没有 ${model.label} 权限`, 409);
-  const size = model.sizes[ratio]?.[RESOLUTION];
-  if (!size) throw fail(`${model.label} 不支持 ${ratio} 画幅，请选择支持该画幅的模型`);
-  return { modelKey: selected, model, method: modelMethod(selected), size, quality: model.defaultQuality ?? null };
+  const size = furnitureSize(selected, ratio, resolution);
+  if (!size) throw fail(`${model.label} 不支持 ${ratio} 画幅 / ${resolution}，请选择支持该规格的模型`);
+  return { modelKey: selected, model, method: modelMethod(selected), size, quality: model.defaultQuality ?? null,
+    minOutputLongEdge: minFurnitureOutputLongEdge(selected, ratio, resolution, size) };
 }
 
 function withinAspect(width, height, ratio) {
@@ -244,64 +280,59 @@ function automaticScene(hint) {
   return FURNITURE_FALLBACK_SCENE;
 }
 
-const COMPOSITION_PROMPTS = Object.freeze({
-  product: "Keep the position and scale of the furniture from image 1, with its full silhouette in frame. Balance the frame with negative space and the setting.",
-  environment: "Keep the entire piece of furniture as the main subject and show enough of the setting to convey use and scale. If widening the frame, preserve one consistent projection across the whole image.",
-  detail: "Crop to a genuine detail clearly visible from the reference view. Frame and focus around that detail while preserving its texture and construction.",
-});
-const PHOTO_PRODUCT_COMPOSITION = "Keep the full silhouette and ground contact points visible, with room around the furniture. Crop or extend the entire frame to adjust negative space, and scale the entire image uniformly to preserve the furniture's proportions. Balance the subject and negative space according to its shape and visual weight.";
-const PRODUCT_FIDELITY = [
-  "Create a photorealistic product photograph of the single piece of furniture in image 1. Match its silhouette and proportions, the count, shape, relative size, spacing and joinery of visible parts, any openings, and its color, materials, finish, texture, seams and existing markings.",
-  "Keep the viewpoint, camera pitch and perspective of image 1, including the orientation, visible surfaces and occlusion between parts. Scale the furniture only with the entire frame. Do not stretch, warp, flip or duplicate it.",
-].join(" ");
-const COMPOSITION_FINISH = [
-  "Use the viewpoint, pitch and perspective of image 1 for both the furniture and the environment. Set the supporting surface from the visible furniture contact points. Project ground textures, other objects' contact points, visible upper surfaces and scale with depth consistently. Keep the ground continuous in depth.",
-  "Keep background edges, architectural lines and high-contrast objects clear of important parts of the furniture silhouette. Keep its structure and material legible, with background detail easing naturally into the distance.",
-  "Keep the area in front of the furniture clear. If foreground elements are needed, place them at the edges of the frame, clear of the visible silhouette, parts and ground contact points.",
-].join(" ");
+const FIXED_REFERENCE_VIEW = "严格保持参考图的物品视角和透视，不要改变";
+const PRODUCT_FIDELITY = "写实呈现参考家具，保持原有轮廓、比例、构件、材质和颜色。";
 const LIGHTING_PROMPTS = Object.freeze({
-  soft_daylight: "Use soft, diffused daylight to reveal the furniture's material, with light contact shadows close to the ground.",
-  warm_light: "Use soft, warm light to shape the furniture while preserving its original color and material.",
-  studio_soft: "Use soft studio light to reveal surface texture and keep highlights controlled.",
+  soft_daylight: "用柔和漫射日光表现家具材质，保留贴近地面的浅接触影。",
+  warm_light: "用柔和暖光表现家具形体，保持原本的颜色和材质。",
+  studio_soft: "用柔和的棚拍光表现表面纹理，控制高光。",
 });
 
 function perspectiveNotes(geometry) {
   if (!geometry) return null;
-  if (geometry.horizonY < 0) return "The level-ground horizon lies above the frame. Continue the ground plane and show the visible upper surfaces from this same downward angle.";
+  if (geometry.horizonY < 0) return "地平线在画面上方。";
   const position = Math.round(geometry.horizonY * 100);
-  return `The level-ground horizon is about ${position}% down from the top of the reference frame. Let horizontal surfaces converge accordingly. Nearby objects may naturally obscure the horizon.`;
+  return `地平线约在参考画面顶部向下 ${position}% 处。`;
 }
 
-function createPrompt({ scene, sourceKind, composition, detailTarget, lighting, requirements, geometry, directorDirection }) {
-  const framing = sourceKind === "image" && composition === "product" ? PHOTO_PRODUCT_COMPOSITION : COMPOSITION_PROMPTS[composition];
-  const layout = [framing, COMPOSITION_FINISH, perspectiveNotes(geometry)].filter(Boolean).join(" ");
-  const setting = directorDirection ? [SCENE_BRIEFS[scene.id], directorDirection.setting].filter(Boolean).join(" ") : scene.setting;
+function createPrompt({ scene, detailTarget, lighting, requirements, geometry, directorDirection }) {
+  const setting = [directorDirection?.setting ? (scene.template ? null : SCENE_BRIEFS[scene.id]) : scene.setting,
+    directorDirection?.setting, perspectiveNotes(geometry)]
+    .filter(Boolean).join(" ");
   const selectedLight = LIGHTING_PROMPTS[lighting];
-  const sceneLight = !selectedLight && directorDirection && scene.id === FURNITURE_LANDSCAPE_OUTDOOR_SCENE ? scene.lighting : null;
+  const sceneLight = !scene.template && !selectedLight && directorDirection && scene.id === FURNITURE_LANDSCAPE_OUTDOOR_SCENE ? scene.lighting : null;
   const light = [selectedLight ?? directorDirection?.lighting ?? scene.lighting, sceneLight,
-    "Use one coherent key-light direction for contact shadows, reflections and highlights. Keep materials legible in both lit areas and shadows."].filter(Boolean).join(" ");
+    "接触影、反射与高光遵循同一主光方向，亮部和暗部都保留材质细节。"].filter(Boolean).join(" ");
   const target = directorDirection ? directorDirection.detailTarget : detailTarget;
   const additions = directorDirection ? directorDirection.requirements : requirements;
-  const details = [target && `Clearly show this detail from the reference view: ${JSON.stringify(target)}.`,
-    additions && `Follow the additional request while preserving the furniture's structure, materials, reference view and visibility: ${JSON.stringify(additions)}.`]
+  const details = [target && `围绕这个细节取景，清晰呈现纹理与结构：${JSON.stringify(target)}。`,
+    additions && `遵循补充要求：${JSON.stringify(additions)}。`]
     .filter(Boolean).join(" ");
   return [
-    `Product: ${PRODUCT_FIDELITY}`,
-    `Composition: ${layout}`,
-    `Setting: ${setting} Place the furniture on its supporting surface at a believable scale, with its silhouette and functional parts clear. Keep captions, graphic overlays, watermarks and added branding out of the image.`,
-    `Lighting: ${light}`,
-    directorDirection?.style && `Photography style: ${directorDirection.style}`,
-    directorDirection?.equipment && `Equipment: ${directorDirection.equipment}`,
-    details && `Additional requirements: ${details}`,
+    FIXED_REFERENCE_VIEW,
+    `商品：${PRODUCT_FIDELITY}`,
+    `布景：${setting}`,
+    directorDirection?.text,
+    `光影：${light}`,
+    directorDirection?.style && `摄影风格：${directorDirection.style}`,
+    directorDirection?.equipment && `摄影器材：${directorDirection.equipment}`,
+    details && `补充要求：${details}`,
   ].filter(Boolean).join("\n");
 }
 
-export async function prepareFurnitureShowcaseInput(input, catalog, { getDirectorPrompt } = {}) {
+export async function prepareFurnitureShowcaseInput(input, catalog, { getDirectorPrompt, sceneTemplates } = {}) {
   checkedObject(input, INPUT_FIELDS, "家具宣传图设置");
-  const { imageCount, totalImages, modelKeys, scenes } = readFurnitureShowcaseBatch(input);
+  const templateDefinitions = sceneTemplates && new Map(sceneTemplates.map(({ id, label, group, prompt, version, promptSha256, recordId }) =>
+    [id, Object.freeze({ id, label, group, prompt, template: Object.freeze({ id, label, version, promptSha256, recordId }) })]));
+  if (templateDefinitions && !templateDefinitions.size) throw fail("飞书还没有上架的家具场景模板", 409);
+  const sceneCatalog = templateDefinitions ?? SCENE_BY_ID;
+  const defaultScene = sceneCatalog.has(FURNITURE_FALLBACK_SCENE) ? FURNITURE_FALLBACK_SCENE : sceneCatalog.keys().next().value;
+  const sceneOptions = [...sceneCatalog.keys()];
+  const { imageCount, resolution, totalImages, modelKeys, scenes } = readFurnitureShowcaseBatch(input,
+    templateDefinitions ? { isAvailableScene: id => templateDefinitions.has(id) } : undefined);
   const sourceKind = choice(input.sourceKind ?? "image", ["image", "model"], "素材来源");
   const ratio = choice(input.ratio ?? "1:1", FURNITURE_RATIOS, "画幅");
-  const settings = (modelKeys ?? [input.modelKey]).map(key => chooseModel(key, ratio, catalog));
+  const settings = (modelKeys ?? [input.modelKey]).map(key => chooseModel(key, ratio, resolution, catalog));
   const view = choice(input.view ?? (sourceKind === "image" ? "source" : "front_left_45"), VIEW_OPTIONS, "拍摄角度");
   const customView = view === FURNITURE_CUSTOM_VIEW;
   const defaultHeight = sourceKind === "model" && !customView ? "eye_level" : null;
@@ -324,7 +355,7 @@ export async function prepareFurnitureShowcaseInput(input, catalog, { getDirecto
   if (composition === "detail" && !detailTarget) throw fail("请选择源素材中清楚可见的近景细节");
   if (composition !== "detail" && detailTarget) throw fail("近景细节仅在细节近景构图下可填写");
   const lighting = choice(input.lighting ?? "scene_default", FURNITURE_LIGHTING.map(item => item.id), "光影");
-  const scene = scenes?.[0] ?? choice(normalizeSceneId(input.scene ?? FURNITURE_FALLBACK_SCENE), ["auto", ...SCENE_BY_ID.keys()], "场景");
+  const scene = scenes?.[0] ?? choice(normalizeSceneId(input.scene ?? defaultScene), ["auto", ...sceneOptions], "场景");
   const requirements = text(input.requirements, 1000, "补充要求");
   const perspective = readPerspective(input.perspective, sourceKind);
   const source = await readSource(input.sourceImage, { sourceKind, ratio });
@@ -332,34 +363,42 @@ export async function prepareFurnitureShowcaseInput(input, catalog, { getDirecto
   const modelPlans = Object.freeze(settings.map(model => Object.freeze({ ...model,
     source: model.method === "generateImage" ? fittedSource : source,
   })));
-  const resolvedScene = input.resolvedScene == null ? (scene === "auto" ? automaticScene(`${source.fileName} ${requirements}`) : scene)
-    : choice(normalizeSceneId(input.resolvedScene), [...SCENE_BY_ID.keys()], "实际场景");
+  const automatic = scene === "auto" ? automaticScene(`${source.fileName} ${requirements}`) : null;
+  const autoResolved = sceneCatalog.has(automatic) ? automatic : defaultScene;
+  const resolvedScene = input.resolvedScene == null ? (automatic ? autoResolved : scene)
+    : choice(normalizeSceneId(input.resolvedScene), sceneOptions, "实际场景");
   if (scene !== "auto" && scene !== resolvedScene) throw fail("实际场景必须与选中的模板一致");
   const resolvedScenes = scenes ?? [resolvedScene];
-  if (lighting === "studio_soft" && resolvedScenes.some(id => SCENE_BY_ID.get(id).group === "outdoor")) {
+  if (lighting === "studio_soft" && resolvedScenes.some(id => sceneCatalog.get(id).group === "outdoor")) {
     throw fail("室外布景请选择随场景、柔和日光或暖光");
   }
-  const plan = { sourceKind, scene, resolvedScene, view, viewHeight, front, composition, detailTarget, ratio, lighting, imageCount,
+  const plan = { sourceKind, scene, resolvedScene, view, viewHeight, front, composition, detailTarget, ratio, resolution, lighting, imageCount,
     ...(modelKeys ? { modelKeys: Object.freeze(modelPlans.map(model => model.modelKey)) } : {}),
     ...(scenes ? { scenes: Object.freeze(scenes) } : {}),
+    ...(templateDefinitions ? { sceneTemplates: Object.freeze(Object.fromEntries(resolvedScenes.map(id => [id, templateDefinitions.get(id).template]))) } : {}),
     ...(modelKeys || scenes ? { totalImages } : {}),
     requirements, ...(freeView ? { freeView } : {}) };
   const director = await prepareFurnitureDirector(input.directorModelKey, catalog, getDirectorPrompt,
-    { useDefault: Boolean(requirements || detailTarget) });
-  const scenePlans = Object.freeze(resolvedScenes.map(id => Object.freeze({ scene: scenes ? id : scene, resolvedScene: id,
-    prompt: director ? null : createPrompt({ ...plan, scene: SCENE_BY_ID.get(id), geometry: perspective }) })));
+    { useDefault: Boolean(templateDefinitions || requirements || detailTarget) });
+  if (templateDefinitions && !director) throw fail("请配置家具宣传图的摄影导演后再使用场景模板", 409);
+  const scenePlans = Object.freeze(resolvedScenes.map(id => {
+    const definition = sceneCatalog.get(id);
+    return Object.freeze({ scene: scenes ? id : scene, resolvedScene: id, definition,
+      prompt: director ? null : createPrompt({ ...plan, scene: definition, geometry: perspective }) });
+  }));
   return Object.freeze({ ...plan, modelPlans, scenePlans, director, perspective, prompt: scenePlans[0].prompt });
 }
 
-async function generateFurnitureImage({ method, ratio, request }, { client, onSubmitted }) {
+async function generateFurnitureImage({ method, ratio, resolution, minOutputLongEdge, request }, { client, onSubmitted }) {
   const startedAt = Date.now();
   const { size } = request;
   const generated = await client[method](request, { onSubmitted });
   if (generated.images?.length !== 1) throw fail("模型未返回唯一成片", 502);
   const outputBytes = await loadImageBytes(generated.images[0].url);
+  const [requestedWidth, requestedHeight] = imageDimensions(size);
   let metadata, delivery;
   try {
-    const image = sharp(outputBytes, { failOn: "error", limitInputPixels: IMAGE_POLICY.maxPixels });
+    const image = sharp(outputBytes, { failOn: "error", limitInputPixels: Math.max(IMAGE_POLICY.maxPixels, requestedWidth * requestedHeight) });
     metadata = await image.metadata();
     if (!Object.hasOwn(IMAGE_MIME, metadata.format) || (metadata.pages || 1) !== 1) throw new Error("format");
     if (metadata.format === "png") {
@@ -373,10 +412,8 @@ async function generateFurnitureImage({ method, ratio, request }, { client, onSu
   if (!withinAspect(metadata.width, metadata.height, ratio) || (method === "editImageAsync" && !sizeMatched)) {
     throw fail(`模型实际输出 ${metadata.width}×${metadata.height}，与请求画幅 ${ratio} 或尺寸不一致`, 502);
   }
-  // 兼容 GPT 超宽画幅在共享 2K 矩阵中的原生 2016px 长边。
-  const requestedLongEdge = Math.max(...size.split("x").map(Number));
-  if (Math.max(metadata.width, metadata.height) < Math.min(MIN_OUTPUT_LONG_EDGE, requestedLongEdge)) {
-    throw fail(`模型实际输出 ${metadata.width}×${metadata.height}，低于 2K 商品图规格`, 502);
+  if (Math.max(metadata.width, metadata.height) < minOutputLongEdge) {
+    throw fail(`模型实际输出 ${metadata.width}×${metadata.height}，低于 ${resolution} 商品图规格`, 502);
   }
   return { url: dataUrl(delivery), durationMs: Date.now() - startedAt,
     upstream: { requestId: generated.requestId ?? null, usageCost: generated.usageCost ?? null,
@@ -387,12 +424,12 @@ async function generateFurnitureImage({ method, ratio, request }, { client, onSu
   };
 }
 
-async function generateFurnitureImages(modelPlans, scenePlans, { ratio, imageCount, modelKeys, scenes }, { client, onProgress }) {
-  const items = scenePlans.flatMap(scenePlan => modelPlans.flatMap(({ model, modelKey, method, size, quality, source }) => {
+async function generateFurnitureImages(modelPlans, scenePlans, { ratio, resolution, imageCount, modelKeys, scenes }, { client, onProgress }) {
+  const items = scenePlans.flatMap(scenePlan => modelPlans.flatMap(({ model, modelKey, method, size, quality, source, minOutputLongEdge }) => {
     const images = [{ image_url: source.submittedUrl }];
     const request = { model: model.id, images, prompt: scenePlan.receipt?.prompt, size,
       ...(quality ? { quality } : {}), n: 1, output_format: "png", response_format: "b64_json" };
-    return Array.from({ length: imageCount }, () => ({ key: modelKey, label: model.label, method, request, scenePlan }));
+    return Array.from({ length: imageCount }, () => ({ key: modelKey, label: model.label, method, minOutputLongEdge, request, scenePlan }));
   }));
   const total = items.length;
   const comparison = Boolean(modelKeys || scenes);
@@ -408,9 +445,9 @@ async function generateFurnitureImages(modelPlans, scenePlans, { ratio, imageCou
         requestedSize: request.size } : {}),
       ...(scenes ? { scene: scenePlan.scene, resolvedScene: scenePlan.resolvedScene } : {}) };
   }
-  function execute({ method, request, scenePlan }, index) {
+  function execute({ method, minOutputLongEdge, request, scenePlan }, index) {
     if (scenePlan.error) throw fail(scenePlan.error, 502);
-    return generateFurnitureImage({ method, ratio, request }, { client,
+    return generateFurnitureImage({ method, ratio, resolution, minOutputLongEdge, request }, { client,
       onSubmitted({ id, status }) {
         report({ index: index + 1, upstreamResponseId: id, upstreamStatus: status,
           ...(total === 1 ? { message: "已提交，正在后台生成" } : {}) });
@@ -432,8 +469,8 @@ async function generateFurnitureImages(modelPlans, scenePlans, { ratio, imageCou
     else failures.push({ ...identity, error: result.reason.message.slice(0, 1000) });
   }
   if (!images.length) {
-    const reasons = failures.map(({ scene, modelLabel, error }) => {
-      const label = [SCENE_BY_ID.get(scene)?.label, modelLabel].filter(Boolean).join(" / ");
+    const reasons = failures.map(({ index, scene, modelLabel, error }) => {
+      const label = [scene && items[index - 1].scenePlan.definition.label, modelLabel].filter(Boolean).join(" / ");
       return label ? `${label}：${error}` : error;
     });
     throw fail([...new Set(reasons)].join("；"), 502);
@@ -453,7 +490,7 @@ function comparisonImage(source) {
 
 async function executeScenePlans(scenePlans, plan, { director, source, geometry, client, onProgress }) {
   async function execute(scenePlan) {
-    const scene = SCENE_BY_ID.get(scenePlan.resolvedScene);
+    const scene = scenePlan.definition;
     const directorReceipt = director ? await executeFurnitureDirector({ director, client, source, scene,
       plan: { ...plan, scene: scenePlan.scene, resolvedScene: scenePlan.resolvedScene },
       geometry, lightingOverride: LIGHTING_PROMPTS[plan.lighting] }) : null;
@@ -486,7 +523,7 @@ export async function executeFurnitureShowcase(prepared, { client, onProgress = 
     comparisonImage: comparisonImage(source),
     ...(alternateSources.length ? { comparisonImages: Object.fromEntries(alternateSources.map(plan => [plan.modelKey, comparisonImage(plan.source)])) } : {}),
     ...(perspective ? { perspective } : {}),
-    request: { ...plan, model: model.id, modelKey, provider: "oneapi", resolution: RESOLUTION,
+    request: { ...plan, model: model.id, modelKey, provider: "oneapi",
       ...(directorReceipt ? { directorModelKey: directorReceipt.model.key, directorModelLabel: directorReceipt.model.label } : {}),
       quality, size, outputFormat: "png", reviewStatus: "needs_review", syncMode: "local-only",
       perspective },

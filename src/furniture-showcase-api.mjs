@@ -1,12 +1,14 @@
 /**
- * [INPUT]: 依赖家具宣传图服务、飞书摄影导演上架版本和公开提示词身份、OneAPI 会话、共享任务注册表、飞书逐图归档调度和 HTTP JSON 边界
- * [OUTPUT]: 提供场景和模型组合能力、提示词版本刷新、幂等提交、逐图进度、按 ID 查询及单图送模归档
+ * [INPUT]: 依赖家具宣传图服务、飞书场景模板和导演提示词、OneAPI 会话、共享任务注册表及逐图归档
+ * [OUTPUT]: 提供场景与封面、模型能力、提示词版本刷新、幂等任务及单图送模归档
  * [POS]: src 的家具宣传图 HTTP 路由，按提交的参考图和机位冻结同一批生成
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { createHash } from "node:crypto";
 import { createGenerationJobRegistry } from "./generation-jobs.mjs";
 import { readFurnitureDirectorPromptIdentity } from "./furniture-showcase-director.mjs";
+import { isFurnitureSceneCode } from "./furniture-showcase-scene-library.mjs";
+import { sendImage } from "./http-response.mjs";
 import { FURNITURE_SHOWCASE_FEATURE, assertFurnitureShowcaseImageClient, executeFurnitureShowcase, prepareFurnitureShowcaseInput,
   readFurnitureShowcaseBatch, readFurnitureShowcaseConfig } from "./furniture-showcase-service.mjs";
 
@@ -16,7 +18,7 @@ const fail = (message, statusCode = 400) => Object.assign(new Error(message), { 
 const isObject = value => value && typeof value === "object" && !Array.isArray(value);
 
 export function createFurnitureShowcaseApiHandler({ getImageClient, getOneApiModels, getDirectorPrompt, readJson, sendJson,
-  scheduleGenerationSync, generationJobs = createGenerationJobRegistry() }) {
+  getSceneTemplates, readSceneCover, scheduleGenerationSync, generationJobs = createGenerationJobRegistry() }) {
   const pending = new Map();
   const admitted = new Map();
 
@@ -78,9 +80,14 @@ export function createFurnitureShowcaseApiHandler({ getImageClient, getOneApiMod
     let catalog;
     try { catalog = await client.listModels(); }
     catch { throw fail("无法读取 OneAPI 模型权限，请检查连接", 409); }
-    const prepared = await prepareFurnitureShowcaseInput(input, catalog, { getDirectorPrompt });
+    let sceneTemplates;
+    if (getSceneTemplates) {
+      try { sceneTemplates = await getSceneTemplates(); }
+      catch { throw fail("飞书家具场景模板暂不可用，请刷新后重试", 409); }
+    }
+    const prepared = await prepareFurnitureShowcaseInput(input, catalog, { getDirectorPrompt, sceneTemplates });
     assertFurnitureShowcaseImageClient(prepared, client);
-    if (input.directorModelKey && typeof client.generatePrompt !== "function") throw fail("当前连接不支持摄影导演推理", 409);
+    if (prepared.director && typeof client.generatePrompt !== "function") throw fail("当前连接不支持摄影导演推理", 409);
     const job = generationJobs.enqueue(jobId, { featureMode: FURNITURE_SHOWCASE_FEATURE, total }, async update => {
       const result = await executeFurnitureShowcase(prepared, { client, onProgress(progress) {
         update({ message: progress.message, stages: progress, ...(progress.completed == null ? {} : { completed: progress.completed }) });
@@ -93,8 +100,16 @@ export function createFurnitureShowcaseApiHandler({ getImageClient, getOneApiMod
 
   async function handler(request, response, pathname) {
     if (request.method === "GET" && pathname === `${PREFIX}/config`) {
-      const config = await readFurnitureShowcaseConfig({ getOneApiModels, getDirectorPrompt });
+      const config = await readFurnitureShowcaseConfig({ getOneApiModels, getDirectorPrompt, getSceneTemplates });
       sendJson(response, 200, scheduleGenerationSync ? { ...config, archiveMode: "lark" } : config);
+      return true;
+    }
+    if (readSceneCover && request.method === "GET" && pathname.startsWith(`${PREFIX}/scene-cover/`)) {
+      const id = pathname.slice(`${PREFIX}/scene-cover/`.length);
+      const coverKey = new URL(request.url, "http://localhost").searchParams.get("v");
+      if (!isFurnitureSceneCode(id) || !/^[a-f0-9]{64}$/u.test(coverKey ?? "")) throw fail("家具场景封面不存在", 404);
+      const image = await readSceneCover(id, coverKey);
+      sendImage(response, image, { ifNoneMatch: request.headers["if-none-match"] });
       return true;
     }
     if (request.method === "POST" && pathname === `${PREFIX}/director-prompt/refresh`) {
@@ -131,7 +146,8 @@ export function createFurnitureShowcaseApiHandler({ getImageClient, getOneApiMod
     if (admitted.has(jobId)) throw fail("家具宣传图任务已超过结果保留期，请新建任务", 409);
     let operation = pending.get(jobId)?.operation;
     if (!operation) {
-      const { totalImages: total } = readFurnitureShowcaseBatch(input);
+      const { totalImages: total } = readFurnitureShowcaseBatch(input,
+        getSceneTemplates ? { isAvailableScene: isFurnitureSceneCode } : undefined);
       operation = admit(jobId, input, fingerprint, total);
       pending.set(jobId, { operation, fingerprint, total });
     }

@@ -16,7 +16,7 @@ import {
   imageUpscaleTargetDimensions,
 } from "./image-upscale-workflow.mjs";
 import { normalizeReferenceImages } from "./reference-image.mjs";
-import { ANALYSIS_DIAGRAM_MODE } from "../public/analysis-diagram-presets.js";
+import { ANALYSIS_DIAGRAM_MODE } from "../public/analysis-diagram-template-contract.js";
 
 export const USER_PROMPT_LENGTH = Object.freeze({ min: 3, max: 8000 });
 const FLUX_POST_UPSCALE_WORKFLOW = imageUpscaleWorkflow(FLUX_POST_UPSCALE_WORKFLOW_KEY);
@@ -460,13 +460,14 @@ export function createGenerationRequest(
     error.statusCode = 400;
     throw error;
   }
-  const prompt = String(input.prompt || "").trim();
+  const promptText = String(input.prompt || "");
+  const prompt = compiledPrompt && input.featureMode === ANALYSIS_DIAGRAM_MODE ? promptText : promptText.trim();
   const referenceImages = normalizeReferenceImages(input.referenceImages);
   const resolvedSourceDimensions = sourceDimensions || referenceImages[0];
   // -------- 用户输入与服务端合成正文分开计长；请求字段不能开启内部额度 --------
   const maxPromptLength = compiledPrompt === true ? 32_000 : USER_PROMPT_LENGTH.max;
   if ((compiledPrompt === true || model.provider !== "comfyui")
-    && (prompt.length < USER_PROMPT_LENGTH.min || prompt.length > maxPromptLength)) {
+    && (prompt.trim().length < USER_PROMPT_LENGTH.min || prompt.length > maxPromptLength)) {
     const error = new Error(`提示词长度需要在 ${USER_PROMPT_LENGTH.min}–${maxPromptLength} 字符之间`);
     error.statusCode = 400;
     throw error;

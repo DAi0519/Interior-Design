@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖视觉 Agent 目录、飞书摄影母提示词、商品参考图、GLB 取景数值、构图模式和文字要求
- * [OUTPUT]: 提供摄影导演能力、构图简报、摄影方案和可选补充字段解析、实际系统词摘要
+ * [INPUT]: 依赖视觉 Agent 目录、飞书摄影母提示词与带小节或自然段的场景提示词、商品参考图、GLB 取景数值和文字要求
+ * [OUTPUT]: 提供摄影导演能力、布景简报、v2/v3 中文结构化方案、旧回包兼容和实际系统词摘要
  * [POS]: src 的家具宣传图摄影导演边界，由家具宣传图服务编排实际生图
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -10,15 +10,19 @@ import { agentModelOrThrow, checkAgentModelAvailability } from "./agent-model-co
 const FEATURE = "furnitureShowcase";
 const DEFAULT_DIRECTOR_MODEL_KEY = "gemini3pro";
 const MAX_OUTPUT_TOKENS = 8192;
-const MAX_DIRECTION_CHARS = 6000;
-const MAX_DIRECTION_RESPONSE_CHARS = 40_000;
-const PHOTOGRAPHY_FIELDS_VERSION = 6;
+const STRUCTURED_DIRECTOR_VERSIONS = new Set([2, 3]);
+const EMBEDDED_SCENE_GUIDE = /^# 布景设计[ \t]*\r?\n[\s\S]*?(?=^# 摄影[ \t]*\r?$)/mu;
+const SCENE_TEMPLATE_GUIDE = "# 布景设计\n按本次场景提示词布景。结合商品和画幅，把[场景风格与基调]、[陈设搭配与空间关系]及可见的氛围细节写进「布景」，把[用光与场景氛围]中的光线写进「光影」。自然段形式的提示词沿用同一原则。服从参考图中的商品视角和透视。\n\n";
+const DIRECTION_FIELDS = Object.freeze({ 布景: "setting", 光影: "lighting", 摄影风格: "style", 摄影器材: "equipment",
+  细节目标: "detailTarget", 补充要求: "requirements" });
+const REQUIRED_DIRECTION_FIELDS = ["布景", "光影", "摄影风格", "摄影器材"];
+const DIRECTION_HEADING = /^[ \t]*(?:#{1,6}[ \t]+)?(?:\*\*)?(布景|光影|摄影风格|摄影器材|细节目标|补充要求)(?:\*\*)?[ \t]*(?:[：:](?:\*\*)?[ \t]*|(?=\r?$))/gmu;
 const V7_COMPOSITION_BRIEF = `# 本次拍摄的构图规则
-保留前面的输出格式、商品识别与器材规则。涉及主体原图位置、主体画面占比和道具数量时，以本节和本次 framing 字段为准。
+保留前面的商品识别与器材规则。涉及主体原图位置、主体画面占比和道具数量时，以本节和本次 framing 字段为准。
 照片沿用原图的观察方向、俯仰和透视。允许通过整幅裁切或延展安排留白，家具与环境按同一投影统一缩放。GLB 沿用已确认的取景和尺度；有透视导向时保留地平线与落地点。
 在「布景」中先描述一项主体布局或负空间的决定，再写承托面与服务于主体的空间层次。按轮廓选择平衡的对称或偏置。优先把明显的地平线、建筑线和高反差物体移出关键轮廓。影棚可只用背景明暗和接触影；室内用有使用或尺度作用的场景元素；户外选一项远景衬托近处家具，道具按需要取舍。
 「光线」交代主光方向、光质及接触影的关系。摄影手法写画面里能看到的处理。相机与焦段服务于参考图已确认的透视。
-返回合法的 JSON 数组，数组恰好包含一个字符串。按 output_format 的段落标签、分隔符和行顺序返回。数组外不添加说明或 Markdown 围栏，内容不复述画幅或尺寸。`;
+用自然语言描述摄影方案，内容聚焦画面中的布景、光线和摄影处理。`;
 const FRAME_DIRECTIONS = Object.freeze({
   square: "方幅平衡主体与留白，可根据家具轮廓采用对称或偏置。",
   portrait: "竖幅让家具上下留出呼吸空间，沿纵深安排背景，避免一线横切靠背或脚部。",
@@ -94,40 +98,37 @@ export async function prepareFurnitureDirector(modelKey, catalog, getDirectorPro
 }
 
 function readDirectionText(text) {
-  if (typeof text !== "string" || text.length > MAX_DIRECTION_RESPONSE_CHARS) return "";
+  if (typeof text !== "string") return "";
   const trimmed = text.trim();
-  const fence = /^(```)(?:json|text)?[ \t]*\r?\n([\s\S]*?)\r?\n\1$/iu.exec(trimmed);
-  const payload = (fence?.[2] ?? trimmed).trim();
-  if (/^Setting[ \t]*:/iu.test(payload)) return payload;
+  const fence = /^```[^\r\n`]*\r?\n([\s\S]*?)\r?\n```$/u.exec(trimmed);
+  const payload = (fence?.[1] ?? trimmed).trim();
   try {
     const decoded = JSON.parse(payload);
-    return Array.isArray(decoded) && decoded.length === 1 && typeof decoded[0] === "string" ? decoded[0] : "";
+    if (typeof decoded === "string") return decoded.trim();
+    if (Array.isArray(decoded) && decoded.length === 1 && typeof decoded[0] === "string") return decoded[0].trim();
   } catch {
-    // 只修复单字符串数组内的实际换行，其他 JSON 错误继续拒绝。
+    // -------- 旧式单字符串数组可能包含实际换行 --------
     const quoted = /^\[\s*("(?:[^"\\]|\\[\s\S])*")\s*\]$/u.exec(payload)?.[1];
-    if (!quoted || !/[\r\n]/u.test(quoted)) return "";
-    try { return JSON.parse(quoted.replace(/\r\n?|\n/gu, "\\n")); } catch { return ""; }
+    if (quoted && /[\r\n]/u.test(quoted)) {
+      try { return JSON.parse(quoted.replace(/\r\n?|\n/gu, "\\n")).trim(); } catch { /* 保留原文 */ }
+    }
   }
+  return payload;
 }
 
-function parseDirection(text, version) {
-  const body = readDirectionText(text).trim();
+function parseDirection(text) {
+  const body = readDirectionText(text);
+  if (!body) throw fail("摄影导演未返回摄影方案，请重试", 502);
   const match = /^Setting[ \t]*:([^\r\n]+)\r?\n[ \t]*Lighting[ \t]*:([^\r\n]+)(?:\r?\n[ \t]*Detail target[ \t]*:([^\r\n]+))?(?:\r?\n[ \t]*Additional requirements[ \t]*:([^\r\n]+))?$/iu.exec(body);
   const [, settingLine, lighting, detailTarget, requirements] = (match ?? []).map(value => value?.trim());
-  if (!settingLine || !lighting || body.length > MAX_DIRECTION_CHARS
-      || /(?:Setting|Lighting)[ \t]*:/iu.test(`${settingLine}\n${lighting}`)) {
-    throw fail("摄影导演未返回仅含一条完整提示词的回复，请重试", 502);
-  }
+  if (!settingLine || !lighting) return { prompt: body, direction: Object.freeze({ text: body }) };
   const direction = { setting: settingLine, lighting, ...(detailTarget ? { detailTarget } : {}),
     ...(requirements ? { requirements } : {}) };
   let setting = settingLine;
-  if (Number(version) >= PHOTOGRAPHY_FIELDS_VERSION) {
-    const fields = /^([^｜|]+)[｜|][ \t]*Photography style[ \t]*:([^｜|,]+),([^｜|]+)[｜|][ \t]*Equipment[ \t]*:([^｜|]+)$/iu.exec(settingLine);
-    const [, description, master, technique, gear] = fields ?? [];
-    const [cameraBody, lens, ...extraGear] = gear?.split(/[ \t]*[+＋][ \t]*/u) ?? [];
-    if (extraGear.length || ![description, master, technique, cameraBody, lens].every(field => field?.trim())) {
-      throw fail("摄影导演未返回完整的布景、摄影风格和摄影器材，请检查飞书母提示词后重试", 502);
-    }
+  const fields = /^([^｜|]+)[｜|][ \t]*Photography style[ \t]*:([^｜|,]+),([^｜|]+)[｜|][ \t]*Equipment[ \t]*:([^｜|]+)$/iu.exec(settingLine);
+  const [, description, master, technique, gear] = fields ?? [];
+  const [cameraBody, lens, ...extraGear] = gear?.split(/[ \t]*[+＋][ \t]*/u) ?? [];
+  if (!extraGear.length && [description, master, technique, cameraBody, lens].every(field => field?.trim())) {
     direction.setting = description.trim();
     direction.style = `${master.trim()}, ${technique.trim()}`;
     direction.equipment = `${cameraBody.trim()} + ${lens.trim()}`;
@@ -136,6 +137,34 @@ function parseDirection(text, version) {
   const prompt = [`Setting: ${setting}`, `Lighting: ${lighting}`, detailTarget && `Detail target: ${detailTarget}`,
     requirements && `Additional requirements: ${requirements}`].filter(Boolean).join("\n");
   return { prompt, direction: Object.freeze(direction) };
+}
+
+function readStructuredFields(body) {
+  try {
+    const decoded = JSON.parse(body);
+    if (decoded && typeof decoded === "object" && !Array.isArray(decoded)) return decoded;
+  } catch { /* 兼容带字段标题的中文回复 */ }
+  const headings = [...body.matchAll(DIRECTION_HEADING)];
+  return Object.fromEntries(headings.map(([heading, label], index) => [label,
+    body.slice(headings[index].index + heading.length, headings[index + 1]?.index)]));
+}
+
+function parseStructuredDirection(text, plan) {
+  const body = readDirectionText(text);
+  if (!body) throw fail("摄影导演未返回摄影方案，请重试", 502);
+  const values = readStructuredFields(body);
+  const fields = Object.fromEntries(Object.keys(DIRECTION_FIELDS).flatMap(label => {
+    const value = typeof values[label] === "string" ? values[label].replace(/\s+/gu, " ").trim() : "";
+    return value ? [[label, value]] : [];
+  }));
+  const missing = REQUIRED_DIRECTION_FIELDS.filter(label => !fields[label]);
+  if (missing.length) throw fail(`摄影导演缺少${missing.join("、")}，请重试`, 502);
+  const entries = REQUIRED_DIRECTION_FIELDS.map(label => [label, fields[label]]);
+  if (plan.detailTarget) entries.push(["细节目标", fields.细节目标 || plan.detailTarget.replace(/\s+/gu, " ")]);
+  if (plan.requirements) entries.push(["补充要求", fields.补充要求 || plan.requirements.replace(/\s+/gu, " ")]);
+  const prompt = entries.map(([label, value]) => `${label}：${value}`).join("\n");
+  const direction = Object.freeze(Object.fromEntries(entries.map(([label, value]) => [DIRECTION_FIELDS[label], value])));
+  return { prompt, direction };
 }
 
 function framingBrief(plan) {
@@ -148,11 +177,10 @@ function framingBrief(plan) {
 export async function executeFurnitureDirector({ director, source, scene, plan, geometry, lightingOverride, client }) {
   if (typeof client?.generatePrompt !== "function") throw fail("当前连接不支持摄影导演识图", 409);
   const { model, asset } = director;
-  const systemPrompt = Number(asset.version) === 7 ? `${asset.prompt}\n\n${V7_COMPOSITION_BRIEF}` : asset.prompt;
+  const structuredOutput = STRUCTURED_DIRECTOR_VERSIONS.has(Number(asset.version));
+  const basePrompt = Number(asset.version) === 7 ? `${asset.prompt}\n\n${V7_COMPOSITION_BRIEF}` : asset.prompt;
+  const systemPrompt = scene.template ? basePrompt.replace(EMBEDDED_SCENE_GUIDE, SCENE_TEMPLATE_GUIDE) : basePrompt;
   const modelSource = plan.sourceKind === "model";
-  const outputLines = [Number(asset.version) >= PHOTOGRAPHY_FIELDS_VERSION
-    ? "Setting: ... | Photography style: photographer, technique | Equipment: camera + lens" : "Setting: ...",
-  "Lighting: ...", plan.detailTarget && "Detail target: ...", plan.requirements && "Additional requirements: ..."].filter(Boolean);
   let response;
   try {
     response = await client.generatePrompt({ model: model.id, imageUrl: source.submittedUrl,
@@ -165,10 +193,12 @@ export async function executeFurnitureDirector({ director, source, scene, plan, 
             perspective: geometry ?? null, perspective_coordinate_system: "horizonY：图像顶部为0、底部为1，负值表示地平线在画框上方。" },
           view_contract: "沿用已确认的 GLB 取景。以家具接地点与地平线位置约束地面和景物透视；地平线在画外时，按同一俯角设计画内景物的可见表面。",
         } : {}),
-        scene: { direction: scene.direction },
+        scene: scene.template ? { name: scene.label, category: scene.group, template: scene.prompt } : { direction: scene.direction },
         composition: plan.composition, framing: framingBrief(plan), detail_target: plan.detailTarget || null,
         explicit_lighting: lightingOverride ?? null, user_requirements: plan.requirements || null,
-        output_format: `Follow the language and translation instructions in the system prompt. Return a JSON array with one string. Use these lines in order, separated by \\n: ${outputLines.join("\\n")}.`,
+        output_format: structuredOutput
+          ? "只输出一个简体中文 JSON 对象。按顺序填写布景、光影、摄影风格、摄影器材四个非空字符串，再按输入填写细节目标、补充要求。省略空的可选字段。布景聚焦可见空间和家具陈设，视角与透视由最终送模首句统一约束。"
+          : "用自然的简体中文写出摄影方案，结构自定。把细节目标和补充要求写进中文方案，保留专有名称及器材型号。",
       }),
     });
   } catch (error) {
@@ -176,7 +206,7 @@ export async function executeFurnitureDirector({ director, source, scene, plan, 
       : "摄影导演未完成分析，请检查模型权限或连接后重试";
     throw fail(message, 502);
   }
-  const { prompt, direction } = parseDirection(response?.text, asset.version);
+  const { prompt, direction } = structuredOutput ? parseStructuredDirection(response?.text, plan) : parseDirection(response?.text);
   return Object.freeze({ model, asset: promptIdentity(asset), requestId: response.requestId ?? null,
     usageCost: response.usageCost ?? null, systemPromptSha256: sha256(systemPrompt), prompt, promptSha256: sha256(prompt), direction });
 }

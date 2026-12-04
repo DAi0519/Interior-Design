@@ -2,10 +2,12 @@
 > L2 | 父级: ../CLAUDE.md
 
 成员清单
-analysis-diagram.mjs: 核验分析类型、表现风格、色板和单张真实尺寸分析底图，兼容旧请求默认风格，共享浏览器提示词编译，逐图冻结表现风格、命名色板五色及各色用途
+analysis-diagram-prompt-library.mjs: 分页读取飞书分析图独立版本表，强制刷新绕开缓存，同编码仅允许唯一有效上架正文，返回服务端原文与 SHA-256
+analysis-diagram.mjs: 入队复核唯一飞书上架模板的记录、版本及 SHA，核验真实尺寸和参考图数量，展开模板变量并冻结送模正文及回执身份
 panorama-lighting-prompt.mjs: 独立飞书全景光影槽规则读取、唯一模板占位/空模板标题省略/无内置Flux触发词准入、规则ID版本SHA冻结与执行漂移阻断，无默认或共享卡词回退
 http-response.mjs: HTTP JSON/图片/下载响应写入，复用统一安全头并保留413关闭连接语义；指定 ETag 的图片支持私有缓存条件请求
 design-prompt-output.mjs: 户型布局复用正文校验； 空房/旧房自由JSON/纯文本校验和用户原文前置；机位Agent仅复用前置函数，自身输出由独立版本合同校验
+empty-room-annotations.mjs: v2空房画板几何准入、方向归一化、分色编号导引图合成与摘要；多边形/矩形半透明填充、涂色、直线及历史箭头；用途与具体设计要求分别进入空间位置约定，保留设计Agent正文
 floor-plan-camera-prompt.mjs: 独立飞书机位Agent正文，旧版floor-plan-camera-agent与v9起floor-plan-camera-frame-agent分流、上架版本/SHA冻结与脱敏目录，无跨表或本地回退
 floor-plan-camera-output.mjs: 版本化Agent输出校验，v2–v8双字段兼容，v9双语取景与完整对象恢复，v10自然语言正文用成片方位，清理双重标注、阻断未换算图纸方位，兼容旧结构，4000字摘要展示上限、空白与UNRESOLVABLE_VIEW阻断
 floor-plan-camera-qwen.mjs: 主工作台机位渲染的 Qwen Image Edit 2511 ComfyUI 适配器；单张机位图、40步CFG4原生1280×720 PNG、只读节点与权重准入、真实任务回执
@@ -41,10 +43,11 @@ ai-render-studio-service.mjs: 公开出图张数、GPT2.6 权限、光影卡和�
 ai-render-studio-api.mjs: 独立配置与任务幂等、共享准备后有界批次、逐图归档和重试、旧单图回执兼容
 scene-cast-service.mjs: Main/Beta共用角色参考预处理、编号参考与20MiB准入，可选保留参考图原件供归档；按模型适配送模，每模型1–4张且总量≤12、最多两路并发及逐图回执
 scene-cast-api.mjs: 独立AI模特config/jobs，单图旧格式与多模型逐图批次、本机会话权限、同ID幂等、逐图进度、原图对照和飞书逐图同步回执
-furniture-showcase-service.mjs: 家具宣传图 .34 英文送模词要求室内搭配按自然尺度入画，具体装饰交给飞书摄影规则；单张取景和数值透视，支持场景与模型组合、逐场景推理和逐项回执。
-furniture-showcase-api.mjs: 家具宣传图 config/generate/jobs 路由、整批上限、提示词版本刷新、同 ID 幂等及按实际场景、提示词、模型和单张送模图逐张归档。
-furniture-showcase-director.mjs: 按画幅给出构图简报和 GLB 取景数值，解析摄影方案及可选要求字段，回复语言由飞书规则定义，记录实际系统词摘要。
+furniture-showcase-service.mjs: 家具宣传图 .49 冻结场景、模型、画幅和分辨率，按模型尺寸校验成片并记录实际像素，固定中文提示词首行，GLB 地平线写入布景。
+furniture-showcase-api.mjs: 家具宣传图 config/scene-cover/generate/jobs 路由、整批上限、提示词版本刷新、同 ID 幂等及逐图归档。
+furniture-showcase-director.mjs: 传递单列场景提示词原文及画幅，v2/v3 归一中文摄影字段，记录实际系统词摘要。
 furniture-showcase-prompt.mjs: 飞书「产品图prompt」读取摄影导演上架版本，核验唯一版本和正文摘要，返回运行时提示词及公开身份
+furniture-showcase-scene-library.mjs: 飞书「家具场景模板」读取上架版本、非空场景提示词原文、排序和附件，按实际正文计算 SHA-256，提供模板身份与同源封面。
 white-model-lighting.mjs: 白模可选纯词光影规范化、卡片版本SHA入队/执行复核、Agent输入优先级与脱敏归档身份，自动不读库，不加载精模规则或卡片原图
 lighting-transfer-prompt.mjs: 独立飞书光影转换Prompt表tblOQOF7m7eKMIAA的上架版本/正文SHA与脱敏目录，缺失下架阻断，不改精模迁移规则
 lighting-transfer-workflow.mjs: 已有效果图与库卡片原图双图迁移，用户原文先于独立保护Prompt/版本冻结，实际送模正文与原件SHA和图序同文归档；成功结果通过 finalPrompt 提供逐字送模正文
@@ -64,10 +67,11 @@ image-relight-service.mjs: GPT2.6双模型身份/权限与历史兼容； 飞书
 image-relight-oneapi.mjs: GPT2.6双模型身份/权限与历史兼容； 用户原文/typed光源动作前置的Sunburst v10快照编译，原灯/模板单图及标记双图、动作优先级/摄影资产/历史保护，实际Prompt与原生PNG/SHA/尺寸/费用及一次收费提交
 image-relight-archive.mjs: GPT2.6双模型身份/权限与历史兼容； v10整体原灯canonical三方冻结/计划摘要与v8起飞书资产身份复核，旧v1-v9原字段摘要/Prompt兼容，四局部动作/模板/幅度冻结，单/双参考真实身份/尺寸/Prompt/费用投影及字段附件双回读manifest
 image-mask-fill-qwen.mjs: Qwen-Image-Edit-2511独立双模式局部重绘、Lightning4步/denoise1、约1MP统一图像遮罩条件/原尺度回贴、用户原文直投与同次History实际尺寸、独立产物/节点准入
-image-mask-fill-archive.mjs: GPT2.6双模型身份/权限与历史兼容； 二次编辑功能/字段/模式及Flux模型标签真源，三模型真实身份/档位质量/尺寸/实际Prompt投影及Responses后台或Images edits来源标签；消除操作与实际回执一致后写生成参数JSON，参考用途不新增列；原件/结果/mask/编辑参考图/实际矩形或多边形送模PNG分列，复用框选原图附件且SHA与提交回执一致，未用附件留空并保留费用版本
+image-mask-fill-archive.mjs: GPT2.6双模型身份/权限与历史兼容； 二次编辑功能/字段/模式及Flux模型标签真源，三模型真实身份/档位质量/尺寸/实际Prompt投影及Responses后台或Images edits来源标签；消除操作与实际回执一致后写生成参数JSON，参考用途不新增列；原件/结果/mask/编辑参考图/实际矩形或多边形送模PNG分列，复用框选原图附件且SHA与提交回执一致，未用附件留空并保留费用版本 编号引导 PNG 使用专属 SHA，沿用飞书已有模式选项和框选附件。
 image-mask-fill-workflow.mjs: 提示词编辑/参考图编辑稳定key与新标签，Flux2双模式三图Base64、首图latent/参考条件、2K/4K/原图推理与裁剪回贴/最高2K；唯一产物、同次History真实尺寸及供Qwen复用的执行图端口准入
-image-mask-fill-oneapi.mjs: GPT2.6双模型身份/权限与历史兼容； Sunburst .16局部消除显式操作原文直投且不拼填充模板，操作及独立Prompt版本写请求摘要/实际回执；无mask使用Responses后台提交/同ID轮询与即时任务ID，透明mask保留Images edits同步；原图/可选透明mask或真实蓝色矩形/自由多边形轮廓定位目标物体，像素取整再验面积/至少3px边界/不以bbox代替轮廓；原尺寸4096输入与模型目录三档五质量默认1K/medium，普通编辑用户原文先于定位及物品/材质参考模板，实际送模圈选PNG精确归档及单帧PNG原始字节交付
-image-mask-fill-service.mjs: GPT2.6双模型身份/权限与历史兼容； 三模型双模式及显式remove操作准入，公开独立removalPromptVersion；消除必须真实mask或editRegion，操作/版本透传三模型请求摘要/回执/归档；Flux/Qwen必填遮罩/最高2K；GPT公开矩形/自由圈选与物品/材质用途目录，参考模式默认换物品/指令可省略且保留空原文、复用共享可选策略，涂抹/矩形/多边形互斥、独立区域归一化及无mask扩展归零；三档五质量默认1K/medium，权限/Schema前验与异步五附件归档、内部图片载荷剥离
+image-mask-fill-oneapi.mjs: GPT2.6双模型身份/权限与历史兼容； Sunburst .16局部消除显式操作原文直投且不拼填充模板，操作及独立Prompt版本写请求摘要/实际回执；无mask使用Responses后台提交/同ID轮询与即时任务ID，透明mask保留Images edits同步；原图/可选透明mask或真实蓝色矩形/自由多边形轮廓定位目标物体，像素取整再验面积/至少3px边界/不以bbox代替轮廓；原尺寸4096输入与模型目录三档五质量默认1K/medium，普通编辑用户原文先于定位及物品/材质参考模板，实际送模圈选PNG精确归档及单帧PNG原始字节交付 标注改图同一次异步编辑提交干净原图和合并编号引导图，交付实际尺寸的有效原生 PNG 并保留请求尺寸。
+image-mask-fill-service.mjs: GPT2.6双模型身份/权限与历史兼容； 三模型双模式及显式remove操作准入，公开独立removalPromptVersion；消除必须真实mask或editRegion，操作/版本透传三模型请求摘要/回执/归档；Flux/Qwen必填遮罩/最高2K；GPT公开矩形/自由圈选与物品/材质用途目录，参考模式默认换物品/指令可省略且保留空原文、复用共享可选策略，涂抹/矩形/多边形互斥、独立区域归一化及无mask扩展归零；三档五质量默认1K/medium，权限/Schema前验与异步五附件归档、内部图片载荷剥离 公开 GPT 标注能力、16 处准入和单目标识别。
+image-mark-edit.mjs: 规范化标注坐标与编号，合成同尺寸引导图及配对指令，调用视觉文本模型识别单目标。
 image-multi-angle-archive.mjs: 多角度共用飞书归档投影、四个机位字段与Qwen独立标签，分别保存实际提交指令/共享指令版本/工作流版本、原始参考图/真实结果和执行尺寸，不重建历史Prompt
 image-multi-angle-oneapi.mjs: Banana 2.1与Seedream 5.0 Pro/5.5使用Responses图生图，GPT Sunburst/Flare使用Images edits，复用共享英文镜头指令、正式模型2K最近画幅与质量准入。每次只提交一张，记录费用回执及原生/交付尺寸与SHA，长边超2048仅等比缩小。；成功结果通过 finalPrompt 提供逐字送模正文
 image-multi-angle-service.mjs: 主工作台与Beta共用多角度单图应用服务，Qwen节点及OneAPI模型逐项权限准入、脱敏能力和质量目录，20MB原图压至长边最高2K，统一任务/进度/实际镜头指令与归档。；成功结果通过 finalPrompt 提供逐字送模正文
@@ -81,7 +85,7 @@ image-outpaint-janus.mjs: Flux/Qwen共享Janus-Pro-1B固定配置与节点工厂
 image-outpaint-qwen.mjs: 独立 Qwen Image Edit 2511 FP8 mixed 扩图真源，2026-10-20.1的25节点运行图，Janus question不变，动态正文原文直连SaveText再到positive，不含固定前缀/Scene continuation或StringConcatenate，并归档同次实际原文，Lightning4steps/CFG1/euler/simple/shift3.1；整张pad画布与mask统一约1MP/8px参考及采样尺度，保留latent遮罩后整图解码恢复目标、不回贴原图，原区允许编解码变化；节点/COMBO/INT槽位准入与请求级产物，分别记录推理/输出/插值恢复/非像素保真且不冒充AI超分
 image-outpaint-workflow.mjs: AI 扩图真实执行图真源，2026-10-19.1适配MaaS prod_test参数1082原18节点并增加SaveText实际提示词透传，输入准入统一放宽至每轴 4096px，受控选择 Flux Fill OneReward FP8/原版 Dev 与各自权重格式，固定 Janus-Pro-1B/20步/guidance30/feathering30，保留 LayerStyle 比例截断后 ceil32 预处理、8px 目标、唯一产物与尺寸/原始来源 SHA-256；643 仅截图线索
 image-outpaint-oneapi.mjs: GPT2.6双模型身份/权限与历史兼容； GPT Image 2.5 Sunburst 编辑扩图适配器（2026-10-19.1），原图最高16384px/适配图最高3840px独立合同及原比例超3:1最小目标补边政策，按实际输入/四边构造动态Prompt供执行与归档共用，生成透明PNG/外围透明mask，开放模型真源9个2K预设与原比例长边2048/16px对齐/3:1限制及655360–8294400像素范围、固定medium/n1/png、实际尺寸/结果/画布/遮罩SHA-256、placement与真实费用身份；成功结果通过 finalPrompt 提供逐字送模正文
-image-tools-api.mjs: 含GPT打光脱敏Prompt及forceRefresh透传的图片工具只读配置API，提供本地二次编辑分模式能力/输入合同及多角度脱敏目录/实时准入，主/Beta共用超分整图/分块节点合同探测并逐候选返回可用性，公开Flux/Qwen/Sunburst三引擎固定2K与各自输入合同、动态可用性和准入原因
+image-tools-api.mjs: 含GPT打光脱敏Prompt及forceRefresh透传的图片工具只读配置API，提供本地二次编辑分模式能力/输入合同及多角度脱敏目录/实时准入，主/Beta共用超分整图/分块节点合同探测并逐候选返回可用性，公开Flux/Qwen/Sunburst三引擎固定2K与各自输入合同、动态可用性和准入原因 另提供 POST 标注识别，客户端断开时取消。
 
 CLAUDE.md: 本模块地图，维护服务端业务模块清单
 app-update.mjs: GitHub 正式 Release 更新检测边界，比较 SemVer、核验标准运行 ZIP 与仓库链接、匿名读取公开仓库及无说明正文的版本页 HEAD 兜底，并提供总超时、并发去重和成功/失败分档缓存
@@ -90,8 +94,8 @@ app-installer.mjs: 正式版本安装边界，固定仓库 ZIP/官方 SHA-256 �
 model-config.mjs: 分析图复用普通模型与Flux后置超分准入。 全景复用功能尺寸目录，全景固定 2:1，Banana 2 仅保留 1440×720、GPT Image 2 隐藏降档 4K、Seedream 5.0 Pro 自定义 3040×1520；Sunburst 增加专属 1K/2K/4K；Seedream 5.5 独立九比例1K/2K与准确OneAPI身份；Banana Pro使用OneAPI preview ID、十比例1K/2K/4K，不开放2:1；共享用户提示词3–8000字符边界；GPT2.6双模型独立complexityOptions目录与normalizeImageComplexity严格准入，默认不传且不替代quality；GPT2.6双模型身份/权限与历史兼容； 服务端编译正文32k/普通用户8k分离与请求字段不可提额；模型参数/Provider/完整型号和历史别名真源；普通Flux4K/6K公开KS直入27.1身份/版本/输入限制，normalizeFluxPostUpscaleInput冻结新KS或历史3B，真实2K尺寸预检与目标规划；保留旧房负向、GPT尺寸矩阵、全景原尺寸和精模/光影转换双图1K/2K
 generation-batch.mjs: 单模型多张/多模型生成批次契约，批次总数不受模型数量上限约束，严格校验共同批次 ID、正安全整数总数与批内序号；单模型张数由任务入口独立约束
 generation-jobs.mjs: 日常生图后台任务层，提供最多两路并发的保序批执行、部分失败、进程内任务查询、领域阶段快照透传及有界结果保留；只读hasActiveJobs守护running任务供原地更新准入
-generation-job-api.mjs: 公开分析图目录版本，入队前核验底图、类型、表现风格、色板及出图设置，其他功能拒绝分析图选择字段。 GPT2.6双模型身份/权限与历史兼容； 独立超分双噪声入队前400及数值快照冻结，既有jobId幂等不变；Flux后置超分逐项身份冻结/真实2K尺寸Agent前预检；白模promptLighting能力/卡片入队规范化与冻结、跨功能拒绝；局部消除Prompt版本准入与操作身份冻结；光影转换独立Prompt/卡片及原附件SHA入队冻结/去重，全景规则与纯词卡片双身份入队前冻结/去重，按模型/光影ID限额且版本SHA不另开计数，排队执行阶段透传；supportedGenerationFeatureModes/supportedGenerationFeatureCapabilities公开运行进程功能及全景多光影能力目录；精模入队必选光影来源或明确有效旧参数，冻结独立基础code/版本/SHA及规则/卡片/实际氛围图身份并去重，兼容旧四块/双资产；GPT打光单图/模板融合/整体原灯及真实局部光源深冻结及独立scope、日常生成后台任务 HTTP 适配层，普通生图含质感增强按真实目录准入；精模按模型/光影ID/模式计数，每组合单模型1–4张/多模型各1张且版本SHA不另开限额，两路并发；旧房与空房共用普通任务与按张数进度；需归档先验飞书Schema；超分最多4项/扩图1项，扩图固定2K且按引擎权限准入，多角度单图机位准入；二次编辑仅单项、真实主图/遮罩及GPT归一化矩形或多边形前验、分模式能力/GPT参考用途与圈选参数冻结、透传上游后台任务ID/状态并以独立imageMaskFill scope校验飞书新增字段，仅超分豁免飞书；美化六档/新卡按模型和模板身份限额，单模型每组合1–4张/多模型各1张且版本SHA不另开计数，公开multipleLightingSelections；新卡入队去重冻结/跨功能拒绝及promptLighting能力目录，仅新卡强制低自然。独立图片工具单设置的 1–4 张批量执行、能力快照与独立归档身份。 `GET /api/generation-jobs/<jobId>/recovery` 只读恢复纯词精模历史任务的已校验原图和逐图提示词，仅访问同一任务成功同步的归档。
-generation-service.mjs: 分析图与自由生图共用图生图及同步编排，按任务保存类型、表现风格、命名色板的送模五色及各色用途。 GPT2.6双模型身份/权限与历史兼容； 白模专属光影字段在直调与按功能执行入口前隔离；光影转换独立双图工作流/Prompt与卡片读取器可注入，质感独立Prompt读取器可注入且生产默认飞书；Main/Beta全景按feature/provider路由专用客户端、缺配置拒绝回退及进度透传；独立GPT打光/执行前Schema及显式功能路由统一覆盖输入身份，自由生图直接入口也固定free以拒绝冒用旧房场景，含风格转换、氛围转换、美化与质感增强固定词；旧房入口直接复用emptyRoom单流程；扩图取Flux/Qwen或Sunburst编辑客户端并归档；日常超分本机结果/Beta独立归档，二次编辑独立客户端/配置、GPU前专属Schema复核与飞书同步，多角度按冻结模型分流并重查权限；美化新卡纯词库读取可注入及跨入口隔离，旧六档保持原工作流；成功结果通过 finalPrompt 提供逐字送模正文
+generation-job-api.mjs: 公开空房画板能力、入队校验标注形状与单张原图；公开分析图模板目录与手动强刷，在入队时读飞书并冻结配置，拒绝越权模板字段和过期身份。 GPT2.6双模型身份/权限与历史兼容； 独立超分双噪声入队前400及数值快照冻结，既有jobId幂等不变；Flux后置超分逐项身份冻结/真实2K尺寸Agent前预检；白模promptLighting能力/卡片入队规范化与冻结、跨功能拒绝；局部消除Prompt版本准入与操作身份冻结；光影转换独立Prompt/卡片及原附件SHA入队冻结/去重，全景规则与纯词卡片双身份入队前冻结/去重，按模型/光影ID限额且版本SHA不另开计数，排队执行阶段透传；supportedGenerationFeatureModes/supportedGenerationFeatureCapabilities公开运行进程功能及全景多光影能力目录；精模入队必选光影来源或明确有效旧参数，冻结独立基础code/版本/SHA及规则/卡片/实际氛围图身份并去重，兼容旧四块/双资产；GPT打光单图/模板融合/整体原灯及真实局部光源深冻结及独立scope、日常生成后台任务 HTTP 适配层，普通生图含质感增强按真实目录准入；精模按模型/光影ID/模式计数，每组合单模型1–4张/多模型各1张且版本SHA不另开限额，两路并发；旧房与空房共用普通任务与按张数进度；需归档先验飞书Schema；超分最多4项/扩图1项，扩图固定2K且按引擎权限准入，多角度单图机位准入；二次编辑仅单项、真实主图/遮罩及GPT归一化矩形或多边形前验、分模式能力/GPT参考用途与圈选参数冻结、透传上游后台任务ID/状态并以独立imageMaskFill scope校验飞书新增字段，仅超分豁免飞书；美化六档/新卡按模型和模板身份限额，单模型每组合1–4张/多模型各1张且版本SHA不另开计数，公开multipleLightingSelections；新卡入队去重冻结/跨功能拒绝及promptLighting能力目录，仅新卡强制低自然。独立图片工具单设置的 1–4 张批量执行、能力快照与独立归档身份。 `GET /api/generation-jobs/<jobId>/recovery` 只读恢复纯词精模历史任务的已校验原图和逐图提示词，仅访问同一任务成功同步的归档。 规范化二次编辑编号、点/框和说明并冻结在单项图像任务。
+generation-service.mjs: 分析图与自由生图共用图生图及同步编排，按任务保存实际模板、版本、记录、SHA 和变量。 GPT2.6双模型身份/权限与历史兼容； 白模专属光影字段在直调与按功能执行入口前隔离；光影转换独立双图工作流/Prompt与卡片读取器可注入，质感独立Prompt读取器可注入且生产默认飞书；Main/Beta全景按feature/provider路由专用客户端、缺配置拒绝回退及进度透传；独立GPT打光/执行前Schema及显式功能路由统一覆盖输入身份，自由生图直接入口也固定free以拒绝冒用旧房场景，含风格转换、氛围转换、美化与质感增强固定词；旧房入口直接复用emptyRoom单流程；扩图取Flux/Qwen或Sunburst编辑客户端并归档；日常超分本机结果/Beta独立归档，二次编辑独立客户端/配置、GPU前专属Schema复核与飞书同步，多角度按冻结模型分流并重查权限；美化新卡纯词库读取可注入及跨入口隔离，旧六档保持原工作流；成功结果通过 finalPrompt 提供逐字送模正文
 image-upscale-service.mjs: 双噪声准入、实际值透传/请求记录与非零节点能力探测；主/Beta独立超分实际尺寸/版本及节点准入；复用image-upscale-capabilities纯合同和KS时限，保留15分钟执行/5分钟排队、精确PNG与异常不自动重提，独立默认仍攸行3B
 image-upscale-workflow.mjs: 独立超分双噪声0..1/0.001纯合同、目录能力及实际节点/元数据，省略为零；六套SeedVR2真源与独立攸行默认/Flux后置KS常量分离；KS直入27.1的6K固定5120推理/6144交付，其余KSstrict20MP，正式阶段/目标/计划/元数据共用
 beta-upscale-archive-contract.mjs: 从Base提取的纯超分合同，当前fixed5K与20MP严格分开，旧直入26.3/更早历史仅原件恢复，源/目标/推理/成品/SHA逐字段验证
@@ -114,14 +118,14 @@ agent-model-config.mjs: Prompt Agent 共享候选和模型白名单，户型、�
 oneapi-image-async.mjs: 复用模型真源校验可选complexity并仅放image_generation工具；无mask原始PNG及图序的Responses background提交/1.5秒轮询、单次收费POST、同ID/终态校验、提交到正文与等待共享600秒总预算、取消及即时ID回调；透明mask明确拒绝
 oneapi-client.mjs: 按本机模型清单在请求 Key 后附加指定供应商 ID，未设路由和目录/额度查询沿用原 Key；读取当前 Key 的 /balance，返回剩余额度、币种、不限额标记与查询时间；Prompt Agent可选输出预算和截断准入，空回复及截断保留已知requestId/费用且不附正文；同步Responses按模型真源校验并透传可选complexity工具字段；按阶段独立限时/外部及单请求 AbortSignal 的 OneAPI HTTP 客户端与 ONEAPI_REQUEST_TIMEOUTS 真源：额度 8 秒、目录 30 秒、提示词/Style DNA 300 秒、出图/编辑 600 秒、分析/评审 180 秒，每次 HTTP 请求至完整响应体独立计时，专用 undici Agent 避免底层默认 300 秒提前截断且不改全局连接；Prompt Agent/分析/Style DNA/图生图走 Responses、Claude 双图评审走 Chat Completions；editImageAsync使用Responses后台任务并归一化结果/费用，editImage 使用 JSON POST `/images/edits` 原样传透明 PNG/mask、不经 JPEG 压缩且不重试收费 POST，保留阶段/模型/限时脱敏诊断及请求身份/费用
 ai-texture-workflow-config.mjs: Flux默认参数和工作流身份、后置超分输入/版本/目标校验与aiTexturePostUpscaleRequest；独立postUpscale实际模型/源尺寸/推理/交付/SHA元数据，不覆盖Flux或美化1920核心信息
-ai-texture-workflow.mjs: 分析图使用保护户型结构、动线和标注的独立默认负向，保留手动覆盖。 普通Flux9B7步或美化六预设核心，经2K中间图进入正式KS直入7B后置阶段；显式源尺寸/版本、4K或固定5K到6K、唯一72 SaveImage，历史3B显式兼容及原负向规则保留
+ai-texture-workflow.mjs: 分析图的 Flux 默认负向为空，保留手动覆盖。 普通Flux9B7步或美化六预设核心，经2K中间图进入正式KS直入7B后置阶段；显式源尺寸/版本、4K或固定5K到6K、唯一72 SaveImage，历史3B显式兼容及原负向规则保留
 comfyui-client.mjs: GET网关/连接短暂错误有界重读且GPU POST始终一次；全工作流共享楚雄默认环境、URL去query/hash；原子提交/History/view/取消及数字分段耗时；嵌入KS按实际子图校验节点和7B枚举、15分钟执行/5分钟排队、未知提交或后续异常不自动重提且保留Prompt ID，PNG和真实交付尺寸强验；其他消费者保持原合同
 comfyui-timing.mjs: 请求内单调时钟分段与HTTP状态/尝试计数，仅有限数字叶子；History网络等待覆盖远端执行不可累加，原始远端时间戳及POST ack差标跨时钟，缺失不编造纯排队，无Prompt/URL/图片/Key
 lark-cli.mjs: 飞书 CLI 基础设施，优先解析项目内固定版 1.0.77，Windows 解析原生 lark-cli.exe，首次调用校验最低版本，移除 OneAPI Key 后统一子进程环境、执行、JSON 解析、超时和错误归一化
 lark-setup.mjs: 运营首次运行边界，复用 lark-cli.mjs 的平台路径解析，检查固定版本 CLI、应用配置、用户 Token、字段读取/记录读写/附件上传最小 Scope 与 Base 可读性，并编排非阻塞 Device Flow 和临时二维码
 local-settings.mjs: 本机设置边界，保留未知环境项并原子写入或删除 .env.local 中的 OneAPI Key
 workbench-archive.mjs: 主工作台人物宠物、家具宣传图与旧房改造的归档执行，按任务 ID 查重、附件前缀续传、字段/附件字节 SHA 下载回读和归档重试队列
-lark-sync.mjs: 分析图在生成参数中归档类型、表现风格和命名色板所选五色，复用风格选择字段和已有分析图功能枚举。 主工作台新增归档范围及对应 Schema，导出既有记录/附件I/O及字段/token回读供独立渲染台复用；二次编辑新字段/选项写入与历史Flux模型标签补归档规范化，保留内部feature与模式key；光影转换与质感增强独立功能枚举/固定词归档，含打光独立scope/原件与实际引导图双参考附件/参数及字段附件双回读的飞书生成记录同步边界，既有Schema/字段/附件与生成投影保持原范围；遮罩专属scope要求七列/模式/功能/模型枚举并动态解析附件ID，原图/结果/遮罩/编辑参考图/框选原图分列，框图实际PNG/size/送模SHA校验，GPT无mask时附件留空并校验hasMask，结果真实SHA与附件manifest留档、字段和token/字节两次回读通过才成功；失败只标同步失败，不重跑GPU
+lark-sync.mjs: 分析图归档实际模板身份、输入变量和最终用词，历史类型与色板归档仍可读。 主工作台新增归档范围及对应 Schema，导出既有记录/附件I/O及字段/token回读供独立渲染台复用；二次编辑新字段/选项写入与历史Flux模型标签补归档规范化，保留内部feature与模式key；光影转换与质感增强独立功能枚举/固定词归档，含打光独立scope/原件与实际引导图双参考附件/参数及字段附件双回读的飞书生成记录同步边界，既有Schema/字段/附件与生成投影保持原范围；遮罩专属scope要求七列/模式/功能/模型枚举并动态解析附件ID，原图/结果/遮罩/编辑参考图/框选原图分列，框图实际PNG/size/送模SHA校验，GPT无mask时附件留空并校验hasMask，结果真实SHA与附件manifest留档、字段和token/字节两次回读通过才成功；失败只标同步失败，不重跑GPU 实传编号引导图独立校验 SHA，回读现有框选原图附件。
 image-artifact.mjs: 图片产物基础设施，依赖 sharp 统一生成结果 data URL 解码、受限远程下载、输出扩展名、不修改原件的模型请求 JPEG 降质/缩放压缩与任务快照用轻量 WebP 预览
 image-download.mjs: 生成结果下载边界，复用受限图片读取并生成跨域安全的字节、MIME、文件名与附件响应头
 benchmark-base-schema.mjs: comparisonModelLabels按稳定ID优先解析当前名/历史别名；Benchmark Base Schema 适配层，维护五张运行表投影字段，按实时字段存在性/可写类型/单选选项校验全部普通回填，并以稳定编码解析冻结配置展示名、剥离默认 medium 后缀、阻止未建模质量档
@@ -142,7 +146,7 @@ prompt-agent.mjs: 统一 Prompt 资产边界，维护 `AI 生图` Base 内白模
 refined-model-prompt.mjs: loadRefinedLightingPromptAssets同表读取三模式完整纯文本与正文SHA/真实来源；版本目录与旧精模编码/模块隔离，完整上架准入且下架409不可绕过
 refined-model-workflow.mjs: 用户补充统一前置的完整纯词Prompt+卡片单图、迁移完整Prompt双图与氛围词完整前置+卡片双图；真实Prompt表来源/版本SHA与原件图序归档，历史兼容和脱敏响应；成功结果通过 finalPrompt 提供逐字送模正文
 refined-result-recovery.mjs: 精模纯词历史结果只读回溯对应飞书归档，逐图校验同步记录、模型/版本/光影身份和原件 SHA，返回共用原图与各图实际提示词。
-white-model-workflow.mjs: 复用design-prompt-output自由正文/用户前置； 用户原文前置Agent输入/最终正文；空房/旧房接受任意JSON或纯文本并阻断空/损坏回复，独立输出缓存版本和32000字符额度；白模/风格转换保留字段校验，各独立Agent/版本、房型家具/参考图/光影准入及最终单图/双Provider同文归档；成功结果通过 finalPrompt 提供逐字送模正文
+white-model-workflow.mjs: 复用design-prompt-output自由正文/用户前置；用户原文前置Agent输入/最终正文；空房/旧房接受任意JSON或纯文本并阻断空/损坏回复，独立输出缓存版本和32000字符额度；白模/风格转换保留字段校验，各独立Agent/版本、房型家具/参考图/光影准入及双Provider同文归档；仅空房可选标注，Agent按风格图切换导引图角色，OneAPI同时接收干净底图和导引，Flux仅接收干净底图及标注指令，标注进入缓存、回执与原图优先的归档；成功结果通过 finalPrompt 提供逐字送模正文
 style-dna-reverse.mjs: Style DNA 草稿应用服务，向浏览器公开脱敏已上架 Prompt 版本目录与附件策略，仅在服务端精确读取所选正文，首轮接收无业务数量上限的 PNG/JPEG/WebP/GIF/PDF 并支持仅附件触发，后续允许基于草稿纯文字修正，同时校验多轮消息、模型可用性与固定 JSON Schema，不执行发布写入
 reference-attachment.mjs: Style DNA 多模态附件安全边界，在通用图片校验之上增加 PDF 文件签名、MIME、真实字节、单文件/合计容量与可选数量校验，并输出 Responses 图片/文件附件
 reference-image.mjs: 生成参考图默认按实际内容纠正 MIME、最多4张/合计20MB；单图入库默认8MB及声明格式校验；按策略校验字节、数量及可信宽高

@@ -1,15 +1,17 @@
 /**
- * [INPUT]: 依赖批次合同、遮罩模式/参考用途及消除操作真源、原图/遮罩/视觉参考图、实际送模圈选标记PNG与提交摘要、真实Prompt、传输路径及结果元数据
- * [OUTPUT]: 含GPT2.6 Sunburst/Flare独立模型身份； 二次编辑功能/字段/模式及模型标签真源，真实模型/尺寸/费用与独立附件归档，消除操作身份及参考用途写入生成参数且与实际回执一致，校验圈选PNG与送模SHA并保留未标记原件
+ * [INPUT]: 依赖批次、遮罩和标注模式合同、输入/结果元数据与实际送模辅助图
+ * [OUTPUT]: 二次编辑字段与模型标签真源，校验遮罩/圈选/编号图及真实Prompt；标注复用既有提示词模式选项，参数保存目标和回执
  * [POS]: src 的二次编辑归档边界，由应用服务与 lark-sync 共享，不执行 GPU 或飞书写操作
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { normalizeGenerationBatch } from "./generation-batch.mjs";
 import { normalizeReferenceImage } from "./reference-image.mjs";
 import { resolveImageMaskFillMode } from "./image-mask-fill-workflow.mjs";
 import { maskFillInferenceTier, maskFillReferencePurpose, normalizeMaskFillOperation } from "../public/image-mask-fill-geometry.js";
 import { MODEL_CONFIGS } from "./model-config.mjs";
+import { MARK_EDIT_MODE } from "./image-mark-edit.mjs";
 
 export const IMAGE_MASK_FILL_ARCHIVE_FEATURE_LABEL = "二次编辑";
 export const IMAGE_MASK_FILL_ARCHIVE_MODEL_LABEL = "Flux2 Klein 9B · 二次编辑";
@@ -21,7 +23,7 @@ export const IMAGE_MASK_FILL_ARCHIVE_MODE_LABELS = Object.freeze(["提示词编�
 
 export function maskFillRecordFields(workflow) {
   if (workflow?.feature !== "image-mask-fill") return {};
-  const mode = resolveImageMaskFillMode(workflow.mode);
+  const mode = resolveImageMaskFillMode(workflow.mode === MARK_EDIT_MODE.key ? "prompt" : workflow.mode);
   const unknownOriginal = ["original", "1mp"].includes(workflow.inferenceTier) && workflow.inferenceSize == null;
   if ((!unknownOriginal && (!Number.isInteger(workflow.inferenceSize) || workflow.inferenceSize < 1 || workflow.inferenceSize > 16384)) || !Number.isInteger(workflow.maskExpand)
     || workflow.maskExpand < 0 || workflow.maskExpand > 256 || !workflow.workflowVersion) throw new TypeError("二次编辑归档参数或版本缺失");
@@ -36,17 +38,24 @@ export function buildImageMaskFillArchive({ input, validated, result, maskImage 
     || (!maskOmitted && (!validated.mask?.imageUrl || !maskImage?.imageUrl)) || (maskOmitted && maskImage)) {
     throw new TypeError("二次编辑归档缺少实际完整 Prompt、主图、遮罩或结果图");
   }
-  const boxSelected = validated.provider === "oneapi" && Boolean(validated.editRegion);
+  const annotated = validated.mode === MARK_EDIT_MODE.key;
+  if (annotated && (!maskOmitted || validated.editRegion || !validated.annotations?.length
+    || metadata.mode !== MARK_EDIT_MODE.key || metadata.annotationCount !== validated.annotations.length
+    || !isDeepStrictEqual(metadata.annotations, validated.annotations))) {
+    throw new TypeError("标注改图的目标或模式与实际提交回执不一致");
+  }
+  const boxSelected = validated.provider === "oneapi" && (annotated || Boolean(validated.editRegion));
   if (Boolean(boxedSourceImage) !== boxSelected) throw new TypeError("框选归档需独立提供实际提交的圈选标记原图，非框选不能提供");
   if (boxSelected) {
     const encoded = boxedSourceImage.imageUrl?.match(/^data:image\/png;base64,([A-Za-z0-9+/=\r\n]+)$/)?.[1];
     const bytes = encoded ? Buffer.from(encoded, "base64") : null;
     if (!bytes?.length || boxedSourceImage.mimeType !== "image/png" || boxedSourceImage.size !== bytes.length
-      || createHash("sha256").update(bytes).digest("hex") !== metadata.submittedSourceSha256) {
-      throw new TypeError("框选原图 PNG、字节数或 SHA-256 与实际提交回执不一致");
+      || createHash("sha256").update(bytes).digest("hex") !== (annotated ? metadata.submittedGuideSha256 : metadata.submittedSourceSha256)) {
+      throw new TypeError(annotated ? "编号定位图 PNG、字节数或 SHA-256 与实际提交回执不一致"
+        : "框选原图 PNG、字节数或 SHA-256 与实际提交回执不一致");
     }
   }
-  const mode = resolveImageMaskFillMode(validated.mode);
+  const mode = annotated ? MARK_EDIT_MODE : resolveImageMaskFillMode(validated.mode);
   const maskFillOperation = normalizeMaskFillOperation(validated.maskFillOperation, mode.key);
   if (metadata.maskFillOperation !== maskFillOperation) throw new TypeError("消除操作与实际提交回执不一致");
   const operationFields = maskFillOperation ? { maskFillOperation } : {};

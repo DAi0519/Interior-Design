@@ -124,6 +124,7 @@ test("提示词/参考图/局部消除三份手写指令独立往返，键盘三
   f.modes[1].fire("keydown", { key: "ArrowRight" });
   assert.equal(prompt.value, "消除模式：移除左侧花瓶并补全墙面。");
   assert.equal(f.modes[2].attributes.get("aria-checked"), "true");
+  assert.equal(f.modes[3].hidden, true);
   assert.equal(f.modes[2].tabIndex, 0);
   f.modes[2].fire("keydown", { key: "ArrowRight" });
   assert.equal(prompt.value, "提示词模式：仅修改吊灯。");

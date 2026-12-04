@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖家具宣传图服务及可检查的飞书资产、视觉推理和图像模型替身
- * [OUTPUT]: 验证飞书原文、英文摄影方案和输入翻译、照片与 GLB 透视、商品保真、批内回执与失败边界
+ * [OUTPUT]: 验证飞书原文、v2 结构化方案与旧格式兼容、实际送模字段、照片与 GLB 透视、批内回执与失败边界
  * [POS]: test 的家具摄影导演合同，所有上游均为离线替身
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -106,11 +106,10 @@ test("按飞书版本冻结包括输出规则在内的母提示词原文，同�
         assert.equal(request.model, banana.id);
         assert.deepEqual(request.images, [{ image_url: sourceImage.dataUrl }]);
         submittedPrompt = request.prompt;
-        assert.deepEqual(promptHeadings(request.prompt), ["Product:", "Composition:", "Setting:", "Lighting:"]);
-        assert.match(request.prompt, /^Product:.*viewpoint, camera pitch and perspective of image 1/m);
-        assert.match(request.prompt, /^Composition:.*area in front of the furniture clear.*horizon is about 50% down from the top/m);
+        assert.deepEqual(promptHeadings(request.prompt), ["商品：", "布景：", "光影："]);
+        assert.equal(request.prompt.split("\n")[0], "严格保持参考图的物品视角和透视，不要改变");
+        assert.match(request.prompt, /^布景：.*地平线约在参考画面顶部向下 50%/m);
         assert.doesNotMatch(request.prompt, /图 2|网格/);
-        assert.match(request.prompt, /^Composition: Keep the position and scale of the furniture from image 1/m);
         assert.ok(request.prompt.includes(setting));
         assert.ok(request.prompt.includes(lighting));
         assert.doesNotMatch(request.prompt, /原木餐厅|wood_dining_room|front_right_45|0\.83 ×|Setting type|Selected scene direction|Output framing/);
@@ -156,12 +155,12 @@ test("飞书 v6 冻结原文，摄影风格和机身镜头进入送模词并保�
     },
     async generateImage(request) {
       submittedPrompt = request.prompt;
-      assert.deepEqual(promptHeadings(request.prompt), ["Product:", "Composition:", "Setting:", "Lighting:", "Photography style:", "Equipment:"]);
+      assert.deepEqual(promptHeadings(request.prompt), ["商品：", "布景：", "光影：", "摄影风格：", "摄影器材："]);
       assert.ok(request.prompt.includes(setting));
-      assert.match(request.prompt, /soft, diffused daylight/);
+      assert.match(request.prompt, /柔和漫射日光/);
       assert.ok(!request.prompt.includes(lighting));
-      assert.ok(request.prompt.split("\n").includes(`Photography style: ${style}`));
-      assert.ok(request.prompt.split("\n").includes(`Equipment: ${equipment}`));
+      assert.ok(request.prompt.split("\n").includes(`摄影风格：${style}`));
+      assert.ok(request.prompt.split("\n").includes(`摄影器材：${equipment}`));
       assert.doesNotMatch(request.prompt, /原木餐厅|wood_dining_room|Output framing|1:1/);
       assert.equal(request.size, "2048x2048");
       return { images: [{ url: outputImage }] };
@@ -177,7 +176,7 @@ test("飞书 v6 冻结原文，摄影风格和机身镜头进入送模词并保�
   assert.equal(result.upstream.metadata.submittedPromptSha256, sha256(submittedPrompt));
 });
 
-test("飞书 v6 缺少大师、手法、机身或镜头时在付费生图前报错", async () => {
+test("旧摄影方案缺少大师、手法、机身或镜头时保留已返回的正文", async () => {
   const prepared = await prepareFurnitureShowcaseInput(input, catalog, { getDirectorPrompt: async () => photographyAsset });
   const setting = "A wooden table sits beside a side window.";
   const style = "Photography style: Irving Penn, leave negative space along the edges.";
@@ -195,13 +194,18 @@ test("飞书 v6 缺少大师、手法、机身或镜头时在付费生图前报�
     `${setting} | ${equipment} | ${style}`,
   ];
   for (const sceneLine of incompleteScenes) {
-    const direction = directorText(sceneLine, "Diffused window light illuminates the armrest.");
-    await assert.rejects(executeFurnitureShowcase(prepared, { client: {
+    const direction = directorText(sceneLine.trim(), "Diffused window light illuminates the armrest.");
+    const result = await executeFurnitureShowcase(prepared, { client: {
       async generatePrompt() { return { text: JSON.stringify([direction]) }; },
-      async generateImage() { generated += 1; },
-    } }), { statusCode: 502, message: /未返回完整的布景、摄影风格和摄影器材/ });
+      async generateImage(request) {
+        generated += 1;
+        assert.ok(request.prompt.includes(sceneLine.trim()));
+        return { images: [{ url: outputImage }] };
+      },
+    } });
+    assert.equal(result.upstream.metadata.director.prompt, direction);
   }
-  assert.equal(generated, 0);
+  assert.equal(generated, incompleteScenes.length);
 });
 
 test("飞书 v7 保留母词并补充构图要求，画幅通过构图方向与请求尺寸分别传递", async () => {
@@ -227,12 +231,12 @@ test("飞书 v7 保留母词并补充构图要求，画幅通过构图方向与�
         const compositionBrief = effectiveSystemPrompt.slice(photographyMotherPrompt.length);
         assert.match(compositionBrief, /主体布局.*承托面.*高反差物体.*关键轮廓/);
         assert.doesNotMatch(compositionBrief, /前景.*中景.*远景/s);
-        assert.match(compositionBrief, /合法的 JSON 数组.*一个字符串/);
+        assert.match(compositionBrief, /用自然语言描述摄影方案/);
         const context = JSON.parse(request.userPrompt);
         assert.equal(Object.hasOwn(context, "camera"), false);
         assert.equal(context.framing.orientation, orientation);
         assert.equal(context.framing.projection, "reference_photo");
-        assert.match(context.output_format, /Follow the language and translation instructions in the system prompt/);
+        assert.match(context.output_format, /自然的简体中文.*结构自定/);
         assert.ok(context.framing.direction.trim());
         framings.push(context.framing.direction);
         return { text: JSON.stringify([direction]) };
@@ -240,13 +244,10 @@ test("飞书 v7 保留母词并补充构图要求，画幅通过构图方向与�
       async generateImage(request) {
         assert.equal(request.size, size);
         assert.ok(!request.prompt.includes(ratio));
-        assert.deepEqual(promptHeadings(request.prompt), ["Product:", "Composition:", "Setting:", "Lighting:", "Photography style:", "Equipment:", "Additional requirements:"]);
-        assert.match(request.prompt, /^Composition:.*background edges, architectural lines and high-contrast objects.*material legible.*background detail easing naturally into the distance/m);
-        assert.doesNotMatch(request.prompt, /^Composition:.*前景.*中景.*远景/m);
-        assert.ok(request.prompt.split("\n").includes(`Photography style: ${style}`));
-        assert.ok(request.prompt.split("\n").includes(`Equipment: ${equipment}`));
+        assert.deepEqual(promptHeadings(request.prompt), ["商品：", "布景：", "光影：", "摄影风格：", "摄影器材：", "补充要求："]);
+        assert.ok(request.prompt.split("\n").includes(`摄影风格：${style}`));
+        assert.ok(request.prompt.split("\n").includes(`摄影器材：${equipment}`));
         assert.ok(request.prompt.includes(JSON.stringify(englishRequirements)));
-        assert.doesNotMatch(request.prompt, /\p{Script=Han}/u);
         assert.deepEqual(request.images, [{ image_url: sourceImage.dataUrl }]);
         const [width, height] = size.split("x").map(Number);
         const bytes = await sharp({ create: { width, height, channels: 3, background: "#252a2a" } }).png().toBuffer();
@@ -265,15 +266,15 @@ test("三个拍摄场景的区别同时进入视觉导演、生图模型和回�
   const { defaultDirectorModelKey } = await readFurnitureShowcaseConfig({ getOneApiModels: async () => catalog,
     getDirectorPrompt: async () => asset });
   const cases = [
-    { scene: "minimal_studio", label: "极简影棚", marker: /seamless backdrop/, setting: "The light gray backdrop blends into the floor and leaves space around the silhouette." },
-    { scene: "indoor_life", label: "室内生活", marker: /furnishings and accessories in frame.*textiles, lighting and accessories through a shared palette/, setting: "A blue-and-cream rug and an ochre lamp sit beside the bed, with framed prints above the side table." },
-    { scene: "landscape_outdoor", label: "景观户外", marker: /Arrange groups of plants.*thin cloud or open shade/, setting: "Ground moss meets a group of weathered gray stones to the rear right." },
-    { scene: "landscape_outdoor", label: "景观户外", marker: /within a step or two.*Short grass, moss or low ground cover.*small, low-contrast.*roots, rock bases/, setting: "The chair stands on short grass, with moss at the foot of a rock to the rear right.", lighting: "soft_daylight" },
+    { scene: "minimal_studio", label: "极简影棚", marker: /无缝白幕.*视觉中心对齐画面中心/, setting: "无缝白幕过渡到地面，家具居中，四周留白。" },
+    { scene: "indoor_life", label: "室内生活", marker: /可入住的精装住宅.*一个主要生活区.*低茶几与小沙发.*相邻空间在画面边缘略有延伸.*日常物件集中摆在一处/, setting: "床旁有蓝白地毯和赭色灯，边桌上方挂着版画。" },
+    { scene: "landscape_outdoor", label: "景观户外", marker: /成组植物.*薄云或开阔阴影/, setting: "地面的苔藓延伸至右后方一组风化灰石。" },
+    { scene: "landscape_outdoor", label: "景观户外", marker: /家具周围一两步.*短草、苔藓或低矮地被.*远景占小面积.*植物根部、石块底部/, setting: "椅子立在短草地上，右后方岩石下有苔藓。", lighting: "soft_daylight" },
   ];
   for (const { scene, label, marker, setting, lighting } of cases) {
     const prepared = await prepareFurnitureShowcaseInput({ ...photo, scene, lighting, directorModelKey: defaultDirectorModelKey }, catalog,
       { getDirectorPrompt: async () => asset });
-    const directorLight = scene === "landscape_outdoor" ? "Diffused light from the front left brightens the rock surface." : "Hard amber light from the back left casts a clear shadow.";
+    const directorLight = scene === "landscape_outdoor" ? "左前方的漫射光提亮石面。" : "左后方的琥珀色光投下清楚的阴影。";
     const direction = directorText(setting, directorLight);
     let sceneContext, submittedPrompt;
     const result = await executeFurnitureShowcase(prepared, { client: {
@@ -286,7 +287,7 @@ test("三个拍摄场景的区别同时进入视觉导演、生图模型和回�
         assert.equal(Object.hasOwn(context, "view_contract"), false);
         assert.equal(Object.hasOwn(context, "aspect_ratio"), false);
         if (lighting) {
-          assert.match(context.explicit_lighting, /soft, diffused daylight/);
+          assert.match(context.explicit_lighting, /柔和漫射日光/);
           assert.match(request.systemPrompt, /用户指定光影优先/);
         } else {
           assert.equal(context.explicit_lighting, null);
@@ -296,24 +297,23 @@ test("三个拍摄场景的区别同时进入视觉导演、生图模型和回�
       },
       async generateImage(request) {
         submittedPrompt = request.prompt;
-        assert.deepEqual(promptHeadings(request.prompt), ["Product:", "Composition:", "Setting:", "Lighting:"]);
+        assert.deepEqual(promptHeadings(request.prompt), ["商品：", "布景：", "光影："]);
         assert.ok(request.prompt.includes(setting));
         assert.ok(!request.prompt.includes(sceneContext));
         assert.ok(!request.prompt.includes(label));
         assert.doesNotMatch(request.prompt, /Setting type|Selected scene direction|Output framing|1:1/);
         assert.doesNotMatch(request.prompt, /^Camera:/m);
-        assert.doesNotMatch(request.prompt, /\p{Script=Han}/u);
+        assert.doesNotMatch(request.prompt, /\p{Script=Latin}/u);
         assert.deepEqual(request.images, [{ image_url: sourceImage.dataUrl }]);
-        assert.match(request.prompt, /^Composition:.*viewpoint, pitch and perspective of image 1 for both the furniture and the environment.*supporting surface from the visible furniture contact points/m);
-        assert.match(request.prompt, /^Composition:.*background detail easing naturally into the distance/m);
-        assert.doesNotMatch(request.prompt, /^Composition:.*前景.*中景.*远景/m);
-        assert.equal(/^Setting:.*within a step or two.*small, low-contrast.*no paving, buildings, platforms or runway structures/m.test(request.prompt), scene === "landscape_outdoor");
-        assert.equal(/^Setting:.*Arrange groups of plants and natural stones deliberately/m.test(request.prompt), scene === "landscape_outdoor");
-        assert.equal(/^Lighting:.*thin cloud or open shade.*soft grounded contact shadows/m.test(request.prompt), scene === "landscape_outdoor" && !lighting);
-        assert.equal(/^Setting:.*furnishings and accessories in frame.*horizontal rug edges and vertical cabinet edges/m.test(request.prompt), scene === "indoor_life");
+        assert.equal(/^布景：.*家具周围一两步.*远景占小面积.*避免铺装、建筑、平台和秀场设施/m.test(request.prompt), scene === "landscape_outdoor");
+        assert.equal(/^布景：.*布置成组植物和天然石块/m.test(request.prompt), scene === "landscape_outdoor");
+        assert.equal(/^光影：.*薄云或开阔阴影.*柔和的贴地接触影/m.test(request.prompt), scene === "landscape_outdoor" && !lighting);
+        assert.equal(/^布景：在可入住的精装住宅中，围绕主商品组织一个主要生活区。.*低茶几与小沙发组成会客区.*主商品轮廓清楚、背景简洁/m.test(request.prompt), scene === "indoor_life");
+        assert.doesNotMatch(request.prompt, /^布景：.*(?:墙面用乳胶漆|装修收口)/m);
+        assert.doesNotMatch(request.prompt, /^布景：.*透视/m);
         assert.doesNotMatch(request.prompt, /Give a quiet wall.*visual priority|Do not add text, graphics/);
         if (lighting) {
-          assert.match(request.prompt, /soft, diffused daylight/);
+          assert.match(request.prompt, /柔和漫射日光/);
           assert.ok(!request.prompt.includes(directorLight));
         } else assert.ok(request.prompt.includes(directorLight));
         return { images: [{ url: outputImage }] };
@@ -348,9 +348,8 @@ test("旧照片机位字段不进入导演和生图请求，两阶段共用商�
     async generateImage(request) {
       assert.deepEqual(request.images, [{ image_url: sourceImage.dataUrl }]);
       assert.doesNotMatch(request.prompt, /^Camera:/m);
-      assert.match(request.prompt, /^Composition:.*full silhouette and ground contact points.*scale the entire image uniformly/m);
-      assert.match(request.prompt, /^Composition:.*negative space.*background detail easing naturally into the distance/m);
-      assert.doesNotMatch(request.prompt, /Keep the position and scale of the furniture from image 1|垂直俯拍|90[°度]/);
+      assert.doesNotMatch(request.prompt, /^构图：/m);
+      assert.doesNotMatch(request.prompt, /保持参考图中的位置和尺度|垂直俯拍|90[°度]/);
       return { images: [{ url: outputImage }] };
     },
   } });
@@ -426,27 +425,94 @@ test("单条摄影方案在兼容的两行和数组格式下统一保存与送�
   assert.equal(new Set(sent).size, 1);
 });
 
-test("坏格式、截断与多条输出不会重试导演或发出付费生图", async () => {
+test("自由段落、标题、JSON 或缺少旧标签的摄影方案均传给生图模型", async () => {
   const prepared = await prepareFurnitureShowcaseInput(input, catalog, { getDirectorPrompt: async () => photographyV7Asset });
-  const completePlan = directorText("Leave negative space by the window. | Photography style: Irving Penn, frame the furniture with negative space. | Equipment: Nikon Z8 + NIKKOR Z 50mm", "Soft side window light.");
-  const completeArray = JSON.stringify([completePlan]);
-  let directors = 0, generated = 0;
-  const badOutputs = ["不是数组", '["  "]', '["第一条","第二条"]', '[{"prompt":"错误对象"}]', '```json\n["摄影方案"]\n```',
-    JSON.stringify(["Setting: 靠窗有木桌。"]), JSON.stringify([directorText("  ", "侧光。")]),
-    JSON.stringify(["Lighting: 侧光。\nSetting: 靠窗有木桌。"]), JSON.stringify([`${directorText("靠窗有木桌。", "侧光。")}\n画幅：16:9`]),
-    `以下为摄影方案：\n${completePlan}`, `${completePlan}\n希望对您有帮助。`, `${completePlan}\n${completePlan}`,
-    ["```json", completeArray].join("\n"), JSON.stringify([completePlan, completePlan]), JSON.stringify({ prompt: completePlan }),
-    completeArray.replace("\\n", "\n").replace("Soft side", "\\qSoft side")];
-  for (const bad of badOutputs) {
-    await assert.rejects(executeFurnitureShowcase(prepared,
-      { client: { async generatePrompt() { directors += 1; return { text: bad }; }, async generateImage() { generated += 1; } } }), /仅含一条完整提示词|单条完整|摄影方案/);
+  const prose = "把桌子放在窗边。\n\n用左侧的柔和日光照亮木纹。";
+  const heading = `## 窗边布景\n${prose}`;
+  const object = JSON.stringify({ 方案: prose.replaceAll("\n", " ") });
+  const list = JSON.stringify(["把桌子放在窗边。", "用左侧的柔和日光照亮木纹。"]);
+  const incompleteFields = "Lighting: Soft window light.\nSetting: Place the table beside the window.";
+  const responses = [[prose, prose], [heading, heading], [`\`\`\`markdown\n${heading}\n\`\`\``, heading],
+    [object, object], [list, list], [JSON.stringify([incompleteFields]), incompleteFields]];
+  for (const [text, expected] of responses) {
+    let finalPrompt;
+    const result = await executeFurnitureShowcase(prepared, { client: {
+      async generatePrompt() { return { text }; },
+      async generateImage(request) {
+        finalPrompt = request.prompt;
+        return { images: [{ url: outputImage }] };
+      },
+    } });
+    assert.equal(finalPrompt.split("\n")[0], "严格保持参考图的物品视角和透视，不要改变");
+    if (expected !== incompleteFields) assert.doesNotMatch(finalPrompt, /\p{Script=Latin}/u);
+    assert.ok(finalPrompt.includes(`\n${expected}\n`));
+    assert.deepEqual(result.upstream.metadata.director.direction, { text: expected });
+    assert.equal(result.upstream.metadata.director.prompt, expected);
+    assert.equal(result.upstream.metadata.submittedPromptSha256, sha256(finalPrompt));
+  }
+});
+
+test("空方案和上游截断不触发生图", async () => {
+  const prepared = await prepareFurnitureShowcaseInput(input, catalog, { getDirectorPrompt: async () => photographyV7Asset });
+  let generated = 0;
+  for (const text of ["", '" "', '["  "]']) {
+    await assert.rejects(executeFurnitureShowcase(prepared, { client: {
+      async generatePrompt() { return { text }; },
+      async generateImage() { generated += 1; },
+    } }), /未返回摄影方案/);
   }
   await assert.rejects(executeFurnitureShowcase(prepared, { client: {
-    async generatePrompt() { directors += 1; throw Object.assign(new Error(originalMotherPrompt), { code: "incomplete_prompt" }); },
+    async generatePrompt() { throw Object.assign(new Error(originalMotherPrompt), { code: "incomplete_prompt" }); },
     async generateImage() { generated += 1; },
   } }), /输出被截断/);
-  assert.equal(directors, badOutputs.length + 1);
   assert.equal(generated, 0);
+});
+
+test("v2 规范化中文字段后按固定顺序送模，兼容围栏和分段标题", async () => {
+  const v2Asset = { ...asset, version: 2 };
+  const requirements = "保留天然木色。";
+  const prepared = await prepareFurnitureShowcaseInput({ ...input, requirements }, catalog,
+    { getDirectorPrompt: async () => v2Asset });
+  const fields = { 光影: "柔和窗光擦过木纹。", 摄影器材: "尼康 Z8 搭配 50mm 镜头。",
+    布景: "家具放在窗边。\n地板保持连续。", 摄影风格: "欧文·佩恩，以留白突出轮廓。" };
+  const json = JSON.stringify({ ...fields, 说明: "这段解释不进入送模词。" });
+  const markdown = Object.entries(fields).map(([label, value]) => `### ${label}\n${value}`).join("\n\n");
+  const submitted = [];
+  for (const text of [json, `\`\`\`json\n${json}\n\`\`\``, markdown]) {
+    const result = await executeFurnitureShowcase(prepared, { client: {
+      async generatePrompt({ userPrompt }) {
+        const { output_format: format } = JSON.parse(userPrompt);
+        assert.match(format, /只输出一个简体中文 JSON 对象.*布景、光影、摄影风格、摄影器材/);
+        assert.match(format, /布景聚焦可见空间和家具陈设.*视角与透视由最终送模首句统一约束/);
+        return { text };
+      },
+      async generateImage(request) {
+        submitted.push(request.prompt);
+        return { images: [{ url: outputImage }] };
+      },
+    } });
+    const prompt = submitted.at(-1);
+    assert.deepEqual(promptHeadings(prompt), ["商品：", "布景：", "光影：", "摄影风格：", "摄影器材：", "补充要求："]);
+    assert.equal(prompt.split("\n")[0], "严格保持参考图的物品视角和透视，不要改变");
+    assert.equal(prompt.match(/透视/g)?.length, 1);
+    const [, productLine] = prompt.split("\n");
+    assert.doesNotMatch(productLine, /避免|不要|禁止|不得/);
+    assert.ok(productLine.length < 45);
+    assert.match(prompt, /^布景：.*家具放在窗边。 地板保持连续。/m);
+    assert.match(prompt, /^补充要求：.*保留天然木色/m);
+    assert.doesNotMatch(prompt, /这段解释|```|^###/m);
+    assert.equal(result.upstream.metadata.submittedPromptSha256, sha256(prompt));
+  }
+  assert.equal(new Set(submitted).size, 1);
+});
+
+test("v2 缺少必填摄影字段时指出缺项，正文不会直接送模", async () => {
+  const prepared = await prepareFurnitureShowcaseInput(input, catalog,
+    { getDirectorPrompt: async () => ({ ...asset, version: 2 }) });
+  await assert.rejects(executeFurnitureShowcase(prepared, { client: {
+    async generatePrompt() { return { text: JSON.stringify({ 布景: "家具放在窗边。", 光影: "柔光。" }) }; },
+    async generateImage() { assert.fail("缺字段时不应出图"); },
+  } }), /摄影导演缺少摄影风格、摄影器材/);
 });
 
 test("飞书资产坏摘要、无模型权限、旧接口直出各自保持边界", async () => {
@@ -460,22 +526,22 @@ test("飞书资产坏摘要、无模型权限、旧接口直出各自保持边�
   assert.equal(config.directorPrompt, null);
   assert.equal(config.available, true);
   const { directorModelKey, ...legacy } = input;
-  const prepared = await prepareFurnitureShowcaseInput({ ...legacy, composition: "detail", detailTarget: "armrest seam" }, catalog);
+  const prepared = await prepareFurnitureShowcaseInput({ ...legacy, composition: "detail", detailTarget: "扶手接缝" }, catalog);
   assert.equal(prepared.director, null);
-  assert.match(prepared.prompt, /^Setting:/m);
-  assert.match(prepared.prompt, /wooden dining/);
-  assert.doesNotMatch(prepared.prompt, /\p{Script=Han}/u);
+  assert.match(prepared.prompt, /^布景：/m);
+  assert.match(prepared.prompt, /木质餐厅家具/);
+  assert.doesNotMatch(prepared.prompt, /\p{Script=Latin}/u);
   assert.doesNotMatch(prepared.prompt, /原木餐厅|wood_dining_room|Setting type|Output framing/);
-  assert.match(prepared.prompt, /^Composition: Crop to a genuine detail clearly visible from the reference view/m);
-  assert.doesNotMatch(prepared.prompt, /^Composition:.*焦平面/m);
+  assert.match(prepared.prompt, /^补充要求：围绕这个细节取景.*扶手接缝/m);
+  assert.doesNotMatch(prepared.prompt, /^构图：/m);
 });
 
-test("细节和补充要求交给飞书规则，服务端只解析可选字段", async () => {
+test("重新编号为 v1 的母词仍兼容旧摄影字段和可选补充要求", async () => {
   const detailTarget = "扶手接缝";
   const requirements = "只保留一张木桌，不加花瓶";
   const capture = { ...input, directorModelKey: undefined, composition: "detail", detailTarget, requirements };
   const prepared = await prepareFurnitureShowcaseInput(capture, catalog,
-    { getDirectorPrompt: async () => ({ ...photographyAsset, version: 21 }) });
+    { getDirectorPrompt: async () => ({ ...photographyAsset, version: 1 }) });
   const base = directorText("A wood table sits by the chair. | Photography style: François Halard, frame the joinery with soft side light. | Equipment: Nikon Z8 + NIKKOR Z 50mm", "Soft window light.");
   const translated = `${base}\nDetail target: the armrest seam\nAdditional requirements: Keep just one wood table and omit the vase.`;
   let renders = 0;
@@ -484,13 +550,13 @@ test("细节和补充要求交给飞书规则，服务端只解析可选字段",
       const context = JSON.parse(request.userPrompt);
       assert.equal(context.detail_target, detailTarget);
       assert.equal(context.user_requirements, requirements);
-      assert.match(context.output_format, /Detail target:.*Additional requirements:/);
+      assert.match(context.output_format, /自然的简体中文.*结构自定/);
       return { text: JSON.stringify([response]) };
     },
     async generateImage(request) {
       renders += 1;
-      if (response === translated) assert.match(request.prompt, /^Additional requirements:.*armrest seam.*omit the vase/m);
-      else assert.match(request.prompt, /^Lighting: 窗边柔光。/m);
+      if (response === translated) assert.match(request.prompt, /^补充要求：.*armrest seam.*omit the vase/m);
+      else assert.match(request.prompt, /^光影：窗边柔光。/m);
       return { images: [{ url: outputImage }] };
     },
   });
@@ -499,6 +565,7 @@ test("细节和补充要求交给飞书规则，服务端只解析可选字段",
   const result = await executeFurnitureShowcase(prepared, { client: client(translated) });
   assert.equal(renders, 2);
   assert.equal(result.upstream.metadata.director.prompt, translated);
+  assert.equal(result.upstream.metadata.director.asset.version, 1);
   assert.equal(result.request.detailTarget, detailTarget);
   assert.equal(result.request.requirements, requirements);
 });

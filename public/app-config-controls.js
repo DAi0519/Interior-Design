@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖旧房/空房模式判定、模型上传和质量能力、共享上传提示与下拉填充、页面配置元素及各设计场景的 Agent 状态
- * [OUTPUT]: 提供启动目录、模型能力与参数来源提示、出图规格草稿，以及设计 Agent、上传要求、参考风格和质量字段
+ * [OUTPUT]: 提供启动目录、模型能力与参数来源提示、出图规格草稿和分析图默认模型，以及设计 Agent、上传要求、参考风格和质量字段
  * [POS]: public 的生图配置展示层，由 app.js 在状态变化后调用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -15,6 +15,7 @@ export function bindFeatureDrafts({ elements, state }) {
   const count = elements.generationCountField.querySelector("select");
   const defaults = { modelKeys: [...state.modelKeys], ratioMode: state.ratioMode,
     promptAgentModelKey: state.promptAgentModelKey, ratio: "", resolution: "", quality: "", count: "1" };
+  const analysisDefaults = { ...defaults, modelKeys: ["gptImage26Sunburst"] };
   const drafts = new Map();
 
   return function switchDraft(mode) {
@@ -22,7 +23,7 @@ export function bindFeatureDrafts({ elements, state }) {
     drafts.set(state.featureMode, { modelKeys: [...state.modelKeys], ratioMode: state.ratioMode,
       promptAgentModelKey: state.promptAgentModelKey, ratio: elements.ratioSelect.value,
       resolution: elements.resolutionSelect.value, quality: elements.qualitySelect.value, count: count.value });
-    const draft = drafts.get(mode) ?? defaults;
+    const draft = drafts.get(mode) ?? (mode === "analysisDiagram" ? analysisDefaults : defaults);
     state.featureMode = mode;
     state.ratioMode = draft.ratioMode;
     state.promptAgentModelKey = draft.promptAgentModelKey;
@@ -128,10 +129,10 @@ export function renderPromptAgentModels(elements, state) {
     : selected?.note || "用于理解白模并整合最终提示词。";
 }
 
-export function updateReferenceRequirements(elements, { featureMode, model, policy }) {
+export function updateReferenceRequirements(elements, { featureMode, model, policy, analysisReferenceCount }) {
   const hint = elements.referenceDropZone?.querySelector?.("#referenceFileHint");
   const imageTool = ["imageUpscale", "imageOutpaint", "imageMultiAngle", "imageMaskFill", "imageRelight"].includes(featureMode);
-  const capability = referenceCapability({ featureMode, model, policy });
+  const capability = referenceCapability({ featureMode, model, policy, analysisReferenceCount });
   const multiAngleLimit = MULTI_ANGLE_IMAGE_POLICY.maxInputBytes;
   const uploadPolicy = featureMode === "imageMultiAngle"
     ? { ...policy, maxBytesPerImage: multiAngleLimit, maxTotalBytes: multiAngleLimit }

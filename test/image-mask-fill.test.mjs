@@ -1,13 +1,14 @@
 /**
  * [INPUT]: 依赖 node:test/assert、sharp 真实图片字节、二次编辑工作流/服务与统一后台任务接口
- * [OUTPUT]: GPT参考用途默认/有效/非法及跨模型模式零调用、两模式独立能力、三档推理/最高2K输出与真实crop尺度、首图潜空间/裁剪回贴、真实图片准入及独立飞书scope/入队阻断测试
- * [POS]: test 的 Flux2 二次编辑回归，使用内存 ComfyUI 替身，不调用 GPU、外网或飞书
+ * [OUTPUT]: GPT参考用途及非法跨模式零调用、标注改图点/框混合任务入队冻结、Flux2独立能力/真实裁剪尺寸/潜空间回贴、真实图片准入及独立飞书范围和入队阻断测试
+ * [POS]: test 的二次编辑回归，使用内存替身，不调用 GPU、外网或飞书
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import test from "node:test";
 import assert from "node:assert/strict";
 import sharp from "sharp";
+import { MASK_FILL_ANNOTATION_MODE } from "../public/image-mask-fill-geometry.js";
 import { createGenerationJobApiHandler } from "../src/generation-job-api.mjs";
 import { createGenerationService } from "../src/generation-service.mjs";
 import { executeImageMaskFill, readImageMaskFillConfig, validateMaskFillInput } from "../src/image-mask-fill-service.mjs";
@@ -398,4 +399,56 @@ test("后台遮罩任务单项入队前校验独立飞书scope，合同错误和
   assert.match(response.error, /飞书同步合同未通过.*遮罩图/);
   assert.equal(queued.length, 1);
   assert.deepEqual(syncChecks[1], [undefined, { scope: "imageMaskFill" }]);
+});
+
+test("标注改图入队冻结混合点框和原编号，重复编号不调用飞书校验或任务执行", async () => {
+  const model = "gptImage25Sunburst";
+  const marks = [
+    { number: 6, label: " 椅子 ", description: " 换成深绿绒布 ", selection: { type: "point", x: 0.375, y: 0.5, width: 0.25 } },
+    { number: 12, label: " 柜门 ", description: " 改成白橡木 ", selection: { type: "box", x: 0.75, y: 0.25, width: 0.25 + 1e-12, height: 0.5 } },
+  ];
+  const expected = [
+    { number: 6, label: "椅子", description: "换成深绿绒布", selection: { type: "point", x: 0.375, y: 0.5 } },
+    { number: 12, label: "柜门", description: "改成白橡木", selection: { type: "box", x: 0.75, y: 0.25, width: 0.25, height: 0.5 } },
+  ];
+  const body = { jobId: "generation-mask-mark-edit-mixed", featureMode: "imageMaskFill", sharedInput: { referenceImages: [source] },
+    items: [{ key: "client-key", label: "client-label", input: { maskFillModel: model, maskFillMode: MASK_FILL_ANNOTATION_MODE,
+      annotations: marks, prompt: "  [@mark:#6:椅子] [@mark:#12:柜门]  " } }] };
+  const queued = [];
+  const executions = [];
+  const syncChecks = [];
+  let response;
+  const handler = createGenerationJobApiHandler({
+    generationJobs: { enqueue(id, details, run) { queued.push({ details, run }); return { jobId: id }; } },
+    generationService: { async executeForMode(mode, submitted) { executions.push({ mode, submitted }); return {}; } },
+    getImageMaskFillConfig: async () => ({ models: [{ key: model, modes: [{ key: MASK_FILL_ANNOTATION_MODE, label: "标注改图", available: true }] }] }),
+    readJson: async () => body,
+    sendJson: (_, status, value) => { response = { status, ...value }; },
+    verifySyncContract: async (...args) => { syncChecks.push(args); },
+  });
+  await handler({ method: "POST" }, {}, "/api/generation-jobs");
+  assert.equal(response.status, 202);
+  assert.equal(queued.length, 1);
+  assert.deepEqual(queued[0].details, { featureMode: "imageMaskFill", stages: { imageEdit: "submitting" }, total: 1 });
+  assert.deepEqual(syncChecks, [[undefined, { scope: "imageMaskFill" }]]);
+  marks[0].selection.x = 0.5;
+  marks[1].description = "入队后修改";
+
+  const completed = await queued[0].run(() => {});
+  assert.equal(completed.outcomes[0].status, "fulfilled");
+  assert.equal(completed.outcomes[0].item.key, `${model}-${MASK_FILL_ANNOTATION_MODE}`);
+  assert.equal(executions.length, 1);
+  const [{ mode, submitted }] = executions;
+  assert.equal(mode, "imageMaskFill");
+  assert.deepEqual(submitted.annotations, expected);
+  assert.deepEqual(submitted.referenceImages, [source]);
+  assert.equal(submitted.prompt, "[@mark:#6:椅子] [@mark:#12:柜门]");
+
+  body.items[0].input.annotations = [expected[0], expected[0]];
+  await handler({ method: "POST" }, {}, "/api/generation-jobs");
+  assert.equal(response.status, 400);
+  assert.match(response.error, /编号.*唯一/);
+  assert.equal(queued.length, 1);
+  assert.equal(syncChecks.length, 1);
+  assert.equal(executions.length, 1);
 });

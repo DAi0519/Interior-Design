@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 sharp、共享模型/尺寸/参考用途与局部消除操作规则、Flux/Qwen执行图、Sunburst编辑适配器、归档、权限目录与同步调度
- * [OUTPUT]: 含GPT2.6 Sunburst/Flare独立模型身份； 三模型两模式与独立消除Prompt版本目录，消除操作必选区域及请求/归档身份；GPT参考物品/材质与指令可选、实际送模蓝线原图独立归档、原生交付及付费前权限/Schema复核
+ * [INPUT]: 依赖 sharp、共享模型/尺寸/参考用途与局部消除操作规则、编号标注、Flux/Qwen执行图、Sunburst编辑适配器、归档、权限目录与同步调度
+ * [OUTPUT]: 三类模型二次编辑目录、局部消除与GPT标注准入、单目标识别、实际送模辅助图归档、原生交付及执行前权限/Schema复核
  * [POS]: src 的二次编辑应用服务，复用后台任务与飞书同步，禁止自动缩放遮罩掩盖错位
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -15,9 +15,10 @@ import { MASK_FILL_INFERENCE_TIERS, MASK_FILL_MAX_OUTPUT_EDGE, maskFillInference
   maskFillInferenceSize, maskFillOutputSize, MASK_FILL_MODELS, maskFillModel, QWEN_MASK_FILL_INFERENCE_TIERS,
   MASK_FILL_GPT_RESOLUTIONS, maskFillGptResolution, maskFillPromptOptional, normalizeMaskFillEditRegion,
   MASK_FILL_REFERENCE_PURPOSES, maskFillReferencePurpose, normalizeMaskFillOperation,
-  MASK_FILL_REMOVAL_PROMPT_VERSION } from "../public/image-mask-fill-geometry.js";
+  MASK_FILL_ANNOTATION_LIMIT, MASK_FILL_REMOVAL_PROMPT_VERSION } from "../public/image-mask-fill-geometry.js";
 import { createQwenMaskFillWorkflow, verifyQwenMaskFillCapabilities, QWEN_MASK_FILL_WORKFLOW } from "./image-mask-fill-qwen.mjs";
 import { executeSunburstMaskFill, MASK_FILL_ONEAPI_LIMITS, sunburstMaskOutputSize, sunburstMaskQuality } from "./image-mask-fill-oneapi.mjs";
+import { MARK_EDIT_MODE, normalizeMarkEdits, normalizeMarkSelection, planMarkGuide, recognizeMark } from "./image-mark-edit.mjs";
 import {
   IMAGE_MASK_FILL_MODES, IMAGE_MASK_FILL_VERSION, createImageMaskFillWorkflow,
   resolveImageMaskFillMode, verifyImageMaskFillCapabilities,
@@ -57,11 +58,12 @@ export async function readImageMaskFillConfig(imageClient, { getOneApiModels, qw
         reason = permitted ? null : `当前OneAPI Key没有${apiModel.label}权限`;
       }
     } catch (error) { reason = `${apiModel.label}不可用：${String(error.message).slice(0, 180)}`; }
-    models.push({ ...candidate, available: permitted, reason, maskRequired: false, supportsBoxSelection: true, supportsLassoSelection: true, quality: apiModel.defaultQuality,
+    models.push({ ...candidate, available: permitted, reason, maskRequired: false, supportsBoxSelection: true, supportsLassoSelection: true, supportsMarkEdit: true, quality: apiModel.defaultQuality,
       qualityOptions: apiModel.qualityOptions, defaultQuality: apiModel.defaultQuality,
       referencePurposes: MASK_FILL_REFERENCE_PURPOSES, defaultReferencePurpose: "object",
       outputResolutions: Object.keys(Object.values(apiModel.sizes)[0]), defaultOutputResolution: "1K", sizes: apiModel.sizes,
-      modes: modes.map(({ key, defaultMaskExpand }) => ({ key, defaultMaskExpand, maskRequired: false, label: `${apiModel.label} · ${key === "prompt" ? "提示词编辑" : "参考图编辑"}`, available: permitted, reason })),
+      modes: [...modes.map(({ key, label, defaultMaskExpand }) => ({ key, defaultMaskExpand, maskRequired: false, label: `${apiModel.label} · ${label}`, available: permitted, reason })),
+        { ...MARK_EDIT_MODE, label: `${apiModel.label} · ${MARK_EDIT_MODE.label}`, available: permitted, reason }],
       outputLimits: MASK_FILL_ONEAPI_LIMITS });
   }
   const qwenModes = await Promise.all(IMAGE_MASK_FILL_MODES.map(async ({ key, label, defaultMaskExpand }) => {
@@ -75,7 +77,10 @@ export async function readImageMaskFillConfig(imageClient, { getOneApiModels, qw
     reason: qwenModes[0].reason, inferenceTiers: QWEN_MASK_FILL_INFERENCE_TIERS, defaultInferenceTier: "1mp",
     workflow: { key: QWEN_MASK_FILL_WORKFLOW.key, version: QWEN_MASK_FILL_WORKFLOW.version }, steps: 4 });
   const available = models.some(model => model.available);
-  return { available, reason: available ? null : modes[0].reason, modes, models, defaultModel: "flux2Klein", defaultMode: "prompt",
+  const annotationAvailable = models.some(model => model.supportsMarkEdit && model.available);
+  const annotationMode = { ...MARK_EDIT_MODE, available: annotationAvailable, reason: annotationAvailable ? null : "请连接有GPT图像模型权限的OneAPI Key" };
+  return { available, reason: available ? null : modes[0].reason, modes: [...modes, annotationMode], models,
+    defaultModel: "flux2Klein", defaultMode: "prompt", supportsMarkEdit: true, maxAnnotations: MASK_FILL_ANNOTATION_LIMIT,
     removalPromptVersion: MASK_FILL_REMOVAL_PROMPT_VERSION,
     inferenceTiers: MASK_FILL_INFERENCE_TIERS, defaultInferenceTier: "2k", maxOutputEdge: MASK_FILL_MAX_OUTPUT_EDGE, maxMaskExpand: 256,
     imagePolicy: IMAGE_MASK_FILL_IMAGE_POLICY, syncMode: "lark", maxCount: 1, version: IMAGE_MASK_FILL_VERSION };
@@ -107,6 +112,12 @@ async function decodeInput(input, label, mask = false) {
   }
 }
 
+export async function recognizeImageMaskFillMark(input = {}, { getClient } = {}) {
+  const selection = normalizeMarkSelection(input?.selection);
+  const source = await decodeInput(input?.image, "主图");
+  return recognizeMark({ source, selection, client: await getClient?.() });
+}
+
 export async function validateMaskFillInput(input = {}) {
   let model;
   try { model = maskFillModel(input.maskFillModel); } catch (error) { throw error400(error.message); }
@@ -114,7 +125,13 @@ export async function validateMaskFillInput(input = {}) {
   try { editRegion = normalizeMaskFillEditRegion(input.editRegion); } catch (error) { throw error400(error.message); }
   if (editRegion && model.provider !== "oneapi") throw error400("框选仅支持GPT模型，请使用涂抹遮罩");
   if (editRegion && input.maskImage != null) throw error400("框选与涂抹遮罩不能同时提交，请选择一种编辑工具");
-  const mode = resolveImageMaskFillMode(input.maskFillMode);
+  const isMarkEdit = input.maskFillMode === MARK_EDIT_MODE.key;
+  const mode = isMarkEdit ? MARK_EDIT_MODE : resolveImageMaskFillMode(input.maskFillMode);
+  if (isMarkEdit && model.provider !== "oneapi") throw error400("标注改图仅支持GPT图像模型");
+  if (isMarkEdit && (editRegion || input.maskImage != null || input.fillReferenceImage != null)) {
+    throw error400("标注改图只接收标记和一张主图");
+  }
+  if (!isMarkEdit && input.annotations != null) throw error400("标记仅支持标注改图模式");
   let maskFillOperation;
   try { maskFillOperation = normalizeMaskFillOperation(input.maskFillOperation, mode.key); }
   catch (error) { throw error400(error.message); }
@@ -124,7 +141,8 @@ export async function validateMaskFillInput(input = {}) {
   if (input.prompt !== undefined && typeof input.prompt !== "string") throw error400("二次编辑指令必须是文本");
   const prompt = (input.prompt ?? "").trim();
   if (prompt.length > 8000) throw error400("二次编辑指令不能超过8000字符");
-  if (!prompt && !maskFillPromptOptional(model.key, mode.key)) throw error400("二次编辑指令不能为空");
+  if (!prompt && !isMarkEdit && !maskFillPromptOptional(model.key, mode.key)) throw error400("二次编辑指令不能为空");
+  const annotations = isMarkEdit ? normalizeMarkEdits(input.annotations, prompt) : null;
   let tier;
   let outputResolution, quality;
   try {
@@ -148,6 +166,7 @@ export async function validateMaskFillInput(input = {}) {
   ]);
   if (maskFillOperation === "remove" && !mask && !editRegion) throw error400("局部消除请先框选、圈选或涂抹需要消除的物品");
   if (mask && (mask.width !== source.width || mask.height !== source.height)) throw error400(`遮罩尺寸必须与方向归一后的主图一致（${source.width}×${source.height}），请重新绘制`);
+  if (annotations) planMarkGuide(annotations, source.width, source.height);
   const nativeTarget = model.provider === "oneapi" ? sunburstMaskOutputSize(source, outputResolution, model.key) : null;
   const measuredInference = ["original", "1mp"].includes(tier.key);
   const plan = nativeTarget ? { ...nativeTarget, maxEdge: Math.max(nativeTarget.width, nativeTarget.height) }
@@ -158,6 +177,7 @@ export async function validateMaskFillInput(input = {}) {
     if (stats.channels[0].max === 0) throw error400("遮罩没有白色编辑区域，请先涂抹需要修改的区域");
   }
   return { modelKey: model.key, provider: model.provider, mode: mode.key, prompt, inferenceTier: tier.key, inferenceSize,
+    ...(annotations ? { annotations } : {}),
     ...(maskFillOperation ? { maskFillOperation } : {}),
     ...(fillReferencePurpose ? { fillReferencePurpose } : {}),
     ...(nativeTarget ? { outputResolution, quality } : {}),

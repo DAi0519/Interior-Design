@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖工作台原参数、画布工具参数、共用选择器及右侧工作区
- * [OUTPUT]: 底栏快捷项和规格摘要、共用弹窗的出图规格分组、参数和附件原节点挂接及关闭归位。分析图挂载类型、风格、色板、提示词预览与补充要求。
+ * [OUTPUT]: 底栏快捷项和规格摘要、共用弹窗的出图规格分组、参数和附件原节点挂接及关闭归位。分析图挂载飞书模板、刷新和变量控件。
  * [POS]: public 的首页生图参数宿主，复用各功能控制器和表单
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -18,7 +18,7 @@ const room = { prompt: designPrompt, quick: [
 ] };
 const tools = {
   free: {},
-  analysisDiagram: { prompt: "#analysisPromptInput", quick: [["#analysisDiagramSection", "分析图参数"]] },
+  analysisDiagram: { quick: [["#analysisDiagramSection", "分析图模板"]] },
   emptyRoom: room,
   roomRenovation: room,
   styleTransfer: { prompt: designPrompt, quick: [[style], ["#styleReferenceSection", "风格参考图"]] },

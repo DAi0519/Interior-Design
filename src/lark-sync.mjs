@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:fs/os/path/crypto/util、模型/空房/遮罩/打光/分析图归档真源、图片产物/尺寸/飞书 CLI、生图结果及原图/实际提交的引导图附件、已创建飞书 Base
- * [OUTPUT]: 提供主工作台独立功能归档范围、可复用的飞书字段/记录/附件I/O和强回读供独立渲染台归档消费；分析图类型、表现风格和色板写入生成参数，表现风格写入既有风格选择字段，现有枚举支持时写分析图标签；原始/最终Prompt及真实尺寸同步；二次编辑新标签/字段写入及历史模型标签规范化，包含光影转换/质感增强功能标签准入，二次编辑与打光独立scope校验附件，字段/token/字节双回读后成功
+ * [OUTPUT]: 提供主工作台独立功能归档范围、可复用的飞书字段/记录/附件I/O和强回读供独立渲染台归档消费；分析图类型、表现风格和色板写入生成参数，表现风格写入既有风格选择字段，现有枚举支持时写分析图标签；原始/最终Prompt及真实尺寸同步；二次编辑新标签/字段写入及历史模型标签规范化，包含光影转换/质感增强功能标签准入，二次编辑与打光独立scope校验附件，编号引导图核验实际提交摘要，字段/token/字节双回读后成功
  * [POS]: src 的飞书同步边界，将生成输入、模型选择与实际出图结果归档成一条 Base 记录
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { MASK_FILL_ANNOTATION_MODE } from "../public/image-mask-fill-geometry.js";
 
 import {
   decodeImageDataUrl,
@@ -168,7 +169,8 @@ export function buildRecordFields({
     ...(workflow ? { workflow } : {}),
   };
   const title = workflow?.feature === ANALYSIS_DIAGRAM_ARCHIVE_FEATURE
-    ? [ANALYSIS_DIAGRAM_ARCHIVE_LABEL, workflow.analysisTypeLabel, workflow.analysisPaletteLabel].filter(Boolean).join(" · ")
+    ? [ANALYSIS_DIAGRAM_ARCHIVE_LABEL, workflow.analysisTemplateLabel || workflow.analysisTypeLabel, workflow.analysisPaletteLabel]
+      .filter(Boolean).join(" · ")
     : finalPrompt || workflowFeatureLabel(workflow) || "";
 
   return {
@@ -468,14 +470,15 @@ export function verifyArchiveAttachments(fields, manifest, identities = null, la
 
 async function maskFillManifest(input, resultBytes) {
   const referenceMode = input.workflow.mode === "reference";
+  const annotationMode = input.workflow.mode === MASK_FILL_ANNOTATION_MODE;
   const maskOmitted = input.workflow.provider === "oneapi" && input.workflow.hasMask === false;
-  const boxSelected = input.workflow.provider === "oneapi" && Boolean(input.workflow.editRegion);
+  const visualGuide = input.workflow.provider === "oneapi" && (annotationMode || Boolean(input.workflow.editRegion));
   if (input.referenceImages?.length !== 1 || (maskOmitted ? Boolean(input.maskImage) : !input.maskImage) || (referenceMode && !input.fillReferenceImage)
     || (!referenceMode && input.fillReferenceImage) || input.styleReferenceImages?.length || !input.finalPrompt?.trim()) {
     throw new Error("遮罩归档需分别提供主图/结果及实际使用的遮罩，仅GPT可省略遮罩，且仅参考模式提供编辑参考图");
   }
-  if (Boolean(input.boxedSourceImage) !== boxSelected
-    || input.workflow.editRegion && !boxSelected || boxSelected && !maskOmitted) {
+  if (Boolean(input.boxedSourceImage) !== visualGuide
+    || (input.workflow.editRegion || annotationMode) && !visualGuide || visualGuide && !maskOmitted) {
     throw new Error("框选归档需独立提供实际提交的GPT圈选标记原图，且不能与遮罩同时使用");
   }
   const summarize = async (image) => {
@@ -485,14 +488,15 @@ async function maskFillManifest(input, resultBytes) {
   const outputSha256 = createHash("sha256").update(resultBytes).digest("hex");
   if (input.workflow.outputSha256 && input.workflow.outputSha256 !== outputSha256) throw new Error("遮罩结果图 SHA-256 与生成回执不一致");
   let boxedSource = null;
-  if (boxSelected) {
+  if (visualGuide) {
     const bytes = await loadImageBytes(input.boxedSourceImage.imageUrl);
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     if (input.boxedSourceImage.mimeType !== "image/png" || !readImageDimensions(bytes, "image/png")) {
       throw new Error("框选原图必须为实际提交的PNG图片");
     }
     if (input.boxedSourceImage.size !== bytes.length) throw new Error("框选原图字节数与归档描述不一致");
-    if (!input.workflow.submittedSourceSha256 || input.workflow.submittedSourceSha256 !== sha256) {
+    const submittedGuideSha256 = annotationMode ? input.workflow.submittedGuideSha256 : input.workflow.submittedSourceSha256;
+    if (submittedGuideSha256 !== sha256) {
       throw new Error("框选原图 SHA-256 与实际提交回执不一致");
     }
     boxedSource = { size: bytes.length, sha256 };

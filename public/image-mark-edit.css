@@ -1,0 +1,420 @@
+/**
+ * [INPUT]: 依赖共享预览尺寸容器、已挂载的工具条和指令栏、工作台表面与标注卡视口位置
+ * [OUTPUT]: 对外提供裸图上的标注编号、共享栏位中的工具与行内引用、跟随目标的非模态编辑卡
+ * [POS]: public 的二次编辑标注视觉层，沿用工作台画布、工具条与指令栏
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+
+.image-mark-edit {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.image-mark-edit[hidden],
+.image-mark-edit-toolbar[hidden],
+.image-mark-edit-composer[hidden],
+.image-mark-edit [hidden],
+.image-mark-edit-card[hidden],
+.image-mark-edit-card [hidden] {
+  display: none !important;
+}
+
+.image-mark-edit-pin,
+.image-mark-edit-toolbar button,
+.image-mark-edit-composer button,
+.image-mark-edit-card :is(button, input, textarea) {
+  font: inherit;
+}
+
+.image-mark-edit-pin:focus-visible,
+.image-mark-edit-toolbar button:focus-visible,
+.image-mark-edit-composer :is(button, [contenteditable="plaintext-only"]):focus-visible,
+.image-mark-edit-card :is(button, input, textarea):focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--brand-key-focus, #74747c);
+}
+
+.image-mark-edit-pin,
+.image-mark-edit-toolbar button,
+.image-mark-edit-composer button,
+.image-mark-edit-card button {
+  cursor: pointer;
+}
+
+.image-mark-edit-pin:disabled,
+.image-mark-edit-toolbar button:disabled,
+.image-mark-edit-composer button:disabled,
+.image-mark-edit-card button:disabled {
+  cursor: default;
+}
+
+.image-mark-edit-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.image-mark-edit-card-actions > button {
+  min-height: 32px;
+  padding: 0 10px;
+  color: var(--text, #202024);
+  background: var(--brand-key-bg, #fff);
+  border: 1px solid var(--brand-key-border, #e3e3e6);
+  border-radius: 6px;
+}
+
+.image-mark-edit-toolbar button[aria-pressed="true"] {
+  color: #fff;
+  background: #000;
+  border-color: #000;
+}
+
+.image-mark-edit-toolbar [data-mark-count] {
+  font-size: 12px;
+  color: var(--small-ink, #5b5b61);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.image-mark-edit-toolbar button:disabled,
+.image-mark-edit-card-actions button:disabled {
+  color: var(--muted, #67676d);
+  background: var(--surface-control, #f3f3f4);
+  border-color: var(--line, #e3e3e6);
+  opacity: .65;
+}
+
+.image-mark-edit-empty {
+  max-width: 28ch;
+  margin: 0;
+  color: var(--muted, #67676d);
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.image-mark-edit-frame {
+  --image-mark-edit-ratio: 1;
+  position: relative;
+  width: min(100cqw, calc(100cqh * var(--image-mark-edit-ratio)));
+  aspect-ratio: var(--image-mark-edit-ratio);
+  user-select: none;
+  isolation: isolate;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.image-mark-edit-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.image-mark-edit-frame:focus-visible {
+  outline: none;
+}
+
+.image-mark-edit-geometry,
+.image-mark-edit-pins {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.image-mark-edit-box,
+.image-mark-edit-draft {
+  position: absolute;
+  border: 1px solid #fff;
+  background: rgb(22 22 25 / 12%);
+  box-shadow: inset 0 0 0 1px rgb(22 22 25 / 75%);
+  pointer-events: none;
+}
+
+.image-mark-edit-draft {
+  border-style: dashed;
+}
+
+.image-mark-edit-leader {
+  position: absolute;
+  height: 1px;
+  background: #fff;
+  box-shadow: 0 0 2px #141417;
+  transform-origin: left center;
+}
+
+.image-mark-edit-pin {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  pointer-events: auto;
+  transform: translate(-50%, -50%);
+}
+
+.image-mark-edit-pin > span {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid #fff;
+  border-radius: 50%;
+  color: #fff;
+  background: #45464e;
+  box-shadow: 0 1px 4px #1115;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.image-mark-edit-pin[aria-expanded="true"] {
+  z-index: 2;
+}
+
+.image-mark-edit-pin[aria-expanded="true"] > span {
+  background: #000;
+}
+
+.image-mark-edit-pin:not([data-referenced], [aria-expanded="true"]) > span {
+  color: #202024;
+  background: #f8f8f9;
+  border-color: #45464e;
+}
+
+.image-mark-edit-cursor {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 13px;
+  height: 13px;
+  border: 1px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #202024;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.image-mark-edit-composer {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.image-mark-edit-card-heading h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.image-mark-edit-composer > span {
+  justify-self: end;
+  color: var(--small-ink, #5b5b61);
+  font-size: 12px;
+}
+
+.image-mark-edit-input {
+  min-height: 128px;
+  max-height: 210px;
+  overflow-y: auto;
+  padding: 7px 8px;
+  border: 1px solid var(--line-strong, #d1d1d5);
+  border-radius: 6px;
+  background: var(--panel, #fcfcfd);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+
+#homeImageChat .image-mark-edit-input {
+  min-height: 42px;
+  max-height: 140px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.image-mark-edit-input[data-empty]::before {
+  content: attr(data-placeholder);
+  color: var(--muted, #67676d);
+  pointer-events: none;
+}
+
+.image-mark-edit-input[aria-disabled="true"] {
+  color: var(--muted, #67676d);
+  background: var(--panel-soft, #f5f5f7);
+}
+
+.image-mark-edit-chip {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: baseline;
+  gap: 1px;
+  max-width: 100%;
+  margin-inline: 2px;
+  padding: 1px;
+  border: 1px solid var(--line, #e3e3e6);
+  border-radius: 5px;
+  background: var(--surface-control, #f5f5f7);
+  line-height: 1.2;
+  user-select: none;
+}
+
+.image-mark-edit-chip button {
+  min-height: 23px;
+  padding: 2px 4px;
+  color: var(--text, #202024);
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  font-size: 11px;
+}
+
+.image-mark-edit-chip [data-locate] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.image-mark-edit-chip [data-locate] span:first-child {
+  min-width: 14px;
+  padding: 1px 2px;
+  border-radius: 3px;
+  background: #33343a;
+  color: #fff;
+  font-size: 10px;
+  text-align: center;
+}
+
+.image-mark-edit-chip [data-locate] span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.image-mark-edit-card {
+  position: fixed;
+  z-index: 12;
+  inset: auto;
+  width: var(--mark-card-width, min(292px, calc(100vw - 16px)));
+  max-height: var(--mark-card-height, calc(100dvh - 16px));
+  margin: 0;
+  padding: 10px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--text, #202024);
+  background: var(--panel, #fcfcfd);
+  border: 1px solid var(--line-strong, #d1d1d5);
+  border-radius: 10px;
+  box-shadow: 0 12px 24px rgb(20 20 24 / 12%), 0 1px 3px rgb(20 20 24 / 6%);
+  font: 13px/1.45 system-ui, sans-serif;
+  box-sizing: border-box;
+}
+
+.image-mark-edit-card-heading,
+.image-mark-edit-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.image-mark-edit-card-heading {
+  justify-content: space-between;
+}
+
+.image-mark-edit-card-heading button {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 5px;
+  color: var(--muted, #67676d);
+  background: transparent;
+  font-size: 17px;
+}
+
+.image-mark-edit-card-fields {
+  display: grid;
+  gap: 6px;
+  margin-block: 6px 10px;
+}
+
+.image-mark-edit-card-fields label {
+  display: grid;
+  gap: 4px;
+  color: var(--small-ink, #5b5b61);
+  font-size: 12px;
+}
+
+.image-mark-edit-card-fields :is(input, textarea) {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px;
+  color: var(--text, #202024);
+  background: var(--brand-key-bg, #fff);
+  border: 1px solid var(--line, #e3e3e6);
+  border-radius: 6px;
+}
+
+.image-mark-edit-card-fields textarea {
+  resize: vertical;
+  min-height: 55px;
+}
+
+.image-mark-edit-card-fields p {
+  margin: 0;
+  color: var(--muted, #67676d);
+  font-size: 12px;
+}
+
+.image-mark-edit-card-actions button:first-child {
+  margin-inline-end: auto;
+  color: var(--danger, #a52e30);
+}
+
+.image-mark-edit-card [data-card-action="send"]:enabled {
+  color: #202024;
+  background: var(--functional-action-bg, #f37021);
+  border-color: var(--functional-action-border, #f37021);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .image-mark-edit-toolbar button:enabled:not([aria-pressed="true"]):hover,
+  .image-mark-edit-chip button:enabled:hover,
+  .image-mark-edit-card button:enabled:not([data-card-action="send"]):hover {
+    background: var(--surface-hover, #eaeaec);
+  }
+}
+
+@media (pointer: coarse) {
+  .image-mark-edit-toolbar > button,
+  .image-mark-edit-card button,
+  .image-mark-edit-chip button {
+    min-height: 44px;
+  }
+  .image-mark-edit-card-heading button,
+  .image-mark-edit-pin {
+    width: 44px;
+    height: 44px;
+  }
+  .image-mark-edit-input,
+  .image-mark-edit-card :is(input, textarea) {
+    font-size: 16px;
+  }
+}

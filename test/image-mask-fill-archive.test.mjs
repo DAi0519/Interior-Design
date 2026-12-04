@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 sharp 真实图片、遮罩归档投影、含光影转换/质感增强普通功能的飞书Schema/同步边界及可注入内存CLI
- * [OUTPUT]: 二次编辑七字段/新选项准入与旧模型标签补归档规范化、GPT参考用途和三定位空原文/真实固定Prompt与两次回读、矩形/自由圈选送模原图独立附件、缺图SHA及回读故障阻断测试
+ * [OUTPUT]: 二次编辑既有Schema、可选原文、圈选/编号定位附件、两次回读与实际SHA完整性的测试
  * [POS]: test 的二次编辑飞书归档合同测试，不调用真实模型、CLI 或飞书
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -20,7 +20,7 @@ import {
   IMAGE_MASK_FILL_ARCHIVE_FIELDS, IMAGE_MASK_FILL_ARCHIVE_MODEL_LABEL,
   buildImageMaskFillArchive, maskFillRecordFields,
 } from "../src/image-mask-fill-archive.mjs";
-import { validateMaskFillInput } from "../src/image-mask-fill-service.mjs";
+import { executeImageMaskFill, validateMaskFillInput } from "../src/image-mask-fill-service.mjs";
 import { prepareSunburstMaskInput, sunburstMaskPrompt } from "../src/image-mask-fill-oneapi.mjs";
 import { assertLarkSyncSchema, buildRecordFields, LARK_SYNC_CONFIG, syncGenerationToLark, verifyLarkSyncSchema } from "../src/lark-sync.mjs";
 
@@ -386,6 +386,40 @@ test("框选归档缺实际框图/摘要漂移或非框选注入框图均拒绝�
   assert.throws(() => build({ boxedSourceImage: { ...boxedSourceImage, size: boxedSourceImage.size + 1 } }), /框选|字节/);
   const ordinary = await archiveFor("prompt", { modelKey: "gptImage25Sunburst", hasMask: false });
   assert.throws(() => buildImageMaskFillArchive({ input: ordinary.input, validated: ordinary.validated, result: ordinary.result, boxedSourceImage }), /框选/);
+});
+
+test("标注改图用既有飞书选项，独立上传两图请求中的编号图并回读标注详情", async () => {
+  const annotations = [{ number: 4, label: "墙面", description: "改成浅灰色", selection: { type: "point", x: 0.45, y: 0.6 } }];
+  const input = { maskFillModel: "gptImage25Sunburst", maskFillMode: "annotations", annotations,
+    prompt: "", referenceImages: [descriptor(sourceBytes, "source.png")] };
+  let archive, guideBytes;
+  await executeImageMaskFill(input, {
+    getOneApiModels: async () => [{ id: "gpt-image-2.5-sunburst" }],
+    verifySyncContract: async () => {},
+    imageClient: { async editImageAsync(request) {
+      const [width, height] = request.size.split("x").map(Number);
+      guideBytes = Buffer.from(request.images[1].image_url.split(",")[1], "base64");
+      return { images: [{ url: descriptor(await picture(width, height, "#445566")).dataUrl }], transport: "responses-background" };
+    } },
+    scheduleSync(value) { archive = value; return { status: "pending" }; },
+  });
+  const f = cliFixture();
+  assert.equal((await syncGenerationToLark(archive, offlineConfig, { run: f.run })).ok, true);
+  assert.equal(f.reads(), 2);
+  assert.equal(f.fields["二次编辑模式"], "提示词编辑");
+  assert.equal(f.fields["原始 Prompt"], "");
+  assert.deepEqual(f.uploads.find(upload => upload.name === "框选原图").bytes, guideBytes);
+  assert.deepEqual(f.uploads.find(upload => upload.name === "参考图").bytes, sourceBytes);
+  assert.equal(f.fields["遮罩图"], undefined);
+  const { workflow } = JSON.parse(f.fields["生成参数"]);
+  assert.equal(workflow.mode, "annotations");
+  assert.deepEqual(workflow.annotations, annotations);
+  assert.deepEqual(workflow.attachmentManifest["框选原图"], [{ size: guideBytes.length, sha256: digest(guideBytes) }]);
+  const bad = cliFixture();
+  const badResult = await syncGenerationToLark({ ...archive, workflow: { ...archive.workflow, submittedGuideSha256: digest(sourceBytes) } },
+    offlineConfig, { run: bad.run });
+  assert.equal(badResult.ok, false);
+  assert.equal(bad.commands.some(args => args.includes("+record-batch-create")), false);
 });
 
 test("框选原图Schema/字节/摘要在建档前准入，独立附件两次回读缺失或漂移均阻断成功且不重传", async () => {

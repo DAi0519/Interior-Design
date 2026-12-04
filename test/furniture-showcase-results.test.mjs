@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖家具成片画廊、任务参数、提示词与同步回执及可观测的最小 DOM
- * [OUTPUT]: 验证多场景和多模型成片及失败原序、逐图场景与模型、规格、送图、下载、同步、复用及提示词回执兼容
+ * [OUTPUT]: 验证多场景和多模型的成片与失败原序、逐图规格及 512 档、送图、下载、同步、复用和旧提示词回执兼容
  * [POS]: test 的家具成片表现层回归，使用本地回执，不调用生图服务
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -145,6 +145,17 @@ test("家具宣传图新任务显示场景选择，旧场景可复用至当前�
   assert.match(controller, /scenePicker\.restore\(request\)/);
   assert.match(scenes, /\bFURNITURE_ACTIVE_SCENES\b/);
   assert.match(scenes, /sceneById\.has\(request\.resolvedScene\) \? request\.resolvedScene : request\.scene/);
+});
+
+test("家具成片回执区分 512 档与实际像素尺寸", () => {
+  const { root, gallery } = resultGalleryFixture();
+  const request = { modelKey: "banana2", ratio: "16:9", resolution: "512", size: "688x384", outputFormat: "png" };
+  const outputs = furnitureOutputs({ images: [{ url: "/banana.png", modelLabel: "Banana 2" }],
+    upstream: { metadata: { actualOutputWidth: 688, actualOutputHeight: 384, requestedSize: request.size } } }, request, url => url);
+  gallery.render({ request, outputs, failures: [], total: 1 });
+  assert.equal(root.querySelector(".result-receipt-specs").textContent, "16:9 · 512 · 688 × 384 · PNG");
+  const cells = root.querySelector("dl").children.map(child => child.textContent);
+  assert.deepEqual(cells, ["出图模型", "Banana 2", "画幅", "16:9", "分辨率", "512", "成图尺寸", "688 × 384", "格式", "PNG"]);
 });
 
 test("家具多模型按原序展示，成功和失败使用各自的模型与规格", () => {

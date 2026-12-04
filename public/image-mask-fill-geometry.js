@@ -1,12 +1,14 @@
 /**
  * [INPUT]: 依赖浏览器解码后的主图/参考图尺寸、指针与画布边界、遮罩PNG/归一化矩形或圈选轮廓和用户编辑参数
- * [OUTPUT]: 含GPT2.6 Sunburst/Flare独立模型身份； 模型/遮罩/矩形/多边形准入、局部消除独立操作与版本合同、GPT参考模式可空指令与物品/材质用途归一化、共享蓝线与点数上限、圈选坐标归一化及互斥请求；GPT尺寸由服务端目录注入
+ * [OUTPUT]: 二次编辑模型、遮罩形状和尺寸规则，局部消除及标注改图独立请求，GPT参考用途与可选指令规则
  * [POS]: public 的二次编辑纯规则层，由画布与功能控制器共同消费，不访问DOM或网络
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 export const MASK_FILL_SELECTION_COLOR = "#3b82f6";
 export const MASK_FILL_REMOVAL_PROMPT_VERSION = "2026-10-29.removal.1";
+export const MASK_FILL_ANNOTATION_MODE = "annotations";
+export const MASK_FILL_ANNOTATION_LIMIT = 16;
 export function normalizeMaskFillOperation(value, mode) {
   if (value === undefined) return undefined;
   if (value !== "remove" || mode !== "prompt") throw new TypeError("局部消除操作仅支持提示词模式");
@@ -103,7 +105,7 @@ export function maskFillInferenceSize({ width, height }, tierValue = "2k") {
   const aligned = value => Math.max(64, Math.round(value * scale / 32) * 32);
   return { width: aligned(width), height: aligned(height), maxEdge, resize: tier.key !== "original" };
 }
-export const maskFillMode = value => value === "reference" ? "reference" : "prompt";
+export const maskFillMode = value => value === "reference" || value === MASK_FILL_ANNOTATION_MODE ? value : "prompt";
 export const maskFillPromptOptional = (modelKey, mode) => maskFillModel(modelKey).provider === "oneapi" && mode === "reference";
 export const MASK_FILL_REFERENCE_PURPOSES = Object.freeze([
   Object.freeze({ key: "object", label: "换物品" }),
@@ -190,9 +192,22 @@ export function maskFillImageIssue(image, subject = "原图") {
 
 const descriptor = ({ dataUrl, name, size, type }) => ({ dataUrl, name, size, type });
 
-export function buildMaskFillJobRequest({ image, maskImage, editRegion, fillReferenceImage, fillReferencePurpose, mode, prompt, maskFillOperation,
+export function buildMaskFillJobRequest({ image, maskImage, editRegion, fillReferenceImage, fillReferencePurpose, mode, prompt, maskFillOperation, annotations,
   inferenceTier, outputResolution, quality = "medium", maskExpand, jobId, maskFillModel: modelKey = "flux2Klein" }) {
   const model = maskFillModel(modelKey);
+  if (mode === MASK_FILL_ANNOTATION_MODE) {
+    const issue = maskFillImageIssue(image);
+    if (issue) throw new Error(issue);
+    if (model.provider !== "oneapi") throw new Error("请选择支持标注改图的 GPT 模型");
+    if (!Array.isArray(annotations) || !annotations.length || annotations.length > MASK_FILL_ANNOTATION_LIMIT) {
+      throw new Error(`请提交 1–${MASK_FILL_ANNOTATION_LIMIT} 处标注`);
+    }
+    return { jobId, featureMode: "imageMaskFill", batchId: null, sharedInput: { referenceImages: [descriptor(image)] },
+      items: [{ key: `${model.key}-${mode}`, label: `${model.label} · 标注改图`, provider: model.provider,
+        input: { maskFillModel: model.key, maskFillMode: mode, prompt: prompt?.trim() ?? "", annotations: structuredClone(annotations),
+          outputResolution: maskFillGptResolution(outputResolution, inferenceTier), quality } }],
+    };
+  }
   if (model.provider === "oneapi") outputResolution = maskFillGptResolution(outputResolution, inferenceTier);
   else inferenceTier = maskFillInferenceTier(inferenceTier, model.key).key;
   const selectedMode = maskFillMode(mode);

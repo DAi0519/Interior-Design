@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert 与 image-outpaint-workspace.js，使用可重挂载节点和键盘事件的内存 DOM
- * [OUTPUT]: 对外验证无标题栏的构图节点重挂、条件显示的图标页签、任务阶段/选择、新图与旧任务隔离、键盘访问、设置收起及跨功能结果恢复
+ * [OUTPUT]: 对外验证标注画板只在预览可见时挂载、无标题栏的构图节点重挂、条件显示的图标页签、任务阶段/选择、新图与旧任务隔离、键盘访问、设置收起及跨功能结果恢复
  * [POS]: test 的 AI扩图主画布交互测试，与几何/请求测试互补，不访问浏览器、网络或 GPU
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -71,7 +71,7 @@ class Element {
   focus() { this.ownerDocument.activeElement = this; }
 }
 
-function fixture({ resultRole = null, resultLabel = null, onHide, now } = {}) {
+function fixture({ resultRole = null, resultLabel = null, onShow, onHide, now } = {}) {
   const document = new Element(null, "document");
   document.createElement = (tag) => new Element(document, tag);
   document.createElementNS = (_namespace, tag) => document.createElement(tag);
@@ -110,7 +110,7 @@ function fixture({ resultRole = null, resultLabel = null, onHide, now } = {}) {
   let resets = 0;
   canvas.addEventListener("keydown", () => { moves += 1; });
   reset.addEventListener("click", () => { resets += 1; });
-  const binding = bindImageOutpaintWorkspace({ root, onHide, now });
+  const binding = bindImageOutpaintWorkspace({ root, onShow, onHide, now });
   return {
     binding, document, root, figure, canvas, image, position, reset, output, size, panel, resultStage, gallery, recordLink,
     workspace: document.querySelector("#imageOutpaintWorkspace"),
@@ -126,6 +126,17 @@ const selected = (node) => node.getAttribute("aria-selected") === "true";
 const accessibleName = (node) => node.getAttribute("aria-label");
 const source = (id) => ({ id, dataUrl: `data:image/png;base64,${id}`, width: 1080, height: 810 });
 const task = (id, createdAt) => ({ jobId: `generation-${id}`, createdAt });
+
+test("标注工作区只在预览可见后挂载画板，返回结果时隐藏画板", () => {
+  const views = [];
+  const ui = fixture({ onShow() { views.push(hidden(ui.workspace) ? "hidden" : "preview"); }, onHide() { views.push("hide"); } });
+  assert.deepEqual(views, ["hide"]);
+  ui.binding.setActive(true);
+  ui.binding.setStage("results");
+  ui.binding.showPreview();
+  ui.binding.setActive(false);
+  assert.deepEqual(views, ["hide", "preview", "hide", "preview", "hide"]);
+});
 
 test("大画布重挂原构图节点，已绑定的定位/居中事件和尺寸内容完整保留", () => {
   const ui = fixture();

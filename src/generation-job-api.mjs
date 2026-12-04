@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖分析图色板和底图准入、美化六档规范化/白模纯词/光影转换/精模及全景光影版本SHA准备、独立超分双噪声合同、GPT打光/多光源准入、生成服务、任务注册表、Flux后置超分身份及尺寸规划、模型目录、Schema与JSON读写
- * [OUTPUT]: 提供可按任务查询的历史精模归档恢复、分析图目录版本及类型/表现风格/色板校验、独立超分数值冻结、GPT2.6 Sunburst/Flare 模型身份、Flux 后置超分准入、局部消除和打光身份、全景与美化多光影能力与任务入队/查询。图片工具同一配置可生成 1–4 张，保留逐张结果与归档身份。
+ * [INPUT]: 依赖分析图飞书模板目录、上架身份和底图准入、美化六档规范化/白模纯词/光影转换/精模及全景光影版本SHA准备、空房画板标注、独立超分双噪声合同、GPT打光/多光源准入、生成服务、任务注册表、Flux后置超分身份及尺寸规划、模型目录、Schema与JSON读写
+ * [OUTPUT]: 提供历史精模归档恢复、分析图目录与模板快照、空房和二次编辑标注准入、图像任务入队/查询及模型、工作流、逐张结果和归档身份。
  * [POS]: src 的日常生图 HTTP 适配层，从 server.mjs 抽离以给 Beta跑图独立 API 留出根入口边界，并作为前台提交到飞书同步的后端准入门
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -26,9 +26,9 @@ import { REFINED_LIGHTING_PRESET_EXECUTIONS } from "../public/refined-flux-refer
 import { prepareLightingTransferInput, validateLightingTransferInput } from "./lighting-transfer-workflow.mjs";
 import { normalizeImageUpscaleNoise } from "./image-upscale-workflow.mjs";
 import { GENERATION_COUNT_VALUES } from "../public/generation-count.js";
-import { ANALYSIS_DIAGRAM_MODE } from "../public/analysis-diagram-presets.js";
-import { ANALYSIS_DIAGRAM_PRESET_CATALOG_VERSION } from "../public/analysis-diagram-prompt.js";
-import { assertAnalysisDiagramFeature, createAnalysisDiagramRequest } from "./analysis-diagram.mjs";
+import { ANALYSIS_DIAGRAM_MODE } from "../public/analysis-diagram-template-contract.js";
+import { analysisDiagramPromptSnapshot, assertAnalysisDiagramFeature, createAnalysisDiagramRequest } from "./analysis-diagram.mjs";
+import { EMPTY_ROOM_ANNOTATION_VERSION, normalizeEmptyRoomAnnotations } from "./empty-room-annotations.mjs";
 
 const REPEATABLE_IMAGE_TOOLS = ["imageUpscale", "imageOutpaint", "imageMultiAngle", "imageMaskFill", "imageRelight"];
 
@@ -58,7 +58,8 @@ export function supportedGenerationFeatureModes() {
 export function supportedGenerationFeatureCapabilities() {
   return Object.freeze({
     ...Object.fromEntries(REPEATABLE_IMAGE_TOOLS.map(mode => [mode, Object.freeze({ multipleOutputs: true })])),
-    [ANALYSIS_DIAGRAM_MODE]: Object.freeze({ presetCatalogVersion: ANALYSIS_DIAGRAM_PRESET_CATALOG_VERSION }),
+    [ANALYSIS_DIAGRAM_MODE]: Object.freeze({ larkTemplates: true }),
+    emptyRoom: Object.freeze({ annotations: true, annotationVersion: EMPTY_ROOM_ANNOTATION_VERSION }),
     panoramaEnhancement: Object.freeze({ multipleLightingSelections: true }),
     whiteModel: Object.freeze({ promptLighting: true }),
     effectBeautification: Object.freeze({ promptLighting: true, multipleLightingSelections: true }),
@@ -68,6 +69,7 @@ export function supportedGenerationFeatureCapabilities() {
 export function createGenerationJobApiHandler({
   generationJobs,
   generationService,
+  readAnalysisDiagramTemplates = null,
   getImageMultiAngleConfig = null,
   getImageMaskFillConfig = null,
   getImageRelightConfig = null,
@@ -86,6 +88,17 @@ export function createGenerationJobApiHandler({
 }) {
   const recoveries = new WeakMap();
   return async function handleGenerationJobApi(request, response, pathname) {
+    const refreshAnalysis = request.method === "POST" && pathname === "/api/analysis-diagram/config/refresh";
+    if (refreshAnalysis || request.method === "GET" && pathname === "/api/analysis-diagram/config") {
+      try {
+        const { templates, loadedAt } = await readAnalysisDiagramTemplates({ forceRefresh: refreshAnalysis });
+        sendJson(response, 200, { loadedAt, templates: templates.map(({ code, label, version, recordId, sha256, reason }) =>
+          ({ code, label, version, recordId, sha256, reason })) });
+      } catch (error) {
+        sendJson(response, error.statusCode || 503, { error: error.statusCode ? error.message : "分析图模板读取失败，请刷新重试" });
+      }
+      return true;
+    }
     const recoveryRoute = /^\/api\/generation-jobs\/(generation-[A-Za-z0-9-]{12,80})\/recovery$/.exec(pathname);
     if (request.method === "GET" && recoveryRoute) {
       const job = generationJobs.get(recoveryRoute[1]);
@@ -128,6 +141,7 @@ export function createGenerationJobApiHandler({
     const items = Array.isArray(body.items) ? (featureMode === "imageUpscale"
       ? body.items.map(item => ({ ...item, input: { ...item?.input } })) : body.items) : [];
     let relightPromptSnapshot = null;
+    let analysisPromptSnapshot = null;
     if (!/^generation-[A-Za-z0-9-]{12,80}$/.test(jobId)) {
       sendJson(response, 400, { error: "生成任务 ID 无效" });
       return true;
@@ -148,9 +162,21 @@ export function createGenerationJobApiHandler({
     }
     try {
       for (const input of [sharedInput, ...items.map(item => item?.input)]) assertAnalysisDiagramFeature(input, featureMode);
-    } catch (error) { sendJson(response, 400, { error: error.message }); return true; }
+    } catch (error) { sendJson(response, error.statusCode || 400, { error: error.message }); return true; }
     if (items.length < 1) {
       sendJson(response, 400, { error: "生成任务至少需要 1 个生成项" });
+      return true;
+    }
+    try {
+      for (const item of items) {
+        const input = { ...sharedInput, ...item?.input };
+        const annotations = normalizeEmptyRoomAnnotations(input, featureMode);
+        if (annotations.length && (!Array.isArray(input.referenceImages) || input.referenceImages.length !== 1)) {
+          throw Object.assign(new Error("画板标注需要且只允许 1 张空房图"), { statusCode: 400 });
+        }
+      }
+    } catch (error) {
+      sendJson(response, error.statusCode || 400, { error: error.message });
       return true;
     }
     const outputCount = body.imageCount === undefined ? 1 : body.imageCount;
@@ -239,9 +265,21 @@ export function createGenerationJobApiHandler({
       }
     }
     if (featureMode === ANALYSIS_DIAGRAM_MODE) {
+      const existing = generationJobs.get?.(jobId);
+      if (existing?.featureMode === featureMode) { sendJson(response, 202, { job: existing }); return true; }
       try {
-        for (const item of items) createAnalysisDiagramRequest({ ...sharedInput, ...item.input });
-      } catch (error) { sendJson(response, error.statusCode || 400, { error: error.message }); return true; }
+        const input = { ...sharedInput, ...items[0].input };
+        if (!input.analysisTemplateCode) {
+          sendJson(response, 400, { error: "请选择分析图模板" });
+          return true;
+        }
+        const { templates } = await readAnalysisDiagramTemplates({ forceRefresh: true });
+        analysisPromptSnapshot = analysisDiagramPromptSnapshot(input, templates);
+        for (const item of items) createAnalysisDiagramRequest({ ...sharedInput, ...item.input }, analysisPromptSnapshot);
+      } catch (error) {
+        sendJson(response, error.statusCode || 400, { error: error.message });
+        return true;
+      }
     }
     if (featureMode === "imageUpscale" && items.length > 4) {
       sendJson(response, 400, { error: "图片超分每次只允许 1–4 个生成项" });
@@ -294,6 +332,7 @@ export function createGenerationJobApiHandler({
           inferenceTier: validated.inferenceTier, maskExpand: validated.maskExpand,
           ...(validated.maskFillOperation ? { maskFillOperation: validated.maskFillOperation } : {}),
           ...(validated.fillReferencePurpose ? { fillReferencePurpose: validated.fillReferencePurpose } : {}),
+          ...(validated.annotations ? { annotations: validated.annotations } : {}),
           ...(validated.provider === "oneapi" ? { outputResolution: validated.outputResolution, quality: validated.quality, editRegion: validated.editRegion } : {}),
         } };
         if (validated.provider === "oneapi") imageStage = "imageEdit";
@@ -490,6 +529,7 @@ export function createGenerationJobApiHandler({
                 Boolean(body.forcePromptRegeneration) && index === 0,
             }, {
               ...(featureMode === "imageRelight" ? { relightPromptSnapshot } : {}),
+              ...(featureMode === ANALYSIS_DIAGRAM_MODE ? { analysisPromptSnapshot } : {}),
               onProgress(progress) {
                 if (!localImageRequest && featureMode !== "panoramaEnhancement") return;
                 update({

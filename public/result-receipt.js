@@ -1,9 +1,11 @@
 /**
  * [INPUT]: 依赖各功能提供的成片媒体、操作节点及逐图参数回执
- * [OUTPUT]: 提供成功成片卡片 createImageResultCard 与共享画廊 showResultGallery，默认收起逐图全部参数，全景尺寸读取成图像素
+ * [OUTPUT]: 提供成片卡片与共享画廊，默认收起逐图全部参数，全景与标注编辑显示实际成图尺寸
  * [POS]: public 的共享成片呈现层，不负责生图、结果恢复或归档
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+
+import { MASK_FILL_ANNOTATION_MODE } from "./image-mask-fill-geometry.js";
 
 const OUTPUT_FIELDS = ["ratio", "resolution", "size", "format", "quality"];
 const receiptSpecs = new WeakMap();
@@ -37,7 +39,7 @@ export function resultOutputSpecs(result = {}, { panorama = false } = {}) {
     || /^data:image\/([a-z]+);base64,/i.exec(image.url || "")?.[1];
   const ratio = actual.aspectRatio || result.aspectRatio
     || (panorama ? undefined : request.resolvedRatio || request.ratio || request.aspectRatio);
-  const resolution = panorama ? undefined
+  const resolution = panorama || request.maskFillMode === MASK_FILL_ANNOTATION_MODE ? undefined
     : actual.outputResolution || metadata.outputResolution || result.resolution || request.resolution;
   const quality = actual.quality || request.quality;
   return {

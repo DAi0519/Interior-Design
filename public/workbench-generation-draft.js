@@ -1,16 +1,17 @@
 /**
  * [INPUT]: 依赖生图任务 ID、冻结的送模请求、本机草稿缓存、工作台原表单及图片和独立工具控制器
- * [OUTPUT]: 为成功结果保留任务对比原图、用户正文和规格，复用时恢复分析图类型、风格和色板
+ * [OUTPUT]: 冻结设计提示词身份、成片原图与参数，恢复空房标注、分析图模板或实际提交的二次编辑标注，支持标注任务重试
  * [POS]: public 的主工作台和首页对话共用参数复用，提交仍走原生成入口
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import { buildGenerationInput } from "./generation-input.js?v=3";
+import { buildGenerationInput } from "./generation-input.js?v=5";
 import { createGenerationDraftStore } from "./generation-draft-store.js";
 import { isEmptyRoomDesign } from "./room-renovation.js";
+import { MASK_FILL_ANNOTATION_MODE } from "./image-mask-fill-geometry.js";
 
 export function workbenchGenerationInput(context, freePrompt) {
   const { state, elements, analysisDiagram, lightingTransfer, effectBeautification, panoramaLighting, refinedModel,
-    whiteModelRenderMode, whiteModelLighting, emptyRoomType, fluxNegativePrompt, promptAgentVersionSelect,
+    whiteModelRenderMode, whiteModelLighting, emptyRoomType, emptyRoomAnnotation, fluxNegativePrompt, promptAgentVersionSelect,
     generationSize, activeLighting, selectedModel, referenceUpload, styleReferenceUpload } = context;
   return buildGenerationInput({
     analysisDiagram: state.featureMode === "analysisDiagram" ? analysisDiagram.value() : undefined,
@@ -21,6 +22,7 @@ export function workbenchGenerationInput(context, freePrompt) {
     effectTime: elements.effectTimeSelect.value,
     effectWeather: elements.effectWeatherSelect.value,
     emptyRoomFields: emptyRoomType.requestFields(),
+    emptyRoomAnnotations: emptyRoomAnnotation.value(),
     featureMode: state.featureMode,
     model: selectedModel(),
     negativePrompt: fluxNegativePrompt.value(),
@@ -42,6 +44,21 @@ export function workbenchGenerationInput(context, freePrompt) {
   });
 }
 
+export function workbenchPromptIdentity({ state, elements, emptyRoomType, emptyRoomAnnotation,
+  referenceUpload, styleReferenceUpload, whiteModelRenderMode, promptAgentVersionSelect, whiteModelLighting }) {
+  const renderMode = whiteModelRenderMode.current();
+  return JSON.stringify([
+    state.featureMode,
+    isEmptyRoomDesign(state.featureMode) ? emptyRoomType.requestFields() : null,
+    emptyRoomAnnotation.value(),
+    referenceUpload?.images().map(image => image.id) || [],
+    styleReferenceUpload?.images().map(image => image.id) || [],
+    renderMode.mode, renderMode.styleCode, renderMode.agentVersion,
+    elements.promptInput.value.trim(), state.promptAgentModelKey, promptAgentVersionSelect.value(),
+    state.featureMode === "whiteModel" ? whiteModelLighting.value() : null,
+  ]);
+}
+
 function setField(field, value, event = "change") {
   field.value = String(value ?? "");
   field.dispatchEvent(new Event(event, { bubbles: true }));
@@ -59,12 +76,39 @@ export function bindWorkbenchGenerationDraft(getContext, { store = createGenerat
     if (drafts.size > 24) drafts.delete(drafts.keys().next().value);
   }
 
+  function submittedMarks(request) {
+    const input = request?.items?.[0]?.input;
+    if (request?.featureMode !== "imageMaskFill" || input?.maskFillMode !== MASK_FILL_ANNOTATION_MODE) return null;
+    return { prompt: input.prompt, annotations: input.annotations };
+  }
+
+  async function markEditForJob(jobId) {
+    if (!jobId) return null;
+    const saved = drafts.get(jobId) || await store.get(jobId).catch(() => null);
+    const draft = submittedMarks(saved?.request);
+    return draft ? { draft, source: saved.comparisonImage } : null;
+  }
+
+  async function retry(getTask, submit) {
+    const { state, imageTools, referenceUpload, showToast } = getContext();
+    const mode = state.featureMode;
+    if (mode !== "imageMaskFill") return submit();
+    const jobId = getTask(mode)?.jobId;
+    const saved = await markEditForJob(jobId);
+    if (state.featureMode !== mode || jobId !== getTask(mode)?.jobId) return;
+    if (saved && (!imageTools.maskFill.isMarkEdit() || saved.source?.dataUrl !== referenceUpload.images()[0]?.dataUrl)) {
+      showToast("请返回标注改图并选回原图，再重试这次修改");
+      return;
+    }
+    return saved ? submit({ annotationDraft: saved.draft }) : submit();
+  }
+
   function remember(request, baseInput, items, comparisonImage) {
     const context = getContext();
     const mode = context.state.featureMode;
     const native = context.imageTools.forMode(mode);
     if (native && !native.restoreDraft && !native.restore) return;
-    const draft = { mode, request, baseInput, items, comparisonImage, nativeDraft: native?.captureDraft?.(),
+    const draft = { mode, request, baseInput, items, comparisonImage, nativeDraft: native?.captureDraft?.(submittedMarks(request) ?? undefined),
       references: context.referenceUpload.images(), styles: context.styleReferenceUpload.images(),
       count: context.generationCount.value(),
       lighting: context.activeLighting().requestFields(),
@@ -138,6 +182,7 @@ export function bindWorkbenchGenerationDraft(getContext, { store = createGenerat
         if (draft.agentVersion) setField(elements.promptAgentVersionSelect, draft.agentVersion);
       }
       if (isEmptyRoomDesign(draft.mode)) context.emptyRoomType.restore(saved);
+      if (draft.mode === "emptyRoom") context.emptyRoomAnnotation.restore(saved.emptyRoomAnnotations);
       if (draft.mode === "whiteModel") context.whiteModelLighting.setValue(saved.whiteModelLighting);
       if (draft.mode === "effectBeautification" && item?.beautificationSelection) context.effectBeautification.restoreSelections([item.beautificationSelection]);
       if (draft.mode === "panoramaEnhancement") context.panoramaLighting.restore(item?.panoramaLightingSelection ? [item.panoramaLightingSelection] : [], saved.prompt);
@@ -148,7 +193,6 @@ export function bindWorkbenchGenerationDraft(getContext, { store = createGenerat
         setField(elements.refinedPromptInput, saved.prompt, "input");
       } else if (draft.mode === "analysisDiagram") {
         context.analysisDiagram.restore(saved);
-        setField(elements.analysisPromptInput, saved.prompt, "input");
       } else if (!["panoramaEnhancement", "lightingTransfer"].includes(draft.mode)) {
         setField(elements.promptInput, saved.prompt, "input");
       }
@@ -165,5 +209,5 @@ export function bindWorkbenchGenerationDraft(getContext, { store = createGenerat
     showToast("已复用素材和参数");
   }
 
-  return { remember, restore, restoreArchive, savedInput, canReuse, reuse };
+  return { remember, restore, restoreArchive, savedInput, markEditForJob, retry, canReuse, reuse };
 }

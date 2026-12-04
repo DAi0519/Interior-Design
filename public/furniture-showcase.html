@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 依赖主工作台主题、上传/参数/START 组件、共享多选与结果画廊、家具取景控制器
-[OUTPUT]: 提供家具素材、照片原图预览、GLB 机位编辑、场景与模型多选及组合张数、逐图飞书状态、实际生图提示词与成片参数复用
+[OUTPUT]: 提供家具素材、照片原图预览、GLB 机位编辑、场景与模型多选及共同画幅、分辨率和组合张数、逐图回执与参数复用
 [POS]: public 的 AI 渲染「家具宣传图」保活工作区，支持参数与 START 迁入主工作台
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -20,7 +20,7 @@
   <link rel="stylesheet" href="/raycast-accent.css?v=45" />
   <link rel="stylesheet" href="/ai-render-studio.css?v=10" />
   <link rel="stylesheet" href="/canvas-view-controls.css?v=4" />
-  <link rel="stylesheet" href="/furniture-showcase.css?v=23" />
+  <link rel="stylesheet" href="/furniture-showcase.css?v=25" />
   <link rel="stylesheet" href="/result-image-download.css?v=2" />
   <script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/addons/":"/vendor/three/addons/"}}</script>
   <title>Canvas Lab · 家具宣传图</title>
@@ -56,7 +56,7 @@
         <div class="section-heading"><h2 id="furnitureSceneTitle">场景设置</h2></div>
         <div class="furniture-fields">
           <div class="field">
-            <span>场景 <small id="furnitureSceneComparisonHint" class="optional" hidden>可多选</small></span>
+            <span>场景模板 <small id="furnitureSceneComparisonHint" class="optional" hidden>可多选</small></span>
             <div id="furnitureScene"></div>
             <p id="furnitureSceneError" class="studio-error" role="status" hidden></p>
           </div>
@@ -106,6 +106,7 @@
             <p id="furnitureModelError" class="studio-error" role="status" hidden></p>
           </div>
           <label class="field" for="furnitureRatio"><span>画幅</span><select id="furnitureRatio"></select></label>
+          <label class="field" for="furnitureResolution"><span>分辨率</span><select id="furnitureResolution" disabled><option>2K</option></select></label>
           <label id="furnitureCountField" class="field" for="furnitureCount" hidden>
             <span id="furnitureCountLabel">生成张数</span>
             <select id="furnitureCount" aria-describedby="furnitureBatchTotal"></select>
@@ -159,6 +160,6 @@
     </div>
   </section>
 </main>
-<script type="module" src="/furniture-showcase.js?v=36"></script>
+<script type="module" src="/furniture-showcase.js?v=39"></script>
 </body>
 </html>

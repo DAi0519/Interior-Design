@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖二次编辑控制器、原生交互API形状及固定主图/参考图/遮罩数据
- * [OUTPUT]: 对外提供fixture、image、reference、mask，复用三模式按钮与DOM/Canvas/上传替身及原图切换/绘制助手
+ * [OUTPUT]: 提供 fixture、image、reference、mask，复用编辑方式按钮、DOM/Canvas/上传替身和原图切换与绘制助手
  * [POS]: test 的二次编辑UI共享夹具，被原功能与局部消除合同测试消费，不访问网络或GPU
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -27,7 +27,9 @@ export function fixture({ prefillInstruction = true } = {}) {
     };
   };
   const node = selector => { if (!nodes.has(selector)) nodes.set(selector, make()); return nodes.get(selector); };
-  const modes = ["prompt", "reference", "remove"].map(mode => { const element = make(); element.dataset.maskMode = mode; return element; });
+  const modes = ["prompt", "reference", "remove", "annotations"].map(mode => {
+    const element = make(); element.dataset.maskMode = mode; return element;
+  });
   const purposes = ["object", "material"].map(key => { const element = make(); element.dataset.maskReferencePurpose = key; return element; });
   const tools = ["brush", "erase", "box", "lasso"].map(tool => { const element = make(); element.dataset.maskTool = tool; return element; });
   const canvas = node("[data-mask-canvas]");

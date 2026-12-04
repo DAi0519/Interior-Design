@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 result-receipt、generation-results、任务控制器、带版本入口的生成编排器与结果视觉源码
- * [OUTPUT]: 验证共享成片卡片、无底栏画廊、对比、逐图规格、全景请求和成图像素区分与飞书回执、复用顺序、同步重试、下载及历史恢复
+ * [INPUT]: 依赖 result-receipt、generation-results、任务控制器、工作台草稿与二次编辑请求构建，以及结果视觉源码
+ * [OUTPUT]: 验证共享成片卡片、对比、逐图规格、全景像素与飞书回执及历史恢复，覆盖标注尺寸与单条快照
  * [POS]: test 的生成结果对比专项测试，不提交真实生图任务或持久化图片数据
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -16,7 +16,9 @@ import {
 } from "../public/generation-results.js";
 import { bindGenerationTaskController } from "../public/generation-task-controller.js";
 import { createGenerationTask } from "../public/generation-task-state.js";
-import { createImageResultCard } from "../public/result-receipt.js";
+import { buildMaskFillJobRequest, MASK_FILL_ANNOTATION_MODE } from "../public/image-mask-fill-geometry.js";
+import { generationResultParameters } from "../public/result-parameters.js";
+import { createImageResultCard, resultOutputSpecs } from "../public/result-receipt.js";
 import { bindWorkbenchGenerationDraft } from "../public/workbench-generation-draft.js";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
@@ -117,6 +119,62 @@ test("新工作台恢复原任务素材和逐图设置，按功能及任务隔�
   assert.equal(restored.canReuse({ jobId: request.jobId }), true);
   assert.deepEqual(restored.savedInput({ jobId: request.jobId, outcome: { index: 1 } }),
     { featureMode, prompt: "本次用户要求", modelKey: "seedream55", ratio: "3:4" });
+});
+
+test("标注卡片单条发送独立保存本次编辑，历史复用和刷新后重试均读原任务快照", async () => {
+  const cache = new Map();
+  const store = {
+    async put(id, draft) { cache.set(id, structuredClone(draft)); },
+    async get(id) { return structuredClone(cache.get(id)); },
+  };
+  const source = { dataUrl: "data:image/png;base64,AA==", width: 160, height: 120 };
+  const featureMode = "imageMaskFill";
+  const first = { number: 2, label: "单人椅", description: "改成深蓝色", selection: { type: "point", x: 0.4, y: 0.6 } };
+  const second = { number: 5, label: "吊灯", description: "换成纸灯", selection: { type: "point", x: 0.7, y: 0.3 } };
+  const currentDraft = { prompt: "[@mark:#2:单人椅] [@mark:#5:吊灯]", annotations: [first, second] };
+  const sent = { prompt: "[@mark:#2:单人椅] 改成深蓝色", annotations: [first] };
+  const expectedDraft = structuredClone(sent);
+  const request = buildMaskFillJobRequest({ ...sent, image: source, mode: MASK_FILL_ANNOTATION_MODE,
+    maskFillModel: "gptImage25Sunburst", jobId: "generation-mark-single-card" });
+  const restoredState = {};
+  const native = {
+    captureDraft: (submitted) => ({ annotationDraft: submitted ?? currentDraft }),
+    restoreDraft: draft => { restoredState.nativeDraft = draft; },
+  };
+  const context = {
+    state: { featureMode }, imageTools: { forMode: () => native, showPreview() {} },
+    referenceUpload: { images: () => [source], restore: images => { restoredState.images = images; } },
+    styleReferenceUpload: { images: () => [] }, generationCount: { value: () => 1 },
+    activeLighting: () => ({ requestFields: () => ({}) }), promptAgentVersionSelect: { value: () => null },
+    view: () => ({ stage: "results" }), selectFeature() {}, refresh() {}, showToast() {},
+  };
+  const drafts = bindWorkbenchGenerationDraft(() => context, { store });
+  await drafts.remember(request, null, request.items, source);
+  assert.deepEqual(currentDraft.annotations.map(mark => mark.number), [2, 5]);
+  first.description = "后来改成红色";
+  first.selection.x = 0.8;
+
+  const restored = bindWorkbenchGenerationDraft(() => context, { store });
+  const { jobId } = request;
+  assert.deepEqual(await restored.markEditForJob(jobId), { draft: expectedDraft, source });
+  assert.equal(await restored.markEditForJob("generation-missing-draft"), null);
+  assert.deepEqual(await restored.restore({ jobId, featureMode }), source);
+  restored.reuse({ jobId, outcome: { index: 0 } });
+  assert.deepEqual(restoredState, { images: [source], nativeDraft: { annotationDraft: expectedDraft } });
+  assert.deepEqual(restored.savedInput({ jobId, outcome: { index: 0 } }).annotations, expectedDraft.annotations);
+});
+
+test("标注编辑按实际像素展示成图，另显示请求像素和档位", () => {
+  const result = { images: [{ width: 1536, height: 1024 }], request: {
+    maskFillMode: MASK_FILL_ANNOTATION_MODE, size: "1536x1024", requestedSize: "1584x992", resolution: "1K",
+  } };
+  const specs = resultOutputSpecs(result);
+  assert.equal(specs.size, "1536 × 1024");
+  assert.equal(specs.resolution, undefined);
+  const params = new Map(generationResultParameters(result, {}, "imageMaskFill", specs));
+  assert.equal(params.get("请求尺寸"), "1584 × 992");
+  assert.equal(params.get("请求档位"), "1K");
+  assert.equal(params.get("编辑模式"), "标注编辑");
 });
 
 test("精模历史恢复按同步 ID 绑定原图、用户输入和实际送模词", () => {

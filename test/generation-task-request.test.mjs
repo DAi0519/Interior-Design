@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖效果图美化新增光影身份投影、node:test/assert、node:fs、工作台入口/状态编排器/连接中心飞书同步合同状态/生成输入映射器、模型目录与 generation-task-request.js 的加载文案/批任务请求组装
- * [OUTPUT]: 对外提供美化六档/九卡混选×模型/每模板张数逐项投影与标签、空选及共享底图去重，全景多光影展开、飞书准入、默认模型/PNG、各功能参数隔离与精确总张数文案的回归保障
+ * [OUTPUT]: 校验空房标注的任务隔离、单份共享与回执；保障美化六档/九卡混选×模型/每模板张数逐项投影与标签、空选及共享底图去重，全景多光影展开、飞书准入、默认模型/PNG、各功能参数隔离与精确总张数文案
  * [POS]: test 的生成任务请求测试，不发送真实生图请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -18,7 +18,32 @@ import {
 } from "../public/generation-task-request.js";
 import { publicModelCatalog } from "../src/model-config.mjs";
 import { buildGenerationInput } from "../public/generation-input.js";
+import { generationResultParameters } from "../public/result-parameters.js";
 import { EFFECT_BEAUTIFICATION_ATMOSPHERES } from "../public/effect-beautification-controls.js";
+
+test("只给空房设计提交一份标注，原图仍是独立附件", () => {
+  const models = publicModelCatalog().filter(({ key }) => ["aiTextureEnhancement", "gptImage26Sunburst"].includes(key));
+  const image = { dataUrl: "data:image/png;base64,AA==", name: "room.png", type: "image/png", size: 1 };
+  const emptyRoomAnnotations = [{ kind: "polygon", points: [{ x: 0.1, y: 0.3 }, { x: 0.65, y: 0.4 }, { x: 0.6, y: 0.8 }],
+    name: "备餐区", label: "靠墙放餐边柜" }];
+  const common = { model: models[0], referenceImages: [image], prompt: { free: "留出走道" },
+    renderMode: { mode: "smart-default" }, ratio: "4:3", ratioMode: "manual", resolution: "1K" };
+  const baseInput = buildGenerationInput({ ...common, featureMode: "emptyRoom", emptyRoomAnnotations });
+  const request = buildGenerationJobRequest({ baseInput, featureMode: "emptyRoom", models });
+  assert.equal(request.items.length, 2);
+  assert.deepEqual(request.sharedInput.referenceImages, [image]);
+  assert.deepEqual(request.sharedInput.emptyRoomAnnotations, emptyRoomAnnotations);
+  assert.ok(request.items.every(({ input }) => !("emptyRoomAnnotations" in input)));
+  for (const featureMode of ["whiteModel", "roomRenovation", "free"]) {
+    assert.ok(!("emptyRoomAnnotations" in buildGenerationInput({ ...common, featureMode, emptyRoomAnnotations })));
+  }
+  assert.ok(!("emptyRoomAnnotations" in buildGenerationInput({ ...common, featureMode: "emptyRoom", emptyRoomAnnotations: [] })));
+
+  const result = { emptyRoomAnnotations, request: { emptyRoomAnnotationGuide: { usedForImageGeneration: false } } };
+  const receipt = Object.fromEntries(generationResultParameters(result, {}, "emptyRoom"));
+  assert.equal(receipt["空房标注"], "1. 多边形 · 备餐区 · 靠墙放餐边柜");
+  assert.equal(receipt["标注用法"], "Prompt Agent 将标注转为位置描述");
+});
 
 test("主工作台美化十五模板按模型独立展开，旧六档显式清除共享卡片且主图只传一份", () => {
   const models = publicModelCatalog().slice(0, 2);

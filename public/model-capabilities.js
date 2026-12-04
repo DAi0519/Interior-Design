@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖room-renovation 的旧房/空房模式判定、 image-ratio.js，接收公开模型能力、功能模式、参考图、Seedream 5.0 Pro 全景自定义尺寸、Flux 1K/2K 原生档与 2K→4K/6K 后置超分档及当前尺寸选择
  * [OUTPUT]: 对外提供主工作台、Beta 与服务端共用的功能尺寸合并、过滤禁用档位、全景目标像素标签和模型准入、Flux后置KS目录文案/身份冻结及真实2K输入限制预检、参考图主题与数量及单图校验、全景原尺寸与精模/光影转换双图1K/2K隔离和最终尺寸摘要
- * [POS]: public 的模型能力解释层，隔离 DOM 与模型能力差异，统一分析图单底图和服务版本准入
+ * [POS]: public 的模型能力解释层，隔离 DOM 与模型能力差异，统一分析图的单底图、双参考图和服务版本准入
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
@@ -96,7 +96,17 @@ export function singleReferenceValidation(featureMode, count) {
   return null;
 }
 
-export function referenceCapability({ featureMode, model, policy }) {
+export function analysisReferenceValidation(count, required) {
+  if (required === 1) return singleReferenceValidation("analysisDiagram", count);
+  return count === required ? null : "请按顺序上传空间原图和版式参考图各 1 张";
+}
+
+export function referenceCapability({ featureMode, model, policy, analysisReferenceCount = 1 }) {
+  if (featureMode === "analysisDiagram" && analysisReferenceCount === 2) return {
+    ariaLabel: "按顺序添加空间原图和版式参考图",
+    dropLabel: "添加或拖入空间原图和版式参考图",
+    limit: 2, multiple: true, optionalLabel: "必填 · 2张", title: "空间原图和版式参考图",
+  };
   const isWhiteModel = featureMode === "whiteModel";
   const isEmptyRoom = isEmptyRoomDesign(featureMode);
   const isStyleTransfer = featureMode === "styleTransfer";

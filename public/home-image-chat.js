@@ -1,16 +1,16 @@
 /**
  * [INPUT]: 依赖首页首帧、共享功能目录、当前功能的原图与参数、原生画布停用及同源工作区输入挂载和任务
- * [OUTPUT]: 提供单行底栏、宽度适配的原参数快捷项、手机规格、按需画布、原图预览与删除以及按任务展示的生成记录。分析图复用原表单，包括类型、色板与补充要求。
+ * [OUTPUT]: 提供单行底栏、原参数快捷项、手机规格、按需画布、可注入操作的原图缩略图与删除、按任务展示的生成记录。分析图复用飞书模板与变量表单。
  * [POS]: public 的首页生图视图，由 app.js 注入同一套自由生图能力
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { fillSelect } from "./workbench-utils.js";
-import { bindHomeChatParameters } from "./home-image-chat-parameters.js?v=13";
+import { bindHomeChatParameters } from "./home-image-chat-parameters.js?v=14";
 import { bindHomeNativeTools } from "./home-image-chat-native-tools.js?v=10";
 import { bindHomeImageCamera } from "./home-image-chat-camera.js?v=8";
 import { bindHomeCanvasPanel } from "./home-image-chat-canvas-panel.js";
 import { bindHomeWorkspaceInputs } from "./home-image-chat-workspace-inputs.js?v=13";
-import { bindEmbeddedWorkspaceQuickParameters } from "./workspace-quick-parameters.js?v=16";
+import { bindEmbeddedWorkspaceQuickParameters } from "./workspace-quick-parameters.js?v=17";
 import { bindResultImageViewer } from "./result-image-viewer.js?v=4";
 import { bindHomeChatToolbar } from "./home-image-chat-toolbar.js?v=3";
 
@@ -45,7 +45,7 @@ export function bindHomeComposerFeatures({ homeChat, host, state, view, render, 
 }
 
 export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages, removeImage, openHome, openFeature,
-  renderHistory, deactivateNativeCanvas }) {
+  renderHistory, deactivateNativeCanvas, decorateReferencePreview = preview => preview }) {
   const stage = document.querySelector("#resultStage");
   const panel = stage.parentElement;
   const root = document.querySelector("#homeImageChat");
@@ -546,9 +546,9 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
         remove.addEventListener("click", () => {
           removeImage(image.id);
           const neighbor = references.children[index] ?? references.lastElementChild;
-          (neighbor?.querySelector("button") ?? attach).focus({ preventScroll: true });
+          (neighbor?.querySelector("[data-chat-attachment-remove]") ?? attach).focus({ preventScroll: true });
         });
-        tile.append(preview, remove);
+        tile.append(decorateReferencePreview(preview), remove);
         return tile;
       }));
     },

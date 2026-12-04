@@ -28,7 +28,7 @@ import { executeLightingTransferWorkflow } from "./lighting-transfer-workflow.mj
 import { executeWhiteModelWorkflow } from "./white-model-workflow.mjs";
 import { assertWhiteModelLightingFeature } from "./white-model-lighting.mjs";
 import { assertEffectBeautificationLightingFeature } from "./effect-beautification-lighting.mjs";
-import { ANALYSIS_DIAGRAM_MODE } from "../public/analysis-diagram-presets.js";
+import { ANALYSIS_DIAGRAM_MODE } from "../public/analysis-diagram-template-contract.js";
 import { ANALYSIS_DIAGRAM_ARCHIVE_FEATURE, assertAnalysisDiagramFeature, createAnalysisDiagramRequest } from "./analysis-diagram.mjs";
 
 export function createGenerationService({
@@ -200,7 +200,7 @@ export function createGenerationService({
     assertEffectBeautificationLightingFeature(input, featureMode);
     assertAnalysisDiagramFeature(input, featureMode);
     if (featureMode === ANALYSIS_DIAGRAM_MODE) {
-      const generation = createAnalysisDiagramRequest(input);
+      const generation = createAnalysisDiagramRequest(input, options.analysisPromptSnapshot);
       return executeImageGeneration(input, generation, {
         feature: ANALYSIS_DIAGRAM_ARCHIVE_FEATURE, ...generation.analysis,
       });

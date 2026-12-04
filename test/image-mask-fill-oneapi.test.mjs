@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖node:test、sharp真实像素、遮罩服务/OneAPI适配器、模型配置与归档投影
- * [OUTPUT]: 含GPT2.6 Sunburst/Flare独立模型身份； GPT参考模式换物品/换材质的三定位空指令前端到执行归档合同、用途默认/非法/冻结、其它模式指令必填与坏参考零调用、用户原文/双图保留、异步/同步分流/蓝选和原生字节归档、权限/Schema零收费测试
+ * [INPUT]: 依赖node:test、sharp真实像素、遮罩与标注服务、图片工具路由和归档投影
+ * [OUTPUT]: 复核GPT编辑的模型与模式、原生PNG/归档、标注实际尺寸交付、合并编号图、模式准入和可取消识别合同
  * [POS]: test 的Sunburst局部重绘合同测试，全部上游/同步替身，不调用CLI、网络或付费模型
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -12,6 +12,9 @@ import { createGenerationJobApiHandler } from "../src/generation-job-api.mjs";
 import { createGenerationService } from "../src/generation-service.mjs";
 import { executeImageMaskFill, validateMaskFillInput, readImageMaskFillConfig } from "../src/image-mask-fill-service.mjs";
 import { executeSunburstMaskFill, prepareSunburstMaskInput, sunburstMaskOutputSize, sunburstMaskPrompt, MASK_FILL_ONEAPI_MODEL } from "../src/image-mask-fill-oneapi.mjs";
+import { maskFillRecordFields, buildImageMaskFillArchive } from "../src/image-mask-fill-archive.mjs";
+import { createImageToolsApiHandler } from "../src/image-tools-api.mjs";
+import { planMarkGuide } from "../src/image-mark-edit.mjs";
 import { buildMaskFillJobRequest } from "../public/image-mask-fill-geometry.js";
 
 const descriptor = bytes => ({ dataUrl: `data:image/png;base64,${bytes.toString("base64")}`, name: "synthetic.png", type: "image/png", size: bytes.length });
@@ -42,6 +45,160 @@ function clientFixture({ mismatch = false, error = null, format = "png" } = {}) 
   return { requests, results, syncRequests, asyncRequests,
     editImage: request => edit(request, false), editImageAsync: (request, { onSubmitted } = {}) => edit(request, true, onSubmitted) };
 }
+
+test("标注改图1至16项共用一次后台两图编辑，留存合图原字节与非重叠编号位置", async () => {
+  const sourceBytes = await picture(320, 200, "#284068");
+  const annotations = Array.from({ length: 16 }, (_, index) => ({ number: index + 1, label: `目标${index + 1}`,
+    description: index === 0 ? "把沙发改白" : "移除", selection: index === 0 ? { type: "box", x: 0.02, y: 0.02, width: 0.1, height: 0.1 }
+      : { type: "point", x: 0.02, y: 0.02 } }));
+  const planned = planMarkGuide(annotations, 320, 200);
+  for (const [index, { badge }] of planned.entries()) {
+    assert.ok(badge.x - badge.width / 2 >= 0 && badge.y - badge.height / 2 >= 0);
+    assert.ok(badge.x + badge.width / 2 <= 320 && badge.y + badge.height / 2 <= 200);
+    for (const other of planned.slice(index + 1)) {
+      assert.ok(Math.abs(badge.x - other.badge.x) >= (badge.width + other.badge.width) / 2
+        || Math.abs(badge.y - other.badge.y) >= (badge.height + other.badge.height) / 2);
+    }
+  }
+  for (const count of [1, 16]) {
+    const selected = annotations.slice(0, count);
+    const input = { maskFillModel: "gptImage25Sunburst", maskFillMode: "annotations", annotations: selected,
+      prompt: "", referenceImages: [descriptor(sourceBytes)] };
+    const client = clientFixture();
+    let archive;
+    const result = await executeImageMaskFill(input, { imageClient: client, getOneApiModels: catalog, verifySyncContract: async () => {},
+      scheduleSync(value) { archive = value; return { status: "pending" }; } });
+    assert.equal(client.asyncRequests.length, 1);
+    assert.equal(client.syncRequests.length, 0);
+    const [request] = client.asyncRequests;
+    const [clean, guide] = request.images;
+    assert.equal(request.images.length, 2);
+    assert.equal(Object.hasOwn(request, "mask"), false);
+    assert.equal(clean.image_url, descriptor(sourceBytes).dataUrl);
+    assert.notEqual(guide.image_url, clean.image_url);
+    const guideBytes = Buffer.from(guide.image_url.split(",")[1], "base64");
+    assert.deepEqual(await sharp(guideBytes).metadata().then(({ width, height }) => [width, height]), [320, 200]);
+    assert.doesNotMatch(request.prompt, /User instruction:/);
+    assert.ok(request.prompt.includes(JSON.stringify(selected)));
+    assert.equal(result.request.maskFillMode, "annotations");
+    assert.equal(result.request.requestedSize, result.request.size);
+    assert.equal(result.request.outputSizeMismatch, false);
+    assert.deepEqual(result.request.annotations, selected);
+    assert.equal(result.request.annotationCount, count);
+    assert.equal(archive.boxedSourceImage.imageUrl, guide.image_url);
+    assert.equal(archive.workflow.submittedGuideSha256, createHash("sha256").update(guideBytes).digest("hex"));
+    assert.equal(archive.workflow.submittedSourceSha256, createHash("sha256").update(sourceBytes).digest("hex"));
+    assert.equal(maskFillRecordFields(archive.workflow)["二次编辑模式"], "提示词编辑");
+    assert.throws(() => buildImageMaskFillArchive({ input, validated: { ...input, mode: "annotations", provider: "oneapi",
+      source: { imageUrl: clean.image_url }, annotations: selected }, result,
+      boxedSourceImage: { ...archive.boxedSourceImage, imageUrl: clean.image_url } }), /编号定位图/);
+  }
+});
+
+test("标注改图按已完成结果的原生尺寸交付，保留请求尺寸且不重提", async () => {
+  const source = descriptor(await picture(1600, 1000, "#204060"));
+  const nativeBytes = await picture(1536, 1024, "#635e44");
+  const input = { maskFillModel: "gptImage25Sunburst", maskFillMode: "annotations", prompt: "把墙面改白",
+    annotations: [{ number: 1, label: "墙面", description: "", selection: { type: "point", x: 0.5, y: 0.5 } }],
+    referenceImages: [source] };
+  const calls = [];
+  let archive;
+  const result = await executeImageMaskFill(input, {
+    getOneApiModels: catalog, verifySyncContract: async () => {},
+    imageClient: { async editImageAsync(request) {
+      calls.push(request);
+      return { images: [{ url: descriptor(nativeBytes).dataUrl }], requestId: "resp_mark_native_size", transport: "responses-background" };
+    } },
+    scheduleSync(value) { archive = value; return { status: "pending" }; },
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].size, "1584x992");
+  assert.equal(result.request.requestedSize, "1584x992");
+  assert.equal(result.request.size, "1536x1024");
+  assert.equal(result.request.outputSizeMismatch, true);
+  assert.deepEqual(result.images[0], { url: descriptor(nativeBytes).dataUrl, width: 1536, height: 1024 });
+  const { metadata } = result.upstream;
+  assert.equal(metadata.requestedSize, "1584x992");
+  assert.equal(metadata.outputSizeMismatch, true);
+  assert.deepEqual([metadata.nativeOutputWidth, metadata.nativeOutputHeight], [1536, 1024]);
+  assert.deepEqual([metadata.actualOutputWidth, metadata.actualOutputHeight], [1536, 1024]);
+  assert.equal(metadata.outputResized, false);
+  assert.equal(metadata.outputSha256, createHash("sha256").update(nativeBytes).digest("hex"));
+  assert.equal(archive.preview.size, "1536x1024");
+  assert.equal(archive.preview.requestedSize, "1584x992");
+  assert.equal(archive.workflow.outputSizeMismatch, true);
+  assert.equal(archive.resultImage.url, descriptor(nativeBytes).dataUrl);
+
+  const truncated = nativeBytes.subarray(0, Math.floor(nativeBytes.length / 2));
+  const imageClient = { async editImageAsync(request) {
+    calls.push(request);
+    return { images: [{ url: descriptor(truncated).dataUrl }] };
+  } };
+  await assert.rejects(executeImageMaskFill(input, { imageClient, getOneApiModels: catalog }), { statusCode: 502 });
+  assert.equal(calls.length, 2);
+});
+
+test("标注改图输入边界、模式互斥与真实图准入无上游费用", async () => {
+  const source = descriptor(await picture(240, 160, "#204060"));
+  const mark = { number: 1, label: "沙发", description: "", selection: { type: "point", x: 0.5, y: 0.75 } };
+  const input = { maskFillModel: "gptImage25Sunburst", maskFillMode: "annotations", annotations: [mark],
+    prompt: "把 [@mark:#1:沙发] 改白", referenceImages: [source] };
+  const client = clientFixture();
+  for (const extra of [
+    { annotations: [] }, { annotations: Array.from({ length: 17 }, (_, index) => ({ ...mark, number: index + 1 })) },
+    { annotations: [mark, mark] }, { maskFillModel: "flux2Klein" }, { maskFillMode: "prompt" }, { prompt: "[@mark:#1:沙发] #1" },
+    { maskImage: source }, { editRegion: { x: 0.2, y: 0.2, width: 0.3, height: 0.3 } }, { fillReferenceImage: source },
+    { referenceImages: [source, source] }, { annotations: [{ ...mark, selection: { type: "point", x: -0.05, y: 0.5 } }] },
+    { annotations: [{ ...mark, selection: { type: "box", x: 0.5, y: 0.2, width: 0.6, height: 0.4 } }] },
+    { annotations: [{ ...mark, selection: { type: "box", x: 0.5, y: 0.2, width: 0.001, height: 0.001 } }] },
+  ]) {
+    await assert.rejects(executeImageMaskFill({ ...input, ...extra }, { imageClient: client, getOneApiModels: catalog }), { statusCode: 400 });
+  }
+  assert.equal(client.requests.length, 0);
+  const config = await readImageMaskFillConfig(null, { getOneApiModels: catalog });
+  assert.equal(config.supportsMarkEdit, true);
+  assert.equal(config.maxAnnotations, 16);
+  for (const model of config.models) {
+    const markMode = model.modes.find(mode => mode.key === "annotations");
+    assert.equal(Boolean(markMode), model.provider === "oneapi");
+    if (markMode) assert.equal(markMode.available, model.key === "gptImage25Sunburst");
+  }
+});
+
+test("标注识别POST复用视觉客户端，仅送一张定位图且安全归一候选", async () => {
+  const request = { method: "POST" };
+  const response = {};
+  const source = descriptor(await picture(224, 160, "#204060"));
+  const selection = { type: "point", x: 0.3, y: 0.4 };
+  let observed, sent, body = { image: source, selection };
+  const handler = createImageToolsApiHandler({
+    readJson: async () => body,
+    sendJson: (target, status, data) => { sent = { target, status, data }; },
+    getImageMaskFillAnalysisClient({ signal }) {
+      assert.equal(signal.aborted, false);
+      return { async analyzeImage(payload) {
+        observed = payload;
+        return { text: JSON.stringify({ suggestions: [
+          { label: " 沙发布面 ", kind: "part", bbox: { x: 0.1, y: 0.2, width: 0.3, height: 0.45 } },
+          { label: "沙发布面", kind: "object" },
+          { label: "沙发", kind: "object", bbox: { x: 0.8, y: 0.2, width: 0.5, height: 0.3 } },
+        ] }) };
+      } };
+    },
+  });
+  assert.equal(await handler(request, response, "/api/image-mask-fill/recognize"), true);
+  assert.equal(observed.model, "deepseek-v4-flash-vision-exp");
+  assert.match(observed.imageUrl, /^data:image\/jpeg;base64,/);
+  assert.deepEqual(JSON.parse(observed.userPrompt), selection);
+  assert.deepEqual(sent, { target: response, status: 200, data: { suggestions: [
+    { label: "沙发布面", kind: "part", bbox: { x: 0.1, y: 0.2, width: 0.3, height: 0.45 } },
+    { label: "沙发", kind: "object" },
+  ] } });
+  observed = null;
+  body = { image: source, selection: { type: "point", x: 3, y: 0 } };
+  await assert.rejects(handler(request, response, "/api/image-mask-fill/recognize"), { statusCode: 400 });
+  assert.equal(observed, null);
+});
 
 test("仅GPT参考模式三定位可省略/空白指令，前端请求到实际执行归档不伪造用户原文", async () => {
   const source = await picture(96, 64, "#204060"), reference = await picture(48, 80, "#6789ab");

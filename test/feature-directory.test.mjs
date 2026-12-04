@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、node:fs 与生图工作台入口/主题 CSS、共享画布控件样式
- * [OUTPUT]: 验证静态首页、默认目录和分析图归组、底栏、生成记录、参数草稿、精模分区、画布退场与参数栏展开箭头
+ * [OUTPUT]: 验证静态首页、默认目录和分析图归组、底栏、生成记录、参数草稿与分析图默认模型、精模分区、画布退场与参数栏展开箭头
  * [POS]: test 的生图工作台信息架构回归测试，不创建 DOM 或发送请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -238,7 +238,7 @@ test("首页选择机位或原生编辑时保留对话，独立画布不触发�
   ]);
 });
 
-test("切换功能各自恢复出图规格和 Agent 草稿，同功能刷新不覆盖编辑", () => {
+test("切换功能各自使用默认模型或恢复出图和 Agent 草稿，同功能刷新不覆盖编辑", () => {
   const state = { featureMode: "whiteModel", modelKeys: ["flux"], ratioMode: "auto", promptAgentModelKey: "gemini" };
   const count = { value: "1" };
   const elements = { ratioSelect: { value: "" }, resolutionSelect: { value: "" }, qualitySelect: { value: "" },
@@ -258,4 +258,9 @@ test("切换功能各自恢复出图规格和 Agent 草稿，同功能刷新不�
     ratio: "16:9", resolution: "2K", quality: "high", count: "3" });
   assert.equal(state.ratioMode, "manual");
   assert.equal(state.promptAgentModelKey, "gpt");
+  assert.deepEqual(switchDraft("analysisDiagram").modelKeys, ["gptImage26Sunburst"]);
+  state.modelKeys = ["gptImage26Flare"];
+  assert.equal(switchDraft("analysisDiagram"), null);
+  assert.deepEqual(switchDraft("free").modelKeys, ["flux"]);
+  assert.deepEqual(switchDraft("analysisDiagram").modelKeys, ["gptImage26Flare"]);
 });

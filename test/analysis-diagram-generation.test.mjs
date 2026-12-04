@@ -1,187 +1,321 @@
 /**
- * [INPUT]: 依赖共享分析图预设、生成任务 API、模型请求编排、飞书既有字段投影及 node:test/assert
- * [OUTPUT]: 验证单张真实尺寸底图、风格和命名色板准入、旧任务默认风格、提示词/逐图回执/归档一致
- * [POS]: test 的分析图生成链路回归测试，使用内存模型与飞书替身
+ * [INPUT]: 依赖飞书分析图模板目录、生成任务 API、模型请求编排和飞书归档字段
+ * [OUTPUT]: 验证模板目录脱敏及强刷、分页和上架准入、版本冻结、双图顺序与归档一致性
+ * [POS]: test 的分析图生成链路回归，使用内存表、队列和模型替身
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
-import { ANALYSIS_DIAGRAM_MODE, ANALYSIS_DIAGRAM_PALETTES, findAnalysisDiagramPalette } from "../public/analysis-diagram-presets.js";
-import {
-  ANALYSIS_DIAGRAM_PRESET_CATALOG_VERSION,
-  composeAnalysisDiagramPrompt,
-  resolveAnalysisDiagramSelection,
-} from "../public/analysis-diagram-prompt.js";
-import { createAnalysisDiagramRequest } from "../src/analysis-diagram.mjs";
-import { createGenerationJobApiHandler, supportedGenerationFeatureCapabilities, supportedGenerationFeatureModes } from "../src/generation-job-api.mjs";
+import sharp from "sharp";
+import { ANALYSIS_DIAGRAM_MODE } from "../public/analysis-diagram-template-contract.js";
+import { createAnalysisDiagramPromptLibrary } from "../src/analysis-diagram-prompt-library.mjs";
+import { createGenerationJobApiHandler } from "../src/generation-job-api.mjs";
 import { createGenerationJobRegistry } from "../src/generation-jobs.mjs";
 import { createGenerationService } from "../src/generation-service.mjs";
 import { buildRecordFields } from "../src/lark-sync.mjs";
-import { publicModelCatalog } from "../src/model-config.mjs";
 
-const source = {
+const CONFIG_PATH = "/api/analysis-diagram/config";
+const JOBS_PATH = "/api/generation-jobs";
+const BASE_FIELDS = ["Prompt 正文", "上架状态", "版本", "Prompt 名称", "Prompt 编码"];
+const MODEL_KEY = "gptImage26Sunburst";
+const BASE_SOURCE = {
   dataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z7JkAAAAASUVORK5CYII=",
-  name: "户型图.png",
+  name: "空间原图.png",
   type: "image/png",
 };
-const input = {
-  analysisType: "functional-zoning",
-  analysisPaletteId: "jingsai",
-  modelKey: "gptImage2",
-  outputFormat: "png",
-  ratio: "4:3",
-  resolution: "1K",
-  referenceImages: [source],
-};
 
-function requestBody(input, featureMode = ANALYSIS_DIAGRAM_MODE) {
-  const { modelKey, ...sharedInput } = input;
-  return { featureMode, jobId: "generation-analysis-diagram-test", sharedInput,
-    items: [{ input: { modelKey }, key: modelKey, label: modelKey }] };
+function asset({ code = "analysis-qiuyan-circulation", label = "室内动线分析", version = 1,
+  recordId = "recAnalysisOne", prompt = "  保留墙体。\r\n用中文标注。\n" } = {}) {
+  return { code, label, version, recordId, prompt, sha256: createHash("sha256").update(prompt).digest("hex") };
 }
 
-async function post(handler, body) {
-  const response = {};
-  assert.equal(await handler({ method: "POST", body }, response, "/api/generation-jobs"), true);
-  return response;
+function basePage(rows, hasMore = false) {
+  return { ok: true, data: {
+    fields: BASE_FIELDS,
+    data: rows.map(({ code, label, version, status = "上架", prompt }) => [prompt, [status], version, label, code]),
+    record_id_list: rows.map(row => row.recordId),
+    has_more: hasMore,
+  } };
 }
 
-function handlerOptions() {
+function fixtureLibrary(run) {
+  return createAnalysisDiagramPromptLibrary({ config: { baseToken: "testBase", tableId: "tblAnalysis" }, run });
+}
+
+function templateFields(template) {
   return {
-    readJson: async request => request.body,
-    sendJson(response, status, body) { Object.assign(response, { status, ...body }); },
+    analysisTemplateCode: template.code,
+    analysisTemplateLabel: template.label,
+    analysisTemplateVersion: template.version,
+    analysisTemplateRecordId: template.recordId,
+    analysisTemplateSha256: template.sha256,
+    analysisTemplateParameters: {},
   };
 }
 
-test("分析图在模型和飞书请求前检查底图、类型、风格、色板和功能身份", async () => {
-  const handler = createGenerationJobApiHandler({
-    ...handlerOptions(),
-    generationJobs: { enqueue() { assert.fail("非法任务不能入队"); } },
-    verifySyncContract() { assert.fail("非法任务不能访问归档服务"); },
+function jobBody(template, { modelKey = MODEL_KEY, jobId = "generation-analysis-diagram-test",
+  featureMode = ANALYSIS_DIAGRAM_MODE, ...overrides } = {}) {
+  const { analysisTemplateLabel, ...selection } = templateFields(template);
+  return { featureMode, jobId,
+    sharedInput: { ...selection, outputFormat: "png", ratio: "4:3", resolution: "2K",
+      referenceImages: [BASE_SOURCE], ...overrides },
+    items: [{ input: { modelKey }, key: modelKey, label: modelKey }],
+  };
+}
+
+function fixtureHandler(options) {
+  return createGenerationJobApiHandler({
+    readJson: async request => request.body,
+    sendJson(response, status, body) { Object.assign(response, { status, json: JSON.parse(JSON.stringify(body)) }); },
+    ...options,
   });
-  const invalid = [
-    [{ analysisType: "unknown" }, /有效的分析图类型/],
-    [{ analysisPaletteId: "#FA8072" }, /有效的分析图色板/],
-    [{ analysisPaletteId: "numbered-71" }, /有效的分析图色板/],
-    [{ analysisStyleId: "unknown" }, /有效的表现风格/],
-    [{ analysisStyleId: "" }, /有效的表现风格/],
-    [{ referenceImages: [] }, /只允许 1 张/],
-    [{ referenceImages: [source, source] }, /只允许 1 张/],
-    [{ referenceImages: [{ ...source, dataUrl: "data:image/png;base64,YQ==" }] }, /真实尺寸/],
-    [{ prompt: "长".repeat(8001) }, /不能超过/],
-    [{ modelKey: "text-model" }, /模型/],
-  ];
-  for (const [override, error] of invalid) {
-    const response = await post(handler, requestBody({ ...input, ...override }));
-    assert.equal(response.status, 400);
-    assert.match(response.error, error);
-  }
-  const wrongMode = await post(handler, requestBody(input, "free"));
-  assert.equal(wrongMode.status, 400);
-  assert.match(wrongMode.error, /仅适用于分析图/);
-  const styleOnFreeMode = await post(handler, requestBody({
-    ...input, analysisType: undefined, analysisPaletteId: undefined, analysisStyleId: "watercolor",
-  }, "free"));
-  assert.equal(styleOnFreeMode.status, 400);
-  assert.match(styleOnFreeMode.error, /仅适用于分析图/);
-});
+}
 
-test("普通图生图目录保留旧任务默认风格，马卡龙五色与文字辅助色同时送模", () => {
-  const palette = findAnalysisDiagramPalette("makalong");
-  assert.ok(supportedGenerationFeatureModes().includes(ANALYSIS_DIAGRAM_MODE));
-  assert.equal(supportedGenerationFeatureCapabilities().analysisDiagram.presetCatalogVersion, ANALYSIS_DIAGRAM_PRESET_CATALOG_VERSION);
-  for (const model of publicModelCatalog()) {
-    const generation = createAnalysisDiagramRequest({ ...input,
-      modelKey: model.key, outputFormat: model.defaultFormat, ratio: model.defaultRatio, resolution: model.defaultResolution,
-      analysisType: "circulation", analysisPaletteId: palette.id });
-    assert.equal(generation.request.images.length, 1);
-    for (const color of [...palette.colors, palette.roles.text]) assert.ok(generation.request.prompt.includes(color));
-    assert.match(generation.request.prompt, /室内动线.*色板/);
-    assert.match(generation.request.prompt, /主路径用实线箭头，次路径用虚线箭头/);
-    assert.equal(generation.preview.analysisStyleId, "flat-vector");
-    assert.equal(generation.preview.analysisStyleLabel, "扁平矢量");
-    assert.deepEqual(generation.preview.analysisColors, palette.colors);
-  }
-  const upscaled = createAnalysisDiagramRequest({ ...input, modelKey: "aiTextureEnhancement", resolution: "4K" });
-  assert.equal(upscaled.request.upscale_resolution, "4K");
-  assert.match(upscaled.request.negative_prompt, /arrows crossing walls/);
-  assert.doesNotMatch(upscaled.request.negative_prompt, /alter material colors/);
-  const custom = createAnalysisDiagramRequest({ ...input, modelKey: "aiTextureEnhancement", resolution: "1K",
-    negativePrompt: "no backdrop textures" });
-  assert.equal(custom.request.negative_prompt, "no backdrop textures");
-});
+async function request(handler, method, pathname, body) {
+  const response = {};
+  assert.equal(await handler({ method, body }, response, pathname), true);
+  return response;
+}
 
-test("12 套命名预设均可送模，表现风格与预览编译一致", () => {
-  assert.equal(ANALYSIS_DIAGRAM_PALETTES.length, 12);
-  assert.equal(new Set(ANALYSIS_DIAGRAM_PALETTES.map(palette => palette.id)).size, 12);
-  for (const palette of ANALYSIS_DIAGRAM_PALETTES) {
-    const settings = { ...input, analysisType: "exploded-axonometric", analysisStyleId: "watercolor", analysisPaletteId: palette.id,
-      prompt: "保留已知的楼板和结构关系" };
-    const selection = resolveAnalysisDiagramSelection(settings);
-    const generation = createAnalysisDiagramRequest(settings);
-    const targetColors = new Set(generation.request.prompt.match(/#[\dA-F]{6}/g));
-    assert.equal(palette.colors.length, 5);
-    assert.deepEqual(targetColors, new Set([...palette.colors, ...Object.values(palette.roles)]));
-    assert.equal(generation.request.prompt, composeAnalysisDiagramPrompt(selection, settings.prompt));
-    assert.match(generation.request.prompt, /爆炸分析图.*水彩/);
-    assert.ok(generation.request.prompt.includes(selection.style.prompt));
-    assert.deepEqual(generation.preview.analysisColors, palette.colors);
-  }
-});
-
-test("真实任务编排保存分析类型、表现风格与命名色板快照，复用飞书既有字段", async () => {
-  const palette = findAnalysisDiagramPalette("jingsai");
-  const jobs = createGenerationJobRegistry();
-  const requests = [];
-  const archives = [];
-  const service = createGenerationService({
-    imageClientForModel(model) {
-      assert.equal(model, input.modelKey);
-      return { async generateImage(request) {
-        requests.push(request);
-        return { images: [{ url: source.dataUrl }], outputFormat: "png" };
+function imageService(requests, archives) {
+  return createGenerationService({
+    imageClientForModel(modelKey) {
+      assert.equal(modelKey, MODEL_KEY);
+      return { async generateImage(input) {
+        requests.push(input);
+        return { images: [{ url: BASE_SOURCE.dataUrl }], outputFormat: "png" };
       } };
     },
-    scheduleGenerationSync(archive) {
-      archives.push(archive);
+    scheduleGenerationSync(input) {
+      archives.push(input);
       return { generationId: "analysis-archive", status: "pending" };
     },
   });
-  const handler = createGenerationJobApiHandler({ ...handlerOptions(), generationJobs: jobs, generationService: service });
-  const supplemental = "保留玄关的功能标注";
-  const body = requestBody({ ...input, analysisPaletteId: palette.id, analysisStyleId: "collage", prompt: supplemental });
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    const response = await post(handler, body);
-    assert.equal(response.status, 202);
+}
+
+async function getFinishedJob(handler, body) {
+  for (let turn = 0; turn < 50; turn += 1) {
+    const result = await request(handler, "GET", `${JOBS_PATH}/${body.jobId}`);
+    assert.equal(result.status, 200);
+    if (result.json.job.status !== "running") return result.json.job;
+    await new Promise(setImmediate);
   }
-  for (let turn = 0; turn < 50 && jobs.hasActiveJobs(); turn += 1) await new Promise(setImmediate);
-  const job = jobs.get(body.jobId);
+  assert.fail("分析图任务未结束");
+}
+
+test("公开目录显示 18 个模板，缓存读取和主动强刷只返回身份与状态", async () => {
+  const active = asset();
+  const draftRows = Array.from({ length: 17 }, (_, index) => ({
+    ...asset({ code: `analysis-draft-${index}`, label: `待验证模板 ${index}`, recordId: `recDraft${index}`,
+      prompt: `不可暴露的草稿 ${index}` }), status: "待验证",
+  }));
+  let activeRow = active;
+  let reads = 0;
+  const library = fixtureLibrary(async (config, args) => {
+    reads += 1;
+    assert.equal(config.tableId, "tblAnalysis");
+    assert.equal(args[3], "user");
+    return basePage([activeRow, ...draftRows]);
+  });
+  const handler = fixtureHandler({ readAnalysisDiagramTemplates: library.read });
+  const first = await request(handler, "GET", CONFIG_PATH);
+  assert.equal(first.status, 200);
+  assert.deepEqual(first.json.templates[0], {
+    code: active.code, label: active.label, version: active.version, recordId: active.recordId, sha256: active.sha256,
+  });
+  assert.equal(first.json.templates.length, 18);
+  for (const [index, item] of first.json.templates.slice(1).entries()) {
+    assert.deepEqual(item, { code: draftRows[index].code, label: draftRows[index].label, reason: "该分析图模板尚未上架" });
+  }
+  assert.ok(first.json.templates.every(item => !Object.hasOwn(item, "prompt")));
+  assert.doesNotMatch(JSON.stringify(first.json), /不可暴露的草稿|保留墙体/);
+
+  activeRow = asset({ version: 2, recordId: "recAnalysisTwo", prompt: "新版固定正文" });
+  assert.deepEqual(await request(handler, "GET", CONFIG_PATH), first);
+  assert.equal(reads, 1);
+  const refreshed = await request(handler, "POST", `${CONFIG_PATH}/refresh`);
+  assert.equal(refreshed.status, 200);
+  assert.equal(reads, 2);
+  assert.equal(refreshed.json.templates[0].version, 2);
+  assert.equal(refreshed.json.templates[0].sha256, activeRow.sha256);
+  assert.ok(!JSON.stringify(refreshed.json).includes(activeRow.prompt));
+});
+
+test("固定提示词库对跨页上架冲突逐编码拦截，失败的主动刷新可以重试", async () => {
+  const active = asset();
+  const duplicate = asset({ code: "analysis-duplicate", recordId: "recDuplicateA" });
+  const filledPage = Array.from({ length: 198 }, (_, index) => ({
+    code: "unrelated", label: "", version: 1, recordId: `recOther${index}`, prompt: "",
+  }));
+  const offsets = [];
+  let fail = false;
+  const library = fixtureLibrary(async (_config, args) => {
+    const offset = Number(args[args.indexOf("--offset") + 1]);
+    offsets.push(offset);
+    if (fail) throw new Error("内部请求报错正文");
+    if (!offset) return basePage([active, duplicate, ...filledPage], true);
+    return basePage([
+      { ...duplicate, recordId: "recDuplicateB", version: 2 },
+      asset({ code: "analysis-incomplete", recordId: "recIncomplete", prompt: " \n " }),
+    ]);
+  });
+  const initial = await library.read();
+  assert.deepEqual(offsets, [0, 200]);
+  assert.deepEqual(initial.templates[0], active);
+  assert.match(initial.templates[1].reason, /多个上架/);
+  assert.match(initial.templates[2].reason, /不完整/);
+  assert.ok(initial.templates.slice(1).every(item => !Object.hasOwn(item, "prompt")));
+
+  fail = true;
+  const handler = fixtureHandler({ readAnalysisDiagramTemplates: library.read });
+  const failure = await request(handler, "POST", `${CONFIG_PATH}/refresh`);
+  assert.equal(failure.status, 503);
+  assert.doesNotMatch(failure.json.error, /内部请求报错正文/);
+  fail = false;
+  assert.deepEqual((await library.read()).templates, initial.templates);
+  assert.deepEqual(offsets, [0, 200, 0, 0, 200]);
+});
+
+test("版本、状态、旧参数及伪造提示词在飞书同步检查和模型请求前拦截", async () => {
+  const active = asset();
+  const draft = asset({ code: "analysis-draft-only", label: "待验证模板", recordId: "recDraftOnly" });
+  const duplicate = asset({ code: "analysis-duplicate", label: "双上架模板", recordId: "recDuplicateA" });
+  const library = fixtureLibrary(async () => basePage([
+    active, { ...draft, status: "待验证" }, duplicate, { ...duplicate, recordId: "recDuplicateB", version: 2 },
+  ]));
+  const handler = fixtureHandler({
+    readAnalysisDiagramTemplates: library.read,
+    generationJobs: { enqueue() { assert.fail("无效任务不应入队"); } },
+    generationService: { executeForMode() { assert.fail("无效任务不应调用模型"); } },
+    verifySyncContract() { assert.fail("无效任务不应校验归档合同"); },
+  });
+
+  const invalid = [
+    [jobBody(active, { analysisTemplateVersion: 2 }), 409, /版本已变更/],
+    [jobBody(active, { analysisTemplateRecordId: "recDifferent" }), 409, /版本已变更/],
+    [jobBody(active, { analysisTemplateSha256: "0".repeat(64) }), 409, /版本已变更/],
+    [jobBody(active, { analysisTemplateCode: "analysis-missing" }), 409, /没有飞书上架/],
+    [jobBody(draft), 409, /尚未上架/],
+    [jobBody(duplicate), 409, /多个上架/],
+    [jobBody(active, { analysisTemplateCode: undefined }), 400, /请选择分析图模板/],
+    [jobBody(active, { prompt: "客户端试图换词" }), 400, /由飞书模板提供/],
+    [jobBody(active, { referenceImages: [] }), 400, /上传 1 张/],
+    [jobBody(active, { referenceImages: [BASE_SOURCE, BASE_SOURCE] }), 400, /上传 1 张/],
+    [jobBody(active, { referenceImages: [{ ...BASE_SOURCE, dataUrl: "data:image/png;base64,YQ==" }] }), 400, /真实尺寸/],
+    [jobBody(active, { featureMode: "free" }), 400, /仅适用于分析图/],
+  ];
+  const itemSpoof = jobBody(active);
+  itemSpoof.items[0].input.prompt = "逐项试图换词";
+  invalid.push([itemSpoof, 400, /由飞书模板提供/]);
+  for (const [body, status, message] of invalid) {
+    const rejected = await request(handler, "POST", JOBS_PATH, body);
+    assert.equal(rejected.status, status, rejected.json.error);
+    assert.match(rejected.json.error, message);
+  }
+
+  for (const legacyField of ["analysisType", "analysisPaletteId", "analysisStyleId"]) {
+    const legacy = await request(handler, "POST", JOBS_PATH, jobBody(active, { [legacyField]: "legacy" }));
+    assert.ok([400, 409].includes(legacy.status));
+    assert.match(legacy.json.error, /刷新工作台并选择飞书分析图模板/);
+  }
+});
+
+test("任务入队冻结作者正文与版本，强刷和同 ID 重试后送模及归档仍逐字一致", async () => {
+  const active = asset();
+  let current = active;
+  const requests = [];
+  const archives = [];
+  const readOptions = [];
+  const queued = Promise.withResolvers();
+  const jobs = createGenerationJobRegistry();
+  const generationJobs = {
+    ...jobs,
+    enqueue(jobId, properties, task) {
+      return jobs.enqueue(jobId, properties, async update => {
+        await queued.promise;
+        return task(update);
+      });
+    },
+  };
+  const handler = fixtureHandler({
+    generationJobs, generationService: imageService(requests, archives),
+    async readAnalysisDiagramTemplates(options) {
+      readOptions.push(options);
+      return { templates: [current] };
+    },
+  });
+  const body = jobBody(active);
+  const accepted = await request(handler, "POST", JOBS_PATH, body);
+  assert.equal(accepted.status, 202);
+  assert.equal(accepted.json.job.result, null);
+  assert.equal(requests.length, 0);
+
+  current = asset({ version: 2, recordId: "recRefreshed", prompt: "后来更新的作者正文" });
+  assert.equal((await request(handler, "POST", `${CONFIG_PATH}/refresh`)).json.templates[0].version, 2);
+  assert.equal((await request(handler, "POST", JOBS_PATH, body)).status, 202);
+  queued.resolve();
+
+  const job = await getFinishedJob(handler, body);
   assert.equal(job.status, "success");
-  assert.equal(job.featureMode, ANALYSIS_DIAGRAM_MODE);
+  const [outcome] = job.result.outcomes;
+  assert.equal(outcome.status, "fulfilled", outcome.reason?.message);
   assert.equal(requests.length, 1);
   assert.equal(archives.length, 1);
-  assert.equal(requests[0].images[0].image_url, source.dataUrl);
-  assert.match(requests[0].prompt, /功能分区.*拼贴风/);
-  assert.ok(requests[0].prompt.includes(`主分析图层 ${palette.roles.primary}，重点 ${palette.roles.accent}`));
-  assert.ok(requests[0].prompt.endsWith(supplemental));
-  const result = job.result.outcomes[0].value;
-  assert.equal(result.request.analysisPaletteId, palette.id);
-  assert.equal(result.request.analysisStyleId, "collage");
-  assert.equal(result.request.analysisStyleLabel, "拼贴风");
-  assert.deepEqual(result.request.analysisColors, palette.colors);
+  assert.deepEqual(readOptions, [{ forceRefresh: true }, { forceRefresh: true }]);
+  assert.equal(requests[0].model, "gpt-image-2.6-sunburst");
+  assert.equal(requests[0].images[0].image_url, BASE_SOURCE.dataUrl);
+  assert.equal(requests[0].prompt, active.prompt);
+
+  const { value } = outcome;
   const archive = archives[0];
-  assert.equal(result.finalPrompt, requests[0].prompt);
-  assert.equal(archive.finalPrompt, requests[0].prompt);
-  assert.equal(archive.sourcePrompt, supplemental);
+  for (const [key, expected] of Object.entries(templateFields(active))) {
+    assert.deepEqual(value.request[key], expected);
+    assert.deepEqual(archive.workflow[key], expected);
+  }
+  assert.equal(value.finalPrompt, active.prompt);
+  assert.equal(archive.finalPrompt, active.prompt);
+  assert.equal(archive.sourcePrompt, "");
   assert.equal(archive.workflow.feature, "analysis-diagram");
-  assert.deepEqual(archive.workflow.analysisRoles, palette.roles);
-  const fields = buildRecordFields({ ...archive, actualSize: "1024x768" });
-  assert.equal(fields["标题"], `分析图 · 功能分区 · ${palette.label}`);
-  assert.equal(fields["功能"], undefined);
-  assert.equal(fields["风格选择"], "拼贴风");
-  const { workflow } = JSON.parse(fields["生成参数"]);
-  assert.equal(workflow.analysisStyleId, "collage");
-  assert.deepEqual(workflow.analysisColors, palette.colors);
-  assert.equal(buildRecordFields({ ...archive, actualSize: "1024x768", featureOptions: ["自由生图", "分析图"] })["功能"], "分析图");
+  const fields = buildRecordFields({ ...archive, actualSize: "2048x1536", featureOptions: ["自由生图", "分析图"] });
+  assert.equal(fields["标题"], "分析图 · 室内动线分析");
+  assert.equal(fields["功能"], "分析图");
+  assert.equal(fields["原始 Prompt"], "");
+  assert.equal(fields["最终 Prompt"], active.prompt);
+  assert.deepEqual(JSON.parse(fields["生成参数"]).workflow, archive.workflow);
+});
+
+test("立早色彩模板要求空间原图和版式参考按序送模，拒绝单图和只支持单图的模型", async () => {
+  const color = asset({ code: "analysis-lizao-color", label: "住宅空间色彩搭配分析",
+    prompt: "只从图1取色，图2只参考版式。" });
+  const bytes = await sharp({ create: { width: 3, height: 2, channels: 3, background: "#f40" } }).png().toBuffer();
+  const layout = { dataUrl: `data:image/png;base64,${bytes.toString("base64")}`, name: "版式参考.png", type: "image/png" };
+  const referenceImages = [BASE_SOURCE, layout];
+  const requests = [];
+  const archives = [];
+  let syncChecks = 0;
+  const handler = fixtureHandler({
+    generationJobs: createGenerationJobRegistry(), generationService: imageService(requests, archives),
+    readAnalysisDiagramTemplates: async () => ({ templates: [color] }),
+    verifySyncContract() { syncChecks += 1; },
+  });
+
+  const missingLayout = await request(handler, "POST", JOBS_PATH, jobBody(color));
+  assert.equal(missingLayout.status, 400);
+  assert.match(missingLayout.json.error, /空间原图和版式参考图/);
+  const unsupportedModel = await request(handler, "POST", JOBS_PATH,
+    jobBody(color, { modelKey: "aiTextureEnhancement", referenceImages }));
+  assert.equal(unsupportedModel.status, 400);
+  assert.match(unsupportedModel.json.error, /支持两张参考图的模型/);
+  assert.equal(syncChecks, 0);
+
+  const body = jobBody(color, { referenceImages });
+  assert.equal((await request(handler, "POST", JOBS_PATH, body)).status, 202);
+  const [outcome] = (await getFinishedJob(handler, body)).result.outcomes;
+  assert.equal(outcome.status, "fulfilled", outcome.reason?.message);
+  assert.equal(syncChecks, 1);
+  assert.deepEqual(requests[0].images.map(image => image.image_url), referenceImages.map(image => image.dataUrl));
+  assert.deepEqual(archives[0].referenceImages.map(image => image.fileName), referenceImages.map(image => image.name));
+  assert.equal(requests[0].prompt, color.prompt);
 });

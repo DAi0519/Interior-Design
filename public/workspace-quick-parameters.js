@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖对话嵌入的原工作区表单、共享下拉组件与光影区定位控制器
- * [OUTPUT]: 对话底栏提供可同步原表单的常用设置，包括家具场景及生图模型多选与实际选择顺序、GLB 视角和画幅
+ * [OUTPUT]: 对话底栏同步原表单常用设置，包括家具场景及生图模型多选、GLB 视角、画幅和分辨率
  * [POS]: public 的对话参数快捷条，独立工作区参数由自身表单管理
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -27,7 +27,7 @@ const parametersByMode = {
   furnitureShowcase: ["#furnitureShowcaseSettingsMount", [
     ["#furnitureScene", "场景", { picker: true, searchable: false }],
     ["#furnitureModel", "生图模型", { picker: true }],
-    ["#furnitureView", "视角"], ["#furnitureRatio", "画幅"], ["#furnitureCount", "生成张数"],
+    ["#furnitureView", "视角"], ["#furnitureRatio", "画幅"], ["#furnitureResolution", "分辨率"], ["#furnitureCount", "生成张数"],
   ]],
   imageOutpaint: ["#imageOutpaintSection", [
     [".image-outpaint-engines", "扩图引擎"], ["#imageOutpaintModelSelect", "扩图模型"],

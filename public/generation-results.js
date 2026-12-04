@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 依赖分析图冻结参数回执和统一 API、共享成片卡片和画廊、同步状态、安全图片 URL、当前任务标识及原图、成片解码、浏览器下载、二维大图和全景预览器
- * [OUTPUT]: 提供当前与历史结果画廊、逐图全部参数、全景成图真实像素、实际送模提示词、图片下载、飞书记录、对比和复用
+ * [OUTPUT]: 提供当前与历史结果画廊、逐图全部参数与空房标注用法、全景成图真实像素、实际送模提示词、图片下载、飞书记录、对比和复用
  * [POS]: public 的生成结果呈现层，承接单模型最多四张或任意数量模型的成功与部分失败结果，隔离下载传输并按功能限定滑动对比与沉浸式预览
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { resultSyncLabel, secureImageUrl } from "./workbench-utils.js";
-import { createImageResultCard, resultOutputSpecs, showResultGallery, submittedImagePrompt } from "./result-receipt.js";
-import { generationResultParameters } from "./result-parameters.js?v=3";
+import { createImageResultCard, resultOutputSpecs, showResultGallery, submittedImagePrompt } from "./result-receipt.js?v=1";
+import { generationResultParameters } from "./result-parameters.js?v=8";
 import { bindResultImageViewer } from "./result-image-viewer.js?v=4";
 import { cancelGenerationReveal, revealGenerationImage } from "./generation-feedback.js?v=4";
 import {

@@ -1,43 +1,43 @@
 /**
- * [INPUT]: 依赖分析图参数控制器和目录版本、生成尺寸控制器的后置KS输入/旧进程门禁、共享全景模型准入、效果图美化六氛围/新增纯词光影控制器、ai-render-studio-host保活宿主、白模光影、质感Prompt、精模光影、图片工具、任务/飞书状态、首页对话及设计/模型/上传/结果与连接中心
- * [OUTPUT]: 接管 AI设计分析图入口、色板输入及独立生图任务，恢复任务原图和冻结的逐图全部参数。绑定当前功能布局并切换首帧隔离与错误态；提供首页自由生图、同对话完整历史卡片、已选功能原表单、内嵌画布与独立原图/模型/尺寸/张数草稿、共享任务；提供AI渲染人物宠物独立功能导航；异步普通模型刷新不覆盖图片工具尺寸与参数；提供效果图美化六档/九卡混合多选×模型×每模板张数、逐项标签与旧进程门禁；提供AI渲染台正式目录分流与保活宿主，隔离旧START且保留输入任务；白模默认自动/单卡纯词光影、能力门禁及Prompt复用指纹隔离；AI渲染光影转换卡片双图迁移/独立补充要求与规则冻结；运行进程不支持新功能时阻止START/重试；全景R5_4多光影×模型独立对比/逐卡标签与旧进程多选门禁、自定义要求； 对外提供质感增强飞书固定Prompt版本冻结/可用性门禁及单图入口、GPT点线面打光/逐灯两模式、二次编辑与URL功能直达、按功能任务恢复与飞书记录、生图/二次编辑与三引擎扩图的飞书同步合同阻断、超分保留本机路径；旧房独立Prompt配置/版本记忆与共享单流程、精模默认Banana2.1/其余默认Flux2 Klein、多角度生成与飞书同步、连接/换Key后的权限刷新、任务恢复与图片工具画布/进度/准入、效果图/全景美化、房型家具、精模预设/上传参考及Flux双图尺寸切换、白模/空房/旧房/风格转换设计配置、双参考图、旧房独立Flux负向草稿、模型×精模模式展开/单模型每模式多张与独立飞书反馈，多模型时显示当前参数来源。成功成片与首页历史可复用冻结的素材和参数，图片工具可按运行配置选张数。
+ * [INPUT]: 依赖空房图标注和分析图参数控制器、生成尺寸控制器的后置KS输入/旧进程门禁、共享全景模型准入、效果图美化六氛围/新增纯词光影控制器、ai-render-studio-host保活宿主、白模光影、质感Prompt、精模光影、图片工具、任务/飞书状态、首页对话及设计/模型/上传/结果与连接中心
+ * [OUTPUT]: 编排右侧空房原图标注、任务视图切换和运行校验；接管 AI设计分析图入口、飞书模板刷新和独立生图任务，恢复任务原图和冻结的逐图全部参数。绑定当前功能布局并切换首帧隔离与错误态；提供首页自由生图、同对话完整历史卡片、已选功能原表单、内嵌画布与独立原图/模型/尺寸/张数草稿、共享任务；提供AI渲染人物宠物独立功能导航；异步普通模型刷新不覆盖图片工具尺寸与参数；提供效果图美化六档/九卡混合多选×模型×每模板张数、逐项标签与旧进程门禁；提供AI渲染台正式目录分流与保活宿主，隔离旧START且保留输入任务；白模默认自动/单卡纯词光影、能力门禁及Prompt复用指纹隔离；AI渲染光影转换卡片双图迁移/独立补充要求与规则冻结；运行进程不支持新功能时阻止START/重试；全景R5_4多光影×模型独立对比/逐卡标签与旧进程多选门禁、自定义要求； 对外提供质感增强飞书固定Prompt版本冻结/可用性门禁及单图入口、GPT点线面打光/逐灯两模式、二次编辑标注提交与重试、URL功能直达、按功能任务恢复与飞书记录、生图/二次编辑与三引擎扩图的飞书同步合同阻断、超分保留本机路径；旧房独立Prompt配置/版本记忆与共享单流程、分析图默认 GPT Image 2.6 Sunburst、精模默认Banana2.1、普通功能默认Flux2 Klein、多角度生成与飞书同步、连接/换Key后的权限刷新、任务恢复与图片工具画布/进度/准入、效果图/全景美化、房型家具、精模预设/上传参考及Flux双图尺寸切换、白模/空房/旧房/风格转换设计配置、双参考图、旧房独立Flux负向草稿、模型×精模模式展开/单模型每模式多张与独立飞书反馈，多模型时显示当前参数来源。成功成片与首页历史可复用冻结的素材和参数，图片工具可按运行配置选张数。
  * [POS]: public 的生成状态编排器，不接触 OneAPI Key、ComfyUI 地址、Prompt 正文或 SeedVR2 工作流正文
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { isEmptyRoomDesign } from "./room-renovation.js";
-import { bindAnalysisDiagramControls } from "./analysis-diagram-controls.js?v=4";
-import { ANALYSIS_DIAGRAM_PRESET_CATALOG_VERSION } from "./analysis-diagram-prompt.js";
+import { bindAnalysisDiagramControls } from "./analysis-diagram-controls.js?v=6";
 import { bindAiRenderStudioHost } from "./ai-render-studio-host.js?v=18";
 import { SCENE_CAST_MODE } from "./scene-cast-handoff.js";
 import { FURNITURE_SHOWCASE_MODE } from "./furniture-showcase-config.js";
 import { bindConfigRefresh, effectEnhancementPromptStatus } from "./config-refresh.js";
 import { bindConnectionCenter } from "./connection-center.js?v=11";
-import { createAppElements } from "./app-elements.js?v=3";
-import { bindFeatureDrafts, designPromptConfiguration, designSourceValidation, loadWorkbenchStartup, platformStyleAvailability, renderConnectionAvailability, renderModelParameterNote, renderPromptAgentContext as renderAgentContext, renderPromptAgentModels as renderAgentControls, renderQualityControl, updateReferenceRequirements as renderReferenceControls } from "./app-config-controls.js?v=6";
+import { createAppElements } from "./app-elements.js?v=4";
+import { bindFeatureDrafts, designPromptConfiguration, designSourceValidation, loadWorkbenchStartup, platformStyleAvailability, renderConnectionAvailability, renderModelParameterNote, renderPromptAgentContext as renderAgentContext, renderPromptAgentModels as renderAgentControls, renderQualityControl, updateReferenceRequirements as renderReferenceControls } from "./app-config-controls.js?v=8";
 import { bindDesignInputs } from "./design-inputs.js?v=5";
+import { bindEmptyRoomAnnotationControl } from "./empty-room-annotation-control.js?v=4";
 import { bindPanoramaLightingControls } from "./panorama-lighting-controls.js";
 import { bindLightingTransferControls } from "./lighting-transfer-controls.js";
 import { bindEffectBeautificationControls } from "./effect-beautification-controls.js";
 import { bindFluxNegativePrompt } from "./flux-negative-prompt.js";
 import { bindGenerationCount } from "./generation-count.js";
 import { bindGenerationSizeControls, SOURCE_ASPECT_OPTION } from "./generation-size-controls.js?v=2";
-import { bindWorkbenchGenerationDraft, workbenchGenerationInput } from "./workbench-generation-draft.js?v=3";
+import { bindWorkbenchGenerationDraft, workbenchGenerationInput, workbenchPromptIdentity } from "./workbench-generation-draft.js?v=6";
 import { bindGenerationActions } from "./generation-actions.js?v=4";
-import { bindGenerationResults } from "./generation-results.js?v=19";
+import { bindGenerationResults } from "./generation-results.js?v=24";
 import { bindGenerationTaskController } from "./generation-task-controller.js?v=6";
-import { bindHomeComposerFeatures, bindHomeImageChat } from "./home-image-chat.js?v=56";
-import { bindImageTools } from "./image-tools.js?v=8";
-import { beautificationItemsForSelection, buildGenerationJobRequest, generationItemsForSelection, generationLoadingCopy, panoramaItemsForSelection } from "./generation-task-request.js";
+import { bindHomeComposerFeatures, bindHomeImageChat } from "./home-image-chat.js?v=58";
+import { bindImageTools } from "./image-tools.js?v=10";
+import { beautificationItemsForSelection, buildGenerationJobRequest, generationItemsForSelection, generationLoadingCopy, panoramaItemsForSelection } from "./generation-task-request.js?v=1";
 import { createGenerationTask } from "./generation-task-state.js?v=2";
 import { describeFinalModelOption, finalModelCatalogStatus } from "./final-model-availability.js";
 import { bindModelMultiSelect } from "./model-multi-select.js?v=5";
 import { bindPromptAgentVersionSelect } from "./prompt-agent-version-select.js?v=2";
-import { bindReferenceUpload } from "./reference-upload.js?v=6";
+import { bindReferenceUpload } from "./reference-upload.js?v=7";
 import { bindRefinedModelControls, createRefinedModelSelection } from "./refined-model-controls.js";
 import { bindStyleDnaChat } from "./style-dna-chat.js?v=4";
 import { bindWhiteModelRenderMode } from "./white-model-render-mode.js";
 import { bindWhiteModelLighting } from "./white-model-lighting.js";
-import { generationFeatureUnavailableReason, panoramaModelSelectable, referenceCapability, referenceSubject, singleReferenceValidation } from "./model-capabilities.js?v=5";
+import { analysisReferenceValidation, generationFeatureUnavailableReason, panoramaModelSelectable, referenceCapability, referenceSubject, singleReferenceValidation } from "./model-capabilities.js?v=6";
 import { api } from "./workbench-utils.js";
 import "./custom-select.js?v=11";
 const state = {
@@ -66,18 +66,27 @@ const refinedModelSelection = createRefinedModelSelection();
 let referenceUpload;
 let styleReferenceUpload;
 const elements = createAppElements();
-const analysisDiagram = bindAnalysisDiagramControls({ root: elements.analysisDiagramSection, promptInput: elements.analysisPromptInput, showToast });
+const analysisDiagram = bindAnalysisDiagramControls({ root: elements.analysisDiagramSection,
+  onRefresh: ({ forceRefresh }) => forceRefresh ? api("/api/analysis-diagram/config/refresh", { method: "POST" }) : api("/api/analysis-diagram/config"),
+  onChange() { if (state.featureMode === "analysisDiagram") { updateReferenceRequirements(); referenceUpload.render(); generationActions.refresh(); } },
+});
 const featureDrafts = bindFeatureDrafts({ elements, state });
 const aiRenderStudioHost = bindAiRenderStudioHost();
+const emptyRoomAnnotation = bindEmptyRoomAnnotationControl({ getMode: () => state.featureMode, isWorkspace: () => !homeChat.active(),
+  getSource: () => referenceUpload?.imagesForScope("emptyRoom")[0], showToast,
+  isSupported: () => state.generationFeatureCapabilities?.emptyRoom?.annotationVersion >= 2,
+  onChange: () => generationActions.clearReusable() });
 const homeChat = bindHomeImageChat({
   send: prompt => void generate({ homePrompt: prompt }),
+  decorateReferencePreview: emptyRoomAnnotation.decoratePreview,
   deactivateNativeCanvas: () => imageTools.setFeatureMode(null),
   renderHistory: (...args) => generationResults.showArchive(...args),
   getBlockReason(prompt) {
     const mode = state.featureMode;
     const tool = imageTools.forMode(mode);
     const { multiple } = referenceCapability({ featureMode: mode, model: selectedModel(), policy: state.referencePolicy });
-    const referenceError = tool || !multiple ? singleReferenceValidation(mode, referenceImages().length) : null;
+    const referenceError = mode === "analysisDiagram" ? analysisReferenceValidation(referenceImages().length, analysisDiagram.referenceCount())
+      : tool || !multiple ? singleReferenceValidation(mode, referenceImages().length) : null;
     if (referenceError) return { message: referenceError, field: "reference" };
     if (!tool && !selectedModel()) return { message: "请选择出图模型" };
     if (mode === "free" && prompt.length < 3 && selectedModels().some(model => model.provider !== "comfyui")) return { message: "提示词至少填写 3 个字符" };
@@ -126,7 +135,7 @@ const generationSize = bindGenerationSizeControls({ elements, getContext: () => 
   model: selectedModel(), sourceImage: selectedSourceImage(), ratioMode: state.ratioMode,
 }) });
 const imageTools = bindImageTools({ api, elements, getSourceImage: mode => referenceUpload?.imagesForScope(mode)[0],
-  onChange: () => generationActions.refresh(), showToast });
+  onChange: () => generationActions.refresh(), onMarkSend: annotationDraft => generate({ annotationDraft }), showToast });
 const { upscale: imageUpscale, outpaint: imageOutpaint } = imageTools;
 function selectedModels() { return state.modelKeys.map((key) =>
   state.catalog.find((model) => model.key === key)).filter(Boolean); }
@@ -159,6 +168,7 @@ function referenceLimit() {
     featureMode: state.featureMode,
     model: selectedModel(),
     policy: state.referencePolicy,
+    analysisReferenceCount: analysisDiagram.referenceCount(),
   }).limit;
 }
 function updateReferenceRequirements() {
@@ -166,11 +176,13 @@ function updateReferenceRequirements() {
     featureMode: state.featureMode,
     model: selectedModel(),
     policy: state.referencePolicy,
+    analysisReferenceCount: analysisDiagram.referenceCount(),
   });
   homeChat.setReferenceLabel(`添加${elements.referenceTitleCopy.textContent}`);
 }
 function selectFeatureMode(featureMode, { navigation = false, home = homeChat.active() && !navigation } = {}) {
   if (navigation && !home) homeChat.leave();
+  if (home || featureMode !== "emptyRoom") emptyRoomAnnotation.hideWorkspace();
   if (["aiRenderStudio", SCENE_CAST_MODE, FURNITURE_SHOWCASE_MODE].includes(featureMode)) { aiRenderStudioHost.show(featureMode); return; }
   if (aiRenderStudioHost.isActive() && !navigation) return;
   const supported = [
@@ -244,7 +256,7 @@ function selectFeatureMode(featureMode, { navigation = false, home = homeChat.ac
   elements.textureEnhancementSection.classList.toggle("hidden", !isTextureEnhancement);
   elements.emptyRoomTypeSection.classList.toggle("hidden", !isEmptyRoom);
   analysisDiagram.setVisible(isAnalysisDiagram);
-  elements.analysisPromptSection.classList.toggle("hidden", !isAnalysisDiagram);
+  if (isAnalysisDiagram) analysisDiagram.load();
   emptyRoomType.setFeatureMode(featureMode);
   elements.styleReferenceSection.classList.toggle("hidden", !isDesignModel);
   elements.styleTitle.textContent = isStyleTransfer ? "目标风格" : isEmptyRoom ? "设计风格" : "风格选择";
@@ -294,7 +306,7 @@ function selectModels(modelKeys) {
 }
 const draftContext = () => ({ elements, state, homeChat, imageTools, referenceUpload, styleReferenceUpload,
   activeLighting, selectedModel, generationSize, generationCount, fluxNegativePrompt, promptAgentVersionSelect,
-  analysisDiagram, emptyRoomType, whiteModelRenderMode, whiteModelLighting, panoramaLighting, refinedModel, effectBeautification, lightingTransfer,
+  analysisDiagram, emptyRoomType, emptyRoomAnnotation, whiteModelRenderMode, whiteModelLighting, panoramaLighting, refinedModel, effectBeautification, lightingTransfer,
   selectModels, selectPromptAgent, configurePrimaryModel, isDesignPromptFlow, showToast,
   refresh: generationActions.refresh, view: generationTasks.view,
   selectFeature: mode => homeChat.active()
@@ -336,6 +348,7 @@ const generationTasks = bindGenerationTaskController({
   onBusy(busy, { view, task, running }) {
     generationActions.setBusy(busy);
     imageTools.setStage(view.stage, task);
+    emptyRoomAnnotation.setStage(view.stage, task);
     if (homeChat.active()) homeChat.task(view, task, running);
   },
 });
@@ -390,14 +403,15 @@ function resetModelAvailability() {
   if (homeChat.active()) configurePrimaryModel();
   else renderModelSelect();
 }
-async function generate({ forcePromptRegeneration = false, homePrompt } = {}) {
+async function generate({ forcePromptRegeneration = false, homePrompt, annotationDraft } = {}) {
   if (aiRenderStudioHost.isActive()) return;
   const featureMode = state.featureMode;
-  const promptField = featureMode === "analysisDiagram" ? elements.analysisPromptInput : elements.promptInput;
-  const freePrompt = homePrompt ?? (homeChat.active() && featureMode === "free" ? homeChat.lastPrompt() : promptField.value.trim());
+  const freePrompt = homePrompt ?? (homeChat.active() && featureMode === "free" ? homeChat.lastPrompt() : elements.promptInput.value.trim());
   const unavailableReason = generationUnavailableReason();
   if (unavailableReason) { showToast(unavailableReason); return; }
   const imageTool = imageTools.forMode(featureMode);
+  if (annotationDraft && !imageTool?.isMarkEdit?.()) return;
+  const markDraft = annotationDraft ?? imageTool?.markDraft?.();
   const localImageRequest = Boolean(imageTool);
   if (generationTasks.view(featureMode).stage === "loading") return;
   if (!state.larkReady && featureMode !== "imageUpscale") {
@@ -406,10 +420,6 @@ async function generate({ forcePromptRegeneration = false, homePrompt } = {}) {
     return;
   }
   const models = localImageRequest ? [imageTool.currentItem()] : selectedModels();
-  if (featureMode === "analysisDiagram" && referenceImages().length !== 1) {
-    showToast(singleReferenceValidation(featureMode, referenceImages().length));
-    return;
-  }
   const whiteModelRequest = featureMode === "whiteModel";
   const emptyRoomRequest = isEmptyRoomDesign(featureMode);
   const styleTransferRequest = featureMode === "styleTransfer";
@@ -438,8 +448,8 @@ async function generate({ forcePromptRegeneration = false, homePrompt } = {}) {
     return;
   }
   if (localImageRequest) {
-    if (!imageTool.isAvailable()) {
-      showToast(imageTool.availabilityReason?.() || "ComfyUI 当前不可用，请检查工作流服务");
+    if (!imageTool.isAvailable(markDraft)) {
+      showToast(imageTool.availabilityReason?.(markDraft) || "ComfyUI 当前不可用，请检查工作流服务");
       return;
     }
     if (referenceImages().length !== 1) {
@@ -447,9 +457,7 @@ async function generate({ forcePromptRegeneration = false, homePrompt } = {}) {
       return;
     }
   }
-  if (localImageRequest && imageTool.validate?.()?.message) {
-    showToast(imageTool.validate().message); return;
-  }
+  if (localImageRequest && imageTool.validate?.(markDraft)?.message) { showToast(imageTool.validate(markDraft).message); return; }
   if (designPromptRequest) {
     const renderMode = whiteModelRenderMode.current();
     if (!renderMode.available) {
@@ -544,15 +552,15 @@ async function generate({ forcePromptRegeneration = false, homePrompt } = {}) {
   try {
     const baseInput = localImageRequest ? null : workbenchGenerationInput(draftContext(), freePrompt);
     const batchId = generationItems.length > 1 ? crypto.randomUUID().replaceAll("-", "") : null;
-    const request = localImageRequest ? imageTool.jobRequest({ image: sourceImage, jobId: task.jobId })
+    const request = localImageRequest ? imageTool.jobRequest({ image: sourceImage, jobId: task.jobId, annotationDraft: markDraft })
       : buildGenerationJobRequest({ baseInput, batchId, featureMode,
         forcePromptRegeneration: designPromptRequest && forcePromptRegeneration, jobId: task.jobId, models: generationItems, sourceImage });
     if (localImageRequest && generationItems.length > 1) Object.assign(request, { imageCount: generationItems.length, batchId });
     const comparisonImage = featureMode === "imageOutpaint" ? null : sourceImage;
     const savedDraft = generationDraft.remember(request, baseInput, generationItems, comparisonImage);
     if (homeChat.active()) {
-      homeChat.start(task.jobId, homePrompt ?? (featureMode === "free" ? freePrompt : homeChat.promptText()),
-        generationTasks.view(featureMode), homePrompt !== undefined);
+      homeChat.start(task.jobId, imageTool?.chatMessage?.(markDraft) || (homePrompt ?? (featureMode === "free" ? freePrompt : homeChat.promptText())),
+        generationTasks.view(featureMode), homePrompt !== undefined || Boolean(markDraft));
     }
     generationTasks.start(task, { comparisonImage });
     await savedDraft;
@@ -588,10 +596,17 @@ async function generate({ forcePromptRegeneration = false, homePrompt } = {}) {
 }
 function generationUnavailableReason() {
   if (state.featureMode === "imageUpscale") return imageUpscale.availabilityReason();
-  if (state.featureMode === "analysisDiagram" && state.generationFeatureCapabilities?.analysisDiagram?.presetCatalogVersion !== ANALYSIS_DIAGRAM_PRESET_CATALOG_VERSION) {
-    return state.generationFeatureModes === null ? "正在加载分析图配置…" : "当前工作台服务版本较旧。重启工作台后可生成分析图。";
+  if (state.featureMode === "analysisDiagram") {
+    if (!state.generationFeatureCapabilities?.analysisDiagram?.larkTemplates) return state.generationFeatureModes === null
+      ? "正在加载分析图配置…" : "请重启工作台以加载飞书分析图模板";
+    const required = analysisDiagram.referenceCount();
+    const error = analysisDiagram.availabilityReason() || analysisReferenceValidation(referenceImages().length, required)
+      || (selectedModels().some(model => model.maxReferenceImages < required) ? "请选择支持两张参考图的出图模型" : null);
+    if (error) return error;
   }
-  return generationSize.unavailableReason(selectedModels()) || generationFeatureUnavailableReason(state.featureMode, state.generationFeatureModes, selectedModels())
+  const annotationReason = state.featureMode === "emptyRoom" ? emptyRoomAnnotation.validation() : null;
+  return annotationReason || generationSize.unavailableReason(selectedModels())
+    || generationFeatureUnavailableReason(state.featureMode, state.generationFeatureModes, selectedModels())
     || (state.featureMode === "lightingTransfer" ? lightingTransfer.validation() : state.featureMode === "refinedModel" ? refinedModel.validation()
       : state.featureMode === "whiteModel" ? whiteModelLighting.validation()
       : state.featureMode === "effectBeautification" ? effectBeautification.validation()
@@ -604,18 +619,7 @@ function generationUnavailableReason() {
 }
 const generationActions = bindGenerationActions({ getUnavailableReason: generationUnavailableReason,
   onStateChange: homeChat.refreshAction,
-  getPromptIdentity: () => JSON.stringify([
-    state.featureMode,
-    isEmptyRoomDesign(state.featureMode) ? emptyRoomType.requestFields() : null,
-    referenceImages().map((image) => image.id),
-    styleReferenceImages().map((image) => image.id),
-    whiteModelRenderMode.current().mode,
-    whiteModelRenderMode.current().styleCode,
-    whiteModelRenderMode.current().agentVersion,
-    elements.promptInput.value.trim(), state.promptAgentModelKey,
-    promptAgentVersionSelect.value(),
-    state.featureMode === "whiteModel" ? whiteModelLighting.value() : null,
-  ]),
+  getPromptIdentity: () => workbenchPromptIdentity(draftContext()),
   onGenerate: () => void generate(),
   onRegenerate: () => void generate({ forcePromptRegeneration: true }),
 });
@@ -744,8 +748,9 @@ referenceUpload = bindReferenceUpload({
   getSubject: () => referenceSubject(state.featureMode), getScope: () => state.featureMode,
   input: elements.referenceInput,
   list: elements.referenceList,
-  onChange({ images }) {
+  onChange({ images, previousImages }) {
     homeChat.refs(images);
+    emptyRoomAnnotation.syncWorkspace({ reveal: images[0]?.id !== previousImages[0]?.id });
     generationActions.refresh();
     if (imageTools.forMode(state.featureMode)) imageTools.forMode(state.featureMode).renderSummary();
     else {
@@ -769,7 +774,7 @@ styleReferenceUpload = bindReferenceUpload({
   },
   showToast,
 });
-elements.retryButton.addEventListener("click", () => generate());
+elements.retryButton.addEventListener("click", () => void generationDraft.retry(generationTasks.task, generate));
 elements.promptInput.addEventListener("input", () => {
   updatePromptCount();
   generationActions.refresh();

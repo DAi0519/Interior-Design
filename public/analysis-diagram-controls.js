@@ -1,179 +1,247 @@
 /**
- * [INPUT]: 依赖分析图类型、风格、色板、共享提示词编译器和补充要求输入
- * [OUTPUT]: 提供图类型、风格、12 套命名色板的紧凑选择、提示词预览与历史回填
- * [POS]: AI设计分析图的参数交互控制器，与通用上传和生成编排分工
+ * [INPUT]: 依赖共享模板参数合同、通用选择菜单和飞书模板目录刷新回调
+ * [OUTPUT]: 提供首次读取、手动刷新、上架版本选择、模板用图数量、参数校验和历史回填
+ * [POS]: public 的分析图参数控制器，供工作台参数栏与首页参数弹窗共用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
+import { bindChoiceSelect } from "./choice-select.js?v=3";
 import {
-  ANALYSIS_DIAGRAM_PALETTES,
-  ANALYSIS_DIAGRAM_STYLES,
-  ANALYSIS_DIAGRAM_TYPES,
-  DEFAULT_ANALYSIS_DIAGRAM,
-} from "./analysis-diagram-presets.js";
-import { composeAnalysisDiagramPrompt, resolveAnalysisDiagramSelection } from "./analysis-diagram-prompt.js";
+  analysisTemplateParameterFields,
+  analysisTemplateReferenceCount,
+  normalizeAnalysisTemplateParameters,
+} from "./analysis-diagram-template-contract.js";
 
-function element(document, tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text) node.textContent = text;
-  return node;
+function templateIssue(template) {
+  return template.reason || (!template.version || !template.recordId || !template.sha256
+    ? "模板版本信息不完整，请刷新模板"
+    : "");
 }
 
-function paintSwatches(strip, colors) {
-  const document = strip.ownerDocument;
-  strip.replaceChildren(...colors.map((color) => {
-    const swatch = document.createElement("span");
-    swatch.style.backgroundColor = color;
-    swatch.title = color;
-    return swatch;
-  }));
-}
+function parameterControl(document, field, value) {
+  const label = document.createElement("label");
+  label.className = "field";
+  const caption = document.createElement("span");
+  caption.textContent = field.label;
 
-function createSwatches(document) {
-  const strip = element(document, "span", "analysis-palette-swatches");
-  strip.setAttribute("aria-hidden", "true");
-  return strip;
-}
-
-function bindPicker(document, field, title, choices, { palettes = false } = {}) {
-  const group = element(document, "fieldset", "analysis-diagram-field");
-  const legend = element(document, "legend", null, title);
-  const picker = element(document, "details", "analysis-palette-picker");
-  const summary = element(document, "summary", "analysis-palette-summary");
-  const name = element(document, "span", "analysis-diagram-choice-title");
-  const preview = palettes ? createSwatches(document) : null;
-  if (!palettes) picker.classList.add("analysis-text-picker");
-  summary.append(name);
-  if (preview) summary.append(preview);
-  const panel = element(document, "div", "analysis-picker-panel");
-  const inputs = new Map();
-
-  for (const choice of choices) {
-    const label = element(document, "label", palettes ? "analysis-palette-choice" : "analysis-text-choice");
-    const input = element(document, "input", "analysis-diagram-radio");
-    input.type = "radio";
-    input.name = field;
-    input.value = choice.id;
-    const surface = element(document, "span", "analysis-diagram-choice-surface");
-    surface.append(element(document, "span", "analysis-diagram-choice-title", choice.label));
-    if (palettes) {
-      const swatches = createSwatches(document);
-      paintSwatches(swatches, choice.colors);
-      surface.append(swatches);
+  const control = document.createElement(field.type === "select" ? "select" : "input");
+  control.name = field.key;
+  control.required = field.required;
+  if (field.type === "select") {
+    control.setAttribute("aria-label", field.label);
+    for (const option of ["", ...field.options]) {
+      const entry = document.createElement("option");
+      entry.value = option;
+      entry.textContent = option || "请选择";
+      control.append(entry);
     }
-    label.append(input, surface);
-    panel.append(label);
-    inputs.set(choice.id, { input, choice });
+  } else {
+    control.type = "number";
+    control.min = "1";
+    control.step = "1";
+    control.inputMode = "numeric";
+    control.placeholder = "选填";
   }
-  picker.append(summary, panel);
-  group.append(legend, picker);
-
-  function update({ input, choice }) {
-    input.checked = true;
-    name.textContent = choice.label;
-    if (preview) paintSwatches(preview, choice.colors);
-  }
-
-  function close({ focus = false } = {}) {
-    picker.open = false;
-    if (focus) summary.focus({ preventScroll: true });
-  }
-
-  function commit(input) {
-    if (!input.checked) {
-      input.checked = true;
-      input.dispatchEvent(new document.defaultView.Event("change", { bubbles: true }));
-    }
-    close({ focus: true });
-  }
-
-  panel.addEventListener("change", (event) => {
-    if (event.target.matches(".analysis-diagram-radio")) update(inputs.get(event.target.value));
-  });
-  panel.addEventListener("click", (event) => {
-    const input = event.target.closest("label")?.control;
-    if (!input || !event.detail) return;
-    event.preventDefault();
-    commit(input);
-  });
-  picker.addEventListener("keydown", (event) => {
-    if (event.isComposing || !picker.open) return;
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      close({ focus: true });
-    } else if (event.target.matches(".analysis-diagram-radio") && [" ", "Enter"].includes(event.key)) {
-      event.preventDefault();
-      commit(event.target);
-    }
-  });
-
-  return {
-    group,
-    close,
-    value: () => panel.querySelector('input[type="radio"]:checked').value,
-    restore(id) {
-      update(inputs.get(id) ?? inputs.get(DEFAULT_ANALYSIS_DIAGRAM[field]));
-      close();
-    },
-  };
+  control.value = value ?? "";
+  label.append(caption, control);
+  return { label, control, field };
 }
 
-export function bindAnalysisDiagramControls({ root, promptInput, showToast }) {
+export function bindAnalysisDiagramControls({ root, onRefresh, onChange = () => {} }) {
   const { ownerDocument: document } = root;
-  const type = bindPicker(document, "analysisType", "分析类型", ANALYSIS_DIAGRAM_TYPES);
-  const style = bindPicker(document, "analysisStyleId", "表现风格", ANALYSIS_DIAGRAM_STYLES);
-  const palette = bindPicker(document, "analysisPaletteId", "色板", ANALYSIS_DIAGRAM_PALETTES, { palettes: true });
+  root.innerHTML = `
+    <div class="section-heading">
+      <div class="config-heading-label">
+        <h2>分析图模板</h2>
+        <button type="button" class="config-refresh-button config-refresh-button--icon" data-analysis-template-refresh
+          aria-label="刷新分析图模板" title="读取飞书最新上架的分析图模板">
+          <svg class="refresh-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons/refresh.svg#refresh"></use></svg>
+        </button>
+      </div>
+      <span class="micro-status" data-analysis-template-status aria-live="polite"></span>
+    </div>
+    <div data-analysis-template-picker></div>
+    <p class="compact-config-note analysis-template-note" data-analysis-template-error role="status" hidden></p>
+    <p class="compact-config-note analysis-template-note" data-analysis-template-reference hidden>图 1 为室内原图，图 2 为排版参考图</p>
+    <div class="analysis-template-fields" data-analysis-template-fields></div>
+  `;
 
-  const prompt = element(document, "details", "analysis-aux-details");
-  const promptText = element(document, "textarea", "analysis-prompt-text");
-  promptText.rows = 7;
-  promptText.readOnly = true;
-  promptText.setAttribute("aria-label", "分析图提示词预览");
-  const copy = element(document, "button", "analysis-prompt-copy", "复制提示词");
-  copy.type = "button";
-  prompt.append(element(document, "summary", null, "提示词预览"), promptText, copy);
-  root.replaceChildren(type.group, style.group, palette.group, prompt);
+  const refreshButton = root.querySelector("[data-analysis-template-refresh]");
+  const status = root.querySelector("[data-analysis-template-status]");
+  const note = root.querySelector("[data-analysis-template-error]");
+  const referenceHint = root.querySelector("[data-analysis-template-reference]");
+  const parameterRoot = root.querySelector("[data-analysis-template-fields]");
+  const drafts = new Map();
+  let catalog = [];
+  let catalogReason = "正在读取分析图模板";
+  let loaded = false;
+  let refreshing = false;
+  let requestVersion = 0;
+  let request;
+  let selectedCode;
+  let controls = [];
 
-  function value() {
-    return { analysisType: type.value(), analysisStyleId: style.value(), analysisPaletteId: palette.value() };
-  }
-
-  function refreshPrompt() {
-    if (!prompt.open) return;
-    promptText.value = composeAnalysisDiagramPrompt(resolveAnalysisDiagramSelection(value()), promptInput.value);
-  }
-
-  function restore(fields = {}) {
-    type.restore(fields.analysisType);
-    style.restore(fields.analysisStyleId);
-    palette.restore(fields.analysisPaletteId);
-    refreshPrompt();
-  }
-
-  restore();
-  prompt.addEventListener("toggle", refreshPrompt);
-  promptInput.addEventListener("input", refreshPrompt);
-  root.addEventListener("change", refreshPrompt);
-  copy.addEventListener("click", async () => {
-    try {
-      await document.defaultView.navigator.clipboard.writeText(promptText.value);
-      showToast("已复制提示词");
-    } catch {
-      promptText.select();
-      showToast("请复制已选中的提示词");
-    }
+  const picker = bindChoiceSelect({
+    container: root.querySelector("[data-analysis-template-picker]"),
+    label: "分析图模板",
+    placeholder: "选择分析图模板",
+    searchPlaceholder: "搜索分析图模板",
+    presentOption(template) {
+      const reason = templateIssue(template);
+      return { label: template.label, selectable: !reason, reason };
+    },
+    onChange([code]) {
+      selectedCode = code;
+      renderParameters();
+      update();
+    },
   });
 
+  function selectedTemplate() {
+    return catalog.find(template => template.code === selectedCode);
+  }
+
+  function parameters() {
+    return drafts.get(selectedCode) ?? {};
+  }
+
+  function referenceCount() {
+    return analysisTemplateReferenceCount(selectedCode);
+  }
+
+  function availabilityReason() {
+    if (refreshing) return "正在刷新分析图模板";
+    if (catalogReason) return catalogReason;
+    if (!selectedCode) return catalog.some(template => !templateIssue(template))
+      ? "请选择分析图模板"
+      : "当前没有可用的分析图模板";
+    const template = selectedTemplate();
+    if (!template) return "原分析图模板已不可用，请重新选择";
+    const issue = templateIssue(template);
+    if (issue) return issue;
+    const invalid = controls.find(({ control }) => control.validity.badInput);
+    if (invalid) return `请输入有效的${invalid.field.label}`;
+    try {
+      normalizeAnalysisTemplateParameters(selectedCode, parameters());
+      return "";
+    } catch (error) {
+      return error.message;
+    }
+  }
+
+  function renderParameters() {
+    const fields = selectedTemplate() ? analysisTemplateParameterFields(selectedCode) : [];
+    controls = fields.map(field => parameterControl(document, field, parameters()[field.key]));
+    parameterRoot.replaceChildren(...controls.map(({ label }) => label));
+    referenceHint.hidden = !selectedTemplate() || referenceCount() !== 2;
+    for (const { control, field } of controls) {
+      control.addEventListener(field.type === "select" ? "change" : "input", () => {
+        const value = field.type === "integer" && control.value ? control.valueAsNumber : control.value;
+        drafts.set(selectedCode, { ...parameters(), [field.key]: value });
+        update();
+      });
+    }
+  }
+
+  function renderStatus() {
+    const template = selectedTemplate();
+    const available = Boolean(template && !templateIssue(template) && !catalogReason);
+    status.textContent = refreshing ? "刷新中" : !loaded ? "读取中"
+      : available ? `v${template.version}` : "未就绪";
+    status.classList.toggle("ready", available && !refreshing);
+
+    const reason = availabilityReason();
+    note.textContent = reason;
+    note.hidden = !reason || refreshing || !loaded;
+    note.classList.toggle("error", Boolean(catalogReason || selectedCode && !available));
+
+    refreshButton.disabled = refreshing;
+    refreshButton.toggleAttribute("aria-busy", refreshing);
+    picker.setDisabled(refreshing || Boolean(catalogReason) || root.classList.contains("hidden"));
+  }
+
+  function update() {
+    renderStatus();
+    onChange();
+  }
+
+  function applyConfig(config) {
+    const { templates, reason } = config ?? {};
+    loaded = true;
+    catalog = (Array.isArray(templates) ? templates : [])
+      .filter(template => typeof template?.code === "string" && typeof template.label === "string")
+      .map(template => ({ ...template, key: template.code }));
+    const responseReason = typeof reason === "string" ? reason.trim() : "";
+    const emptyReason = Array.isArray(templates) ? "当前没有上架的分析图模板" : "分析图模板目录读取结果无效，请刷新后重试";
+    catalogReason = responseReason || (catalog.length ? "" : emptyReason);
+    if (selectedCode === undefined) {
+      const available = catalog.filter(template => !templateIssue(template));
+      selectedCode = (available.find(template => template.code === "analysis-lizao-functional") ?? available[0])?.code;
+    }
+    picker.render(catalog, selectedCode ? [selectedCode] : []);
+    renderParameters();
+  }
+
+  async function readCatalog(forceRefresh) {
+    const version = ++requestVersion;
+    if (forceRefresh) {
+      refreshing = true;
+      update();
+    }
+    let config;
+    try {
+      config = await onRefresh({ forceRefresh });
+    } catch (error) {
+      const detail = typeof error?.message === "string" ? error.message.trim() : "";
+      const action = forceRefresh ? "刷新" : "读取";
+      config = { reason: `分析图模板${action}失败。 ${detail || "请刷新模板后重试。"}` };
+    }
+    if (version !== requestVersion) return;
+    refreshing = false;
+    applyConfig(config);
+    update();
+  }
+
+  refreshButton.addEventListener("click", () => {
+    if (!refreshing) request = readCatalog(true);
+  });
+
+  renderStatus();
   return {
-    value,
-    restore,
+    load() {
+      if (!request && !loaded) request = readCatalog(false);
+      return request;
+    },
+    configure(config) {
+      requestVersion += 1;
+      refreshing = false;
+      applyConfig(config);
+      update();
+    },
+    availabilityReason,
+    referenceCount,
+    value() {
+      const template = selectedTemplate();
+      return {
+        analysisTemplateCode: selectedCode ?? undefined,
+        analysisTemplateVersion: template?.version,
+        analysisTemplateRecordId: template?.recordId,
+        analysisTemplateSha256: template?.sha256,
+        analysisTemplateParameters: Object.fromEntries(analysisTemplateParameterFields(selectedCode)
+          .map(({ key }) => [key, parameters()[key]])
+          .filter(([, value]) => value != null && value !== "")),
+      };
+    },
+    restore(fields = {}) {
+      selectedCode = fields.analysisTemplateCode || null;
+      if (selectedCode) drafts.set(selectedCode, { ...fields.analysisTemplateParameters });
+      picker.render(catalog, selectedCode ? [selectedCode] : []);
+      renderParameters();
+      update();
+    },
     setVisible(visible) {
       root.classList.toggle("hidden", !visible);
-      if (visible) return;
-      for (const picker of [type, style, palette]) picker.close();
-      prompt.open = false;
+      renderStatus();
     },
   };
 }
