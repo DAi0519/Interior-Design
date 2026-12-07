@@ -22,7 +22,7 @@ import { bindFluxNegativePrompt } from "./flux-negative-prompt.js";
 import { bindGenerationCount } from "./generation-count.js";
 import { bindGenerationSizeControls, SOURCE_ASPECT_OPTION } from "./generation-size-controls.js?v=5";
 import { bindWorkbenchGenerationDraft, workbenchGenerationInput, workbenchPromptIdentity } from "./workbench-generation-draft.js?v=6";
-import { bindGenerationActions } from "./generation-actions.js?v=4";
+import { bindGenerationActions } from "./generation-actions.js?v=5";
 import { bindGenerationResults } from "./generation-results.js?v=29";
 import { bindGenerationTaskController } from "./generation-task-controller.js?v=6";
 import { bindHomeComposerFeatures, bindHomeImageChat } from "./home-image-chat.js?v=68";

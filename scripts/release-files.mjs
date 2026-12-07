@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Git 已跟踪文件清单与 package.json 的名称、SemVer 版本
- * [OUTPUT]: 对外提供严格发布白名单筛选、版本校验与稳定产物命名
+ * [OUTPUT]: 对外提供只保留根 README 的发布白名单、版本校验与稳定产物命名
  * [POS]: scripts 的纯规则层，被发布检查、打包器与单元测试共同消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -25,10 +25,6 @@ const REQUIRED_RELEASE_FILES = Object.freeze([
 ]);
 
 const RELEASE_DIRECTORIES = Object.freeze(["public/", "src/"]);
-const FORBIDDEN_BASENAMES = new Set([
-  ".DS_Store",
-  "CLAUDE.md",
-]);
 const FORBIDDEN_EXTENSIONS = new Set([
   ".key",
   ".log",
@@ -55,7 +51,8 @@ export function isReleaseFile(value) {
   const file = safeRepositoryPath(value);
   if (!file) return false;
   const baseName = posix.basename(file);
-  if (FORBIDDEN_BASENAMES.has(baseName)) return false;
+  if (baseName === ".DS_Store") return false;
+  if (file !== "README.md" && baseName.toLowerCase().endsWith(".md")) return false;
   if (FORBIDDEN_EXTENSIONS.has(posix.extname(file).toLowerCase())) return false;
   if (baseName === ".env" || baseName.startsWith(".env.")) {
     return file === ".env.example";

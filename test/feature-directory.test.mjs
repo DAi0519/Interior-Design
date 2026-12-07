@@ -111,8 +111,8 @@ test("目录文字保持可读尺寸并与品牌共用内容内距", async () =>
 });
 
 test("主标题、参数内容和底部动作都使用同一个侧边距", async () => {
-  const [panel, responsive, sections, base] = await Promise.all([
-    "workspace-panel.css", "workspace-panel-responsive.css", "parameter-section.css", "styles.css",
+  const [panel, responsive, sectionEntry, sections, base] = await Promise.all([
+    "workspace-panel.css", "workspace-panel-responsive.css", "parameter-section.css", "design-system/parameters.css", "styles.css",
   ].map((file) => readFile(new URL(`../public/${file}`, import.meta.url), "utf8")));
   assert.match(panel, /--workspace-parameter-inset: 16px;/);
   assert.match(panel, /\.workbench-shell > \.workspace-topbar\s*\{\s*padding-inline-start: var\(--workspace-parameter-inset\);/);
@@ -120,6 +120,7 @@ test("主标题、参数内容和底部动作都使用同一个侧边距", async
   assert.match(panel, /#configurationPanel > \.action-section\s*\{[^}]*padding: 12px var\(--workspace-parameter-inset\);/);
   assert.doesNotMatch(responsive, /\.panel-section\s*\{[^}]*padding-inline:/);
   assert.match(base, /@import url\("\/parameter-section\.css\?v=\d+"\);/);
+  assert.match(sectionEntry, /@import url\("\.\/design-system\/parameters\.css"\);/);
   assert.match(sections, /:where\(\.panel-section, \.panel-section-group > section\)\s*\{[^}]*padding-inline: var\(--parameter-section-inset, var\(--workspace-parameter-inset, 16px\)\);/);
 });
 

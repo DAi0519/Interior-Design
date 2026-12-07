@@ -1,11 +1,12 @@
 /**
- * [INPUT]: 依赖场景及模型多选、画幅与分辨率合同、照片原图与 GLB 取景、任务及画廊工具
+ * [INPUT]: 依赖场景及模型多选、画幅与分辨率合同、照片原图与 GLB 取景、共享执行按钮、任务及画廊工具
  * [OUTPUT]: 提交冻结的场景、模型、画幅、分辨率和单张 GLB 取景，显示张数作用范围，支持用底部工具栏查看机位和切换视图，复用整批任务并回显成片、同步状态及提示词
  * [POS]: public 的家具宣传图工作区控制器，主工作台和独立页共用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { mountWorkspaceControls } from "./ai-render-studio-host.js";
+import { bindActionButton } from "./design-system/action-button.js";
 import { api, fillSelect, formatBytes, readFileAsInput } from "./workbench-utils.js";
 import { readImageDimensions } from "./image-ratio.js";
 import { referenceImageMime } from "./reference-image-format.js";
@@ -29,6 +30,10 @@ const nodes = new Map([...document.querySelectorAll("[id]")].map(element => [ele
 const by = suffix => nodes.get(`furniture${suffix}`);
 const settings = by("SettingsForm");
 const actions = by("Actions");
+const generateAction = bindActionButton(by("Generate"), {
+  label: by("GenerateLabel"),
+  onActivate: () => void generate(),
+});
 const viewer = bindResultImageViewer();
 
 const sidebar = settings.closest("aside");
@@ -340,10 +345,11 @@ function render() {
   by("BatchTotal").classList.toggle("error", overLimit);
   by("DirectorModel").disabled = locked || state.configLoading || !state.config?.directorModels?.some(model => model.available);
   by("Refresh").disabled = busy || state.configLoading || state.directorPromptRefreshing;
-  by("Generate").disabled = locked || !canGenerate;
-  by("Generate").setAttribute("aria-busy", String(busy));
-  by("Generate").setAttribute("aria-label", busy ? "家具宣传图生成中" : "开始生成家具宣传图");
-  by("GenerateLabel").textContent = busy ? "RUNNING…" : "START";
+  generateAction.update({
+    state: busy ? "running" : locked || !canGenerate ? "blocked" : "ready",
+    text: busy ? "RUNNING…" : "START",
+    accessibleName: busy ? "家具宣传图生成中" : "开始生成家具宣传图",
+  });
   actions.querySelector(".generation-actions").classList.toggle("is-busy", busy);
   setVisibility("Resume", state.uncertain);
   by("Resume").disabled = state.checking;
@@ -603,7 +609,6 @@ async function checkJob() {
 }
 
 async function generate() {
-  if (by("Generate").disabled) return;
   const sourceImage = state.asset.image;
   const ratio = by("Ratio").value;
   const { horizonY, cameraHeightRatio, dimensionsMeters } = state.asset.perspective ?? {};
@@ -735,7 +740,6 @@ by("DirectorModel").addEventListener("change", () => {
 by("Count").addEventListener("change", render);
 by("Refresh").addEventListener("click", () => void loadConfig());
 by("DirectorPromptRefresh").addEventListener("click", () => void refreshDirectorPrompt());
-by("Generate").addEventListener("click", () => void generate());
 by("Resume").addEventListener("click", () => {
   if (state.resubmit) void submitSnapshot();
   else void checkJob();
@@ -752,7 +756,7 @@ function reuseFurnitureResult() {
 by("Prompt").addEventListener("keydown", event => {
   if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.isComposing || event.repeat) return;
   event.preventDefault();
-  void generate();
+  generateAction.activate(event);
 });
 window.addEventListener("pagehide", event => {
   if (!event.persisted) state.asset?.renderer?.dispose();

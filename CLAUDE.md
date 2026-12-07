@@ -165,9 +165,9 @@ benchmark-backfill.mjs - 历史横评数据迁移入口，不调用模型，将�
 .codex/environments/environment.toml - Codex 运行短命令委托同目录 run-workspace.sh，按需后台启动并打开本地工作台的 macOS 动作
 .env.example - 可复制为 .env.local 的 OneAPI、按模型指定供应商、ComfyUI 地址与飞书资源配置模板
 README.md - 生图工作台、批量跑图与模型评测功能简介、Windows/macOS 快速启动、连接配置、检查/下载/安装更新及 Issue/PR 协作入口
-RELEASE.md - 维护者版本更新、发布准入、白名单 ZIP、SHA-256、manifest 与 GitHub Release 操作协议
+RELEASE.md - 维护者版本更新、发布准入、仅保留根 README.md 的白名单 ZIP、SHA-256、manifest 与 GitHub Release 操作协议
 PRODUCT.md - Canvas Lab 内部能力工厂的用户、目的、定位、运行环境、能力约束与产品原则真源
-DESIGN.md - 近白银灰界面、共享折叠侧栏与双入口、满视口工作区和响应式交互契约，含跨画板统一底部工具条与原图标注
+DESIGN.md - 近白银灰界面、共享折叠侧栏与双入口、满视口工作区和响应式交互契约，含跨画板统一底部工具条、原图标注及 [可独立使用的设计系统](public/design-system/README.md)
 design-qa.md - 工作台视觉验收历史，记录 Raycast 向银灰视觉收敛、Benchmark 样本集、任务失败、评分与实验配置演进及真实浏览器对比证据
 WHITE_MODEL_BENCHMARK.md - 白模渲染 Benchmark 方法与执行规范，统一实验隔离、数据分层、结构化评分、统计决策与落地流程
 .gitignore - 密钥、依赖、发布物、生成物、缓存和私有文档忽略规则

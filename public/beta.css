@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享分区、工作台外壳、颜色、画布工具栏圆角令牌，以及 beta.html 的样本集、批量设置和双阶段监控
- * [OUTPUT]: 提供批量分区、共享出图参数的宿主样式、家具场景图卡、三栏与窄屏切换、固定底栏、样本读取搜索及异常样式
+ * [OUTPUT]: 提供批量分区、与主工作台同底色的参数栏、家具场景图卡、三栏与窄屏切换、固定底栏、样本读取搜索及异常样式
  * [POS]: public 的批量跑图配置与任务监控视觉层，承接共享外壳分配的工作区并保持全部配置和监控动作可达
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -127,7 +127,7 @@ button { cursor: pointer; }
   min-width: 0;
 }
 .beta-settings-panel {
-  background: var(--surface-sidebar);
+  background: var(--panel);
   border-inline-end: 1px solid var(--line);
 }
 .beta-sample-panel { container: beta-samples / inline-size; }

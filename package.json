@@ -1,15 +1,13 @@
 {
   "name": "canvas-lab",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "private": true,
   "type": "module",
   "description": "公司图像模型的本地运营与测试工作台",
   "releaseNotes": [
-    "主工作台和批量跑图的全景分辨率直接显示目标像素，混选时显示各模型的目标尺寸。",
-    "更新 Banana 2 和 GPT Image 2 的全景尺寸选项，Seedream 5.0 Pro 的自定义规格显示为 3040×1520。",
-    "GPT Image 2.6 Sunburst 支持三个 2:1 全景尺寸。主工作台成片将实际像素与请求尺寸分开显示。",
-    "家具宣传图支持场景与生图模型组合。每组可生成 1–4 张，整批最多 12 张，按场景和模型查看成片。",
-    "家具照片沿用原图视角，GLB 以单张取景图和数值透视送模。摄影导演提示词可独立刷新。"
+    "主工作台和家具宣传图共用执行按钮的忙碌反馈、键盘焦点与重复提交保护。",
+    "下拉、参数分区和基础颜色由共享设计系统维护，批量跑图的参数栏与主工作台统一底色。",
+    "运行包保留根目录 README.md 启动说明，其他 Markdown 文档随源码维护。"
   ],
   "scripts": {
     "benchmark": "node --env-file-if-exists=.env.local benchmark-runner.mjs",

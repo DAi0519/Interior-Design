@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 node:test/assert、node:fs/promises、custom-select.js 原生适配器、choice-select 指针稳定器及共享视觉入口
- * [OUTPUT]: 验证指针与焦点反馈、标签打开共享菜单、搜索单选的值/change/动态选项/禁用和空占位、收起短名和原标签的独立传递
+ * [INPUT]: 依赖 node:test/assert、node:fs/promises、原生适配器兼容入口及 design-system 的下拉源文件
+ * [OUTPUT]: 验证指针、焦点、标签、选项、原生重置及完整标签，检查现有页面仍加载共享样式
  * [POS]: test 的跨浏览器自定义下拉竞态与搜索单选原生适配回归测试，不启动浏览器或真实请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -11,7 +11,7 @@ import test from "node:test";
 
 import { enhanceSearchableSelect, stabilizePointerFocus } from "../public/custom-select.js";
 
-function searchableSelectFixture({ labels = [], trigger } = {}) {
+function searchableSelectFixture({ labels = [], trigger, form } = {}) {
   const listeners = new Map();
   const classes = new Set();
   let observerCallback;
@@ -28,6 +28,7 @@ function searchableSelectFixture({ labels = [], trigger } = {}) {
   const select = {
     classList: { contains: (name) => classes.has(name) },
     dataset: { placeholder: "请选择平台风格", searchPlaceholder: "搜索风格名称" },
+    form,
     labels,
     disabled: false,
     hidden: false,
@@ -165,6 +166,27 @@ test("原生选项动态替换、禁用与隐藏同步，外部恢复仍由 chan
   assert.equal(ui.root.hidden, true);
 });
 
+test("原生表单 reset 完成后回显初始值，销毁时取消同步", async () => {
+  const form = new EventTarget();
+  const ui = searchableSelectFixture({ form });
+  ui.binding.onChange(["modern"]);
+  assert.deepEqual(ui.renders.at(-1).keys, ["modern"]);
+
+  form.dispatchEvent(new Event("reset"));
+  await Promise.resolve();
+  ui.select.value = "";
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(ui.renders.at(-1).keys, []);
+  assert.equal(ui.select.changeEvents.length, 1);
+
+  const renderCount = ui.renders.length;
+  form.dispatchEvent(new Event("reset"));
+  ui.controller.destroy();
+  form.dispatchEvent(new Event("reset"));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(ui.renders.length, renderCount);
+});
+
 test("主指针按下时在 click 前固定目标选项焦点", () => {
   let prevented = 0;
   let focusOptions = null;
@@ -211,12 +233,14 @@ test("触笔、触摸、右键和 macOS Ctrl 点击不会抢占下拉选项焦�
 });
 
 test("下拉统一加载组件视觉真源并保持完整标签与单行省略", async () => {
-  const [entry, css] = await Promise.all([
+  const [entry, compat, css] = await Promise.all([
     readFile(new URL("../public/custom-select.css", import.meta.url), "utf8"),
     readFile(new URL("../public/choice-select.css", import.meta.url), "utf8"),
+    readFile(new URL("../public/design-system/choice-select.css", import.meta.url), "utf8"),
   ]);
   assert.match(entry, /@import url\("\.\/choice-select\.css\?v=9"\)/);
-  assert.match(entry, /select\.custom-select-native\s*\{\s*display:\s*none;/);
+  assert.match(compat, /@import url\("\.\/design-system\/choice-select\.css"\)/);
+  assert.match(css, /select\.custom-select-native\s*\{\s*display:\s*none;/);
   assert.doesNotMatch(css, /max-width:\s*55%/);
   assert.match(css, /text-overflow: ellipsis/);
   assert.match(css, /\.model-picker-option.selected\s*\{[^}]*background: var\(--select-selected-bg\)[^}]*color: var\(--select-selected-ink\)/s);
@@ -238,8 +262,8 @@ test("下拉统一加载组件视觉真源并保持完整标签与单行省略",
 });
 
 test("普通单选也委托共享组件，不再持有独立菜单渲染", async () => {
-  const script = await readFile(new URL("../public/custom-select.js", import.meta.url), "utf8");
+  const script = await readFile(new URL("../public/design-system/native-select.js", import.meta.url), "utf8");
   assert.match(script, /placement: select.dataset.dropdownPlacement/);
-  assert.match(script, /searchable: select.dataset.searchable === "true"/);
+  assert.match(script, /searchable = select\.dataset\.searchable === "true"/);
   assert.doesNotMatch(script, /createElement\("button"\)|function open\(/);
 });

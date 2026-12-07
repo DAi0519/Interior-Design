@@ -1,9 +1,11 @@
 /**
- * [INPUT]: 依赖生成动作DOM、可选当前功能不可用原因、调用方的设计Prompt输入指纹与生成/强制重新生成回调
+ * [INPUT]: 依赖共享执行按钮、生成动作DOM、可选当前功能不可用原因、调用方的设计Prompt输入指纹与生成/强制重新生成回调
  * [OUTPUT]: 提供提示词复用、运行态与配置门禁，分析图与空房设计按钮旁显示拦截原因，保留提交焦点并通知首页重新校验
  * [POS]: public 的生成动作状态层，负责首次单按钮与提示词可复用后的双按钮切换
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+
+import { bindActionButton } from "./design-system/action-button.js";
 
 export function generationActionState({
   busy = false,
@@ -43,7 +45,11 @@ export function bindGenerationActions({
   const generateButton = document.querySelector("#generateButton");
   const regenerateButton = document.querySelector("#regeneratePromptButton");
   const blockReason = document.querySelector("#generationBlockReason");
-  const label = generateButton.querySelector(".button-label span");
+  const generate = bindActionButton(generateButton, {
+    label: generateButton.querySelector(".button-label span"),
+    onActivate: onGenerate,
+  });
+  const regenerate = bindActionButton(regenerateButton, { onActivate: onRegenerate });
   let busy = false;
   let featureMode = "whiteModel";
   let reusableIdentity = null;
@@ -60,17 +66,12 @@ export function bindGenerationActions({
       featureMode,
       reusableIdentity,
     });
-    label.textContent = view.mainLabel;
-    generateButton.setAttribute("aria-label", view.mainAriaLabel);
-    generateButton.setAttribute("aria-busy", String(busy));
+    const actionState = busy ? "running" : unavailableReason ? "blocked" : "ready";
+    generate.update({ state: actionState, text: view.mainLabel, accessibleName: view.mainAriaLabel });
+    regenerate.update({ state: actionState });
     root.classList.toggle("has-reusable-prompt", view.hasReusablePrompt);
     root.classList.toggle("is-busy", busy);
     regenerateButton.classList.toggle("hidden", !view.hasReusablePrompt);
-    const blocked = busy || Boolean(unavailableReason);
-    for (const button of [generateButton, regenerateButton]) {
-      button.setAttribute("aria-disabled", String(blocked));
-      button.disabled = blocked && !(busy && document.activeElement === button);
-    }
     generateButton.title = unavailableReason || "";
     if (blockReason) {
       const message = ["analysisDiagram", "emptyRoom"].includes(featureMode) && !busy ? unavailableReason || "" : "";
@@ -80,13 +81,6 @@ export function bindGenerationActions({
       else generateButton.removeAttribute("aria-describedby");
     }
     onStateChange();
-  }
-
-  for (const [button, action] of [[generateButton, onGenerate], [regenerateButton, onRegenerate]]) {
-    button.addEventListener("click", (event) => {
-      if (button.getAttribute("aria-disabled") === "true") return;
-      action(event);
-    });
   }
 
   return {

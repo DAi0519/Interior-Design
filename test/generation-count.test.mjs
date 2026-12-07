@@ -26,7 +26,7 @@ test("生成张数只接受 1–4 并对非法值回退到一张", () => {
 test("生成张数使用向上展开的四项下拉菜单", async () => {
   const [html, customSelectCss] = await Promise.all([
     readFile(new URL("../public/index.html", import.meta.url), "utf8"),
-    readFile(new URL("../public/choice-select.js", import.meta.url), "utf8"),
+    readFile(new URL("../public/design-system/choice-select.js", import.meta.url), "utf8"),
   ]);
   const field = html.match(/<label id="generationCountField"[\s\S]*?<\/label>/)?.[0] || "";
   assert.match(field, /<select id="generationCountSelect"[^>]*data-dropdown-placement="top"/);

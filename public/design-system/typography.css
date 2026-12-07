@@ -1,0 +1,75 @@
+/**
+ * [INPUT]: 依赖同目录的 Inter Variable 拉丁字形、系统中文字体及 Design-system 的字体层级规范
+ * [OUTPUT]: 提供 --ds-font-sans、--ds-font-mono、.ds-typography 和六种 .ds-type-* 排版角色
+ * [POS]: public/design-system 的排版基础，由调用方通过作用域或角色类接入
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("./inter-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6,
+    U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122,
+    U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  --ds-font-sans: "Inter Variable", Inter, "PingFang SC", "Microsoft YaHei",
+    "Noto Sans CJK SC", "Hiragino Sans GB", system-ui, sans-serif;
+  --ds-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas,
+    "Noto Sans Mono CJK SC", monospace;
+}
+
+:is(.ds-typography, .ds-type-title, .ds-type-section, .ds-type-body, .ds-type-label, .ds-type-caption) {
+  font-family: var(--ds-font-sans);
+  font-synthesis: none;
+  letter-spacing: 0;
+}
+
+.ds-type-title {
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.ds-type-section {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.375;
+  text-wrap: balance;
+}
+
+:is(.ds-typography, .ds-type-body) {
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.55;
+}
+
+.ds-type-body {
+  max-inline-size: 62ch;
+}
+
+:is(.ds-type-label, .ds-type-mono, .ds-type-caption) {
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.ds-type-label {
+  font-weight: 500;
+}
+
+.ds-type-mono {
+  font-family: var(--ds-font-mono);
+  font-synthesis: none;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+:where(.ds-typography, .ds-type-body) :where(b, strong) {
+  font-weight: 600;
+}

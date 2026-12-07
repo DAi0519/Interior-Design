@@ -2,6 +2,8 @@
 > L2 | 父级: ../CLAUDE.md
 
 成员清单
+design-system.md: 工作台设计系统维护入口、设计契约、共享代码、组件样例和现有页面接入。
+design-system-audit.md: 现有项目的状态语义、工具栏、键盘、浮层和视觉基础自检，关联优先级、源码和验证证据。
 result-provenance-audit.md: 主工作台逐功能、Beta、Benchmark 的原图、送模请求、交付和归档事实，含成品原件与浏览器抽核。
 analysis-diagram.md: 飞书 18 个分析图固定模板的上架、刷新、变量输入、快照和回执规则
 panorama-seam-batch.md: 三方整图优化、半幅居中、整图透明遮罩修缝及回包直接逆移，含自定义修缝提示词、回包复用与罩外差异核验

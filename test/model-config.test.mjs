@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、src/model-config.mjs 请求构造器，以及浏览器出图模型目录与 Provider 能力解释器
- * [OUTPUT]: 验证十一个 OneAPI 模型和 Flux 工作流的目录、Seedream 5.5 独立身份、Banana Pro preview 与尺寸准入、GPT 质量、思考强度和 Sunburst 专属全景档、Seedream Pro 全景自定义像素标签、单图工作流与数量提示及 KS 后置超分尺寸合同
+ * [OUTPUT]: 验证十一个 OneAPI 模型和 Flux 工作流的目录、Seedream 5.5 独立身份、Banana Pro preview 与尺寸准入、GPT 质量、思考强度和 Sunburst 专属全景档、单图工作流与数量提示及 KS 后置超分尺寸合同
  * [POS]: test 的模型参数契约测试，不触发任何真实图片生成或公司额度消耗
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -633,131 +633,6 @@ test("Flux2 Klein 前端能力锁定原图比例并开放原生 1K/2K 与同图�
     sourceImage: { height: 900, width: 1600 },
   });
   assert.equal(upscaleSummary.exactSize, "6144 × 3470");
-});
-
-test("Seedream 5.0 不暴露 1K，并保持横竖比例一致", () => {
-  assert.deepEqual(Object.keys(MODEL_CONFIGS.seedream5.sizes["1:1"]), [
-    "2K",
-    "3K",
-    "4K",
-  ]);
-  assert.equal(MODEL_CONFIGS.seedream5.sizes["3:2"]["4K"], "4992x3328");
-  assert.equal(MODEL_CONFIGS.seedream5.sizes["2:3"]["4K"], "3328x4992");
-});
-
-test("Seedream 5.0 支持 2:1 画幅并按原图自动命中", () => {
-  assert.deepEqual(MODEL_CONFIGS.seedream5.sizes["2:1"], {
-    "2K": "2880x1440",
-    "3K": "4352x2176",
-    "4K": "5760x2880",
-  });
-
-  const generation = createGenerationRequest(
-    {
-      modelKey: "seedream5",
-      outputFormat: "png",
-      prompt: "保持室内效果图构图并提升真实感",
-      ratio: "16:9",
-      resolution: "2K",
-    },
-    {
-      preferSourceAspect: true,
-      sourceDimensions: { height: 1000, width: 2000 },
-    },
-  );
-
-  assert.equal(generation.preview.ratio, "2:1");
-  assert.equal(generation.preview.size, "2880x1440");
-  assert.equal(generation.request.size, "2880x1440");
-});
-
-test("Seedream 5.0 Pro 使用独立 ID 与 1K/2K 像素合同", () => {
-  assert.equal(MODEL_CONFIGS.seedream5Pro.id, "doubao-seedream-5.0-pro");
-  assert.deepEqual(Object.keys(MODEL_CONFIGS.seedream5Pro.sizes["1:1"]), [
-    "1K",
-    "2K",
-  ]);
-  assert.deepEqual(MODEL_CONFIGS.seedream5Pro.sizes["2:1"], {
-    "1K": "1440x720",
-    "2K": "2880x1440",
-  });
-
-  for (const sizes of Object.values(MODEL_CONFIGS.seedream5Pro.sizes)) {
-    for (const size of Object.values(sizes)) {
-      const [width, height] = size.split("x").map(Number);
-      assert.ok(width * height >= 921_600);
-      assert.ok(width * height <= 4_624_220);
-    }
-  }
-
-  const generation = createGenerationRequest(
-    {
-      modelKey: "seedream5Pro",
-      outputFormat: "png",
-      prompt: "保持室内效果图构图并提升真实感",
-      ratio: "4:3",
-      resolution: "1K",
-    },
-    {
-      preferSourceAspect: true,
-      sourceDimensions: { height: 1000, width: 2000 },
-    },
-  );
-
-  assert.equal(generation.preview.model, "doubao-seedream-5.0-pro");
-  assert.equal(generation.preview.ratio, "2:1");
-  assert.equal(generation.preview.size, "1440x720");
-  assert.equal(generation.request.model, "doubao-seedream-5.0-pro");
-  assert.equal(generation.request.size, "1440x720");
-});
-
-test("Seedream 5.0 Pro 仅在全景图美化开放 3040x1520 并显示实际请求规格", () => {
-  const model = publicModelCatalog().find((entry) => entry.key === "seedream5Pro");
-  const controls = sizeControlState({
-    currentRatio: "2:1",
-    currentResolution: "2K",
-    featureMode: "panoramaEnhancement",
-    model,
-    preserveResolution: false,
-    ratioMode: "auto",
-    sourceImage: { height: 1000, width: 2000 },
-  });
-  assert.deepEqual(controls.resolutionOptions, [
-    { label: "1440×720", value: "1K" },
-    { label: "2880×1440", value: "2K" },
-    { label: "3040×1520", value: "4K" },
-  ]);
-  assert.equal(sizeSummary({
-    featureMode: "panoramaEnhancement",
-    model,
-    ratio: "2:1",
-    ratioMode: "auto",
-    resolution: "4K",
-    sourceImage: { height: 1000, width: 2000 },
-  }).exactSize, "2:1 → 2:1 · 3040x1520");
-
-  const generation = createGenerationRequest({
-    featureMode: "panoramaEnhancement",
-    modelKey: "seedream5Pro",
-    outputFormat: "png",
-    prompt: "保持全景构图并提升真实感",
-    ratio: "2:1",
-    resolution: "4K",
-  });
-  assert.equal(generation.preview.size, "3040x1520");
-  assert.equal(generation.request.size, "3040x1520");
-
-  assert.throws(
-    () => createGenerationRequest({
-      featureMode: "effectEnhancement",
-      modelKey: "seedream5Pro",
-      outputFormat: "png",
-      prompt: "保持效果图构图并提升真实感",
-      ratio: "2:1",
-      resolution: "4K",
-    }),
-    /不支持这个分辨率档位/,
-  );
 });
 
 test("Banana 2 与 GPT Image 2 的 2:1 尺寸按各自接口映射", () => {

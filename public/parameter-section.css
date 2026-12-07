@@ -1,116 +1,14 @@
 /**
- * [INPUT]: 依赖工作台分隔线令牌、各宿主的参数边距与语义化 section 标题
- * [OUTPUT]: 提供共享参数分区及出图参数组件，包括统一的字段标签和控件尺寸、四项两列、独立质量行与窄区单列
- * [POS]: public 的参数栏布局基础，主工作台、独立工具、首页对话、批量跑图和评测共用
+ * [INPUT]: 依赖 design-system/parameters.css 和出图模型下拉的紧凑标题结构
+ * [OUTPUT]: 保留工作台参数样式入口与出图模型短名的容器适配
+ * [POS]: public 的参数样式兼容入口，主工作台、独立工具、首页、批量和评测共用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-:where(.panel-section, .panel-section-group > section) {
-  border-block-end: var(--parameter-section-divider, 1px solid var(--line));
-  min-inline-size: 0;
-  padding-block: var(--parameter-section-padding-block, 18px);
-  padding-inline: var(--parameter-section-inset, var(--workspace-parameter-inset, 16px));
-}
+@import url("./design-system/parameters.css");
 
-:where(.panel-section, .panel-section-group > section) > :where(textarea) {
-  display: block;
-}
-
-:where(.section-heading) {
-  align-items: center;
-  display: flex;
-  gap: 6px 8px;
-  justify-content: space-between;
-  min-inline-size: 0;
-}
-
-:where(.panel-section, .panel-section-group) :where(.section-heading) {
-  margin-block-end: var(--parameter-section-heading-gap, 12px);
-}
-
-:where(.section-heading h2, .section-heading h3) {
-  font-size: var(--parameter-section-heading-size, 13px);
-  font-weight: 600;
-  letter-spacing: -0.006em;
-  margin: 0;
-}
-
-/* -------- 出图参数组件 -------- */
-.output-parameters {
-  --output-parameter-control-height: 40px;
-  container: output-parameters / inline-size;
-}
-
-.output-parameters > .section-heading {
-  min-block-size: 24px;
-}
-
-.output-parameter-fields {
-  --output-parameter-gap: 12px;
-  --output-parameter-column: calc((100% - var(--output-parameter-gap)) / 2);
-  align-items: flex-start;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--output-parameter-gap);
-  min-inline-size: 0;
-}
-
-.output-parameter-fields :where([data-output-parameter]) {
-  align-content: start;
-  flex: 1 1 var(--output-parameter-column);
-  min-inline-size: 0;
-}
-
-.output-parameter-fields :where([data-output-parameter="quality"], [data-output-parameter="format"], [data-output-parameter="extra"], [data-output-parameter-wide]) {
-  flex-basis: 100%;
-}
-
-.output-parameter-fields [data-output-parameter-group]:not([hidden], .hidden) {
-  display: contents;
-}
-
-.output-parameter-fields :where(.field[data-output-parameter]) {
-  margin: 0;
-}
-
-.output-parameters .output-parameter-fields [data-output-parameter]:not(:where([data-output-parameter="extra"], [hidden], .hidden)) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: 6px;
-}
-
-.output-parameters .output-parameter-fields [data-output-parameter]:not(:where([data-output-parameter="extra"])) > :is(span, label):first-child {
-  align-items: center;
-  color: var(--muted);
-  display: flex;
-  font-size: 12px;
-  font-weight: 500;
-  gap: 6px;
-  justify-content: flex-start;
-  line-height: 18px;
-  margin: 0;
-}
-
-.output-parameters .output-parameter-fields [data-output-parameter] > span:first-child small {
-  color: var(--muted);
-  font-family: inherit;
-  font-size: 10px;
-  font-weight: 400;
-  line-height: 14px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.output-parameters .output-parameter-fields [data-output-parameter] :is(
-  .model-picker-trigger, select:not(.custom-select-native), input[type="number"], button[role="radio"]
-) {
-  font-size: 12px;
-  min-block-size: var(--output-parameter-control-height);
-}
-
-.output-parameters .output-parameter-fields [data-output-parameter] .model-picker-trigger {
-  padding-inline: 10px 8px;
+:root {
+  --parameter-section-heading-tracking: -0.006em;
 }
 
 .output-parameter-fields [data-output-model-trigger] {
@@ -123,20 +21,6 @@
 
 @container output-model-trigger (width < 145px) {
   .model-picker-trigger:has(.model-picker-extra:not([hidden])) .model-picker-model-family { display: none; }
-}
-
-.output-parameter-fields :where([data-output-parameter="ratio"], [data-output-parameter="resolution"], [data-output-parameter="count"]) {
-  font-variant-numeric: tabular-nums;
-}
-
-@media (max-width: 760px), (any-pointer: coarse) {
-  .output-parameters {
-    --output-parameter-control-height: 44px;
-  }
-
-  .output-parameters .output-parameter-fields [data-output-parameter] :is(select:not(.custom-select-native), input[type="number"]) {
-    font-size: 16px;
-  }
 }
 
 @container output-parameters (220px < width <= 274px) {
@@ -156,11 +40,5 @@
   .output-parameter-fields [data-output-model-trigger] .model-picker-chevron {
     flex-basis: 10px;
     inline-size: 10px;
-  }
-}
-
-@container output-parameters (width <= 220px) {
-  .output-parameter-fields {
-    --output-parameter-column: 100%;
   }
 }

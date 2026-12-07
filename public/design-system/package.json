@@ -1,0 +1,16 @@
+{
+  "name": "@canvas-lab/design-system",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./styles.css": "./index.css",
+    "./tokens.css": "./tokens.css",
+    "./typography.css": "./typography.css",
+    "./buttons.css": "./buttons.css",
+    "./choice-select.css": "./choice-select.css",
+    "./parameters.css": "./parameters.css"
+  },
+  "files": ["*.css", "*.js", "inter-latin-wght-normal.woff2", "inter-OFL-1.1.txt", "demo/index.html", "demo/demo.css", "demo/demo.js"]
+}

@@ -83,6 +83,7 @@ test("生成动作在运行中保焦并拦截重复触发，分析图和空房�
     "#generationBlockReason": reason };
   const previousDocument = globalThis.document;
   globalThis.document = { activeElement: primary, querySelector: (selector) => nodes[selector] };
+  primary.ownerDocument = secondary.ownerDocument = globalThis.document;
   context.after(() => { globalThis.document = previousDocument; });
   let calls = 0;
   let unavailable = null;
@@ -91,10 +92,12 @@ test("生成动作在运行中保焦并拦截重复触发，分析图和空房�
   actions.setBusy(true);
   assert.equal(primary.disabled, false);
   assert.equal(primary.getAttribute("aria-disabled"), "true");
+  assert.equal(primary.getAttribute("aria-busy"), "true");
   assert.equal(secondary.disabled, true);
   primary.dispatchEvent(new Event("click"));
   assert.equal(calls, 0);
   actions.setBusy(false);
+  assert.equal(primary.getAttribute("aria-busy"), "false");
   primary.dispatchEvent(new Event("click"));
   assert.equal(calls, 1);
   unavailable = "当前工作台服务版本较旧。重启工作台后可生成分析图。";
@@ -139,7 +142,7 @@ test("主动作使用项目内嵌展示字体且不包含装饰图标", async ()
   assert.match(html, /<link rel="stylesheet" href="\/theme\.css\?v=\d+" \/>/);
   assert.match(html, /\/generation-actions\.css\?v=19/);
   assert.match(css, /\.generation-actions \.generate-button \.button-label\s*{[^}]*transform: translateY\(-0\.5px\)/s);
-  assert.match(actionsJs, /generateButton\.setAttribute\("aria-busy", String\(busy\)\)/);
+  assert.match(actionsJs, /bindActionButton\(generateButton,/);
   assert.match(actionsJs, /root\.classList\.toggle\("is-busy", busy\)/);
   assert.doesNotMatch(css, /generation-action-scan|\.generation-actions\.is-busy \.generate-button::after/);
   assert.match(css, /\.generation-actions\s*{[^}]*width: 100%/s);

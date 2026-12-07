@@ -1,0 +1,12 @@
+/**
+ * [INPUT]: 依赖本包的令牌、字体、按钮、下拉和参数分区样式
+ * [OUTPUT]: 提供独立项目所需的共享样式入口
+ * [POS]: design-system 的完整样式入口，与各独立样式子路径并存
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+
+@import url("./tokens.css");
+@import url("./typography.css");
+@import url("./buttons.css");
+@import url("./choice-select.css");
+@import url("./parameters.css");

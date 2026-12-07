@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 node:test/assert、node:fs、共享刷新符号和样式、静态与动态刷新入口及功能/超分/风格下拉主题
+ * [INPUT]: 依赖 node:test/assert、node:fs、共享刷新符号和样式、静态与动态刷新入口、共享令牌及功能/超分/风格下拉主题
  * [OUTPUT]: 验证功能/超分共享控件、风格下拉引用及主页面和嵌入工具共用刷新图标与参数标题样式版本
  * [POS]: test 的工作台选择按钮视觉合同护栏，不启动服务或访问外部网络
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -10,13 +10,14 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const readSources = async () => {
-  const [html, themeCss, interactionCss, accentCss] = await Promise.all([
+  const [html, themeCss, interactionCss, accentCss, tokensCss] = await Promise.all([
     readFile(new URL("../public/index.html", import.meta.url), "utf8"),
     readFile(new URL("../public/theme.css", import.meta.url), "utf8"),
     readFile(new URL("../public/theme-interactions.css", import.meta.url), "utf8"),
     readFile(new URL("../public/raycast-accent.css", import.meta.url), "utf8"),
+    readFile(new URL("../public/design-system/tokens.css", import.meta.url), "utf8"),
   ]);
-  return { accentCss, html, interactionCss, themeCss };
+  return { accentCss, html, interactionCss, themeCss, tokensCss };
 };
 
 test("功能与超分按钮维持共享尺寸且加载风格下拉样式", async () => {
@@ -57,14 +58,14 @@ test("主页面和嵌入工具的刷新图标复用圆角单箭头符号", async
 });
 
 test("功能与超分按钮保留原有选中态与键盘、指针反馈", async () => {
-  const { accentCss, interactionCss, themeCss } = await readSources();
+  const { accentCss, interactionCss, themeCss, tokensCss } = await readSources();
 
   assert.match(themeCss, /\.feature-mode-option\.selected,\s*\.model-option-toggle\.selected\s*{[^}]*box-shadow: none[^}]*font-weight: 600/s);
   assert.match(themeCss, /\.feature-mode-option:focus-visible,\s*\.model-option-toggle:focus-visible\s*{[^}]*outline: 2px solid/s);
   assert.match(themeCss, /\.model-option-toggle:active\s*{[^}]*transform: scale\(0\.97\)/s);
   assert.match(interactionCss, /\.feature-mode-option:hover:not\(\.selected\):not\(:disabled\),\s*\.model-option-toggle:hover:not\(\.selected\):not\(:disabled\)/s);
   assert.match(accentCss, /\.feature-mode-option\.selected,[^{]*\.room-type-option\.selected\s*\{[^}]*background: var\(--brand-key-selected-bg\)[^}]*border-color: var\(--brand-key-selected-border\)[^}]*color: var\(--brand-key-selected-ink\)/s);
-  assert.match(accentCss, /--brand-key-selected-bg: #000/);
-  assert.match(accentCss, /--brand-key-selected-border: #000/);
-  assert.match(accentCss, /--brand-key-selected-ink: #fff/);
+  assert.match(tokensCss, /--brand-key-selected-bg: #000/);
+  assert.match(tokensCss, /--brand-key-selected-border: #000/);
+  assert.match(tokensCss, /--brand-key-selected-ink: #fff/);
 });

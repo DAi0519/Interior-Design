@@ -1,77 +1,11 @@
 /**
- * [INPUT]: 依赖 theme.css/beta.css/benchmark.css 的中性令牌、product-navigation.css 的当前页语义，以及三页控件写入的 selected/active/loading/focus 状态
- * [OUTPUT]: 对外提供跨工作台的中性按钮、反色选择与弹层配色、已选控件按压时保留纯色且无装饰阴影、盒橙执行按钮的实线边框与低对比上沿，以及系统偏好降级
+ * [INPUT]: 依赖 design-system 的共享按钮和工作台令牌、product-navigation.css 的当前页语义，以及三页控件写入的 selected/active/loading/focus 状态
+ * [OUTPUT]: 加载共享按钮，为工作台执行、反色选择、顶栏和弹层绑定样式及系统偏好降级
  * [POS]: public 的跨工作台最终颜色层，最后加载以统一生图与评测界面的颜色氛围而不改变中性表面、业务布局和控件语义
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-:root {
-  --brand-nav-bg-top: rgb(255 255 255 / 94%);
-  --brand-nav-bg-bottom: rgb(245 245 247 / 90%);
-  --brand-nav-border: #d9dadd;
-  --functional-action-bg: #f37021;
-  --functional-action-border: #f37021;
-  --functional-action-hover-bg: #f37021;
-  --functional-action-hover-border: #f37021;
-  --functional-action-active-bg: #f37021;
-  --functional-action-active-border: #f37021;
-  --functional-action-ink: #202024;
-  --functional-action-highlight: rgb(255 255 255 / 10%);
-  --functional-action-shadow:
-    inset 0 1px 0 var(--functional-action-highlight),
-    inset 0 -1px 0 rgb(32 32 36 / 18%),
-    0 1px 2px rgb(25 26 28 / 18%),
-    0 8px 18px rgb(25 26 28 / 14%);
-  --functional-action-hover-shadow:
-    inset 0 1px 0 var(--functional-action-highlight),
-    inset 0 -1px 0 rgb(32 32 36 / 18%),
-    0 2px 3px rgb(25 26 28 / 18%),
-    0 12px 24px rgb(25 26 28 / 16%);
-  --functional-action-active-shadow:
-    inset 0 2px 4px rgb(25 26 28 / 18%),
-    0 3px 8px rgb(25 26 28 / 11%);
-  --functional-action-busy-shadow:
-    inset 0 1px 0 var(--functional-action-highlight),
-    inset 0 -1px 0 rgb(32 32 36 / 16%),
-    0 4px 12px rgb(25 26 28 / 13%);
-  --brand-control-radius: 6px;
-  --brand-key-bg: #fff;
-  --brand-key-selected-bg: #000;
-  --brand-key-selected-active-bg: #000;
-  --brand-key-primary-bg: #f8f8f9;
-  --brand-key-hover-bg: #fafafa;
-  --brand-key-active-bg: #dedfe3;
-  --brand-key-disabled-bg: #f3f3f4;
-  --brand-key-border: #e3e3e6;
-  --brand-key-hover-border: #d7d8dc;
-  --brand-key-selected-border: #000;
-  --brand-key-selected-active-border: #000;
-  --brand-key-primary-border: #c5c6cb;
-  --brand-key-active-border: #bbbcc2;
-  --brand-key-disabled-border: #e6e6e8;
-  --brand-key-ink: #5b5b61;
-  --brand-key-strong-ink: #202024;
-  --brand-key-selected-ink: #fff;
-  --brand-key-muted-ink: #9a9aa0;
-  --brand-key-focus: #6d6e75;
-  --brand-key-focus-ring: rgb(109 110 117 / 14%);
-  --brand-check-bg: #000;
-  --brand-key-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 96%),
-    0 1px 2px rgb(25 26 28 / 7%);
-  --brand-key-hover-shadow:
-    inset 0 1px 0 #fff,
-    0 3px 8px rgb(25 26 28 / 11%);
-  --brand-selected-shadow: none;
-  --brand-primary-shadow:
-    inset 0 1px 0 #fff,
-    0 8px 18px rgb(25 26 28 / 14%);
-  --brand-modal-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 92%),
-    0 28px 100px rgb(25 26 28 / 24%);
-  --brand-modal-backdrop: rgb(25 26 28 / 38%);
-  --brand-modal-blur: blur(12px);
-}
+@import url("./design-system/buttons.css?v=1");
 
 body {
   caret-color: var(--brand-key-strong-ink);
@@ -163,7 +97,6 @@ body {
 .style-choice-option,
 .room-type-option,
 .quiet-button,
-.secondary-button,
 .result-download-button {
   background: var(--brand-key-bg);
   border-color: var(--brand-key-border);
@@ -255,47 +188,33 @@ body {
   accent-color: var(--functional-action-bg);
 }
 
-.generate-button,
-.primary-button {
-  background: var(--brand-key-primary-bg);
-  border-color: var(--brand-key-primary-border);
+.generate-button {
   border-radius: var(--brand-control-radius);
-  box-shadow: var(--brand-primary-shadow);
-  color: var(--brand-key-strong-ink);
   font-weight: 600;
 }
 
-.danger-button {
-  background: var(--brand-key-bg);
+.generate-button:where(:not(.functional-accent-button)) {
+  background: var(--brand-key-primary-bg);
   border-color: var(--brand-key-primary-border);
-  border-radius: var(--brand-control-radius);
-  box-shadow: var(--brand-key-shadow);
-  color: var(--danger, #9f3028);
-  font-weight: 600;
+  box-shadow: var(--brand-primary-shadow);
+  color: var(--brand-key-strong-ink);
 }
 
 .generation-actions .generate-button {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+
+.generation-actions .generate-button:where(:not(.functional-accent-button)) {
   background: rgb(250 250 251 / 99%);
   border-color: var(--brand-key-primary-border);
   box-shadow: var(--brand-primary-shadow);
   color: var(--brand-key-strong-ink);
 }
 
-.functional-accent-button,
+/* 同组的重新融合按钮负责布局，执行键的阴影仍跟随共享按钮状态。 */
 .generation-actions .generate-button.functional-accent-button {
-  background: var(--functional-action-bg);
-  border-color: var(--functional-action-border);
-  border-style: solid;
-  box-shadow: var(--functional-action-shadow);
-  color: var(--functional-action-ink);
-  transition:
-    background-color 160ms ease,
-    border-color 160ms ease,
-    box-shadow 160ms ease,
-    color 160ms ease,
-    transform 140ms var(--ease-out);
+  box-shadow: var(--functional-button-shadow);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -313,7 +232,6 @@ body {
   .style-choice-option:hover:not(.selected):not(:disabled),
   .room-type-option:hover:not(.selected):not(:disabled),
   .quiet-button:hover:not(:disabled),
-  .secondary-button:hover:not(:disabled),
   .result-download-button:hover:not(:disabled),
   .step:hover:not(.active) {
     background: var(--brand-key-hover-bg);
@@ -323,19 +241,13 @@ body {
     transform: translateY(-1px);
   }
 
-  .generate-button:hover:not(:disabled),
-  .primary-button:hover:not(:disabled) {
+  .generate-button:hover:not(:disabled):where(:not(.functional-accent-button)) {
     background: var(--brand-key-hover-bg);
     border-color: var(--brand-key-hover-border);
     color: var(--brand-key-strong-ink);
   }
 
-  .danger-button:hover:not(:disabled) {
-    background: var(--brand-key-hover-bg);
-    border-color: var(--brand-key-hover-border);
-  }
-
-  .generation-actions .generate-button:hover:not(:disabled) {
+  .generation-actions .generate-button:hover:not(:disabled):where(:not(.functional-accent-button)) {
     background: rgb(255 255 255 / 99%);
     border-color: var(--brand-key-hover-border);
     box-shadow:
@@ -359,15 +271,6 @@ body {
     color: var(--brand-key-strong-ink);
   }
 
-  .functional-accent-button:hover:not(:disabled),
-  .generation-actions .generate-button.functional-accent-button:hover:not(:disabled) {
-    background: var(--functional-action-hover-bg);
-    border-color: var(--functional-action-hover-border);
-    box-shadow: var(--functional-action-hover-shadow);
-    color: var(--functional-action-ink);
-    transform: translateY(-1px);
-  }
-
   .config-option:hover:not(:has(input:checked)):not(.unavailable) {
     background: var(--brand-key-hover-bg);
     border-color: var(--brand-key-hover-border);
@@ -379,7 +282,6 @@ body {
 .style-choice-option:active:not(:disabled),
 .room-type-option:active:not(:disabled),
 .quiet-button:active:not(:disabled),
-.secondary-button:active:not(:disabled),
 .result-download-button:active:not(:disabled),
 .step:active:not(:disabled) {
   background: var(--brand-key-active-bg);
@@ -388,17 +290,13 @@ body {
   transform: scale(0.985);
 }
 
-.generate-button:active:not(:disabled),
-.primary-button:active:not(:disabled),
-.danger-button:active:not(:disabled) {
+.generate-button:active:not(:disabled):where(:not(.functional-accent-button)) {
   background: var(--brand-key-active-bg);
   border-color: var(--brand-key-active-border);
   box-shadow: inset 0 1px 2px rgb(25 26 28 / 10%);
 }
 
-.generate-button:disabled,
-.primary-button:disabled,
-.danger-button:disabled,
+.generate-button:disabled:where(:not(.functional-accent-button)),
 .job-progress-actions .job-resume-button:disabled {
   background: var(--brand-key-disabled-bg);
   border-color: var(--brand-key-disabled-border);
@@ -406,7 +304,7 @@ body {
   color: var(--brand-key-muted-ink);
 }
 
-.generation-actions .generate-button:active:not(:disabled) {
+.generation-actions .generate-button:active:not(:disabled):where(:not(.functional-accent-button)) {
   background: rgb(236 236 239 / 99%);
   border-color: var(--brand-key-active-border);
   box-shadow:
@@ -415,39 +313,12 @@ body {
   color: var(--brand-key-strong-ink);
 }
 
-.generation-actions .generate-button:disabled {
+.generation-actions .generate-button:disabled:where(:not(.functional-accent-button)) {
   background: rgb(243 243 244 / 99%);
   border-color: var(--brand-key-disabled-border);
   box-shadow: 0 4px 10px rgb(25 26 28 / 8%);
   color: var(--brand-key-muted-ink);
   opacity: 1;
-}
-
-.functional-accent-button:active:not(:disabled),
-.generation-actions .generate-button.functional-accent-button:active:not(:disabled) {
-  background: var(--functional-action-active-bg);
-  border-color: var(--functional-action-active-border);
-  box-shadow: var(--functional-action-active-shadow);
-  color: var(--functional-action-ink);
-  transform: translateY(1px) scale(0.985);
-}
-
-.functional-accent-button:disabled,
-.generation-actions .generate-button.functional-accent-button:disabled {
-  background: var(--brand-key-disabled-bg);
-  border-color: var(--brand-key-disabled-border);
-  box-shadow: none;
-  color: var(--brand-key-muted-ink);
-  opacity: 1;
-}
-
-.generation-actions.is-busy .generate-button.functional-accent-button:is(:disabled, [aria-disabled="true"]) {
-  background: var(--functional-action-bg);
-  border-color: var(--functional-action-border);
-  box-shadow: var(--functional-action-busy-shadow);
-  color: var(--functional-action-ink);
-  cursor: progress;
-  transform: none;
 }
 
 .feature-mode-option.selected:active:not(:disabled),
@@ -632,11 +503,8 @@ progress {
     .style-choice-option,
     .room-type-option,
     .quiet-button,
-    .secondary-button,
     .result-download-button,
     .generate-button,
-    .primary-button,
-    .danger-button,
     .connection-action-button,
     .panorama-viewer-action,
     .connection-button,
@@ -651,11 +519,8 @@ progress {
     .style-choice-option,
     .room-type-option,
     .quiet-button,
-    .secondary-button,
     .result-download-button,
     .generate-button,
-    .primary-button,
-    .danger-button,
     .connection-action-button,
     .panorama-viewer-action,
     .connection-button

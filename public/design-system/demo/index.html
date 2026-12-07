@@ -1,0 +1,76 @@
+<!--
+[INPUT]: 依赖 Canvas Lab 设计系统独立入口和本页账单导出示例
+[OUTPUT]: 展示颜色、字体、按钮、搜索下拉和参数布局在另一类项目中的组合
+[POS]: design-system/demo 的独立 HTML 宿主，可用任意静态服务器运行
+[PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+-->
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>账单导出</title>
+  <link rel="stylesheet" href="../index.css">
+  <link rel="stylesheet" href="./demo.css">
+  <script type="module" src="./demo.js"></script>
+</head>
+<body class="ds-typography">
+  <main class="billing-page">
+    <h1 class="ds-type-title">账单导出</h1>
+    <form id="billing-export" class="billing-form" aria-label="账单导出设置">
+      <section class="panel-section" aria-labelledby="billing-source">
+        <div class="section-heading">
+          <h2 class="ds-type-section" id="billing-source">数据范围</h2>
+        </div>
+        <label class="billing-account">
+          <span class="ds-type-label">账簿</span>
+          <select name="ledger" data-choice-select data-searchable="true" data-placeholder="请选择账簿" aria-label="账簿" required>
+            <option value="" selected>请选择账簿</option>
+            <option value="operations">运营账簿</option>
+            <option value="projects">项目账簿</option>
+            <option value="purchases">采购账簿</option>
+            <option value="services">服务账簿</option>
+          </select>
+        </label>
+      </section>
+      <section class="panel-section output-parameters" aria-labelledby="billing-settings">
+        <div class="section-heading">
+          <h2 class="ds-type-section" id="billing-settings">导出参数</h2>
+        </div>
+        <div class="output-parameter-fields">
+          <label class="field" data-output-parameter="period">
+            <span>账期</span>
+            <select name="period" data-choice-select>
+              <option value="current">本月</option>
+              <option value="previous">上个月</option>
+            </select>
+          </label>
+          <label class="field" data-output-parameter="sort">
+            <span>日期排序</span>
+            <select name="sort" data-choice-select>
+              <option value="desc">最新在前</option>
+              <option value="asc">最早在前</option>
+            </select>
+          </label>
+          <label class="field" data-output-parameter="format">
+            <span>文件格式</span>
+            <select name="format" data-choice-select>
+              <option value="csv">CSV</option>
+              <option value="json">JSON</option>
+            </select>
+          </label>
+        </div>
+      </section>
+      <div class="billing-actions">
+        <p id="billing-block-reason" class="billing-action-note ds-type-caption" role="status">选择账簿后可生成摘要</p>
+        <button class="secondary-button" type="reset">重置</button>
+        <button class="primary-button functional-accent-button" type="submit" aria-describedby="billing-block-reason" disabled>生成摘要</button>
+      </div>
+    </form>
+    <section class="billing-result" aria-labelledby="billing-result-title">
+      <h2 class="ds-type-section" id="billing-result-title">导出摘要</h2>
+      <output id="billing-summary" class="ds-type-body" form="billing-export" aria-live="polite">等待生成</output>
+    </section>
+  </main>
+</body>
+</html>

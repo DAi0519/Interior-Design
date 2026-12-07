@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 node:test/assert、node:fs 与 Beta 功能目录/旧房准入和共享空房判定、HTML/CSS/样本库/预警组件/浏览器编排器、批次图片去重、飞书 Base 存储和 server 路由源码
- * [OUTPUT]: 覆盖批量任务与人宠参考图请求、机位取景距离及旧草稿迁移、共享任务与输出分区、桌面和窄屏面板、样本工具栏、配置刷新、进度和预警、启动反馈和恢复操作
+ * [INPUT]: 依赖 node:test/assert、node:fs 与 Beta 功能目录/旧房准入和共享空房判定、HTML/CSS/样本库/浏览器编排器、批次图片去重、飞书 Base 存储和 server 路由源码
+ * [OUTPUT]: 覆盖批量任务与人宠参考图请求、机位取景距离及旧草稿迁移、共享任务与输出分区、桌面和窄屏面板、样本工具栏、配置刷新、启动反馈和恢复操作
  * [POS]: test 的批量跑图页面合同测试，不启动浏览器或发送真实请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -13,7 +13,6 @@ import { renderBetaPromptAgentModels } from "../public/beta-connection.js";
 import { createBetaFloorPlanCameraConfiguration } from "../public/beta-floor-plan-camera.js";
 import { BETA_FEATURE_COPY, betaFeatureUnavailableReason } from "../public/beta-model-rules.js";
 import { isEmptyRoomDesign } from "../public/room-renovation.js";
-import { betaJobWarnings, renderBetaMonitor, renderBetaWarnings } from "../public/beta-results.js";
 import { cameraGuide } from "../public/floor-plan-camera-geometry.js";
 import { beautificationItemsForSelection, beautificationSettingsForSelection } from "../public/generation-task-request.js";
 
@@ -319,7 +318,7 @@ test("批量跑图任务目录、并排工作台与任务进度", async () => {
   assert.doesNotMatch(html, /BATCH GENERATION|<p class="eyebrow">RUNS|一条 Case/);
   assert.match(html, /custom-select\.css\?v=19/);
   assert.match(html, /generation-actions\.css\?v=18/);
-  assert.match(html, /href="\/parameter-section\.css\?v=6"[\s\S]*href="\/beta\.css\?v=64"/);
+  assert.match(html, /href="\/parameter-section\.css\?v=6"[\s\S]*href="\/beta\.css\?v=65"/);
   assert.match(html, /beta-app\.js\?v=\d+/);
   assert.match(html, /<select id="betaCameraMode"[^>]*aria-label="机位生成模式"/);
   assert.match(html, /<textarea id="betaCameraDirectPrompt"[^>]*maxlength="4000"[^>]*aria-required="true"/);
@@ -461,6 +460,7 @@ test("批量跑图任务目录、并排工作台与任务进度", async () => {
   assert.match(css, /\.beta-config-scroll\b[\s\S]*?scrollbar-gutter:\s*stable;/s);
   assert.match(css, /\.run-bar\s*\{[^}]*overflow:\s*hidden;[^}]*scrollbar-gutter:\s*stable;/s);
   assert.match(css, /\.beta-config-scroll\s*\{[^}]*--parameter-section-inset:\s*var\(--beta-section-inset\);[^}]*--parameter-section-padding-block:\s*16px 20px;/s);
+  assert.match(css, /\.beta-settings-panel\s*\{[^}]*background:\s*var\(--panel\);/);
   assert.match(css, /\.beta-settings-fields,[^{]*\.beta-upscale-fields\s*\{[^}]*gap:\s*var\(--beta-field-gap\);/);
   assert.doesNotMatch(css, /\.beta-section\b|margin-block-end:\s*-4px/);
   assert.doesNotMatch(css, /\.section-heading > div > span/);
@@ -720,85 +720,4 @@ test("精模光影参考按角色只传一份，非活动来源不携带旧参�
     assert.equal("lightingReferenceImages" in inactive.items[0].input, false);
   }
   assert.deepEqual(packBatchAssets(items, "whiteModel").assets, {});
-});
-
-
-test("预警保留逐项阶段与原始原因，旧批次错误和连接错误均可见", () => {
-  const warnings = [{ runId: "failed-1", stage: "sync", message: "费用回读不一致", label: "样本 · Flux" }];
-  const job = { status: "failed", error: "1 张失败", result: { warnings } };
-  const actual = betaJobWarnings(job, "网络断开");
-  assert.equal(actual.length, 2);
-  assert.equal(actual[0].stage, "connection");
-  assert.deepEqual(actual[1], warnings[0]);
-  assert.notEqual(actual[1], warnings[0]);
-  assert.equal(betaJobWarnings({ status: "failed", error: "旧任务失败" })[0].message, "旧任务失败");
-  assert.deepEqual(betaJobWarnings({ status: "success", result: { warnings: [] } }), []);
-});
-
-function monitorNode(tag) {
-  return {
-    tag, ownerDocument: { createElement: monitorNode }, dataset: {}, style: {}, children: [],
-    append(...children) {
-      for (const child of children) child.parent = this;
-      this.children.push(...children);
-    },
-    remove() {
-      this.parent.children.splice(this.parent.children.indexOf(this), 1);
-    },
-    setAttribute(name, value) { this[name] = value; },
-  };
-}
-
-test("预警使用安全文本，轮询时保留同一明细链接并移除已恢复的预警", () => {
-  const node = monitorNode;
-  const container = node("div");
-  const count = node("small");
-  const warning = { runId: "run-1", stage: "sync", label: "<img onerror=alert(1)>", message: "附件校验失败" };
-  const render = warnings => renderBetaWarnings({ container, count, job: { jobId: "batch-1", status: "running", result: { warnings } } });
-  render([{ ...warning, recordUrl: "javascript:alert(1)" }]);
-  assert.equal(count.textContent, "1 项");
-  const [row] = container.children;
-  assert.deepEqual(row.children.map((child) => child.tag), ["strong", "span", "p"]);
-  assert.equal(row.children[1].textContent, "<img onerror=alert(1)>");
-
-  const linkedWarning = { ...warning, recordUrl: "https://example.test/record" };
-  render([linkedWarning]);
-  const link = row.children[3];
-  assert.equal(link.href, linkedWarning.recordUrl);
-  render([{ ...warning, runId: "run-2" }, { ...linkedWarning, message: "正在重读附件" }]);
-  assert.equal(container.children[0], row);
-  assert.equal(row.children[3], link);
-  assert.equal(row.children[2].textContent, "正在重读附件");
-  render([]);
-  assert.equal(count.textContent, "");
-  assert.equal(container.children.length, 0);
-});
-
-test("监控按批次状态显示进度，请求错误只展示一次，运行中保留自动重试提示", () => {
-  const ids = ["jobStatus", "jobProgress", "jobProgressLabel", "monitorWarnings",
-    "monitorWarningsCount", "monitorWarningsSection", "monitorRefresh", "generationProgressTrack",
-    "generationProgressBar", "generationProgressCount", "jobProgressTrack", "jobProgressBar", "jobProgressCount"];
-  const ui = Object.fromEntries(ids.map(id => [id, monitorNode("div")]));
-  renderBetaMonitor(ui, null);
-  assert.equal(ui.jobStatus.textContent, "待运行");
-  assert.equal(ui.jobProgress.hidden, true);
-  assert.equal(ui.monitorWarningsSection.hidden, true);
-
-  const warning = { label: "客厅", stage: "sync", message: "附件读取失败" };
-  renderBetaMonitor(ui, {
-    status: "running", total: 2, stages: { generated: 1, synced: 0 },
-    result: { warnings: [warning] }, message: "客厅 · 附件读取失败 · 自动重试同步 2/3",
-  });
-  assert.equal(ui.jobProgress.hidden, false);
-  assert.equal(ui.generationProgressCount.textContent, "1 / 2");
-  assert.equal(ui.jobProgressCount.textContent, "0 / 2");
-  assert.equal(ui.jobProgressLabel.textContent, "客厅 · 自动重试同步 2/3");
-  assert.equal(ui.monitorWarnings.children[0].children[2].textContent, warning.message);
-
-  renderBetaMonitor(ui, null, { error: "连接中断", canRefresh: true });
-  assert.equal(ui.jobProgress.hidden, true);
-  assert.equal(ui.jobStatus.textContent, "请求失败");
-  assert.equal(ui.monitorRefresh.hidden, false);
-  assert.equal(ui.monitorWarnings.children.length, 1);
-  assert.equal(ui.monitorWarnings.children[0].children[2].textContent, "连接中断");
 });

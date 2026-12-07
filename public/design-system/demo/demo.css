@@ -1,0 +1,70 @@
+/**
+ * [INPUT]: 依赖主样式入口的颜色变量与共享组件类名
+ * [OUTPUT]: 提供独立账单导出示例的页面布局
+ * [POS]: design-system/demo 的宿主样式，共享控件视觉由设计系统提供
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.billing-page {
+  display: grid;
+  gap: 20px;
+  max-inline-size: 42rem;
+  margin-inline: auto;
+  padding: clamp(20px, 8vw, 80px) 16px 24px;
+}
+
+.billing-page :is(h1, h2) {
+  margin: 0;
+}
+
+.billing-form {
+  --parameter-section-inset: 20px;
+  display: grid;
+  min-inline-size: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.billing-account {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.billing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 16px 20px;
+}
+
+.billing-action-note {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--danger);
+}
+
+.billing-result {
+  display: grid;
+  gap: 8px;
+  padding-inline: 20px;
+}
+
+.billing-result output {
+  color: var(--small-ink);
+  overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse) {
+  .billing-actions > button {
+    min-block-size: 44px;
+  }
+}
