@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Node fs/crypto/zlib、固定 GitHub 正式 Release ZIP 与官方 SHA-256、当前项目路径及可注入 fetch
- * [OUTPUT]: 提供受信发布包校验与 Node 内置解压、源码新目录安装和 Release 原地事务更新
+ * [OUTPUT]: 提供安装与发布冒烟共用的运行包解压校验、源码新目录安装和 Release 原地事务更新
  * [POS]: src 的应用安装边界，由 app-update-api 绑定最新回执并检查任务；保护 Git 工作区，原地仅替换发布运行根项、保留配置/数据，失败回滚且不自动重启
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -244,6 +244,18 @@ async function validateExtractedRoot(projectRoot, version) {
   }
 }
 
+export async function unpackAppReleaseArchive(bytes, version, targetDir, onProgress) {
+  const entries = readZipEntries(bytes, version);
+  onProgress?.({ stage: "extracting", percent: 0 });
+  await extractZip(entries, targetDir);
+  onProgress?.({ stage: "extracting", percent: 100 });
+  const projectRoot = join(targetDir, `canvas-lab-v${version}`);
+  onProgress?.({ stage: "validating", percent: 0 });
+  await validateExtractedRoot(projectRoot, version);
+  onProgress?.({ stage: "validating", percent: 100 });
+  return projectRoot;
+}
+
 async function rejectExistingDirectory(targetDir) {
   try { await lstat(targetDir); }
   catch (error) { if (error.code === "ENOENT") return; throw error; }
@@ -348,16 +360,10 @@ export function createAppInstaller({ installBaseDir = null, currentRootDir = pro
       onProgress?.({ stage: "verifying", percent: 0 });
       await downloadFile(release.checksumUrl, checksumPath, { fetchImpl, maxBytes: MAX_CHECKSUM_BYTES });
       const sha256 = await verifyChecksum(zipPath, checksumPath, release.archiveName);
-      const entries = readZipEntries(await readFile(zipPath), release.version);
       onProgress?.({ stage: "verifying", percent: 100, sha256 });
-      onProgress?.({ stage: "extracting", percent: 0 });
-      const extractDir = join(stagingDir, "extracted");
-      await extractZip(entries, extractDir);
-      onProgress?.({ stage: "extracting", percent: 100 });
-      const projectRoot = join(extractDir, `canvas-lab-v${release.version}`);
-      onProgress?.({ stage: "validating", percent: 0 });
-      await validateExtractedRoot(projectRoot, release.version);
-      onProgress?.({ stage: "validating", percent: 100 });
+      const projectRoot = await unpackAppReleaseArchive(
+        await readFile(zipPath), release.version, join(stagingDir, "extracted"), onProgress,
+      );
       await beforeApply();
       await requireInstallMode(runtimeRoot, installMode);
       onProgress?.({ stage: "installing", percent: 0 });

@@ -1,11 +1,11 @@
 /*
  * [INPUT]: 依赖空房画板的画笔浮层、粗细输入与当前色/示意尺寸变量，以及共享画布工具条令牌。
- * [OUTPUT]: 提供五色色板、粗细滑杆、笔迹示意、画笔色点和避让色板的绘制状态。
+ * [OUTPUT]: 提供共用五色色板、画笔粗细预览、画线和画笔色点及提示避让。
  * [POS]: public 空房标注画板的画笔样式，与 empty-room-annotation.css 及控制器配套。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-.empty-room-annotation-footer:has([data-annotation-tool="freehand"][aria-pressed="true"]) > [data-annotation-hint]:not(:empty) {
+.empty-room-annotation-footer:has(:is([data-annotation-tool="freehand"], [data-annotation-tool="line"])[aria-pressed="true"]) > [data-annotation-hint]:not(:empty) {
   position: absolute;
   z-index: 1;
   inset-block-end: calc(100% + var(--canvas-toolbar-above));
@@ -93,20 +93,57 @@
   white-space: nowrap;
 }
 
-.empty-room-annotation-brush-width input[type="range"] {
+.empty-room-annotation-palette [data-annotation-brush-width] {
+  --annotation-brush-width-track: var(--line-strong, #c8c8ce);
+  --annotation-brush-width-thumb: var(--annotation-quiet);
+  --annotation-brush-track-size: 3px;
+  --annotation-brush-thumb-size: 14px;
+  appearance: none;
   inline-size: 100%;
   min-inline-size: 0;
   block-size: var(--canvas-toolbar-hit);
   margin: 0;
-  accent-color: var(--annotation-ink);
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
   cursor: ew-resize;
   touch-action: none;
 }
 
-.empty-room-annotation-brush-width input[type="range"]:focus-visible {
-  outline: 2px solid var(--annotation-focus);
-  outline-offset: -2px;
-  border-radius: var(--canvas-toolbar-key-radius);
+.empty-room-annotation-palette [data-annotation-brush-width]:focus-visible {
+  --annotation-brush-width-thumb: radial-gradient(circle, #fff 2px, var(--annotation-ink) 2.5px);
+}
+
+[data-annotation-brush-width]::-webkit-slider-runnable-track {
+  block-size: var(--annotation-brush-track-size);
+  border-radius: 999px;
+  background: var(--annotation-brush-width-track);
+}
+
+[data-annotation-brush-width]::-moz-range-track {
+  block-size: var(--annotation-brush-track-size);
+  border-radius: 999px;
+  background: var(--annotation-brush-width-track);
+}
+
+[data-annotation-brush-width]::-webkit-slider-thumb {
+  appearance: none;
+  inline-size: var(--annotation-brush-thumb-size);
+  block-size: var(--annotation-brush-thumb-size);
+  margin-block-start: calc((var(--annotation-brush-track-size) - var(--annotation-brush-thumb-size)) / 2);
+  border: 0;
+  border-radius: 50%;
+  background: var(--annotation-brush-width-thumb);
+}
+
+[data-annotation-brush-width]::-moz-range-thumb {
+  inline-size: var(--annotation-brush-thumb-size);
+  block-size: var(--annotation-brush-thumb-size);
+  border: 0;
+  border-radius: 50%;
+  background: var(--annotation-brush-width-thumb);
 }
 
 .empty-room-annotation-brush-width-preview {
@@ -133,7 +170,13 @@
     forced-color-adjust: none;
   }
 
-  .empty-room-annotation-brush-width input[type="range"]:focus-visible {
-    outline-color: Highlight;
+  .empty-room-annotation-palette [data-annotation-brush-width] {
+    --annotation-brush-width-track: GrayText;
+    --annotation-brush-width-thumb: ButtonText;
+    forced-color-adjust: none;
+  }
+
+  .empty-room-annotation-palette [data-annotation-brush-width]:focus-visible {
+    --annotation-brush-width-thumb: radial-gradient(circle, HighlightText 2px, Highlight 2.5px);
   }
 }

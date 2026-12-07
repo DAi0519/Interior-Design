@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Node.js 24+、package-lock.json、npm、lark-cli、server.mjs 与可选 .env.local
- * [OUTPUT]: 对外提供版本/端口/依赖与 npm 命令解析，完成依赖安装、飞书初始化、服务启动与浏览器打开
+ * [OUTPUT]: 对外提供版本/端口/依赖与 npm 命令解析，安装运行依赖、初始化飞书、启动服务并打开浏览器
  * [POS]: 项目根目录的一键启动编排器，被 macOS 与 Windows 双击入口共同调用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -185,7 +185,7 @@ async function ensureDependencies([npm, ...npmArgs]) {
   }
 
   process.stdout.write("→ 首次运行或依赖已更新，正在执行 npm ci...\n");
-  await runCommand(npm, [...npmArgs, "ci", "--no-audit", "--no-fund"]);
+  await runCommand(npm, [...npmArgs, "ci", "--omit=dev", "--no-audit", "--no-fund"]);
   await writeFile(markerPath, `${currentDigest}\n`, "utf8");
   process.stdout.write("✓ 运行依赖安装完成\n");
 }

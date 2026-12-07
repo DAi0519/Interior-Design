@@ -1,6 +1,6 @@
 <!--
-  [INPUT]: 依赖 benchmark.css/benchmark-responsive.css、parameter-section.css 出图参数、三工作台共享侧栏 product-navigation.css/js/raycast-accent.css、app-update.css/js 被动更新检查、dataset/experiment/run/review/custom-select 增量视觉层、benchmark-app.js 与服务端 /api/benchmark 系列接口
-  [OUTPUT]: 提供评测满视口工作区、内容宽度驱动的流程与表单排布、可键盘滚动的表格容器；对外提供侧栏底部版本号及更新下载弹层、纯文字 Canvas Lab 品牌、共享侧栏返回生图测试和批量跑图的横排入口、中性焦点反馈、横向五步流程、左侧紧凑样本管理与右侧样本列表、可分次累加且缩略图稳定的人工已有分类/AI 分类双路径样本治理、因子与计数同组且固定出图项使用共享出图参数的八类单变量实验、停止/继续出图与失败重试、seven_evaluate_v3.1 单次调用/断点继续 AI 评分、分析与飞书跳转
+  [INPUT]: 依赖 benchmark.css/benchmark-responsive.css、parameter-section.css 出图参数、三工作台共享侧栏 product-navigation.css/js/raycast-accent.css、app-update.css/js 运行来源和被动更新检查、dataset/experiment/run/review/custom-select 增量视觉层、benchmark-app.js 与服务端 /api/benchmark 系列接口
+  [OUTPUT]: 提供评测满视口工作区、内容宽度驱动的流程与表单排布、可键盘滚动的表格容器；对外提供侧栏底部版本号、运行来源及更新下载弹层、纯文字 Canvas Lab 品牌、共享侧栏返回生图测试和批量跑图的横排入口、中性焦点反馈、横向五步流程、左侧紧凑样本管理与右侧样本列表、可分次累加且缩略图稳定的人工已有分类/AI 分类双路径样本治理、因子与计数同组且固定出图项使用共享出图参数的八类单变量实验、停止/继续出图与失败重试、seven_evaluate_v3.1 单次调用/断点继续 AI 评分、分析与飞书跳转
   [POS]: public 的独立 Benchmark 页面，与日常 Canvas Lab 生图页路由隔离但共享工作台语义与视觉规范
   [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="./benchmark-review.css?v=5" />
     <link rel="stylesheet" href="./benchmark-responsive.css?v=5" />
     <link rel="stylesheet" href="./product-navigation.css?v=32" />
-    <link rel="stylesheet" href="./app-update.css?v=4" />
+    <link rel="stylesheet" href="./app-update.css?v=5" />
     <link rel="stylesheet" href="./raycast-accent.css?v=45" />
     <script src="/product-navigation.js?v=14"></script>
   </head>
@@ -41,6 +41,7 @@
           <span id="connectionStatus" class="status-pill product-status" aria-live="polite">读取中</span>
           <button class="app-update-trigger sidebar-version" data-app-update type="button" aria-label="检查 Canvas Lab 更新">
             <span class="sidebar-version-label" data-app-update-label>检查更新</span>
+            <span data-app-build-channel hidden></span>
           </button>
         </footer>
       </aside>
@@ -299,7 +300,7 @@
       </div>
       </main>
     </div>
-    <script type="module" src="./app-update.js?v=5"></script>
+    <script type="module" src="./app-update.js?v=6"></script>
     <script type="module" src="./custom-select.js?v=13"></script>
     <script type="module" src="./benchmark-app.js?v=36"></script>
     <dialog id="productSidebarDialog" class="product-sidebar-dialog" aria-label="工作台导航"></dialog>

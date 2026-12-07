@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖http-response的统一响应写入；依赖floor-plan-camera-service的机位墙线分析、裁剪送模预览、渲染与任务张数计算；依赖house-plan-service的布局张数计算与beta-house-plan的主服务适配；依赖floor-plan-api的独立识图/任务、floor-plan-retired-route的旧入口拦截、ai-render-studio-api的生成/同步、scene-cast-api的模特任务与http-security的同源嵌入策略，以及独立精模光影基础目录、光影库同源预览/精模Flux双图与R5_4全景专用客户端、GPT打光Prompt/强制刷新与Flux/Qwen/Sunburst遮罩服务、ComfyUI/OneAPI目录、HTTP/静态文件、更新/安装、本机设置、飞书Schema及日常/Beta/Benchmark工作流
- * [OUTPUT]: 提供飞书分析图模板和家具场景模板及同源封面、工作台任务恢复和逐图飞书归档、二次编辑标注识别、历史精模成片原图只读恢复、家具宣传图与同源 Three.js 模块、户型平面布局及平面图机位和送模预览。组合主工作台、AI 渲染台、人物宠物、支持家具宣传图的 Beta、评测、更新、连接、额度与下载接口。
+ * [INPUT]: 依赖http-response的统一响应写入；依赖floor-plan-camera-service的机位墙线分析、裁剪送模预览、渲染与任务张数计算；依赖house-plan-service的布局张数计算与beta-house-plan的主服务适配；依赖floor-plan-api的独立识图/任务、floor-plan-retired-route的旧入口拦截、ai-render-studio-api的生成/同步、scene-cast-api的模特任务与http-security的同源嵌入策略，以及独立精模光影基础目录、光影库同源预览/精模Flux双图与R5_4全景专用客户端、GPT打光Prompt/强制刷新与Flux/Qwen/Sunburst遮罩服务、ComfyUI/OneAPI目录、HTTP/静态文件、运行身份、更新/安装、本机设置、飞书Schema及日常/Beta/Benchmark工作流
+ * [OUTPUT]: 提供飞书分析图模板和家具场景模板及同源封面、工作台任务恢复和逐图飞书归档、二次编辑标注识别、历史精模成片原图只读恢复、家具宣传图与同源 Three.js 模块、户型平面布局及平面图机位和送模预览。组合主工作台、AI 渲染台、人物宠物、支持家具宣传图的 Beta、评测、运行版本来源、更新、连接、额度与下载接口。
  * [POS]: 项目根 HTTP 组合入口，隔离浏览器、本机凭据、OneAPI、ComfyUI 超分与生图、新旧飞书 Base 及三套工作台边界；为主工作台机位配置注入共享风格目录和 Qwen 生图
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import packageInfo from "./package.json" with { type: "json" };
+import { readAppBuild } from "./src/app-build.mjs";
 import { createAppUpdateService } from "./src/app-update.mjs";
 import { createAppInstaller } from "./src/app-installer.mjs";
 import { createAppUpdateApiHandler } from "./src/app-update-api.mjs";
@@ -88,10 +89,11 @@ const HOST = "127.0.0.1";
 const PORT = Number.parseInt(process.env.PORT || "4173", 10);
 const appUpdates = createAppUpdateService({ currentVersion: packageInfo.version });
 const ROOT_DIR = fileURLToPath(new URL(".", import.meta.url));
+const appBuild = await readAppBuild(ROOT_DIR, packageInfo.version);
 const appInstaller = createAppInstaller({ installBaseDir: process.env.INSTALL_BASE_DIR || null, currentRootDir: ROOT_DIR });
 let activeApiMutations = 0;
 const handleAppUpdateApi = createAppUpdateApiHandler({
-  appUpdates, appInstaller, readJson, sendJson,
+  appBuild, appUpdates, appInstaller, readJson, sendJson,
   hasActiveJobs: () => activeApiMutations > 0 || generationJobs.hasActiveJobs()
     || syncJobs.hasActiveJobs() || benchmarkJobs.hasActiveJobs() || betaRunner.hasActiveJobs()
     || handleAiRenderStudioApi.hasActiveJobs() || handleHousePlanApi.hasActiveJobs()

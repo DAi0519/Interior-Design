@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖归一化标注坐标和 Canvas2D 绘制上下文。
- * [OUTPUT]: 提供共享标注上限、色板、逐笔宽度、文字样式、几何绘制和命中判断。
- * [POS]: public 空房画板的几何呈现层，服务端复用标注颜色与限制。
+ * [OUTPUT]: 提供标注绘制、画笔关键转折采样和曲线描边、命中、限界整体位移及操作锚点。
+ * [POS]: public 空房画板的几何呈现层，服务端复用画笔曲线、标注颜色与限制。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
@@ -9,10 +9,11 @@ export const EMPTY_ROOM_ANNOTATION_LIMITS = Object.freeze({
   maxAnnotations: 12, maxPoints: 64, maxStrokesPerColor: 12, maxBrushPoints: 32, maxNameLength: 80, maxLabelLength: 300,
 });
 export const EMPTY_ROOM_ANNOTATION_COLOR = "#f37021";
+// 旧笔触未记录宽度时沿用原来的 4.5%。
 export const EMPTY_ROOM_BRUSH_WIDTH = Object.freeze({ min: .01, max: .09, step: .005, default: .045 });
 export const EMPTY_ROOM_ANNOTATION_STYLE = Object.freeze({
   fillOpacity: .22, brushOpacity: .35, groupedBrushOpacity: .65, strokeToShortSide: .006, brushToShortSide: EMPTY_ROOM_BRUSH_WIDTH.default,
-  textBackground: "#fff4b8", textForeground: "#202024", textSizeToShortSide: .032,
+  textBackground: "#ffffff", textForeground: "#202024", textSizeToShortSide: .032,
 });
 export const EMPTY_ROOM_BRUSH_COLORS = Object.freeze([
   { id: "orange", label: "橙色", hex: "#ff7a18" },
@@ -36,9 +37,100 @@ export function annotationCoordinate(value) {
   return Math.round(clamp(value, 0, 1) * 10000) / 10000;
 }
 
+function annotationBounds(mark) {
+  const points = mark.points ?? mark.strokes.flat();
+  const xs = points.map(point => point.x);
+  const ys = points.map(point => point.y);
+  return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+}
+
+export function annotationActionAnchor(mark) {
+  const { right, top } = annotationBounds(mark);
+  if (mark.kind === "rectangle") return { x: right, y: top };
+  if (mark.kind === "line" || mark.kind === "arrow") {
+    const [first, last] = mark.points;
+    return first.x > last.x || first.x === last.x && first.y < last.y ? first : last;
+  }
+  const points = mark.points ?? mark.strokes.flat();
+  const distance = point => (point.x - right) ** 2 + (point.y - top) ** 2;
+  return points.reduce((nearest, point) => distance(point) < distance(nearest) ? point : nearest);
+}
+
+export function annotationTextAnchor(mark) {
+  if (mark.kind === "text") return mark.points[0];
+  const { left, right, top, bottom } = annotationBounds(mark);
+  const center = { x: (left + right) / 2, y: (top + bottom) / 2 };
+  if (mark.kind !== "polygon") return center;
+
+  // --- 凹多边形的外框中心可能落到区域外，沿中线寻找内部跨度 ---
+  const crossings = mark.points.flatMap((from, index) => {
+    const to = mark.points[(index + 1) % mark.points.length];
+    if ((from.y > center.y) === (to.y > center.y)) return [];
+    return [from.x + (to.x - from.x) * (center.y - from.y) / (to.y - from.y)];
+  }).sort((a, b) => a - b);
+  let widest = 0;
+  let x = center.x;
+  for (let index = 0; index + 1 < crossings.length; index += 2) {
+    const [start, end] = [crossings[index], crossings[index + 1]];
+    if (center.x >= start && center.x <= end) return center;
+    if (end - start > widest) { widest = end - start; x = (start + end) / 2; }
+  }
+  return { x, y: center.y };
+}
+
+export function moveAnnotation(mark, offsetX, offsetY) {
+  const { left, right, top, bottom } = annotationBounds(mark);
+  const dx = clamp(offsetX, -left, 1 - right);
+  const dy = clamp(offsetY, -top, 1 - bottom);
+  if (!dx && !dy) return mark;
+  const movePoints = points => points.map(point => ({
+    x: annotationCoordinate(point.x + dx), y: annotationCoordinate(point.y + dy),
+  }));
+  return mark.strokes ? { ...mark, strokes: mark.strokes.map(movePoints) }
+    : { ...mark, points: movePoints(mark.points) };
+}
+
 export function samplePoints(points, limit) {
   if (points.length <= limit) return points;
   return Array.from({ length: limit }, (_, index) => points[Math.round(index * (points.length - 1) / (limit - 1))]);
+}
+
+export function sampleBrushPoints(points, limit, width = 1, height = 1) {
+  if (points.length <= limit) return points;
+  const last = points.length - 1;
+  const kept = [0, last];
+  const spans = [];
+
+  function consider(first, end) {
+    const start = points[first];
+    const dx = (points[end].x - start.x) * width;
+    const dy = (points[end].y - start.y) * height;
+    const lengthSquared = dx ** 2 + dy ** 2;
+    let error = 0;
+    let split = first;
+    for (let index = first + 1; index < end; index += 1) {
+      const x = (points[index].x - start.x) * width;
+      const y = (points[index].y - start.y) * height;
+      const t = lengthSquared ? clamp((x * dx + y * dy) / lengthSquared, 0, 1) : 0;
+      const distance = (x - dx * t) ** 2 + (y - dy * t) ** 2;
+      if (distance > error) { error = distance; split = index; }
+    }
+    if (error > 1e-12) spans.push({ first, end, error, split });
+  }
+
+  // --- 优先保留离当前线段最远的转折，避免按事件序号跳采 ---
+  consider(0, last);
+  while (kept.length < limit && spans.length) {
+    let best = 0;
+    for (let index = 1; index < spans.length; index += 1) {
+      if (spans[index].error > spans[best].error) best = index;
+    }
+    const [{ first, end, split }] = spans.splice(best, 1);
+    kept.push(split);
+    consider(first, split);
+    consider(split, end);
+  }
+  return kept.sort((a, b) => a - b).map(index => points[index]);
 }
 
 export function polygonHasArea(points) {
@@ -78,21 +170,56 @@ function brushLayer(canvas) {
   return layer;
 }
 
-function appendStroke(context, points, width, height) {
-  const [first, ...rest] = points;
-  context.moveTo(first.x * width, first.y * height);
-  for (const { x, y } of rest) context.lineTo(x * width, y * height);
-  if (!rest.length) context.lineTo(first.x * width + .01, first.y * height);
+export function traceBrushStroke(path, points, width, height) {
+  const [first] = points;
+  path.moveTo(first.x * width, first.y * height);
+  if (points.length === 1) {
+    path.lineTo(first.x * width + .01, first.y * height);
+    return;
+  }
+  const rounding = Math.min(width, height) * .008;
+  const trim = (dx, dy) => Math.min(.5, rounding / (Math.hypot(dx, dy) || 1));
+  for (let index = 1; index < points.length - 1; index += 1) {
+    const point = points[index];
+    const x = point.x * width;
+    const y = point.y * height;
+    const before = points[index - 1];
+    const after = points[index + 1];
+    const inX = (before.x - point.x) * width;
+    const inY = (before.y - point.y) * height;
+    const outX = (after.x - point.x) * width;
+    const outY = (after.y - point.y) * height;
+    const incoming = trim(inX, inY);
+    const outgoing = trim(outX, outY);
+    path.lineTo(x + inX * incoming, y + inY * incoming);
+    path.quadraticCurveTo(x, y, x + outX * outgoing, y + outY * outgoing);
+  }
+  const last = points.at(-1);
+  path.lineTo(last.x * width, last.y * height);
 }
 
-function drawBrush(context, mark, width, height, color) {
+function drawBrush(context, mark, width, height, color, selected) {
   const strokes = mark.strokes ?? [mark.points];
   const widths = mark.strokeWidths;
   const variedWidths = widths?.some(ratio => ratio !== widths[0]);
   const layer = variedWidths ? brushLayer(context.canvas) : null;
   const ink = layer ? layer.getContext("2d") : context;
-  const opacity = mark.color ? EMPTY_ROOM_ANNOTATION_STYLE.groupedBrushOpacity : EMPTY_ROOM_ANNOTATION_STYLE.brushOpacity;
+  const opacity = selected ? .96 : mark.color ? EMPTY_ROOM_ANNOTATION_STYLE.groupedBrushOpacity : EMPTY_ROOM_ANNOTATION_STYLE.brushOpacity;
   const shortSide = Math.min(width, height);
+  if (selected) {
+    context.save();
+    context.lineCap = context.lineJoin = "round";
+    context.strokeStyle = "#fff";
+    context.shadowColor = "rgb(28 28 32 / 60%)";
+    context.shadowBlur = 3;
+    strokes.forEach((points, index) => {
+      context.beginPath();
+      traceBrushStroke(context, points, width, height);
+      context.lineWidth = emptyRoomBrushPixelWidth(shortSide, widths?.[index]) + 4;
+      context.stroke();
+    });
+    context.restore();
+  }
   ink.save();
   if (layer) {
     ink.resetTransform();
@@ -107,12 +234,12 @@ function drawBrush(context, mark, width, height, color) {
   if (layer) {
     strokes.forEach((points, index) => {
       ink.beginPath();
-      appendStroke(ink, points, width, height);
+      traceBrushStroke(ink, points, width, height);
       ink.lineWidth = emptyRoomBrushPixelWidth(shortSide, widths[index]);
       ink.stroke();
     });
   } else {
-    strokes.forEach(points => appendStroke(ink, points, width, height));
+    strokes.forEach(points => traceBrushStroke(ink, points, width, height));
     ink.lineWidth = emptyRoomBrushPixelWidth(shortSide, widths?.[0]);
     ink.stroke();
   }
@@ -125,9 +252,9 @@ function drawBrush(context, mark, width, height, color) {
   }
 }
 
-export function drawMark(context, mark, width, height, { draft = false, hover, color }) {
+export function drawMark(context, mark, width, height, { draft = false, hover, color, selected = false }) {
   if (mark.kind === "text") return;
-  if (mark.kind === "freehand") return drawBrush(context, mark, width, height, color);
+  if (mark.kind === "freehand") return drawBrush(context, mark, width, height, color, selected);
   const points = mark.points.map(({ x, y }) => ({ x: x * width, y: y * height }));
   if (hover) points.push({ x: hover.x * width, y: hover.y * height });
   const [start, end] = points;
@@ -160,10 +287,15 @@ export function drawMark(context, mark, width, height, { draft = false, hover, c
   }
   if (end) {
     context.strokeStyle = "#fff";
-    context.lineWidth = strokeWidth + 2;
+    context.lineWidth = strokeWidth + (selected ? 5 : 2);
+    if (selected) {
+      context.shadowColor = "rgb(28 28 32 / 60%)";
+      context.shadowBlur = 3;
+    }
     context.stroke();
+    context.shadowBlur = 0;
     context.strokeStyle = color;
-    context.lineWidth = strokeWidth;
+    context.lineWidth = strokeWidth + (selected ? 1 : 0);
     context.stroke();
   }
   if (mark.kind === "polygon" && draft) {

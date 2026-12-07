@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖三个工作台的更新入口、app-update.js 新版状态与单一下载安装动作，以及 raycast-accent.css 共享弹层配色和中性键帽令牌
- * [OUTPUT]: 对外提供侧栏版本入口基样式与新版圆点、紧凑银灰弹层和关闭/检查/下载安装动作
+ * [INPUT]: 依赖三个工作台的更新入口、app-update.js 的运行来源与新版状态、单一下载安装动作，以及 raycast-accent.css 共享弹层配色和中性键帽令牌
+ * [OUTPUT]: 对外提供侧栏版本与来源的横排和收起排列、新版圆点、紧凑银灰弹层和关闭/检查/下载安装动作
  * [POS]: public 的跨工作台更新视觉层，在最终颜色层前加载，复用 Light Command Center 令牌
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -36,6 +36,11 @@
   inline-size: 5px;
   order: 1;
   pointer-events: none;
+}
+
+.workbench-sidebar-collapsed .workbench-shell > .product-sidebar .app-update-trigger {
+  flex-direction: column;
+  gap: 1px;
 }
 
 .workbench-sidebar-collapsed .workbench-shell > .product-sidebar .sidebar-version[data-update-available="true"]::before {

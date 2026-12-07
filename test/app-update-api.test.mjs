@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert 与更新 HTTP 边界、可注入更新/安装/响应替身
- * [OUTPUT]: 对外提供正式回执绑定、非法请求、并发及安装进度终态的合同保障
+ * [OUTPUT]: 对外提供运行来源独立回读、正式回执绑定、非法请求、并发及安装进度终态的合同保障
  * [POS]: test 的更新 API 内存集成测试，不访问网络或安装真实文件
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -13,6 +13,7 @@ const input = {
   version: "0.1.11",
   downloadUrl: "https://github.com/DAi0519/Interior-Design/releases/download/v0.1.11/canvas-lab-v0.1.11.zip",
 };
+const appBuild = { version: "0.1.10", channel: "release", commit: "a".repeat(40) };
 
 function setup({ update = { status: "available", latestVersion: input.version, downloadUrl: input.downloadUrl }, busy = false, error = null, installMode = "new-directory", restartRequired = false, recoveryRequired = false, hasActiveJobs = () => false, duringDownload = () => {} } = {}) {
   const checks = [];
@@ -24,6 +25,7 @@ function setup({ update = { status: "available", latestVersion: input.version, d
     end() { this.writableEnded = true; },
   };
   const handler = createAppUpdateApiHandler({
+    appBuild,
     appUpdates: { async check(options) { checks.push(options); return update; } },
     appInstaller: {
       isInstalling: () => busy,
@@ -45,6 +47,16 @@ function setup({ update = { status: "available", latestVersion: input.version, d
   });
   return { handler, response, checks, installs };
 }
+
+test("本地运行来源回读不触发远端更新检查或安装", async () => {
+  const ctx = setup();
+  assert.equal(await ctx.handler({ method: "POST" }, ctx.response, "/api/app-build"), false);
+  assert.equal(await ctx.handler({ method: "GET" }, ctx.response, "/api/app-build"), true);
+  assert.equal(ctx.response.status, 200);
+  assert.deepEqual(JSON.parse(ctx.response.body), appBuild);
+  assert.deepEqual(ctx.checks, []);
+  assert.deepEqual(ctx.installs, []);
+});
 
 test("更新 API 只接收对应方法与路径，手动检查强制刷新", async () => {
   const ctx = setup();

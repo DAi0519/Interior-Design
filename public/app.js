@@ -14,7 +14,7 @@ import { bindConnectionCenter } from "./connection-center.js?v=11";
 import { createAppElements } from "./app-elements.js?v=6";
 import { bindFeatureDrafts, designPromptConfiguration, designSourceValidation, loadWorkbenchStartup, platformStyleAvailability, renderConnectionAvailability, renderModelParameterNote, renderPromptAgentContext as renderAgentContext, renderPromptAgentModels as renderAgentControls, renderQualityControl, updateReferenceRequirements as renderReferenceControls } from "./app-config-controls.js?v=9";
 import { bindDesignInputs } from "./design-inputs.js?v=6";
-import { bindEmptyRoomAnnotationControl } from "./empty-room-annotation-control.js?v=12";
+import { bindEmptyRoomAnnotationControl } from "./empty-room-annotation-control.js?v=20";
 import { bindPanoramaLightingControls } from "./panorama-lighting-controls.js";
 import { bindLightingTransferControls } from "./lighting-transfer-controls.js";
 import { bindEffectBeautificationControls } from "./effect-beautification-controls.js";

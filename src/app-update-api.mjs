@@ -1,14 +1,18 @@
 /**
- * [INPUT]: 依赖应用更新检查、安装策略/控制器、业务任务忙碌状态与请求 JSON/响应适配器
- * [OUTPUT]: 对外提供 createAppUpdateApiHandler，处理更新查询及正式版本安装进度流
+ * [INPUT]: 依赖启动时的运行身份、应用更新检查、安装策略/控制器、业务任务忙碌状态与请求 JSON/响应适配器
+ * [OUTPUT]: 对外提供 createAppUpdateApiHandler，处理本地版本来源、更新查询及正式版本安装进度流
  * [POS]: src 的更新 HTTP 边界，以服务端最新正式版回执绑定安装请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { validateAppInstallRequest } from "./app-installer.mjs";
 
-export function createAppUpdateApiHandler({ appUpdates, appInstaller, readJson, sendJson, hasActiveJobs = () => false }) {
+export function createAppUpdateApiHandler({ appBuild, appUpdates, appInstaller, readJson, sendJson, hasActiveJobs = () => false }) {
   return async function handleAppUpdateApi(request, response, pathname) {
+    if (request.method === "GET" && pathname === "/api/app-build") {
+      sendJson(response, 200, appBuild);
+      return true;
+    }
     if (request.method === "GET" && pathname === "/api/app-update") {
       const force = new URL(request.url, "http://127.0.0.1").searchParams.get("force") === "1";
       sendJson(response, 200, { ...await appUpdates.check({ force }), ...await appInstaller.getPolicy() });

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 app-version.js 的展示标签、workbench-utils.js 的同源 JSON API、更新检查 installMode 与安装 NDJSON 合同、三个工作台侧栏入口及原生 dialog/页面可见性能力
- * [OUTPUT]: 提供侧栏底部常驻版本入口、有新版时的圆点和无障碍提示、受信安装地址、版本亮点、安装与恢复指引、互斥弹层及可见入口焦点恢复
+ * [INPUT]: 依赖 app-version.js 的展示标签、workbench-utils.js 的同源 JSON API、本地运行身份、更新检查 installMode 与安装 NDJSON 合同、三个工作台侧栏入口及原生 dialog/页面可见性能力
+ * [OUTPUT]: 提供侧栏底部常驻版号与来源、发行提交、有新版时的圆点和无障碍提示、受信安装地址、版本亮点、安装与恢复指引、互斥弹层及可见入口焦点恢复
  * [POS]: public 的跨工作台更新交互层，用户确认后才请求安装，仅收到有效 complete 回执才呈现安装成功
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -12,6 +12,7 @@ const RELEASES_URL = "https://github.com/DAi0519/Interior-Design/releases";
 const RELEASES_PATH = "/DAi0519/Interior-Design/releases";
 const CHECK_INTERVAL_MS = 30 * 60 * 1000;
 const VERSION_PATTERN = "v?\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?";
+const BUILD_LABELS = Object.freeze({ development: "研发版", release: "发行包", unverified: "待核验" });
 
 /* -------------------------------------------------------------------------- */
 /* 状态与外链边界                                                             */
@@ -69,10 +70,12 @@ function getReleaseHighlights(value) {
   return highlights ? highlights[1].trim() : "";
 }
 
-export function getAppUpdateView(state = {}, { isChecking = false } = {}) {
+export function getAppUpdateView(state = {}, { isChecking = false, build } = {}) {
   state = state && typeof state === "object" ? state : {};
-  const currentVersion = plainText(state.currentVersion, 80);
+  const currentVersion = plainText(build?.version || state.currentVersion, 80);
   const latestVersion = plainText(state.latestVersion, 80);
+  const channel = build?.channel || (state.installMode === "new-directory" ? "development" : "");
+  const channelLabel = Object.hasOwn(BUILD_LABELS, channel) ? BUILD_LABELS[channel] : "";
   const restartRequired = state.restartRequired === true;
   const recoveryRequired = state.recoveryRequired === true;
   const status = recoveryRequired ? "recovery-required" : restartRequired ? "restart-required"
@@ -80,13 +83,16 @@ export function getAppUpdateView(state = {}, { isChecking = false } = {}) {
       ? state.status : "unavailable");
   const statusLabels = {
     available: "发现新版本",
-    current: "已是最新版本",
+    current: channel === "development" ? "暂无更新的发行包" : "已是最新版本",
     unavailable: "暂时无法检查",
     "restart-required": "更新已安装，请重启",
     "recovery-required": "更新恢复失败",
   };
   const releaseUrl = getTrustedUpdateUrl(state.releaseUrl) || RELEASES_URL;
   const versionLabel = currentVersion ? formatAppVersion(currentVersion) : "检查更新";
+  const buildLabel = channelLabel ? `${versionLabel} · ${channelLabel}` : versionLabel;
+  const commit = channel === "release" && /^[0-9a-f]{40}$/.test(build?.commit) ? build.commit : "";
+  const buildLine = commit ? `${buildLabel} (${commit.slice(0, 7)})` : buildLabel;
   const latestVersionLabel = latestVersion ? formatAppVersion(latestVersion) : "";
   const releaseNotes = getReleaseHighlights(state.releaseNotes);
   return {
@@ -99,10 +105,11 @@ export function getAppUpdateView(state = {}, { isChecking = false } = {}) {
     currentVersion: currentVersion || (isChecking ? "读取中" : "尚未获取"),
     latestVersion: latestVersion || "尚未获取",
     versionLine: currentVersion
-      ? (status === "available" ? `${versionLabel} → ${latestVersionLabel}` : versionLabel)
+      ? (status === "available" ? `${buildLine} → ${latestVersionLabel}` : buildLine)
       : "",
     buttonLabel: versionLabel,
-    buttonTitle: `${versionLabel}，${recoveryRequired ? "Canvas Lab 更新恢复失败，请按提示手动恢复程序"
+    channelLabel,
+    buttonTitle: `${buildLabel}，${recoveryRequired ? "Canvas Lab 更新恢复失败，请按提示手动恢复程序"
       : restartRequired ? "Canvas Lab 更新已安装，请重启"
       : status === "available" ? "Canvas Lab 有新版可下载" : "检查 Canvas Lab 更新"}`,
     statusLabel: isChecking && !restartRequired && !recoveryRequired ? "正在检查更新…" : statusLabels[status],
@@ -214,7 +221,10 @@ export function createAppUpdateController({
   let installationOutcome = null;
   let restartPending = false;
   let currentUpdateState = null;
+  let currentBuild = null;
+  const getView = (options) => getAppUpdateView(currentUpdateState, { ...options, build: currentBuild });
   const triggerLabel = trigger.querySelector?.("[data-app-update-label]") || trigger;
+  const triggerChannel = trigger.querySelector?.("[data-app-build-channel]");
   const focusVisibleTrigger = (preferred = trigger) => {
     const target = [
       preferred, trigger,
@@ -226,10 +236,17 @@ export function createAppUpdateController({
     target?.focus({ preventScroll: true });
   };
   const renderTrigger = (view) => {
-    triggerLabel.textContent = view.buttonLabel;
+    triggerLabel.textContent = !triggerChannel && view.channelLabel
+      ? `${view.buttonLabel} · ${view.channelLabel}` : view.buttonLabel;
+    if (triggerChannel) {
+      triggerChannel.textContent = view.channelLabel;
+      triggerChannel.hidden = !view.channelLabel;
+    }
     trigger.dataset.updateAvailable = String(view.status === "available");
     trigger.title = view.buttonTitle;
     trigger.setAttribute("aria-label", view.buttonTitle);
+    versionLine.textContent = view.versionLine;
+    versionLine.hidden = !view.versionLine;
   };
   const renderActions = (view) => {
     const needsRecovery = view.restartRequired || view.recoveryRequired;
@@ -263,7 +280,7 @@ export function createAppUpdateController({
     status.dataset.status = "installing";
     message.hidden = true;
     dialog.setAttribute("aria-busy", "true");
-    renderActions(getAppUpdateView(currentUpdateState));
+    renderActions(getView());
     progressBar.hidden = false;
     progressText.hidden = false;
     progressFill.style.transform = "translateX(-100%)";
@@ -352,7 +369,7 @@ export function createAppUpdateController({
       if (completedMode === "in-place") {
         restartPending = true;
         currentUpdateState = { ...currentUpdateState, restartRequired: true };
-        const restartView = getAppUpdateView(currentUpdateState);
+        const restartView = getView();
         renderTrigger(restartView);
         status.textContent = restartView.statusLabel;
         status.dataset.status = restartView.status;
@@ -374,7 +391,7 @@ export function createAppUpdateController({
       reader?.releaseLock?.();
       isInstalling = false;
       dialog.setAttribute("aria-busy", "false");
-      renderActions(getAppUpdateView(currentUpdateState));
+      renderActions(getView());
     }
   }
 
@@ -384,13 +401,11 @@ export function createAppUpdateController({
       if (destroyed) return;
       restartPending ||= state.restartRequired === true;
       currentUpdateState = { ...state, restartRequired: restartPending };
-      const view = getAppUpdateView(currentUpdateState, options);
+      const view = getView(options);
       renderTrigger(view);
       if (isInstalling || (installationOutcome && !view.restartRequired && !view.recoveryRequired)) return;
       status.textContent = view.statusLabel;
       status.dataset.status = view.status;
-      versionLine.textContent = view.versionLine;
-      versionLine.hidden = !view.versionLine;
       message.textContent = view.message;
       message.hidden = !view.message;
       if (view.status === "available" && !view.downloadUrl) {
@@ -435,7 +450,7 @@ export function createAppUpdateController({
       installationOutcome = null;
       progressBar.hidden = true;
       progressText.hidden = true;
-      instructions.textContent = getAppUpdateView(currentUpdateState).instructions;
+      instructions.textContent = getView().instructions;
       installButton.disabled = restartPending || currentUpdateState?.recoveryRequired === true;
     }
     return checker.check(force);
@@ -460,6 +475,13 @@ export function createAppUpdateController({
   });
   pageDocument.addEventListener("visibilitychange", automaticCheck);
   const interval = pageWindow.setInterval(automaticCheck, intervalMs);
+  Promise.resolve().then(() => request("/api/app-build", { cache: "no-store" })).then((build) => {
+    if (destroyed || typeof build?.version !== "string" || !Object.hasOwn(BUILD_LABELS, build.channel)) return;
+    currentBuild = build;
+    renderTrigger(getView());
+  }).catch(() => {
+    // --- 旧服务或离线时仍可使用原更新入口 ---
+  });
   automaticCheck();
 
   return {

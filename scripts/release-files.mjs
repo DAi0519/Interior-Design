@@ -1,11 +1,13 @@
 /**
  * [INPUT]: 依赖 Git 已跟踪文件清单与 package.json 的名称、SemVer 版本
- * [OUTPUT]: 对外提供只保留根 README 的发布白名单、版本校验与稳定产物命名
+ * [OUTPUT]: 对外提供发布白名单、版本校验、稳定产物命名与浏览器验收回执标识
  * [POS]: scripts 的纯规则层，被发布检查、打包器与单元测试共同消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { posix } from "node:path";
+
+export const RELEASE_BROWSER_SMOKE = "empty-room-rectangle-drag";
 
 export const ROOT_RELEASE_FILES = Object.freeze([
   ".env.example",

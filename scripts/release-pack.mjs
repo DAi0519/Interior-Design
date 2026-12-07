@@ -1,12 +1,13 @@
 /**
- * [INPUT]: 依赖 release-check 的干净提交准入、Git archive、系统 tar、npm 与本机临时目录
- * [OUTPUT]: 对外生成确定性源码 ZIP、SHA-256、版本清单，并在临时目录完成真实安装和启动冒烟
- * [POS]: scripts 的发布编排器，一条命令把已提交源码收口为可追溯、可重复验证的发布物
+ * [INPUT]: 依赖 release-check 的固定提交、Git archive、安装器解压校验、npm 与浏览器冒烟脚本
+ * [OUTPUT]: 用同一份 ZIP 验证运行身份和空房设计拖动，输出通过验证的 ZIP、SHA-256 和清单
+ * [POS]: scripts 的发布编排器，待验证与待上传制品使用同一份 ZIP 字节
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import {
   mkdir,
   mkdtemp,
@@ -20,6 +21,7 @@ import { delimiter, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 
+import { unpackAppReleaseArchive } from "../src/app-installer.mjs";
 import {
   npmCommand,
   projectRoot,
@@ -27,15 +29,22 @@ import {
   runCommandWithRetries,
   runReleaseChecks,
 } from "./release-check.mjs";
-import { releaseArtifactNames } from "./release-files.mjs";
+import { RELEASE_BROWSER_SMOKE, releaseArtifactNames } from "./release-files.mjs";
 
-function archiveFromHead({ files, format, output, prefix }) {
-  runCommand(`生成 ${format.toUpperCase()} 源码快照`, "git", [
+const BUILD_MARKER_FILE = "src/app-build.json";
+
+function archiveCommit({ commit, files, output, prefix, version }) {
+  if (files.includes(BUILD_MARKER_FILE)) {
+    throw new Error(`${BUILD_MARKER_FILE} 由打包器生成，不能作为源码提交`);
+  }
+  const buildMarker = JSON.stringify({ version, commit });
+  runCommand("生成固定提交的 ZIP", "git", [
     "archive",
-    `--format=${format}`,
+    "--format=zip",
     `--prefix=${prefix}`,
+    `--add-virtual-file=${prefix}${BUILD_MARKER_FILE}:${buildMarker}\n`,
     `--output=${output}`,
-    "HEAD",
+    commit,
     "--",
     ...files,
   ]);
@@ -59,8 +68,9 @@ function wait(milliseconds) {
   return new Promise((resolveWait) => setTimeout(resolveWait, milliseconds));
 }
 
-async function smokeServer(stageRoot) {
+async function smokeServer(stageRoot, { commit, version }) {
   const port = await availablePort();
+  const baseUrl = `http://127.0.0.1:${port}`;
   const output = [];
   const child = spawn(
     process.execPath,
@@ -86,12 +96,12 @@ async function smokeServer(stageRoot) {
   try {
     let ready = false;
     for (let attempt = 0; attempt < 60; attempt += 1) {
-      if (child.exitCode !== null) break;
+      if (child.exitCode !== null || child.signalCode !== null) break;
       try {
-        const response = await fetch(`http://127.0.0.1:${port}/`);
+        const response = await fetch(baseUrl, { signal: AbortSignal.timeout(1_000) });
         const html = await response.text();
         if (response.ok && html.includes("Canvas Lab")) {
-          const catalogResponse = await fetch(`http://127.0.0.1:${port}/api/catalog`);
+          const catalogResponse = await fetch(`${baseUrl}/api/catalog`, { signal: AbortSignal.timeout(1_000) });
           const catalog = await catalogResponse.json();
           if (catalogResponse.ok && Array.isArray(catalog.models)) {
             ready = true;
@@ -106,31 +116,49 @@ async function smokeServer(stageRoot) {
     if (!ready) {
       throw new Error(`发布包服务未通过冒烟：\n${output.join("").trim()}`);
     }
+    const buildResponse = await fetch(`${baseUrl}/api/app-build`, { signal: AbortSignal.timeout(2_000) });
+    if (!buildResponse.ok) throw new Error(`候选 ZIP 无法读取运行身份，HTTP ${buildResponse.status}`);
+    const build = await buildResponse.json();
+    if (build?.channel !== "release" || build.version !== version || build.commit !== commit) {
+      throw new Error(`运行身份与候选包不一致。期望发行包 ${version} (${commit})，实际 ${JSON.stringify(build)}`);
+    }
+    process.stdout.write(`✓ 运行身份已核验 ${version} (${commit})\n`);
+    const browser = spawn(process.execPath, ["scripts/release-browser-smoke.mjs", baseUrl], {
+      cwd: projectRoot,
+      stdio: "inherit",
+    });
+    const [code] = await once(browser, "exit");
+    if (code !== 0) throw new Error("候选 ZIP 的浏览器验收未通过");
   } finally {
-    if (child.exitCode === null) child.kill("SIGTERM");
-    await Promise.race([
-      new Promise((resolveExit) => child.once("exit", resolveExit)),
-      wait(2_000),
-    ]);
-    if (child.exitCode === null) child.kill("SIGKILL");
+    if (child.exitCode === null && child.signalCode === null) {
+      const exited = once(child, "exit");
+      child.kill("SIGTERM");
+      await Promise.race([exited, wait(2_000)]);
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill("SIGKILL");
+        await exited;
+      }
+    }
   }
 }
 
-async function verifyCleanArchive({ files, prefix }) {
+async function buildVerifiedArchive({ commit, files, names, version }) {
   const temporaryRoot = await mkdtemp(join(tmpdir(), "canvas-lab-release-"));
-  const tarPath = join(temporaryRoot, "source.tar");
-  const stageRoot = join(temporaryRoot, prefix.slice(0, -1));
   try {
-    archiveFromHead({ files, format: "tar", output: tarPath, prefix });
-    runCommand("解开临时发布快照", "tar", ["-xf", tarPath, "-C", temporaryRoot]);
-    await runCommandWithRetries("在发布快照中执行 npm ci", npmCommand, [
+    const archivePath = join(temporaryRoot, names.archive);
+    archiveCommit({ commit, files, output: archivePath, prefix: names.prefix, version });
+    const archiveBytes = await readFile(archivePath);
+    const stageRoot = await unpackAppReleaseArchive(archiveBytes, version, join(temporaryRoot, "extracted"));
+    await runCommandWithRetries("在候选 ZIP 中安装运行依赖", npmCommand, [
       "ci",
+      "--omit=dev",
       "--no-audit",
       "--no-fund",
     ], { attempts: 2, cwd: stageRoot });
-    process.stdout.write("\n→ 启动发布快照并检查页面与模型目录\n");
-    await smokeServer(stageRoot);
-    process.stdout.write("✓ 干净安装与启动冒烟通过\n");
+    process.stdout.write("\n→ 启动候选 ZIP，验证页面、模型目录、运行身份和空房设计拖动\n");
+    await smokeServer(stageRoot, { commit, version });
+    process.stdout.write("✓ 候选 ZIP 的干净安装、启动和浏览器验收通过\n");
+    return archiveBytes;
   } finally {
     await rm(temporaryRoot, { force: true, recursive: true });
   }
@@ -146,35 +174,25 @@ async function atomicWrite(target, content) {
 async function packRelease() {
   const { commit, files, packageInfo } = await runReleaseChecks();
   const names = releaseArtifactNames(packageInfo.name, packageInfo.version);
-  await verifyCleanArchive({ files, prefix: names.prefix });
+  const archiveBytes = await buildVerifiedArchive({ commit, files, names, version: packageInfo.version });
 
   const dist = resolve(projectRoot, "dist");
   await mkdir(dist, { recursive: true });
-  const archivePath = join(dist, names.archive);
-  const temporaryArchive = `${archivePath}.tmp-${process.pid}`;
-  await rm(temporaryArchive, { force: true });
-  archiveFromHead({
-    files,
-    format: "zip",
-    output: temporaryArchive,
-    prefix: names.prefix,
-  });
-  await rm(archivePath, { force: true });
-  await rename(temporaryArchive, archivePath);
-
-  const archiveBytes = await readFile(archivePath);
   const sha256 = createHash("sha256").update(archiveBytes).digest("hex");
+  const archiveFiles = [...files, BUILD_MARKER_FILE].sort();
   const manifest = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     name: packageInfo.name,
     version: packageInfo.version,
     commit,
     node: packageInfo.engines?.node || null,
     archive: names.archive,
     sha256,
-    fileCount: files.length,
-    files,
+    fileCount: archiveFiles.length,
+    files: archiveFiles,
+    browserSmoke: RELEASE_BROWSER_SMOKE,
   };
+  await atomicWrite(join(dist, names.archive), archiveBytes);
   await atomicWrite(join(dist, names.checksum), `${sha256}  ${names.archive}\n`);
   await atomicWrite(
     join(dist, names.manifest),

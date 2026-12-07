@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 release-pack、release-files、app-version 展示标签、Git/GitHub CLI、package.json 与 dist 发布物
- * [OUTPUT]: 对外提供版本占用检查、带版本亮点的 Release 文案、制品校验及打包、发布、临时分支清理编排
+ * [OUTPUT]: 对外提供版本与候选验收回执检查、带版本亮点的 Release 文案、上传校验及临时分支清理
  * [POS]: scripts 的对外发布边界，在本地发布准入之上增加显式且可验证的 GitHub 写操作
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 
 import { formatAppVersion } from "../public/app-version.js";
 import { projectRoot } from "./release-check.mjs";
-import { releaseArtifactNames } from "./release-files.mjs";
+import { RELEASE_BROWSER_SMOKE, releaseArtifactNames } from "./release-files.mjs";
 
 function execute(command, args, { allowFailure = false, inherit = false } = {}) {
   return new Promise((resolveExecute, reject) => {
@@ -56,6 +56,15 @@ export function assertVersionAvailable({ releases, remoteTagExists, tag }) {
   }
   if (remoteTagExists) {
     throw new Error(`${tag} 已存在远端 Tag；请先提升 package.json 版本`);
+  }
+}
+
+export function assertVerifiedArchive({ manifest, checksum, archive, version, commit }) {
+  if (manifest?.schemaVersion !== 2 || manifest.browserSmoke !== RELEASE_BROWSER_SMOKE
+    || manifest.version !== version || manifest.commit !== commit
+    || manifest.archive !== archive.name || manifest.sha256 !== archive.sha256
+    || checksum.trim() !== `${archive.sha256}  ${archive.name}`) {
+    throw new Error("候选 ZIP、版本或浏览器验收回执不一致，请重新打包验证");
   }
 }
 
@@ -275,6 +284,14 @@ async function publishRelease({ cleanupOnly = false } = {}) {
   ]);
 
   if (!cleanupOnly) {
+    const [archive, checksum, manifest] = artifacts;
+    assertVerifiedArchive({
+      archive,
+      checksum: await readFile(checksum.path, "utf8"),
+      manifest: parseJson("发布清单", await readFile(manifest.path, "utf8")),
+      version: packageInfo.version,
+      commit,
+    });
     process.stdout.write(`\n→ 上传 ${tag} 草稿 Release\n`);
     await execute("gh", [
       "release",

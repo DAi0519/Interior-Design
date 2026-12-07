@@ -1,5 +1,5 @@
 <!--
-  [INPUT]: 依赖户型与机位的共享底部画板工具条。依赖共享工作台侧栏、功能目录和参数分区，以及 beta-layout.js 的窄屏面板与批次进度状态
+  [INPUT]: 依赖户型与机位的共享底部画板工具条。依赖共享工作台侧栏、功能目录和参数分区，app-update.js 的运行来源及更新交互，以及 beta-layout.js 的窄屏面板与批次进度状态
   [OUTPUT]: 提供共享任务与出图分区、整行扩图和超分工作流、家具场景多选与导演、整批机位风格及人宠参考、样本与进度和固定批次操作栏
   [POS]: public 的独立批量跑图配置与任务监控页，负责样本、生成设置、进度和异常预警可见性；飞书仍是结果真源，不承载 Style DNA 反推或 AI 评分
   [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -23,7 +23,7 @@
     <link rel="stylesheet" href="/custom-select.css?v=19" />
     <link rel="stylesheet" href="/product-navigation.css?v=32" />
     <link rel="stylesheet" href="/feature-directory.css?v=15" />
-    <link rel="stylesheet" href="/app-update.css?v=4" />
+    <link rel="stylesheet" href="/app-update.css?v=5" />
     <link rel="stylesheet" href="/connection-center.css?v=20" />
     <link rel="stylesheet" href="/panel-copy.css?v=3" />
     <link rel="stylesheet" href="/canvas-toolbar.css?v=2" />
@@ -68,6 +68,7 @@
         <footer class="product-sidebar-footer" aria-label="工作台状态">
           <button class="app-update-trigger sidebar-version" data-app-update type="button" aria-label="检查 Canvas Lab 更新">
             <span class="sidebar-version-label" data-app-update-label>检查更新</span>
+            <span data-app-build-channel hidden></span>
           </button>
           <div class="connection-control">
             <button id="connectionButton" class="connection-button product-status" type="button"
@@ -418,7 +419,7 @@
       </main>
     </div>
 
-    <script type="module" src="/app-update.js?v=5"></script>
+    <script type="module" src="/app-update.js?v=6"></script>
     <template id="betaSceneCastRoleTemplate">
       <section class="beta-scene-cast-role">
         <h3></h3>

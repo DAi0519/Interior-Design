@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、本机 Git、临时仓库与 release-publish 的发布校验、分支收尾函数
- * [OUTPUT]: 对外提供重复版本、版本亮点、附件一致性及临时发布分支回收验证
+ * [OUTPUT]: 验证重复版本、候选 ZIP 验收回执、版本亮点、附件一致性及临时发布分支回收
  * [POS]: scripts 的 GitHub 发布规则测试，只操作临时本地仓库，不调用 GitHub
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -13,11 +13,13 @@ import { join } from "node:path";
 import test from "node:test";
 
 import {
+  assertVerifiedArchive,
   assertVersionAvailable,
   buildReleaseNotes,
   cleanupReleaseBranch,
   verifyRemoteRelease,
 } from "./release-publish.mjs";
+import { RELEASE_BROWSER_SMOKE } from "./release-files.mjs";
 
 const artifact = {
   name: "canvas-lab-v0.2.0.zip",
@@ -63,6 +65,33 @@ test("已有 Release 或远端 Tag 会阻断重复发布", () => {
     }),
     /已存在远端 Tag/,
   );
+});
+
+test("发布只接收与候选提交和浏览器验收回执一致的 ZIP", () => {
+  const manifest = {
+    schemaVersion: 2,
+    version: "0.2.0",
+    commit: release.targetCommitish,
+    archive: artifact.name,
+    sha256: artifact.sha256,
+    browserSmoke: RELEASE_BROWSER_SMOKE,
+  };
+  const expected = {
+    manifest,
+    archive: artifact,
+    checksum: `${artifact.sha256}  ${artifact.name}\n`,
+    version: manifest.version,
+    commit: manifest.commit,
+  };
+  assert.doesNotThrow(() => assertVerifiedArchive(expected));
+  for (const difference of [
+    { manifest: { ...manifest, browserSmoke: undefined } },
+    { commit: "other-commit" },
+    { archive: { ...artifact, sha256: "other-digest" } },
+    { checksum: "other-digest" },
+  ]) {
+    assert.throws(() => assertVerifiedArchive({ ...expected, ...difference }), /候选 ZIP/);
+  }
 });
 
 test("Release 文案包含版本亮点且不写内部使用者称谓", () => {

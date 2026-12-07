@@ -1,13 +1,12 @@
 {
   "name": "canvas-lab",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "private": true,
   "type": "module",
   "description": "公司图像模型的本地运营与测试工作台",
   "releaseNotes": [
-    "主工作台和家具宣传图共用执行按钮的忙碌反馈、键盘焦点与重复提交保护。",
-    "下拉、参数分区和基础颜色由共享设计系统维护，批量跑图的参数栏与主工作台统一底色。",
-    "运行包保留根目录 README.md 启动说明，其他 Markdown 文档随源码维护。"
+    "空房设计的选择工具支持拖动已画好的标注，区域说明会随标注一起移动。",
+    "侧栏显示版本和运行来源，发行包的更新窗口可查看对应提交。"
   ],
   "scripts": {
     "benchmark": "node --env-file-if-exists=.env.local benchmark-runner.mjs",
@@ -33,5 +32,8 @@
   },
   "allowScripts": {
     "@larksuite/cli@1.0.77": true
+  },
+  "devDependencies": {
+    "playwright-core": "1.62.1"
   }
 }

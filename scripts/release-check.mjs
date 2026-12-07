@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Git 工作区、package/lock、Node/npm、发布白名单与项目源码文档契约
- * [OUTPUT]: 固定第三方引擎按路径/SHA豁免行数，其余契约与安全检查不变； 对外提供可复用 runReleaseChecks 与源码契约聚合断言，并执行干净提交、启动权限、测试、依赖与安全检查
+ * [OUTPUT]: 对外提供锁定发布提交的 runReleaseChecks、源码契约聚合断言、启动权限、测试、依赖与安全检查
  * [POS]: scripts 的发布准入门，一次汇总全部超长文件与契约缺失，并阻断脏工作区、版本漂移和疑似密钥
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -173,6 +173,7 @@ async function assertNoLikelySecrets(files) {
 
 export async function runReleaseChecks() {
   process.stdout.write("Canvas Lab 发布检查\n");
+  const commit = gitOutput(["rev-parse", "HEAD"]);
   const packageInfo = await readPackageInfo();
   const status = gitOutput(["status", "--porcelain=v1", "--untracked-files=all"]);
   if (status) {
@@ -203,7 +204,10 @@ export async function runReleaseChecks() {
     "--omit=dev",
     "--audit-level=moderate",
   ], { attempts: 3 });
-  const commit = gitOutput(["rev-parse", "HEAD"]);
+  if (gitOutput(["rev-parse", "HEAD"]) !== commit
+    || gitOutput(["status", "--porcelain=v1", "--untracked-files=all"])) {
+    throw new Error("发布检查期间工作区发生变化，请从固定提交重新检查");
+  }
   process.stdout.write(`\n✓ 发布检查通过：${files.length} 个运行文件，提交 ${commit.slice(0, 12)}\n`);
   return { commit, files, packageInfo };
 }
