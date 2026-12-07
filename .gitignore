@@ -5,6 +5,10 @@
 PRD-Outputs/
 private/
 
+# Markdown documents
+*.[mM][dD]
+!/README.md
+
 # Reference assets and generated outputs
 assets/
 references/

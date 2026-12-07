@@ -17,7 +17,7 @@ import {
   preparePanoramaLightingInput as prepareLighting, resolvePanoramaLightingInput as resolveLighting,
 } from "../src/panorama-lighting.mjs";
 
-import { loadPanoramaRule, panoramaRule } from "./panorama-lighting-fixture.mjs";
+import { historicalPanoramaContract, loadPanoramaRule, panoramaRule } from "./panorama-lighting-fixture.mjs";
 const executeEffectRenderEnhancementWorkflow = (input, options) => executeWorkflow(input, { loadPanoramaLightingRule: loadPanoramaRule, ...options });
 const resolvePanoramaLightingInput = (input, options) => resolveLighting(input, { loadRule: loadPanoramaRule, ...options });
 const preparePanoramaLightingInput = (input, options) => prepareLighting(input, { loadRule: loadPanoramaRule, ...options });
@@ -32,15 +32,6 @@ const image = { dataUrl: `data:image/png;base64,${imageBytes.toString("base64")}
   name: "panorama.png", type: "image/png", size: imageBytes.length };
 const input = { featureMode: "panoramaEnhancement", modelKey: "gptImage2", resolution: "1K",
   ratio: "2:1", ratioMode: "original", outputFormat: "png", referenceImages: [image] };
-
-async function documentedContract(version) {
-  const document = await readFile(new URL(`../workflows/panorama-enhancement/光影规则模板-v${version}.md`, import.meta.url), "utf8");
-  const body = version === 2
-    ? document.match(/\n(Preserve the input's existing geometry,[\s\S]+?)\n\n\[LIGHTING PRESET\]/)?.[1]
-    : document.match(/```text\n([\s\S]+?)\n```/)?.[1];
-  assert.ok(body, `v${version}文档正文缺失`);
-  return body;
-}
 
 test("全景Flux触发词统一最前，兼容附件尾词及已有前缀且重复编译不叠加", () => {
   for (const source of ["Preserve materials.", "Preserve materials. zhiganEnhance",
@@ -81,8 +72,8 @@ test("光影v4保留默认14句原文和顺序及照明适配，默认正文不�
   assert.doesNotMatch(PANORAMA_LIGHTING_CONTRACT, /Relight the supplied|whole sphere|no new light patterns|no new illumination regions/);
 });
 
-test("光影v3相对已存v2仅改暗玻璃与反射两处，其余正文逐字一致", async () => {
-  const previous = await documentedContract(2), historical = await documentedContract(3);
+test("光影v3相对已存v2仅改暗玻璃与反射两处，其余正文逐字一致", () => {
+  const previous = historicalPanoramaContract(2), historical = historicalPanoramaContract(3);
   assert.equal(createHash("sha256").update(historical).digest("hex"), "3c4167532f69715756f1eed9393f4cfa46657c54fe9282ac028df9b3c2162936");
   const glass = " In dark or blurred glass and reflections, exposure changes must not reveal, reconstruct, or sharpen content that is not already clearly visible in the input.";
   const reflection = " Do not create new reflected objects, luminaires, interior layouts, or spaces behind glass, including when the target is darker outside and brighter indoors.";
@@ -93,8 +84,8 @@ test("光影v3相对已存v2仅改暗玻璃与反射两处，其余正文逐字�
   assert.equal(restored, previous);
 });
 
-test("光影v4仅新增照明重建首句并改v3五处冲突，玻璃保护与其余22条逐字保留", async () => {
-  const previous = await documentedContract(3);
+test("光影v4仅新增照明重建首句并改v3五处冲突，玻璃保护与其余22条逐字保留", () => {
+  const previous = historicalPanoramaContract(3);
   const prefix = "Rebuild the illumination to match the lighting target; replace the input's time of day, light color, direct sunlight, sun patches, and cast-shadow patterns wherever they conflict with that target. Then preserve scene content as follows.";
   assert.ok(PANORAMA_LIGHTING_CONTRACT.startsWith(`${prefix} `));
   const restored = PANORAMA_LIGHTING_CONTRACT.slice(prefix.length + 1)
@@ -106,7 +97,7 @@ test("光影v4仅新增照明重建首句并改v3五处冲突，玻璃保护与�
   assert.equal(restored, previous);
   assert.doesNotMatch(PANORAMA_LIGHTING_CONTRACT, /retain its original visibility|In already bright distant regions/);
   assert.match(PANORAMA_LIGHTING_CONTRACT, /light colors and light-and-shadow separation to change apparent surface color and brightness/);
-  assert.equal(await documentedContract(4), PANORAMA_LIGHTING_CONTRACT);
+  assert.equal(historicalPanoramaContract(4), PANORAMA_LIGHTING_CONTRACT);
   assert.equal(createHash("sha256").update(PANORAMA_LIGHTING_CONTRACT).digest("hex"), PANORAMA_LIGHTING_IDENTITY.sha256);
 });
 

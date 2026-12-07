@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖本目录已审阅的分段Prompt夹具和Node SHA-256
- * [OUTPUT]: 提供离线飞书规则资产、冻结身份与加载替身，避免服务/归档测试访问真实飞书
+ * [OUTPUT]: 提供离线规则资产、冻结身份、加载替身和历史光影规则测试数据
  * [POS]: 全景服务与Beta归档合同共用的规则夹具，不是生产Prompt回退
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -13,3 +13,7 @@ export const panoramaRule = Object.freeze({ id: "recPanoramaRuleOne", code: "pan
 export const panoramaRuleSelection = Object.freeze({ id: panoramaRule.id, version: 1, sha256: panoramaRule.sha256 });
 export const panoramaRuleIdentity = Object.freeze({ code: panoramaRule.code, version: 1, sha256: panoramaRule.sha256 });
 export const loadPanoramaRule = async () => ({ ...panoramaRule });
+
+export function historicalPanoramaContract(version) {
+  return readFileSync(new URL(`./panorama-lighting-v${version}.prompt.txt`, import.meta.url), "utf8");
+}
