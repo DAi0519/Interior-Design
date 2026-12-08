@@ -446,19 +446,6 @@ body {
 .workspace-sample-notice :is(h3, p) { margin: 0; }
 .workspace-sample-notice[data-state="error"] h3 { color: var(--danger); }
 
-.workspace-sample-icon {
-  align-items: center;
-  background: var(--panel);
-  border: var(--ds-border-width) solid var(--line);
-  border-radius: var(--ds-radius-md);
-  color: var(--muted);
-  display: inline-flex;
-  justify-content: center;
-  margin-block-end: var(--ds-space-1);
-  min-block-size: var(--ds-touch-target);
-  min-inline-size: var(--ds-touch-target);
-}
-
 #workspace-sample-progress { inline-size: min(10rem, 100%); }
 .workspace-sample-actions { justify-content: center; }
 
@@ -483,6 +470,11 @@ body {
   display: block;
   object-fit: contain;
   width: 100%;
+}
+
+.workspace-sample-source img {
+  aspect-ratio: auto;
+  height: auto;
 }
 
 .workspace-sample-stage figcaption {

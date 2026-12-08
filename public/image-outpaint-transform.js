@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖原图与目标尺寸、连续视觉规划和缩放边界、画布与共享工具栏原子
- * [OUTPUT]: 对外提供独立于模型整数对齐的浮点视觉规划、合帧队列、固定对角锚点变换及底部工具栏的原图大小控制
+ * [OUTPUT]: 提供浮点视觉规划、合帧队列、固定对角锚点变换、随原图移动的指引及底部大小控制
  * [POS]: public 的扩图构图变换层，由 image-outpaint.js 驱动状态，不改变目标画幅、分辨率或生成链路
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -109,7 +109,7 @@ function centeredTransform({ plan, scale, bounds }, nextScale) {
   };
 }
 
-export function bindImageOutpaintTransform({ canvas, sourceImage, positionRoot, getState, onTransform, onCommit = () => {} }) {
+export function bindImageOutpaintTransform({ canvas, sourceImage, canvasHint, positionRoot, getState, onTransform, onCommit = () => {} }) {
   const document = canvas.ownerDocument;
   const create = (tag, className, id) => {
     const node = document.createElement(tag);
@@ -119,6 +119,7 @@ export function bindImageOutpaintTransform({ canvas, sourceImage, positionRoot, 
   };
   const frame = create("div", "image-outpaint-transform-frame");
   frame.setAttribute("aria-label", "原图缩放控制");
+  if (canvasHint) frame.append(canvasHint);
   const status = create("div", "image-outpaint-scale-status", "imageOutpaintScaleStatus");
   status.setAttribute("role", "status");
   status.setAttribute("aria-live", "polite");

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 依赖共享上传和图标、刷新、浮动工具栏、工作台主题、结果画廊与户型控制器
-[OUTPUT]: 提供户型上传、共享出图参数、补充需求和规划 Agent 分区、画布可访问操作说明、空间标签与视图切换、共享成图卡片与失败模板
+[OUTPUT]: 提供户型上传、共享出图参数、规划 Agent、图面悬浮指引、画布可访问操作说明、空间标签与结果
 [POS]: public 的户型平面布局独立入口，沿用二次编辑操作分区
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -13,8 +13,8 @@
   <link rel="stylesheet" href="/custom-select.css?v=19" /><link rel="stylesheet" href="/config-refresh-button.css?v=5" />
   <link rel="stylesheet" href="/canvas-view-controls.css?v=4" /><link rel="stylesheet" href="/canvas-toolbar.css?v=2" />
   <link rel="stylesheet" href="/generation-feedback.css?v=4" />
-  <link rel="stylesheet" href="/generation-actions.css?v=17" /><link rel="stylesheet" href="/result.css?v=27" />
-  <link rel="stylesheet" href="/result-image-download.css?v=2" /><link rel="stylesheet" href="/house-plan.css?v=24" /><link rel="stylesheet" href="/raycast-accent.css?v=45" /><title>Canvas Lab · 户型平面布局</title>
+  <link rel="stylesheet" href="/generation-actions.css?v=17" /><link rel="stylesheet" href="/result.css?v=31" />
+  <link rel="stylesheet" href="/result-image-download.css?v=2" /><link rel="stylesheet" href="/house-plan.css?v=25" /><link rel="stylesheet" href="/raycast-accent.css?v=45" /><title>Canvas Lab · 户型平面布局</title>
 </head>
 <body class="house-plan-page" data-workbench-fields>
 <main class="house-plan-shell" aria-label="户型平面布局">
@@ -83,8 +83,10 @@
         <h3 class="workspace-feedback-title">等待上传户型图</h3>
       </div>
       <section id="sourceView" role="tabpanel" aria-labelledby="showSource" hidden>
-        <canvas id="canvas" aria-label="户型标注画布" aria-describedby="housePlanCanvasHelp" tabindex="0"></canvas>
-        <p id="housePlanNextStep" class="workspace-guidance workspace-guidance--top" role="status" hidden>先在原图上框选主卧</p>
+        <div id="housePlanCanvasFrame" class="house-plan-canvas-frame">
+          <canvas id="canvas" aria-label="户型标注画布" aria-describedby="housePlanCanvasHelp" tabindex="0"></canvas>
+          <p id="housePlanNextStep" class="workspace-guidance workspace-guidance--overlay" role="status" hidden>先在原图上框选主卧</p>
+        </div>
         <p id="housePlanCanvasHelp" class="sr-only">在原图上拖动框选所选空间，先框选主卧。绘制途中按 Esc 取消。</p>
       </section>
       <section id="resultView" role="tabpanel" aria-labelledby="showResult" hidden>
@@ -115,5 +117,5 @@
   </section>
 </main>
 <input id="sourceInput" type="file" accept="image/png,image/jpeg,image/webp" hidden />
-<script type="module" src="/house-plan.js?v=39"></script>
+<script type="module" src="/house-plan.js?v=40"></script>
 </body></html>

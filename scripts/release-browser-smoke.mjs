@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖临时发布包的本机 HTTP 地址、Playwright Chromium 和 sharp 合成原图，飞书相关启动检查使用离线响应
- * [OUTPUT]: 从空房设计正常入口验证矩形绘制、移动及松手后位置，失败时以非零状态退出
- * [POS]: scripts 的发布浏览器冒烟，阻止缺少标注位移的候选包，所有生成请求均被拦截
+ * [OUTPUT]: 从空房设计入口验证矩形说明与拖动、同色笔迹逐笔删除和撤销，失败时以非零状态退出
+ * [POS]: scripts 的发布浏览器冒烟，验收候选包的空房标注操作，所有生成请求均被拦截
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
@@ -61,7 +61,7 @@ function readInk(canvas, points) {
   }, points);
 }
 
-async function verifyRectangleDrag(page, origin) {
+async function verifyAnnotationEditing(page, origin) {
   const image = {
     name: "release-smoke-room.png",
     mimeType: "image/png",
@@ -80,6 +80,11 @@ async function verifyRectangleDrag(page, origin) {
   await canvas.waitFor();
   await board.locator('[data-annotation-tool="rectangle"]').click();
   await drag(page, canvas, [.10, .25], [.32, .52]);
+  const description = board.locator(".empty-room-annotation-text-entry");
+  await description.waitFor({ state: "visible" });
+  assert.equal(await description.evaluate(input => document.activeElement === input), true, "矩形松手后区域说明未聚焦。");
+  await board.getByRole("button", { name: "跳过", exact: true }).click();
+  await description.waitFor({ state: "hidden" });
   const select = board.locator('[data-annotation-tool="select"]');
   await select.click();
   assert.equal(await select.getAttribute("aria-pressed"), "true", "空房标注未切换到选择工具。");
@@ -91,6 +96,18 @@ async function verifyRectangleDrag(page, origin) {
   assert.deepEqual(await readInk(canvas, positions), [true, false], "空房标注未能在原位置画出矩形。");
   await drag(page, canvas, originPoint, destination);
   assert.deepEqual(await readInk(canvas, positions), [false, true], "空房标注矩形拖动失败，松开鼠标后须移到目标位置。");
+
+  await board.locator('[data-annotation-tool="freehand"]').click();
+  await drag(page, canvas, [.14, .64], [.38, .64]);
+  await drag(page, canvas, [.14, .76], [.38, .76]);
+  const ink = [[.26, .64], [.26, .76]];
+  assert.deepEqual(await readInk(canvas, ink), [true, true], "画布应显示两笔同色笔迹。");
+  await select.click();
+  await drag(page, canvas, ink[0], ink[0]);
+  await board.getByRole("button", { name: "删除选中笔迹" }).click();
+  assert.deepEqual(await readInk(canvas, ink), [false, true], "删除一笔时应保留其余同色笔迹。");
+  await board.locator("[data-annotation-undo]").click();
+  assert.deepEqual(await readInk(canvas, ink), [true, true], "撤销应恢复被删除的一笔。");
 }
 
 async function run(value) {
@@ -116,7 +133,7 @@ async function run(value) {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     try {
-      await verifyRectangleDrag(page, origin);
+      await verifyAnnotationEditing(page, origin);
       assert.deepEqual(errors, [], "空房设计页面运行时出错。");
     } catch (error) {
       throw new Error([error.message, ...errors].join("\n"), { cause: error });
@@ -124,7 +141,7 @@ async function run(value) {
   } finally {
     await browser.close();
   }
-  process.stdout.write("✓ 发布候选包空房标注矩形绘制与拖动通过\n");
+  process.stdout.write("✓ 发布候选包空房标注矩形拖动与同色笔迹逐笔删除通过\n");
 }
 
 run(process.argv[2]).catch((error) => {

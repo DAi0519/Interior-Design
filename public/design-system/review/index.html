@@ -283,7 +283,7 @@
         </label>
         <section class="workspace-sample-stage" id="workspace-sample-stage" aria-label="工作区预览">
           <div class="workspace-sample-notice" id="workspace-sample-notice" role="status" aria-atomic="true">
-            <div class="workspace-sample-icon" id="workspace-sample-icon" aria-hidden="true"></div>
+            <div class="workspace-feedback-icon" id="workspace-sample-icon" aria-hidden="true" hidden></div>
             <h3 class="ds-type-section" id="workspace-sample-title" tabindex="-1"></h3>
             <p class="ds-status-text" id="workspace-sample-detail" hidden></p>
             <p class="ds-type-caption" id="workspace-sample-count" hidden></p>
@@ -294,8 +294,11 @@
             <button class="secondary-button" id="workspace-sample-action" type="button" hidden></button>
             <button class="secondary-button" id="workspace-sample-sync-action" type="button" hidden></button>
           </div>
-          <figure class="workspace-sample-source" id="workspace-sample-source" hidden>
-            <img src="/furniture-showcase-scenes/sunlit_living_room.jpg" alt="有日光的客厅" loading="lazy">
+          <figure class="workspace-sample-source" id="workspace-sample-source" tabindex="-1" hidden>
+            <div id="workspace-sample-source-preview">
+              <img src="/furniture-showcase-scenes/sunlit_living_room.jpg" alt="有日光的客厅" width="640" height="400" loading="lazy">
+              <p id="workspace-sample-guidance" class="workspace-guidance workspace-guidance--overlay" role="status" hidden>请先添加有修改说明的标注</p>
+            </div>
             <figcaption class="ds-type-caption">原图</figcaption>
           </figure>
           <div class="workspace-sample-results" id="workspace-sample-results" aria-label="样例成片" hidden></div>

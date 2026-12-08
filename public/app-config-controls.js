@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖旧房/空房模式判定、模型上传和质量能力、共享上传提示与下拉填充、页面配置元素及各设计场景的 Agent 状态
- * [OUTPUT]: 提供启动目录、模型能力、出图规格草稿、设计 Agent、上传要求和右侧空闲及读图反馈
+ * [OUTPUT]: 提供启动目录、模型能力、出图规格草稿、设计 Agent、上传要求和右侧空闲、图内读图及备用角落反馈
  * [POS]: public 的生图配置展示层，由 app.js 在状态变化后调用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -19,6 +19,7 @@ export function bindWorkbenchIdle({ elements, state, selectedModel, referenceIma
   const render = bindWorkspaceIdle(idle, {
     onUpload: () => referenceInput.click(),
     readNotice: bindWorkspaceReadNotice(idle.closest(".result-panel")),
+    previewReadNotice: bindWorkspaceReadNotice(idle.querySelector(".workspace-idle-preview")),
   });
   return () => {
     const { featureMode, referencePolicy } = state;

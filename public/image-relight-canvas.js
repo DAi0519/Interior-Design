@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖光源编辑与历史动作规则、原图、Canvas2D、DPR 变化、指针捕获、键盘事件及共享工具按钮
- * [OUTPUT]: 对外提供bindRelightCanvas及按显示像素密度独立重绘的标注、新增/原灯绘制动作与按需定位提示，支持点线面混用、原灯减弱/关闭同类转换、历史保护恢复、撤销/删除/清空及换图清除
+ * [OUTPUT]: 对外提供bindRelightCanvas及按显示像素密度独立重绘的标注、新增/原灯绘制动作与图上指引，支持点线面混用、原灯减弱/关闭同类转换、历史保护恢复、撤销/删除/清空及换图清除
  * [POS]: public 打光工具的多对象标注交互层，只绘制定位标记，不模拟最终光照或修改原图
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -44,7 +44,7 @@ export function bindRelightCanvas({ preview, toolbar, maxLights = RELIGHT_LIMITS
   const image = preview.querySelector("[data-relight-source]");
   const frame = preview.querySelector("[data-relight-frame]");
   const empty = preview.querySelector("[data-relight-empty]");
-  const status = toolbar.querySelector("[data-relight-drawing-status]");
+  const status = frame.querySelector("[data-relight-drawing-status]");
   const context = canvas.getContext("2d");
   const view = canvas.ownerDocument.defaultView;
   const history = [];

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖扩图控制器的浮点视觉几何和固定基准图片、transform 四角/倍率控件、workspace 主画布/结果切换、index.html 与共享令牌
- * [OUTPUT]: 提供 2K 构图、尺寸错误、共享底栏、棋盘画布与四角缩放
+ * [OUTPUT]: 提供 2K 构图、尺寸错误、图内指引、共享底栏、棋盘画布与四角缩放
  * [POS]: public 的 AI扩图视觉层，沿用工作台银灰表面与纯黑选中按钮，独立适配桌面和窄屏
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -286,6 +286,10 @@
   position: absolute;
   transition: none;
   z-index: 2;
+}
+
+.image-outpaint-canvas:has(> .image-outpaint-scale-status.is-visible) .workspace-guidance--overlay {
+  visibility: hidden;
 }
 
 .image-outpaint-resize-handle {

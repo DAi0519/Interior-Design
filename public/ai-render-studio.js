@@ -12,7 +12,7 @@ import { bindActionButton } from "./design-system/action-button.js";
 import { updateCanvasToolbarButton } from "./design-system/canvas-toolbar.js";
 import { iconHref } from "./design-system/icons.js";
 import { createRefreshAction, setRefreshButtonBusy } from "./design-system/refresh-action.js";
-import { bindImageRelight } from "./image-relight.js?v=7";
+import { bindImageRelight } from "./image-relight.js?v=8";
 import { bindRefinedLightingControls } from "./refined-lighting-controls.js";
 import { RELIGHT_ACTIONS, RELIGHT_MODEL_KEY, RELIGHT_IMAGE_POLICY, RELIGHT_MODES, RELIGHT_ORIGINAL_LIGHT_ACTIONS, RELIGHT_TYPES, relightImageIssue } from "./image-relight-geometry.js";
 import { RELIGHT_BLEND_MODES } from "./image-relight-presets.js";

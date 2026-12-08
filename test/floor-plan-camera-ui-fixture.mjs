@@ -55,6 +55,7 @@ async function fixture({ saved, respond = async () => ({ job: { status: 'failed'
       this.tagName = tag; this.listeners = new Map(); this.children = []; this.attributes = new Map(); this._value = '';
       this.disabled = false; this.hidden = false; this.open = false; this.textContent = '';
       this.dataset = {};
+      this.style = { setProperty(name, value) { this[name] = value; } };
       const classes = new Set();
       this.classList = { add: name => classes.add(name), remove: name => classes.delete(name), contains: name => classes.has(name),
         toggle: (name, enabled) => enabled ? classes.add(name) : classes.delete(name) };

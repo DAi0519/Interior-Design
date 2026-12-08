@@ -167,18 +167,6 @@
   gap: var(--ds-space-1);
 }
 
-.beta-mask-fill-editor .mask-fill-toolbar .beta-mask-fill-mark-hint {
-  display: none;
-  color: var(--muted);
-  font-size: var(--ds-type-caption-size);
-}
-
-.beta-mask-fill-editor .mask-fill-toolbar[data-mark-edit="true"] > :is([data-mask-mark-toolbar], .beta-mask-fill-mark-hint) {
-  grid-area: 1 / 1;
-}
-
-.beta-mask-fill-editor .mask-fill-toolbar[data-mark-edit="true"] .beta-mask-fill-mark-hint { display: block; }
-
 .beta-mask-fill-editor .sr-only {
   position: absolute;
   inline-size: 1px;

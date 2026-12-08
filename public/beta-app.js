@@ -21,7 +21,7 @@ import { bindFluxNegativePrompt } from "./flux-negative-prompt.js";
 import { isEmptyRoomDesign } from "./room-renovation.js";
 import { createBetaOutpaintConfiguration } from "./beta-outpaint.js?v=4";
 import { createBetaMultiAngleConfiguration } from "./beta-multi-angle.js";
-import { createBetaMaskFillConfiguration } from "./beta-mask-fill.js?v=3";
+import { createBetaMaskFillConfiguration } from "./beta-mask-fill.js?v=4";
 import { createBetaSceneCastConfiguration } from "./beta-scene-cast.js";
 import { createBetaFurnitureShowcaseConfiguration } from "./beta-furniture-showcase.js";
 import { createBetaUpscaleConfiguration } from "./beta-upscale.js?v=5";

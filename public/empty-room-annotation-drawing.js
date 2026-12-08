@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖归一化标注坐标和 Canvas2D 绘制上下文。
- * [OUTPUT]: 提供标注绘制、画笔采样与描边、命中、边界、限界位移及操作锚点。
- * [POS]: public 空房画板的几何呈现层，服务端复用画笔曲线、标注颜色与限制。
+ * [OUTPUT]: 提供标注绘制、共享文字尺度、画笔采样与描边、逐笔命中与视图、限界位移及操作锚点。
+ * [POS]: public 空房画板的呈现层，服务端复用画笔曲线、标注样式与限制。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
@@ -13,8 +13,13 @@ export const EMPTY_ROOM_ANNOTATION_COLOR = "#f37021";
 export const EMPTY_ROOM_BRUSH_WIDTH = Object.freeze({ min: .01, max: .09, step: .005, default: .045 });
 export const EMPTY_ROOM_ANNOTATION_STYLE = Object.freeze({
   fillOpacity: .22, brushOpacity: .35, groupedBrushOpacity: .65, strokeToShortSide: .006, brushToShortSide: EMPTY_ROOM_BRUSH_WIDTH.default,
-  textBackground: "#ffffff", textForeground: "#202024", textSizeToShortSide: .032,
+  textBackground: "#ffffff", textForeground: "#202024", textSizeToShortSide: .02, textPaddingX: .5, textPaddingY: .3,
 });
+
+export function emptyRoomAnnotationTextFontSize(shortEdge) {
+  return Math.max(11, Math.round(shortEdge * EMPTY_ROOM_ANNOTATION_STYLE.textSizeToShortSide));
+}
+
 export const EMPTY_ROOM_BRUSH_COLORS = Object.freeze([
   { id: "orange", label: "橙色", hex: "#ff7a18" },
   { id: "teal", label: "青色", hex: "#00d7a7" },
@@ -154,6 +159,14 @@ export function emptyRoomAnnotationColorName(index, color) {
 
 export function emptyRoomBrushPixelWidth(shortSide, ratio = EMPTY_ROOM_BRUSH_WIDTH.default) {
   return Math.max(5, shortSide * EMPTY_ROOM_BRUSH_WIDTH.default) * (ratio / EMPTY_ROOM_BRUSH_WIDTH.default);
+}
+
+export function brushStrokeMark(mark, index) {
+  return {
+    ...mark,
+    strokes: [mark.strokes[index]],
+    ...(mark.strokeWidths ? { strokeWidths: [mark.strokeWidths[index]] } : {}),
+  };
 }
 
 // --- Canvas 绘制 ---
@@ -327,18 +340,26 @@ export function drawKeyboardCursor(context, cursor, width, height) {
 
 export function hitMark(mark, point, width, height) {
   if (mark.kind === "text") return false;
-  const paths = mark.strokes ?? [mark.points];
+  if (mark.kind === "freehand") {
+    return mark.strokes ? hitBrushStroke(mark, point, width, height) >= 0
+      : hitFreehandPath(mark.points, point, width, height, mark.strokeWidths?.[0]);
+  }
   if (mark.kind === "rectangle") {
-    const [start, end] = paths[0];
+    const [start, end] = mark.points;
     return point.x >= Math.min(start.x, end.x) && point.x <= Math.max(start.x, end.x)
       && point.y >= Math.min(start.y, end.y) && point.y <= Math.max(start.y, end.y);
   }
-  return paths.some((points, index) => {
-    const radius = mark.kind === "freehand"
-      ? Math.max(8, emptyRoomBrushPixelWidth(Math.min(width, height), mark.strokeWidths?.[index]) / 2)
-      : 8;
-    return hitPath(points, point, width, height, mark.kind === "polygon", radius);
-  });
+  return hitPath(mark.points, point, width, height, mark.kind === "polygon", 8);
+}
+
+export function hitBrushStroke(mark, point, width, height) {
+  return mark.strokes?.findLastIndex((points, index) =>
+    hitFreehandPath(points, point, width, height, mark.strokeWidths?.[index])) ?? -1;
+}
+
+function hitFreehandPath(points, point, width, height, strokeWidth) {
+  const radius = Math.max(8, emptyRoomBrushPixelWidth(Math.min(width, height), strokeWidth) / 2);
+  return hitPath(points, point, width, height, false, radius);
 }
 
 function hitPath(points, point, width, height, closed, radius) {

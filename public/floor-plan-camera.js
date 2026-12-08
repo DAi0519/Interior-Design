@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖同源参数挂载、上传及下拉、共享读图状态、执行与工具栏按钮、任务回执、视图页签、墙线几何和结果卡
- * [OUTPUT]: 提供原图与按机位状态显示的工具、直出及推理、真实送模预览、成片画廊与原任务逐图回执
+ * [OUTPUT]: 提供等比原图、机位工具及悬浮指引、直出及推理、送模预览、成片画廊与原任务逐图回执
  * [POS]: public 的平面图相机工作区控制器；编辑草稿与已生成机位独立，不自动重新收费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -324,6 +324,7 @@ function setSource({ source = null, sourceFile = null, bitmap = null, walls = nu
   const ratio = bitmap ? Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height)) : 0;
   canvas.width = Math.round((bitmap?.width ?? 0) * ratio);
   canvas.height = Math.round((bitmap?.height ?? 0) * ratio);
+  $('sourceFrame').style.setProperty('--plan-camera-photo-width', `min(${canvas.width}px, 100cqh * ${canvas.width / (canvas.height || 1)})`);
   presentCameraSource($, source);
   cameraInputs(); status('');
 }

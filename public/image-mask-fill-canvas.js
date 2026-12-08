@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖原图尺寸、Canvas2D、指针捕获与选区规则，接收当前笔径并更新共享工具状态
- * [OUTPUT]: 对外提供 bindMaskFillCanvas、工具选择和当前工具查询、圈选状态提示、归一化坐标、三份历史和等尺寸遮罩。冻结与恢复可编辑的笔迹、矩形和圈选。
+ * [OUTPUT]: 对外提供 bindMaskFillCanvas、工具选择和当前工具查询、图上圈选指引、归一化坐标、三份历史和等尺寸遮罩。冻结与恢复可编辑的笔迹、矩形和圈选。
  * [POS]: public 的区域编辑画布层，当前工具决定遮罩或矩形/多边形，切换保留各自完成状态，不重新编码或发送原图
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -16,7 +16,7 @@ export function bindMaskFillCanvas({ preview, toolbar, getBrushSize, onChange = 
   const image = preview.querySelector("[data-mask-source]");
   const frame = preview.querySelector("[data-mask-frame]");
   const empty = preview.querySelector("[data-mask-empty]");
-  const status = toolbar.querySelector("[data-mask-drawing-status]");
+  const status = frame.querySelector("[data-mask-drawing-status]");
   const undo = toolbar.querySelector("[data-mask-undo]");
   const clear = toolbar.querySelector("[data-mask-clear]");
   const ctx = canvas.getContext("2d");

@@ -1,11 +1,11 @@
 /**
  * [INPUT]: 依赖共享参数分区、表单字段、刷新符号及工具栏原子、脱敏光照模板及 Prompt 版本、原灯和标注规则、原图、画布及任务摘要
- * [OUTPUT]: 提供生成设置、光照模板、底部光源标注工具栏及画布键盘说明；支持模板直接生成、自定义整体调灯和局部精修、草稿/换图/历史恢复及Prompt身份冻结；可注入AI渲染台资产编码及仅材质渲染准入
+ * [OUTPUT]: 提供生成设置、光照模板、底部光源标注工具栏、图上指引及键盘说明；支持模板直接生成、自定义整体调灯和局部精修、草稿/换图/历史恢复及Prompt身份冻结；可注入AI渲染台资产编码及仅材质渲染准入
  * [POS]: public 的AI编辑打光控制器，复用既有主图与后台任务，不持有服务地址、模型密钥或Prompt正文
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-import { bindRelightCanvas } from "./image-relight-canvas.js?v=4";
+import { bindRelightCanvas } from "./image-relight-canvas.js?v=5";
 import { canvasToolbarButtonMarkup, canvasToolbarGroupMarkup } from "./design-system/canvas-toolbar.js";
 import { RELIGHT_MODEL_KEY, RELIGHT_IMAGE_POLICY, RELIGHT_TYPES, RELIGHT_MODES, RELIGHT_LIMITS, RELIGHT_ACTIONS, RELIGHT_ORIGINAL_LIGHT_ACTIONS,
   RELIGHT_RESOLUTIONS, normalizeRelightLights, normalizeRelightOriginalLights, relightImageIssue, relightOutputSize } from "./image-relight-geometry.js";
@@ -86,10 +86,13 @@ const template = (compact) => `
   <div class="relight-preview" aria-label="光照标注区">
     <p class="relight-empty workspace-guidance" data-relight-empty>上传原图后调整光照</p>
     <!-- impeccable-disable-next-line broken-image: 原图上传后设置src，无图时整个frame隐藏 -->
-    <div class="relight-frame" data-relight-frame hidden><img data-relight-source alt="打光原图" draggable="false" /><canvas data-relight-canvas tabindex="0" aria-describedby="relightKeyboardHint" aria-label="光照标注画布"></canvas></div>
+    <div class="relight-frame" data-relight-frame hidden>
+      <img data-relight-source alt="打光原图" draggable="false" />
+      <canvas data-relight-canvas tabindex="0" aria-describedby="relightKeyboardHint" aria-label="光照标注画布"></canvas>
+      <p data-relight-drawing-status class="workspace-guidance workspace-guidance--overlay" aria-live="polite" hidden></p>
+    </div>
   </div>
   <div class="relight-toolbar" aria-label="光照标注工具">
-    <p data-relight-drawing-status class="workspace-guidance" aria-live="polite" hidden></p>
     <p id="relightKeyboardHint" class="sr-only">方向键移动标注。新增光源可用 Shift 加方向键调整照射目标。Delete 删除当前标注。</p>
     <div class="relight-drawing-actions canvas-toolbar" role="group" aria-label="光照标注工具">
       ${canvasToolbarGroupMarkup("标注形状", `

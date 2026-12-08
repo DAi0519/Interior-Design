@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 依赖 Beta 样本集原图、共享二次编辑画布与尺寸规则、Beta 批次和识别 API
- * [OUTPUT]: 逐样本画布、可展开的出图参数摘要，以及按原图身份保存的草稿和批次设置
+ * [OUTPUT]: 带共享图上指引的逐样本画布、可展开的出图参数摘要，以及按原图身份保存的草稿和批次设置
  * [POS]: public 的批量二次编辑控制器，将共享单图编辑器接到样本卡与任务提交
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { createBetaRunId } from "./beta-run-id.js?v=3";
 import { readBetaImage } from "./beta-upload.js?v=2";
-import { bindImageMaskFill } from "./image-mask-fill.js";
+import { bindImageMaskFill } from "./image-mask-fill.js?v=19";
 import { MASK_FILL_IMAGE_POLICY, maskFillImageIssue, maskFillModel } from "./image-mask-fill-geometry.js?v=2";
 
 const unloadedConfig = { modes: [], reason: "二次编辑配置尚未读取" };
@@ -40,11 +40,6 @@ function mountSampleEditorLayout(root) {
   stage.className = "beta-mask-fill-stage";
   stage.append(root.querySelector(".mask-fill-preview"), toolbar);
   root.prepend(stage);
-
-  const hint = doc.createElement("p");
-  hint.className = "beta-mask-fill-mark-hint";
-  hint.textContent = "点击图中要修改的位置";
-  toolbar.append(hint);
 
   const composerLabel = doc.createElement("p");
   composerLabel.className = "beta-mask-fill-field-label";

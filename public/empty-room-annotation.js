@@ -1,30 +1,30 @@
 /**
- * [INPUT]: 依赖原图浏览器 URL、标注草稿、共享画布工具与反馈、工作区容器和 Canvas2D。
- * [OUTPUT]: 提供连续绘制、选色、区域说明、避让预览、按原图锚点整体拖动、选中高亮、删除和撤销。
+ * [INPUT]: 依赖原图浏览器 URL、标注草稿、手填说明图层、共享画布工具和 Canvas2D。
+ * [OUTPUT]: 提供图内工具指引、拖动矩形和就地闭合多边形、区域说明、独立文字、画笔逐笔选择、拖动、删除和撤销。
  * [POS]: public 的空房设计预处理画板，只绘制透明标注层，不读写上传原图的字节。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import {
-  annotationActionAnchor, annotationCoordinate as coordinate, drawKeyboardCursor, drawMark, emptyRoomAnnotationColor, EMPTY_ROOM_ANNOTATION_LIMITS,
-  EMPTY_ROOM_BRUSH_COLORS, EMPTY_ROOM_BRUSH_WIDTH, hitMark, moveAnnotation, polygonHasArea, sampleBrushPoints, samplePoints,
-} from "./empty-room-annotation-drawing.js?v=10";
-import { bindEmptyRoomTextAnnotations } from "./empty-room-annotation-text.js?v=8";
-import { bindEmptyRoomAnnotationPalette, emptyRoomAnnotationPaletteMarkup } from "./empty-room-annotation-brush.js?v=5";
+  annotationActionAnchor, annotationCoordinate as coordinate, brushStrokeMark, drawKeyboardCursor, drawMark,
+  emptyRoomAnnotationColor, EMPTY_ROOM_ANNOTATION_LIMITS, EMPTY_ROOM_BRUSH_COLORS, EMPTY_ROOM_BRUSH_WIDTH,
+  hitBrushStroke, hitMark, moveAnnotation, polygonHasArea, sampleBrushPoints, samplePoints,
+} from "./empty-room-annotation-drawing.js?v=12";
+import { bindEmptyRoomTextAnnotations } from "./empty-room-annotation-text.js?v=15";
+import { bindEmptyRoomAnnotationPalette, emptyRoomAnnotationPaletteMarkup } from "./empty-room-annotation-brush.js?v=9";
 import { canvasToolbarButtonMarkup, canvasToolbarGroupMarkup, updateCanvasToolbarButton } from "./design-system/canvas-toolbar.js";
 import { iconHref } from "./design-system/icons.js";
 
 export {
   emptyRoomAnnotationColor, EMPTY_ROOM_ANNOTATION_COLOR, EMPTY_ROOM_ANNOTATION_LIMITS, EMPTY_ROOM_ANNOTATION_STYLE,
-} from "./empty-room-annotation-drawing.js?v=9";
+} from "./empty-room-annotation-drawing.js?v=12";
 
 const { maxAnnotations, maxPoints, maxStrokesPerColor, maxBrushPoints } = EMPTY_ROOM_ANNOTATION_LIMITS;
-const TOOL_LABELS = Object.freeze({ select: "选择", polygon: "多边形", rectangle: "矩形", freehand: "涂色", line: "画线", text: "添加文字" });
-const COLOR_TOOLS = ["freehand", "line"];
+const TOOL_LABELS = Object.freeze({ select: "选择", rectangle: "矩形", polygon: "多边形", freehand: "画笔", text: "文字" });
+const DRAW_TOOLS = ["rectangle", "freehand"];
 const paletteColor = id => EMPTY_ROOM_BRUSH_COLORS.find(color => color.id === id) ?? EMPTY_ROOM_BRUSH_COLORS[0];
 const TOOL_ICONS = Object.freeze({
-  select: "canvas-select", polygon: "pentagon", rectangle: "canvas-area",
-  freehand: "canvas-brush", line: "canvas-line", text: "type",
+  select: "canvas-select", rectangle: "canvas-area", polygon: "pentagon", freehand: "canvas-brush", text: "type",
 });
 const MAX_DRAFT_POINTS = 1024;
 const MAX_UNDO_STEPS = 50;
@@ -32,11 +32,20 @@ const DEFAULT_TOOL = "polygon";
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 let nextBoardId = 0;
 
+function withoutBrushStroke(mark, strokeIndex) {
+  if (mark.strokes.length === 1) return null;
+  return {
+    ...mark,
+    strokes: mark.strokes.toSpliced(strokeIndex, 1),
+    ...(mark.strokeWidths && { strokeWidths: mark.strokeWidths.toSpliced(strokeIndex, 1) }),
+  };
+}
+
 function renderTools(tools, id) {
   return tools.map(tool => {
     const label = TOOL_LABELS[tool];
-    const color = COLOR_TOOLS.includes(tool);
-    const disclosure = color ? { "aria-expanded": false, "aria-controls": `${id}ColorPalette`, "aria-describedby": `${id}-${tool}-color` } : {};
+    const color = tool === "freehand";
+    const disclosure = color ? { "aria-expanded": false, "aria-controls": `${id}ColorPalette`, "aria-describedby": `${id}BrushColor` } : {};
     const indicator = color ? '<span class="empty-room-annotation-brush-color" aria-hidden="true"></span>' : "";
     return canvasToolbarButtonMarkup({
       label, hint: label, pressed: false, attributes: { "data-annotation-tool": tool, ...disclosure },
@@ -76,21 +85,17 @@ function createEditor(host, live) {
         <div class="empty-room-annotation-frame" hidden>
           <img alt="空房原图" draggable="false">
           <canvas tabindex="0" aria-label="空房标注画布" aria-describedby="${id}Hint ${id}KeyboardHint"></canvas>
+          <p id="${id}Hint" class="workspace-guidance workspace-guidance--overlay" data-annotation-hint aria-live="polite" hidden></p>
           <button class="canvas-toolbar-button empty-room-annotation-delete" type="button" data-annotation-remove aria-label="删除选中标注" aria-keyshortcuts="Delete Backspace" hidden><svg class="ds-icon" aria-hidden="true"><use href="${iconHref("canvas-delete")}"></use></svg></button>
         </div>
       </div>
     </div>
     ${inline ? actions : ""}
     <footer class="empty-room-annotation-footer canvas-toolbar-dock">
-      <p id="${id}Hint" class="workspace-guidance" data-annotation-hint aria-live="polite" hidden></p>
-      <button type="button" data-annotation-finish hidden>完成多边形</button>
-      <p class="empty-room-annotation-sr-only" id="${id}KeyboardHint">方向键移动光标，Shift 加速。空格可选择标注、放置文字、拖绘或添加顶点。用 Tab 找到区域说明。Delete 删除选中标注，Enter 完成多边形，Escape 取消。</p>
-      ${COLOR_TOOLS.map(tool => `<p class="empty-room-annotation-sr-only" id="${id}-${tool}-color" data-annotation-color-current="${tool}"></p>`).join("")}
+      <p class="empty-room-annotation-sr-only" id="${id}KeyboardHint">方向键移动光标，Shift 加速。空格可选择标注、拖绘、添加顶点或放置文字。Delete 删除选中标注，Enter 完成多边形，Escape 取消。</p>
+      <p class="empty-room-annotation-sr-only" id="${id}BrushColor" data-annotation-color-current></p>
       <div class="canvas-toolbar empty-room-annotation-toolbar">
-        ${canvasToolbarGroupMarkup("绘制工具", renderTools(["select", "polygon", "rectangle", "freehand"], id))}
-        <div class="empty-room-annotation-placement-tools" role="group" aria-label="线条和文字">
-          ${renderTools(["line", "text"], id)}
-        </div>
+        ${canvasToolbarGroupMarkup("标注工具", renderTools(Object.keys(TOOL_LABELS), id))}
         ${canvasToolbarGroupMarkup("管理标注", canvasToolbarButtonMarkup({
           label: "撤销", hint: "撤销", iconHref: iconHref("canvas-undo"),
           attributes: { "data-annotation-undo": "", "aria-keyshortcuts": "Control+Z Meta+Z" },
@@ -113,36 +118,35 @@ export function createEmptyRoomAnnotationBoard({ host, onChange } = {}) {
   const hint = editor.querySelector("[data-annotation-hint]");
   const undo = editor.querySelector("[data-annotation-undo]");
   const remove = editor.querySelector("[data-annotation-remove]");
-  const finishPolygon = editor.querySelector("[data-annotation-finish]");
   const apply = editor.querySelector("[data-annotation-apply]");
   const toolButtons = [...editor.querySelectorAll("[data-annotation-tool]")];
-  const colorControls = Object.fromEntries(COLOR_TOOLS.map(tool => [tool, {
-    button: editor.querySelector(`[data-annotation-tool="${tool}"]`),
-    description: editor.querySelector(`[data-annotation-color-current="${tool}"]`),
-    value: EMPTY_ROOM_BRUSH_COLORS[0].id,
-  }]));
+  const brushButton = editor.querySelector('[data-annotation-tool="freehand"]');
+  const brushDescription = editor.querySelector("[data-annotation-color-current]");
   const footer = editor.querySelector(".empty-room-annotation-footer");
   const toolbar = footer.querySelector(".empty-room-annotation-toolbar");
   const palette = editor.querySelector("[data-annotation-palette]");
   let annotations = [];
   let history = [];
   let tool = DEFAULT_TOOL;
-  let paletteTool = null;
+  let showTextHint = false;
+  let brushColor = EMPTY_ROOM_BRUSH_COLORS[0].id;
+  let paletteOpen = false;
   let draft = null;
   let polygonHover = null;
   let pointer = null;
   let skipNoteClick = false;
-  let selected = -1;
+  let selection = null;
   let keyboardCursor = null;
   let session = null;
   let ready = false;
 
   const paletteSettings = bindEmptyRoomAnnotationPalette({
-    palette, triggers: COLOR_TOOLS.map(key => colorControls[key].button), onColor: changeColor,
-    onLeave: target => { if (target !== colorControls[paletteTool]?.button) setPaletteTool(null); },
+    palette, trigger: brushButton, onColor: changeColor,
+    onLeave: target => { if (target !== brushButton) setPaletteOpen(false); },
   });
   const text = bindEmptyRoomTextAnnotations({
-    frame, canvas, canPlace: () => annotations.length < maxAnnotations, onSave: saveNote, onDelete: removeMark,
+    frame, canvas, canPlace: () => annotations.length < maxAnnotations, onSave: saveNote,
+    onDelete: index => removeSelection({ index }),
   });
   const snapshot = () => annotations.map(mark => ({ ...mark, ...(mark.name == null ? {} : { name: mark.name.trim() }), label: mark.label.trim() }));
   function notifyChange() {
@@ -150,48 +154,44 @@ export function createEmptyRoomAnnotationBoard({ host, onChange } = {}) {
   }
 
   function remember() {
-    history.push({ annotations, selected });
+    history.push({ annotations, selection });
     if (history.length > MAX_UNDO_STEPS) history.shift();
   }
 
   // --- 共用色板定位在当前工具上方 ---
   function positionPalette() {
-    if (!paletteTool) return;
-    const anchor = colorControls[paletteTool].button.getBoundingClientRect();
+    if (!paletteOpen) return;
+    const anchor = brushButton.getBoundingClientRect();
     const bounds = footer.getBoundingClientRect();
-    const { width, height } = palette.getBoundingClientRect();
+    const { width } = palette.getBoundingClientRect();
     const gutter = Number.parseFloat(getComputedStyle(footer).paddingLeft) || 0;
     const anchorLeft = anchor.left + (anchor.width - width) / 2;
     const left = clamp(anchorLeft - bounds.left, gutter, Math.max(gutter, bounds.width - gutter - width));
     const top = toolbar.getBoundingClientRect().top;
     footer.style.setProperty("--annotation-palette-offset", `${left}px`);
     footer.style.setProperty("--annotation-palette-bottom", `calc(${bounds.bottom - top}px + var(--canvas-toolbar-above))`);
-    footer.style.setProperty("--annotation-palette-height", `${height}px`);
   }
 
-  function setPaletteTool(next, restoreFocus = false) {
-    if (paletteTool === next) return;
-    const previous = colorControls[paletteTool]?.button;
-    paletteTool = next;
-    if (previous) updateCanvasToolbarButton(previous, { expanded: false });
-    palette.hidden = !next;
-    if (next) {
-      const { button, value } = colorControls[next];
-      updateCanvasToolbarButton(button, { expanded: true });
-      paletteSettings.show(next, paletteColor(value));
+  function setPaletteOpen(open, restoreFocus = false) {
+    if (paletteOpen === open) return;
+    paletteOpen = open;
+    updateCanvasToolbarButton(brushButton, { expanded: open });
+    palette.hidden = !open;
+    if (open) {
+      paletteSettings.show(paletteColor(brushColor), legacyBrushColors());
       positionPalette();
-      paletteSettings.focusColor(value);
-    } else if (restoreFocus) previous?.focus({ preventScroll: true });
+      paletteSettings.focusColor(brushColor);
+    } else if (restoreFocus) brushButton.focus({ preventScroll: true });
   }
 
   function dismissOutsidePalette(event) {
-    if (paletteTool && !palette.contains(event.target) && !colorControls[paletteTool].button.contains(event.target)) {
-      setPaletteTool(null);
+    if (paletteOpen && !palette.contains(event.target) && !brushButton.contains(event.target)) {
+      setPaletteOpen(false);
     }
   }
 
-  function positionDelete(mark, { left, top, width, height }) {
-    const note = mark.kind === "text" ? text.noteBounds(selected) : null;
+  function positionDelete(mark, index, { left, top, width, height }) {
+    const note = mark.kind === "text" ? text.noteBounds(index) : null;
     const anchor = annotationActionAnchor(mark);
     const x = note?.width ? note.right - left : anchor.x * width;
     const y = note?.height ? note.top - top : anchor.y * height;
@@ -212,24 +212,29 @@ export function createEmptyRoomAnnotationBoard({ host, onChange } = {}) {
     if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
     context.setTransform(pixelWidth / width, 0, 0, pixelHeight / height, 0, 0);
     context.clearRect(0, 0, width, height);
-    const activeIndex = tool === "select" ? selected : -1;
+    const active = tool === "select" ? selection : null;
+    const preview = pointer?.preview;
     annotations.forEach((mark, index) => {
-      if (index === activeIndex) return;
-      const view = pointer?.index === index && pointer.preview ? pointer.preview : mark;
-      drawMark(context, view, width, height, { color: emptyRoomAnnotationColor(index, mark.lineColor ?? mark.color) });
+      let view = mark;
+      if (index === active?.index) {
+        if (active.strokeIndex === undefined) return;
+        view = withoutBrushStroke(mark, active.strokeIndex);
+      }
+      if (view) drawMark(context, view, width, height, { color: emptyRoomAnnotationColor(index, mark.lineColor ?? mark.color) });
     });
-    if (pointer?.preview) text.layout({ index: pointer.index, mark: pointer.preview });
-    const activeMark = (pointer?.index === activeIndex ? pointer.preview : null) ?? annotations[activeIndex];
-    if (activeMark) {
-      drawMark(context, activeMark, width, height, { selected: true, color: emptyRoomAnnotationColor(activeIndex, activeMark.lineColor ?? activeMark.color) });
-      positionDelete(activeMark, bounds);
+    if (preview) text.layout({ index: pointer.selection.index, mark: preview });
+    if (active) {
+      const mark = preview ?? annotations[active.index];
+      const view = active.strokeIndex === undefined ? mark : brushStrokeMark(mark, active.strokeIndex);
+      drawMark(context, view, width, height, { selected: true, color: emptyRoomAnnotationColor(active.index, view.lineColor ?? view.color) });
+      positionDelete(view, active.index, bounds);
     }
     if (draft) {
       const preview = draft.kind === "freehand"
         ? { ...draft, points: sampleBrushPoints(draft.points, maxBrushPoints, width, height) }
         : draft;
       drawMark(context, preview, width, height, {
-        draft: true, hover: polygonHover, color: emptyRoomAnnotationColor(annotations.length, draft.lineColor ?? draft.color),
+        draft: true, hover: polygonHover, color: emptyRoomAnnotationColor(annotations.length, draft.color),
       });
     }
     if (keyboardCursor && document.activeElement === canvas) drawKeyboardCursor(context, keyboardCursor, width, height);
@@ -237,45 +242,60 @@ export function createEmptyRoomAnnotationBoard({ host, onChange } = {}) {
 
   function updateControls() {
     updateCanvasToolbarButton(undo, { disabled: !ready || !(history.length || draft?.kind === "polygon") });
-    remove.hidden = !ready || tool !== "select" || !annotations[selected];
-    finishPolygon.hidden = draft?.kind !== "polygon";
-    finishPolygon.disabled = !draft || !polygonHasArea(draft.points);
+    const active = tool === "select" ? selection : null;
+    const mark = annotations[active?.index];
+    remove.hidden = !ready || !mark;
+    remove.setAttribute("aria-label", mark?.kind === "freehand" ? "删除选中笔迹" : "删除选中标注");
     canvas.classList.toggle("annotation-select-mode", tool === "select");
     canvas.toggleAttribute("data-annotation-text-placement", tool === "text");
-    text.update(annotations, { visible: ready, interactive: tool === "select" || tool === "text", selected: tool === "select" ? selected : -1 });
+    text.update(annotations, { visible: ready, interactive: tool === "select" || tool === "text",
+      selected: active?.strokeIndex === undefined ? active?.index ?? -1 : -1 });
     if (apply) apply.disabled = !ready || draft?.kind === "polygon";
     toolButtons.forEach(button => updateCanvasToolbarButton(button, {
       disabled: !ready, pressed: button.dataset.annotationTool === tool,
     }));
-    if (!ready || paletteTool !== tool) setPaletteTool(null);
-    for (const key of COLOR_TOOLS) {
-      const { button, description, value } = colorControls[key];
-      const color = paletteColor(value);
-      const copy = `当前颜色为${color.label}`;
-      if (description.textContent === copy) continue;
-      button.style.setProperty("--annotation-brush-color", color.hex);
-      description.textContent = copy;
-      updateCanvasToolbarButton(button, { hint: `${TOOL_LABELS[key]} · ${color.label}` });
+    if (!ready || tool !== "freehand") setPaletteOpen(false);
+    brushColor = availableBrushColor(brushColor);
+    const color = paletteColor(brushColor);
+    const copy = `当前颜色为${color.label}`;
+    if (brushDescription.textContent !== copy) {
+      brushButton.style.setProperty("--annotation-brush-color", color.hex);
+      brushDescription.textContent = copy;
+      updateCanvasToolbarButton(brushButton, { hint: `画笔 · ${color.label}` });
     }
     const limit = ready && drawingLimit();
-    const nextHint = !ready ? "" : limit || (tool === "polygon" && !draft ? "点击顶点，点回起点或双击完成。" : "");
+    let toolHint = "";
+    if (tool === "polygon" && !draft) toolHint = "点击顶点，点回起点或双击完成。";
+    if (tool === "text" && showTextHint) toolHint = "点击想放文字的位置。";
+    const nextHint = ready ? limit || toolHint : "";
     if (hint.textContent !== nextHint) hint.textContent = nextHint;
     hint.classList.toggle("workspace-inline-error", Boolean(limit));
     hint.hidden = !nextHint;
   }
 
-  function save(next, nextSelected) {
+  function placeText(point) {
+    text.place(point);
+    if (showTextHint && text.isEditing()) {
+      showTextHint = false;
+      updateControls();
+    }
+  }
+
+  function save(next, nextSelection = null) {
     remember();
     annotations = next;
-    selected = nextSelected;
+    selection = nextSelection;
     updateControls();
     repaint();
     notifyChange();
   }
 
   function saveNote(index, mark) {
-    if (index < 0) save([...annotations, mark], annotations.length);
-    else if (annotations[index]) save(annotations.toSpliced(index, 1, mark), index);
+    if (index < 0) save([...annotations, mark], { index: annotations.length });
+    else if (annotations[index]) {
+      const nextSelection = mark.strokes ? (selection?.index === index ? selection : null) : { index };
+      save(annotations.toSpliced(index, 1, mark), nextSelection);
+    }
   }
 
   function undoLastChange() {
@@ -288,15 +308,19 @@ export function createEmptyRoomAnnotationBoard({ host, onChange } = {}) {
     }
     if (!history.length) return;
     cancelDraft();
-    ({ annotations, selected } = history.pop());
+    ({ annotations, selection } = history.pop());
     updateControls();
     repaint();
     notifyChange();
   }
 
-  function removeMark(index) {
-    if (!annotations[index]) return;
-    save(annotations.toSpliced(index, 1), -1);
+  function removeSelection(target) {
+    if (!target) return;
+    const { index, strokeIndex } = target;
+    const mark = annotations[index];
+    if (!mark || (mark.strokes && !mark.strokes[strokeIndex])) return;
+    const remaining = mark.strokes ? withoutBrushStroke(mark, strokeIndex) : null;
+    save(remaining ? annotations.toSpliced(index, 1, remaining) : annotations.toSpliced(index, 1));
   }
 
   // --- 指针与键盘共享画布坐标与草稿 ---
@@ -328,8 +352,7 @@ export function createEmptyRoomAnnotationBoard({ host, onChange } = {}) {
 
   function startDraft(point) {
     draft = { kind: tool, points: [point] };
-    if (tool === "freehand") Object.assign(draft, { color: colorControls.freehand.value, strokeWidths: [paletteSettings.width()] });
-    if (tool === "line") draft.lineColor = colorControls.line.value;
+    if (tool === "freehand") Object.assign(draft, { color: brushColor, strokeWidths: [paletteSettings.width()] });
   }
 
   function releasePointer() {
@@ -361,7 +384,7 @@ export function createEmptyRoomAnnotationBoard({ host, onChange } = {}) {
   }
 
   function finishDraft() {
-    const { kind, points, color, lineColor, strokeWidths } = draft;
+    const { kind, points, color, strokeWidths } = draft;
     if (kind === "polygon" && !polygonHasArea(points)) return;
     const { width, height } = canvas.getBoundingClientRect();
     const [start, end] = points;
@@ -376,11 +399,24 @@ export function createEmptyRoomAnnotationBoard({ host, onChange } = {}) {
     const dx = Math.abs(end.x - start.x) * width;
     const dy = Math.abs(end.y - start.y) * height;
     if (kind === "rectangle" && (dx < 4 || dy < 4)) return;
-    if (kind === "line" && Math.hypot(dx, dy) < 6) return;
-    save([...annotations, { kind, points: samplePoints(points, maxPoints), ...(lineColor ? { lineColor } : {}), label: "" }], annotations.length);
+    const index = annotations.length;
+    save([...annotations, { kind, points: samplePoints(points, maxPoints), label: "" }], { index });
+    text.openRegion(index);
   }
 
-  function brushGroupIndex(color = colorControls.freehand.value) {
+  // --- 旧笔迹组的说明保留其原有范围，新笔迹用没有绑定说明的颜色 ---
+  function legacyBrushColors() {
+    return new Set(annotations.filter(mark => mark.strokes && (mark.label || mark.name)).map(mark => mark.color));
+  }
+
+  function availableBrushColor(preferred) {
+    const color = paletteColor(preferred).id;
+    const reserved = legacyBrushColors();
+    if (!reserved.has(color)) return color;
+    return EMPTY_ROOM_BRUSH_COLORS.find(entry => !reserved.has(entry.id))?.id ?? color;
+  }
+
+  function brushGroupIndex(color = brushColor) {
     return annotations.findIndex(mark => mark.kind === "freehand" && mark.color === color && mark.strokes);
   }
 
@@ -393,30 +429,37 @@ export function createEmptyRoomAnnotationBoard({ host, onChange } = {}) {
       const previousWidths = existing?.strokeWidths ?? existing?.strokes.map(() => EMPTY_ROOM_BRUSH_WIDTH.default) ?? [];
       mark.strokeWidths = [...previousWidths, width];
     }
-    save(annotations.toSpliced(position, existing ? 1 : 0, mark), position);
+    save(annotations.toSpliced(position, existing ? 1 : 0, mark));
   }
 
   function markAt(point) {
     const { width, height } = canvas.getBoundingClientRect();
-    return annotations.findLastIndex(mark => hitMark(mark, point, width, height));
+    for (let index = annotations.length - 1; index >= 0; index--) {
+      const mark = annotations[index];
+      if (mark.strokes) {
+        const strokeIndex = hitBrushStroke(mark, point, width, height);
+        if (strokeIndex >= 0) return { index, strokeIndex };
+      } else if (hitMark(mark, point, width, height)) return { index };
+    }
+    return null;
   }
 
-  function select(index) {
-    selected = index;
-    const mark = annotations[selected];
-    if (mark?.color) colorControls.freehand.value = mark.color;
-    if (mark?.lineColor) colorControls.line.value = mark.lineColor;
+  function select(target) {
+    selection = target;
+    const mark = annotations[selection?.index];
+    if (mark?.color && !mark.label && !mark.name) brushColor = mark.color;
     updateControls();
   }
 
   function drawingLimit() {
     const group = tool === "freehand" ? annotations[brushGroupIndex()] : null;
+    if (group?.label || group?.name) return "可用颜色已关联旧说明。移除一组旧说明后可继续画。";
     if (group) return group.strokes.length >= maxStrokesPerColor ? `每种颜色最多可画 ${maxStrokesPerColor} 笔，可撤销或换色继续。` : "";
     return annotations.length >= maxAnnotations ? `最多可标注 ${maxAnnotations} 处。删除一处后可继续绘制。` : "";
   }
 
   const canDraw = () => ready && !drawingLimit();
-  const isDragTool = () => !["select", "polygon", "text"].includes(tool);
+  const isDragTool = () => DRAW_TOOLS.includes(tool);
 
   // 触屏拖绘由指针事件处理，落笔后不触发兼容点击。
   canvas.addEventListener("touchstart", event => {
@@ -434,48 +477,49 @@ export function createEmptyRoomAnnotationBoard({ host, onChange } = {}) {
     }
     text.finish();
     const start = pointAt(event);
-    let index = -1;
+    let targetSelection = null;
     let selectOnly = false;
-    if (tool === "select" || tool === "text" && note) {
+    if (tool === "select") {
       const noteIndex = note ? Number(note.dataset.annotationTextIndex) : -1;
       const bounds = note?.getBoundingClientRect();
       const insideNote = bounds && event.clientX >= bounds.left && event.clientX <= bounds.right
         && event.clientY >= bounds.top && event.clientY <= bounds.bottom;
-      if (tool === "select" && !insideNote) index = markAt(start);
-      if (index < 0) index = noteIndex;
-      selectOnly = Boolean(note && tool === "select" && (index !== noteIndex || annotations[index]?.kind === "text" && index !== selected));
-      if (note && index !== noteIndex) {
-        // --- 说明的触控扩展区让位于指针实际命中的几何标注 ---
+      if (!insideNote) targetSelection = markAt(start);
+      if (!targetSelection && note && !annotations[noteIndex]?.strokes) targetSelection = { index: noteIndex };
+      // --- 触控扩展区命中其他区域时只选中区域 ---
+      selectOnly = Boolean(note && targetSelection && (targetSelection.index !== noteIndex || targetSelection.strokeIndex !== undefined));
+      if (selectOnly) {
         note = null;
         event.preventDefault();
       }
-      select(index);
-      if (index < 0) { repaint(); return; }
+      select(targetSelection);
+      if (!targetSelection) { repaint(); return; }
     } else {
       if (!isDragTool() || !canDraw()) return;
       cancelDraft();
-      // --- 说明上的轻点编辑文字，按住拖过阈值仍以当前工具起笔 ---
-      if (!note) startDraft(start);
+      startDraft(start);
     }
     keyboardCursor = null;
     const target = note || canvas;
-    pointer = { id: event.pointerId, target, note, start, index, selectOnly, x: event.clientX, y: event.clientY };
+    pointer = { id: event.pointerId, target, note, selection: targetSelection, selectOnly, x: event.clientX, y: event.clientY };
     target.setPointerCapture(pointer.id);
     repaint();
   });
 
   function trackPointer(event) {
-    if (pointer.index < 0 && draft) { trackDrawingPointer(event); return; }
+    if (draft) { trackDrawingPointer(event); return; }
     const dx = event.clientX - pointer.x;
     const dy = event.clientY - pointer.y;
     if (!pointer.preview && Math.hypot(dx, dy) < (event.pointerType === "touch" ? 8 : 3)) return;
-    if (pointer.index < 0) {
-      startDraft(pointer.start);
-      trackDrawingPointer(event);
-      return;
-    }
     const { width, height } = canvas.getBoundingClientRect();
-    pointer.preview = moveAnnotation(annotations[pointer.index], dx / width, dy / height);
+    const { index, strokeIndex } = pointer.selection;
+    const mark = annotations[index];
+    if (strokeIndex === undefined) pointer.preview = moveAnnotation(mark, dx / width, dy / height);
+    else {
+      const stroke = brushStrokeMark(mark, strokeIndex);
+      const moved = moveAnnotation(stroke, dx / width, dy / height);
+      pointer.preview = moved === stroke ? mark : { ...mark, strokes: mark.strokes.with(strokeIndex, moved.strokes[0]) };
+    }
     canvas.setAttribute("data-annotation-moving", "");
     repaint();
   }
@@ -493,11 +537,13 @@ export function createEmptyRoomAnnotationBoard({ host, onChange } = {}) {
   frame.addEventListener("pointerup", event => {
     if (event.pointerId !== pointer?.id) return;
     trackPointer(event);
-    const { index, note, preview, selectOnly } = pointer;
-    skipNoteClick = selectOnly || Boolean(note && (preview || draft));
+    const { selection: targetSelection, note, preview, selectOnly } = pointer;
+    skipNoteClick = selectOnly || Boolean(draft || note && preview);
     if (draft) { finishDraft(); return; }
     releasePointer();
-    if (preview && preview !== annotations[index]) saveNote(index, preview);
+    if (preview && preview !== annotations[targetSelection.index]) {
+      save(annotations.toSpliced(targetSelection.index, 1, preview), targetSelection);
+    }
     else { text.layout(); repaint(); }
   });
   frame.addEventListener("click", event => {
@@ -508,7 +554,7 @@ export function createEmptyRoomAnnotationBoard({ host, onChange } = {}) {
   }, true);
   canvas.addEventListener("click", event => {
     if (!ready || event.button !== 0) return;
-    if (tool === "text" && canDraw()) text.place(pointAt(event));
+    if (tool === "text" && canDraw()) placeText(pointAt(event));
     else if (tool === "polygon" && canDraw()) {
       if (event.detail > 1) {
         if (draft?.points.length >= 3) finishDraft();
@@ -547,7 +593,7 @@ export function createEmptyRoomAnnotationBoard({ host, onChange } = {}) {
       if (event.repeat) return;
       keyboardCursor ||= { x: .5, y: .5 };
       if (tool === "select") select(markAt(keyboardCursor));
-      else if (tool === "text") text.place(keyboardCursor);
+      else if (tool === "text") placeText(keyboardCursor);
       else {
         if (tool === "polygon") {
           if (event.key === " ") polygonVertex(keyboardCursor);
@@ -556,9 +602,9 @@ export function createEmptyRoomAnnotationBoard({ host, onChange } = {}) {
         else startDraft(keyboardCursor);
       }
       repaint();
-    } else if (tool === "select" && selected >= 0 && (event.key === "Delete" || event.key === "Backspace")) {
+    } else if (tool === "select" && selection && (event.key === "Delete" || event.key === "Backspace")) {
       event.preventDefault();
-      removeMark(selected);
+      removeSelection(selection);
     } else if (event.key === "Escape" && draft) {
       event.preventDefault();
       cancelDraft();
@@ -567,35 +613,31 @@ export function createEmptyRoomAnnotationBoard({ host, onChange } = {}) {
 
   toolButtons.forEach(button => button.addEventListener("click", () => {
     const next = button.dataset.annotationTool;
-    const open = colorControls[next] && paletteTool !== next ? next : null;
+    const open = next === "freehand" && !paletteOpen;
     text.finish();
     cancelDraft();
-    if (next === "select" && tool !== "select") selected = -1;
+    if (next === "select" && tool !== "select") selection = null;
     tool = next;
-    if (tool === "freehand") selected = brushGroupIndex();
+    showTextHint = next === "text";
     updateControls();
-    setPaletteTool(open);
+    setPaletteOpen(open);
     repaint();
   }));
   function changeColor(color) {
-    if (!paletteTool) return;
+    if (!paletteOpen) return;
     cancelDraft();
-    colorControls[paletteTool].value = color;
-    if (paletteTool === "freehand") selected = brushGroupIndex();
+    brushColor = color;
     updateControls();
-    setPaletteTool(null, true);
+    setPaletteOpen(false, true);
     repaint();
   }
-  finishPolygon.addEventListener("click", () => {
-    if (draft?.points.length >= 3) { finishDraft(); canvas.focus({ preventScroll: true }); }
-  });
   undo.addEventListener("click", undoLastChange);
-  remove.addEventListener("click", () => { removeMark(selected); canvas.focus({ preventScroll: true }); });
+  remove.addEventListener("click", () => { removeSelection(selection); canvas.focus({ preventScroll: true }); });
   editor.addEventListener("keydown", event => {
     if (event.defaultPrevented || event.isComposing) return;
-    if (event.key === "Escape" && paletteTool) {
+    if (event.key === "Escape" && paletteOpen) {
       event.preventDefault();
-      setPaletteTool(null, true);
+      setPaletteOpen(false, true);
       return;
     }
     if (event.key === "Escape" && (draft || pointer)) { event.preventDefault(); cancelDraft(); return; }
@@ -610,7 +652,7 @@ export function createEmptyRoomAnnotationBoard({ host, onChange } = {}) {
   if (!host) {
     editor.addEventListener("cancel", event => {
       event.preventDefault();
-      if (paletteTool) setPaletteTool(null, true);
+      if (paletteOpen) setPaletteOpen(false, true);
       else if (text.isEditing()) text.cancel(true);
       else close();
     });
@@ -661,11 +703,11 @@ export function createEmptyRoomAnnotationBoard({ host, onChange } = {}) {
     document.addEventListener("pointerdown", dismissOutsidePalette, true);
     annotations = existing.map(mark => ({ ...mark, label: mark.label || "" }));
     history = [];
-    selected = -1;
+    selection = null;
     ready = false;
     tool = DEFAULT_TOOL;
-    colorControls.freehand.value = paletteColor(annotations.find(mark => mark.kind === "freehand" && mark.color)?.color).id;
-    colorControls.line.value = paletteColor(annotations.findLast(mark => mark.kind === "line" && mark.lineColor)?.lineColor).id;
+    showTextHint = false;
+    brushColor = availableBrushColor(annotations.find(mark => mark.kind === "freehand" && mark.color)?.color);
     keyboardCursor = null;
     frame.hidden = true;
     loading.hidden = false;

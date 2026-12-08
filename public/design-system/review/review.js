@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖项目组件目录、逐功能验收视图、共享输入及工作区状态
- * [OUTPUT]: 提供验收入口的组件、工作区证据和共用状态样例
+ * [OUTPUT]: 提供验收入口的组件、工作区证据、图内读图提示和共用状态样例
  * [POS]: review 的浏览器脚本，独立于工作台任务和配置请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -10,7 +10,7 @@ import { bindActionButton, bindCanvasViewSwitch, bindChoiceGrid, bindChoiceSelec
   iconHref, observeNativeSelects, renderIndexedChip, renderProgress, renderStatusText, renderTaskFeedbackRegion,
   restoreOverlayFocus, taskFeedback, updateCanvasToolbarButton } from "../index.js";
 import { createParameterField, mountOutputParameters } from "../parameter-section.js";
-import { workspaceIdleState } from "../workspace-idle.js";
+import { bindWorkspaceReadNotice, workspaceIdleState } from "../workspace-idle.js";
 import { mountEnvironmentEffect } from "../../environment-effect.js";
 import { benchmarkJobFeedback } from "../../benchmark-job-ui.js";
 import { groups, owners } from "./inventory.js";
@@ -269,7 +269,7 @@ function bindWorkspaceSpecimen() {
     ["reading-replacement", "读取新图", { idle: { requiredSources: 1, sourceCount: 1, reading: true } }],
     ["source-ready", "已上传原图", { idle: { requiredSources: 1, sourceCount: 1 } }],
     ["text-ready", "纯文本等待生成", { idle: {} }],
-    ["annotation-pending", "原图待标注", { idle: { requiredSources: 1, sourceCount: 1 }, detail: "请先添加有修改说明的标注" }],
+    ["annotation-pending", "原图待标注", { idle: { requiredSources: 1, sourceCount: 1 } }],
   ];
   const options = [...inputStates, ...feedbackStates.filter(([key, , data]) => key !== "idle" && !data.benchmarkJob)];
   const samples = new Map(options.map(([key, , data]) => [key, data]));
@@ -282,16 +282,18 @@ function bindWorkspaceSpecimen() {
   const action = byId("workspace-sample-action");
   const syncAction = byId("workspace-sample-sync-action");
   const source = byId("workspace-sample-source");
+  const readNotice = bindWorkspaceReadNotice(byId("workspace-sample-source-preview"));
+  const guidance = byId("workspace-sample-guidance");
   const results = byId("workspace-sample-results");
   const progressRegion = byId("workspace-sample-progress");
   const progress = createProgressBar(document, { label: "样例出图进度" });
-  const icons = Object.fromEntries(["upload", "image", "canvas-area", "result"].map(name => [name, createIcon(document, name)]));
   const icon = byId("workspace-sample-icon");
   let timer;
   let operation = "";
   let syncOverride = {};
 
   progressRegion.append(progress.element);
+  icon.append(createIcon(document, "image"));
   addOptions(state, options.map(([key, label]) => [key, label]));
   [
     ["wood_dining_room", "木质餐厅"], ["quiet_bedroom", "静谧卧室"], ["modern_apartment", "现代公寓"],
@@ -312,10 +314,9 @@ function bindWorkspaceSpecimen() {
       : taskFeedback({ ...sample, ...syncOverride, checking: operation === "check" });
     const generated = sample.generated ?? 0;
     const message = sample.detail || feedback.detail || "";
-    const iconName = feedback.kind === "awaiting-source" ? "upload"
-      : state.value === "annotation-pending" ? "canvas-area" : feedback.kind === "source-ready" ? "image" : "result";
-    if (icon.firstElementChild !== icons[iconName]) icon.replaceChildren(icons[iconName]);
-    icon.hidden = feedback.kind === "running" || generated > 0;
+    const hasSource = Boolean(sample.idle?.sourceCount);
+    icon.hidden = feedback.kind !== "awaiting-source";
+    notice.hidden = hasSource;
     stage.dataset.state = feedback.kind;
     renderTaskFeedbackRegion({ region: notice, heading }, feedback);
     renderStatusText(detail, message, { tone: feedback.kind === "error" ? "error" : "neutral", hidden: !message });
@@ -325,7 +326,9 @@ function bindWorkspaceSpecimen() {
       tone: (syncOverride.syncStatus ?? sample.syncStatus) === "failed" ? "error" : "neutral" });
     progressRegion.hidden = feedback.kind !== "running";
     if (!progressRegion.hidden) renderProgress(progress.element, { fill: progress.fill, value: generated, total: sample.total });
-    source.hidden = !sample.idle?.sourceCount;
+    source.hidden = !hasSource;
+    readNotice({ reading: hasSource && sample.idle?.reading, sourceCount: sample.idle?.sourceCount });
+    guidance.hidden = state.value !== "annotation-pending";
     results.hidden = generated === 0;
     [...results.children].forEach((figure, index) => { figure.hidden = index >= generated; });
 
@@ -362,7 +365,7 @@ function bindWorkspaceSpecimen() {
     if (operation) return;
     if (state.value === "awaiting-source") {
       selectSample("source-ready");
-      heading.focus({ preventScroll: true });
+      source.focus({ preventScroll: true });
     } else if (state.value === "unconfirmed") {
       operation = "check";
       render();

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖设计系统排版、语义色、边界、间距和图标令牌
- * [OUTPUT]: 提供画布中心状态、读取和任务说明、行内错误及可见画布指引
+ * [OUTPUT]: 提供画布中心状态、读取和任务说明、行内错误及图片内悬浮指引
  * [POS]: design-system 的右侧工作区反馈样式，宿主保留真实业务动作
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -88,12 +88,16 @@
   text-align: center;
 }
 
-:where(:has(> .workspace-guidance--top)) { position: relative; }
+:where(:has(> .workspace-guidance--overlay)) { position: relative; }
 
-.workspace-guidance--top {
-  inset: var(--ds-space-4) 0 auto;
+.workspace-guidance--overlay {
+  background: color-mix(in oklab, var(--text) 92%, transparent);
+  border-color: transparent;
+  color: var(--panel);
+  inset-block-start: min(var(--ds-space-4), 10%);
+  inset-inline: 0;
   margin-inline: auto;
-  max-inline-size: min(calc(100% - 2 * var(--ds-space-4)), 48ch);
+  max-inline-size: min(calc(100% - 2 * var(--ds-space-2)), 48ch);
   pointer-events: none;
   position: absolute;
   z-index: 1;
@@ -105,4 +109,9 @@
   line-height: var(--ds-leading-control, 1.5);
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+.workspace-guidance--overlay.workspace-inline-error {
+  background: var(--panel);
+  border-color: var(--line);
 }

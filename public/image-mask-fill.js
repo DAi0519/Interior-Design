@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 依赖二次编辑模型目录、共享质量档、参数浮层及工具栏原子、主图与参考图、遮罩画布、标注编辑器及请求规则
- * [OUTPUT]: 提供四种二次编辑方式、按模式和模型加载出图选项、遮罩/标注工具栏、编辑草稿冻结和恢复
+ * [OUTPUT]: 提供四种二次编辑方式、按模式和模型加载出图选项、遮罩/标注工具栏与图上指引、编辑草稿冻结和恢复
  * [POS]: public 的区域编辑控制器，不持有上游地址或工作流正文；换模型保留三类独立历史，当前工具决定请求，权限失效及旧服务缺少对应选区能力时阻断原选择
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { bindReferenceUpload } from "./reference-upload.js?v=2";
-import { bindMaskFillCanvas } from "./image-mask-fill-canvas.js?v=2";
-import { bindImageMarkEdit, markEditChatMessage } from "./image-mark-edit.js?v=12";
+import { bindMaskFillCanvas } from "./image-mask-fill-canvas.js?v=3";
+import { bindImageMarkEdit, markEditChatMessage } from "./image-mark-edit.js?v=13";
 import { bindParameterPopover } from "./parameter-popover.js";
 import { canvasToolbarButtonMarkup, canvasToolbarGroupMarkup } from "./design-system/canvas-toolbar.js";
 import { QUALITY_LABELS } from "./model-capabilities.js";
@@ -85,11 +85,14 @@ const CONTROLS = `
   </div>
   <div class="mask-fill-preview" aria-label="遮罩绘制区">
     <p class="mask-fill-empty" data-mask-empty>上传原图开始编辑</p>
-    <div class="mask-fill-frame" data-mask-frame hidden><img data-mask-source alt="二次编辑原图" draggable="false" /><canvas data-mask-canvas aria-label="用画笔涂白需要编辑的区域，支持鼠标和触屏"></canvas></div>
+    <div class="mask-fill-frame" data-mask-frame hidden>
+      <img data-mask-source alt="二次编辑原图" draggable="false" />
+      <canvas data-mask-canvas aria-label="用画笔涂白需要编辑的区域，支持鼠标和触屏"></canvas>
+      <p data-mask-drawing-status class="workspace-guidance workspace-guidance--overlay" aria-live="polite" hidden></p>
+    </div>
     <div data-mask-mark-editor hidden></div>
   </div>
   <div class="mask-fill-toolbar" aria-label="二次编辑工具">
-    <p data-mask-drawing-status class="workspace-guidance" aria-live="polite" hidden></p>
     <div class="mask-fill-drawing-actions canvas-toolbar" role="group" aria-label="遮罩绘制工具">
       ${canvasToolbarGroupMarkup("选择绘制方式", drawingTools.map(([key, label, icon]) => toolbarButton(label, icon, {
         attributes: { "data-mask-tool": key }, pressed: key === "brush", hidden: key === "box" || key === "lasso",

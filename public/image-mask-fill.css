@@ -1,9 +1,11 @@
 /**
- * [INPUT]: 依赖二次编辑语义控件、共享画布工作区、工具栏间距、表单字段和工作台银灰令牌
+ * [INPUT]: 依赖二次编辑语义控件、共享画布工作区和图上指引、工具栏间距、表单字段和工作台银灰令牌
  * [OUTPUT]: 提供自适应编辑方式、可换行的工具条、无外框的画笔滑杆及键盘反馈、指令区域和标注工具栏
  * [POS]: public 的二次编辑视觉层，复用共享控件和黑白选中态
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+
+@import url("./design-system/workspace-feedback.css");
 
 .mask-fill-settings { min-width: 0; }
 .mask-fill-settings .field { display: grid; gap: 8px; min-width: 0; }
@@ -87,6 +89,6 @@
 }
 .mask-fill-preview:has(.mask-fill-frame:not([hidden])) .mask-fill-empty { display: none; }
 .mask-fill-preview[data-mark-edit="true"] > :is(.mask-fill-frame, .mask-fill-empty),
-.mask-fill-toolbar[data-mark-edit="true"] > :is(.mask-fill-drawing-actions, [data-mask-drawing-status]),
+.mask-fill-toolbar[data-mark-edit="true"] > .mask-fill-drawing-actions,
 .mask-fill-prompt-block [hidden] { display: none; }
 [data-mask-mark-toolbar] { max-width: 100%; min-width: 0; }

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖保活宿主的参数挂接槽、共享出图参数与空间名称输入、工作台令牌、浮动画布工具栏、共享START按钮、结果画廊和图片角落下载样式
- * [OUTPUT]: 提供等比原图画布、贴图边缘的键盘焦点、同中线标注标签与按需留距的紧凑空间工具栏
+ * [OUTPUT]: 提供等比原图画布与悬浮指引锚点、贴图边缘的键盘焦点、同中线标注标签与按需留距的紧凑空间工具栏
  * [POS]: public 的户型平面布局局部样式，与二次编辑保持相同操作层级
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -21,9 +21,13 @@
 .house-plan-viewer > .generation-feedback { place-self: center; max-width: calc(100% - 32px); }
 .house-plan-empty { place-self: center; }
 #sourceView { display: grid; place-items: center; min-height: 0; container-type: size; position: relative; }
+.house-plan-canvas-frame {
+  position: relative;
+  width: min(100cqw, 100cqh * var(--house-plan-aspect, 1));
+}
 #sourceView canvas {
   display: block;
-  width: min(100cqw, 100cqh * var(--house-plan-aspect, 1));
+  width: 100%;
   height: auto;
   aspect-ratio: var(--house-plan-aspect, 1);
   touch-action: none;

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖宿主提供的原图要求、正在读取状态、已接受文件数量和单张预览
- * [OUTPUT]: 提供空闲状态、首图读取与保留原图预览的换图提示
+ * [OUTPUT]: 提供空闲状态、纯文字首图读取与可贴在原图上的换图提示
  * [POS]: design-system 的工作区空闲状态，任务状态继续由 task-feedback 提供
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -36,7 +36,7 @@ export function workspaceIdleState({ requiredSources = 0, sourceCount = 0, sourc
   return { kind: "ready", title: "等待生成", actionLabel: "" };
 }
 
-export function bindWorkspaceIdle(root, { onUpload, readNotice }) {
+export function bindWorkspaceIdle(root, { onUpload, readNotice, previewReadNotice }) {
   const heading = root.querySelector("[data-workspace-idle-title]");
   const icon = root.querySelector("[data-workspace-idle-icon]");
   const image = root.querySelector("[data-workspace-idle-image]");
@@ -49,10 +49,11 @@ export function bindWorkspaceIdle(root, { onUpload, readNotice }) {
     const { kind, title, actionLabel } = keepPreview ? settled : workspaceIdleState(state);
     if (heading.textContent !== title) heading.textContent = title;
     readNotice?.(state);
+    previewReadNotice?.({ ...state, reading: Boolean(keepPreview) });
     root.dataset.workspaceIdle = kind;
     const src = kind === "source-ready" ? source?.src : null;
     image.hidden = !src;
-    icon.hidden = Boolean(src) || kind === "reading-source";
+    icon.hidden = kind !== "awaiting-source";
     if (src) {
       if (image.getAttribute("src") !== src) image.setAttribute("src", src);
       image.alt = source.alt || "已上传原图";

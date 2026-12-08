@@ -6,7 +6,7 @@
  */
 
 import { OUTPAINT_RESOLUTION, outpaintCanvasPlan, outpaintScaleBounds } from "./image-outpaint-geometry.js?v=2";
-import { bindImageOutpaintTransform, createOutpaintFrameQueue, outpaintVisualPlan } from "./image-outpaint-transform.js?v=2";
+import { bindImageOutpaintTransform, createOutpaintFrameQueue, outpaintVisualPlan } from "./image-outpaint-transform.js?v=3";
 import { updateCanvasToolbarButton } from "./design-system/canvas-toolbar.js";
 
 const SIDES = ["left", "top", "right", "bottom"];
@@ -151,11 +151,6 @@ export function bindImageOutpaint({ root, getSourceImage, emptyModel, emptySize,
   const positionToolbar = root.querySelector(".image-outpaint-position");
   root.querySelector(".image-outpaint-preview")?.append(error);
   error.classList.toggle("workspace-inline-error", true);
-  if (canvasHint) {
-    canvasHint.textContent = "拖动原图调整位置，拖动四角缩放。";
-    canvasHint.classList.toggle("sr-only", false);
-    canvasHint.classList.toggle("workspace-guidance", true);
-  }
   const modelField = byId("ModelField");
   const modelSelect = byId("ModelSelect");
   const modelStatus = byId("ModelStatus");
@@ -292,10 +287,7 @@ export function bindImageOutpaint({ root, getSourceImage, emptyModel, emptySize,
     const canPreview = Boolean(plan && source?.dataUrl);
     const toolbarChanged = positionToolbar && positionToolbar.hidden === canPreview;
     canvas.classList.toggle("hidden", !canPreview);
-    if (canvasHint) {
-      canvasHint.classList.toggle("hidden", false);
-      canvasHint.hidden = !canPreview;
-    }
+    if (canvasHint) canvasHint.hidden = !canPreview;
     if (outputReadout) outputReadout.hidden = !canPreview;
     if (positionToolbar) positionToolbar.hidden = !canPreview;
     if (positionReset) updateCanvasToolbarButton(positionReset, { disabled: !canPreview });
@@ -489,7 +481,7 @@ export function bindImageOutpaint({ root, getSourceImage, emptyModel, emptySize,
     changed();
   });
   transform = bindImageOutpaintTransform({
-    canvas, sourceImage, positionRoot: root.querySelector(".image-outpaint-position"),
+    canvas, sourceImage, canvasHint, positionRoot: root.querySelector(".image-outpaint-position"),
     getState() {
       const source = getSourceImage();
       const { plan: submittedPlan } = plannedCanvas(source);

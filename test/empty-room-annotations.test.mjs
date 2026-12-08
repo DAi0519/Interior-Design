@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test、sharp、真实任务准入与设计编排、可注入的 Agent/生图/归档边界
- * [OUTPUT]: 校验空房说明锚点、整体位移、导引文字避让、彩色线条、笔迹保形和粗细、图序、缓存、归档和错误准入
+ * [OUTPUT]: 校验空房说明锚点、导引文字尺寸和区域正文像素、位移、逐笔命中、文字避让、图序、缓存、归档和错误准入
  * [POS]: test 的空房画板服务端合同测试，全部生成调用使用替身
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -11,7 +11,8 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import sharp from "sharp";
-import { annotationActionAnchor, annotationTextAnchor, emptyRoomAnnotationColor, hitMark, moveAnnotation, sampleBrushPoints, traceBrushStroke, EMPTY_ROOM_ANNOTATION_LIMITS,
+import { annotationActionAnchor, annotationTextAnchor, brushStrokeMark, emptyRoomAnnotationColor, hitBrushStroke, hitMark, moveAnnotation,
+  sampleBrushPoints, traceBrushStroke, EMPTY_ROOM_ANNOTATION_LIMITS,
   EMPTY_ROOM_ANNOTATION_STYLE, EMPTY_ROOM_BRUSH_COLORS, EMPTY_ROOM_BRUSH_WIDTH } from "../public/empty-room-annotation-drawing.js";
 import { appendEmptyRoomAnnotationInstructions, emptyRoomAnnotationAgentInstructions,
   normalizeEmptyRoomAnnotations, prepareEmptyRoomAnnotationGuide } from "../src/empty-room-annotations.mjs";
@@ -50,6 +51,34 @@ test("区域说明跟随整个笔画组，拖到边界仍保留相对位置与�
   assert.deepEqual(annotationTextAnchor(moved), { x: .635, y: .28 });
   assert.equal(moveAnnotation(moved, .5, -.4), moved);
   assert.deepEqual(annotationTextAnchor(textNote), textNote.points[0]);
+});
+
+test("同色画笔逐笔命中，重叠处选择最后画到的一笔", () => {
+  const strokes = [
+    [{ x: .2, y: .4 }, { x: .8, y: .4 }],
+    [{ x: .4, y: .425 }, { x: .8, y: .425 }],
+    [{ x: .91, y: .15 }],
+  ];
+  const group = { ...brushGroup, strokes, strokeWidths: [.01, .09, .01] };
+  const hit = (x, y) => hitBrushStroke(group, { x, y }, 1000, 600);
+  assert.equal(hit(.25, .4), 0);
+  assert.equal(hit(.5, .4), 1);
+  assert.equal(hit(.7, .464), 1);
+  assert.equal(hit(.25, .416), -1);
+  assert.equal(hit(.91, .15), 2);
+  assert.equal(hitMark(group, { x: .7, y: .464 }, 1000, 600), true);
+  assert.equal(hitMark({ kind: "freehand", points: strokes[0] }, { x: .25, y: .416 }, 1000, 600), true);
+});
+
+test("单笔视图保留颜色和自己的粗细，位移按该笔边界限制", () => {
+  const view = brushStrokeMark(variedBrushGroup, 0);
+  assert.equal(view.color, variedBrushGroup.color);
+  assert.equal(view.strokes[0], variedBrushGroup.strokes[0]);
+  assert.deepEqual(view.strokeWidths, [EMPTY_ROOM_BRUSH_WIDTH.min]);
+  const moved = moveAnnotation(view, .5, -.4);
+  assert.deepEqual(moved.strokes, [[{ x: .62, y: 0 }, { x: .76, y: 0 }]]);
+  assert.equal(moved.strokeWidths, view.strokeWidths);
+  assert.equal(brushStrokeMark(brushGroup, 1).strokeWidths, undefined);
 });
 
 test("凹多边形的区域说明落在实际选区内", () => {
@@ -131,7 +160,7 @@ test("有标注的智能默认正确发送双图，说明改动单独刷新缓�
   const result = await executeWhiteModelWorkflow(input, services);
   assert.deepEqual(result.emptyRoomAnnotations, [mark]);
   assert.equal(result.request.emptyRoomAnnotationGuide.usedForImageGeneration, true);
-  assert.equal(result.request.emptyRoomAnnotationGuide.version, 9);
+  assert.equal(result.request.emptyRoomAnnotationGuide.version, 10);
   assert.equal(result.promptAgent.inputImageCount, 2);
   const [original, guide] = prompts[0].imageUrls;
   assert.equal(original, source.dataUrl);
@@ -191,7 +220,7 @@ test("有标注的智能默认正确发送双图，说明改动单独刷新缓�
   assert.match(flux.finalPrompt, /此处靠墙摆放矮柜/);
 
   const updated = await executeWhiteModelWorkflow({ ...withStyle, emptyRoomAnnotations: [{ ...named, label: "此处摆书桌" }] }, services);
-  assert.equal(updated.request.emptyRoomAnnotationGuide.sha256, result.request.emptyRoomAnnotationGuide.sha256);
+  assert.notEqual(updated.request.emptyRoomAnnotationGuide.sha256, result.request.emptyRoomAnnotationGuide.sha256);
   assert.equal(updated.promptAgent.reused, false);
   assert.equal(prompts.length, 3);
 
@@ -239,12 +268,14 @@ test("有标注的智能默认正确发送双图，说明改动单独刷新缓�
     assert.ok(prompt.includes(JSON.stringify(textNote.label)));
     assert.match(prompt, /^- teal rectangle within \(25%, 20%\) to \(80%, 80%\)/m);
     assert.doesNotMatch(prompt, /numbered|^\d+\. /m);
+    assert.match(prompt, /standalone text note as a local design request/);
+    assert.match(prompt, /text note attached to a colored mark describes that mark/);
     assert.match(prompt, /Keep the note’s lettering and background out of the final room image/);
     assert.match(prompt, /leader line, its dot is the placement anchor/);
     assert.match(prompt, /Omit leader lines and anchor dots/);
   }
   const textFlux = await executeWhiteModelWorkflow({ ...input, modelKey: "aiTextureEnhancement", emptyRoomAnnotations: [textNote] }, services);
-  assert.equal(textFlux.request.emptyRoomAnnotationGuide.version, 9);
+  assert.equal(textFlux.request.emptyRoomAnnotationGuide.version, 10);
   assert.deepEqual(generated.at(-1).images.map(image => image.image_url), [source.dataUrl]);
   assert.match(JSON.parse(textFlux.finalPrompt).layout_annotation_requirements, /^- Text note at \(25\.35%, 24%\)/m);
   assert.doesNotMatch(JSON.parse(textFlux.finalPrompt).layout_annotation_requirements, /leader line/);
@@ -252,7 +283,7 @@ test("有标注的智能默认正确发送双图，说明改动单独刷新缓�
 
 test("导引图与已正向处理的原图对齐，保留上传原件给归档", async () => {
   const [source] = normalizeReferenceImages([await referenceImage({ orientation: 6 })]);
-  const guide = await prepareEmptyRoomAnnotationGuide(source, [mark]);
+  const guide = await prepareEmptyRoomAnnotationGuide(source, [{ ...mark, label: "" }]);
   const decode = url => Buffer.from(url.split(",")[1], "base64");
   const sourceSent = await sharp(decode(guide.sourceUrl)).metadata();
   assert.deepEqual([source.width, source.height], [96, 64]);
@@ -327,6 +358,55 @@ test("同锚点的独立文字在导引图中避让并保留两条正文和原�
   assert.match(prompt, /^- Text note at \(20%, 45%\) \| Note: "WWWWWW"$/m);
 });
 
+test("区域正文在导引图中显示，独立文字随原图短边紧凑排版", async () => {
+  const width = 1000;
+  const height = 600;
+  const bytes = await sharp({ create: { width, height, channels: 3, background: "#444444" } }).png().toBuffer();
+  const source = { width, height, imageUrl: `data:image/png;base64,${bytes.toString("base64")}` };
+  const rectangle = { kind: "rectangle", points: [{ x: .12, y: .15 }, { x: .42, y: .45 }], label: "靠窗" };
+  const polygon = { kind: "polygon", points: [{ x: .58, y: .15 }, { x: .85, y: .22 }, { x: .78, y: .45 }, { x: .61, y: .41 }], label: "书桌" };
+  const note = { kind: "text", points: [{ x: .27, y: .7 }], label: "沙发" };
+  const empty = [rectangle, polygon].map(mark => ({ ...mark, label: "" }));
+  const [annotated, plain, invisible, cleaned] = await Promise.all([
+    prepareEmptyRoomAnnotationGuide(source, [rectangle, polygon, note]),
+    prepareEmptyRoomAnnotationGuide(source, empty),
+    prepareEmptyRoomAnnotationGuide(source, [{ ...rectangle, label: "\u0000\u200b" }, empty[1]]),
+    prepareEmptyRoomAnnotationGuide(source, [{ ...rectangle, label: "靠\u0000窗" }, polygon, note]),
+  ]);
+  assert.equal(invisible.sha256, plain.sha256, "旧几何中不可见的字符不会改变图像");
+  assert.equal(cleaned.sha256, annotated.sha256, "旧几何的控制字符只从可见卡片清理");
+
+  const [withText, withoutText] = await Promise.all([annotated, plain].map(guide => sharp(decodeImageDataUrl(guide.imageUrl)).raw().toBuffer()));
+  const boxPixels = (pixels, left, top, boxWidth, boxHeight) => {
+    const white = [];
+    let dark = 0;
+    for (let y = top; y < top + boxHeight; y += 1) {
+      for (let x = left; x < left + boxWidth; x += 1) {
+        const pixel = pixels.subarray((y * width + x) * 3, (y * width + x) * 3 + 3);
+        if (pixel.every(channel => channel >= 245)) white.push(x);
+        if (pixel.every(channel => channel < 62)) dark += 1;
+      }
+    }
+    return { white, dark };
+  };
+  for (const region of [rectangle, polygon]) {
+    const anchor = annotationTextAnchor(region);
+    const area = [Math.round(anchor.x * width) - 32, Math.round(anchor.y * height) - 12, 64, 24];
+    assert.equal(boxPixels(withoutText, ...area).white.length, 0, "空说明只显示几何");
+    const { white, dark } = boxPixels(withText, ...area);
+    assert.ok(white.length > 90 && dark > 0, `有说明的区域中心可见白底和正文，白底 ${white.length} 像素、深色 ${dark} 像素`);
+  }
+  const standalone = boxPixels(withText, 270, 420, 100, 40).white;
+  assert.ok(standalone.length > 90);
+  const widthInPixels = Math.max(...standalone) - Math.min(...standalone) + 1;
+  assert.ok(widthInPixels >= 25 && widthInPixels <= 43, `600 像素短边上两字卡片宽 ${widthInPixels} 像素`);
+  const regionPrompt = emptyRoomAnnotationAgentInstructions([rectangle, polygon], { hasStyleReference: false });
+  assert.match(regionPrompt, /colored placement marks and text notes on white backgrounds/);
+  assert.match(regionPrompt, /text note attached to a colored mark describes that mark/);
+  assert.match(regionPrompt, /Design requirements: "靠窗"/);
+  assert.doesNotMatch(regionPrompt, /standalone text note/);
+});
+
 test("独立文字只接收一个有效原图锚点和非空文字，保留正文内部换行", () => {
   const normalize = (...emptyRoomAnnotations) => normalizeEmptyRoomAnnotations({ featureMode: "emptyRoom", emptyRoomAnnotations });
   assert.deepEqual(normalize({ ...textNote, label: ` ${textNote.label} ` }, mark), [textNote, mark]);
@@ -358,7 +438,7 @@ test("多边形填充、涂色笔刷和线段各有独立视觉语义，用途�
 
   const bytes = await sharp({ create: { width: 320, height: 240, channels: 3, background: "#444444" } }).png().toBuffer();
   const guide = await prepareEmptyRoomAnnotationGuide({ width: 320, height: 240,
-    imageUrl: `data:image/png;base64,${bytes.toString("base64")}` }, annotations.slice(0, 3));
+    imageUrl: `data:image/png;base64,${bytes.toString("base64")}` }, annotations.slice(0, 3).map(mark => ({ ...mark, label: "" })));
   const sample = (left, top) => sharp(decodeImageDataUrl(guide.imageUrl)).extract({ left, top, width: 1, height: 1 }).raw().toBuffer();
   const [area, brush, segment, background] = await Promise.all([sample(68, 49), sample(124, 155), sample(248, 204), sample(248, 220)]);
   const layers = [{ pixel: area, opacity: EMPTY_ROOM_ANNOTATION_STYLE.fillOpacity },
@@ -395,7 +475,7 @@ test("线条独立保存选色，并在导引图和送模说明使用同一颜�
   const guide = await prepareEmptyRoomAnnotationGuide({ ...frame, imageUrl: `data:image/png;base64,${bytes.toString("base64")}` }, annotations);
   for (const [index, mark] of lines.entries()) {
     const pixel = await sharp(decodeImageDataUrl(guide.imageUrl))
-      .extract({ left: 160, top: Math.round(mark.points[0].y * frame.height), width: 1, height: 1 }).raw().toBuffer();
+      .extract({ left: 95, top: Math.round(mark.points[0].y * frame.height), width: 1, height: 1 }).raw().toBuffer();
     const expected = Buffer.from(emptyRoomAnnotationColor(index, mark.lineColor).slice(1), "hex");
     assert.ok(pixel.every((channel, offset) => Math.abs(channel - expected[offset]) < 22), `${mark.lineColor} 期望 ${[...expected]}，实际 ${[...pixel]}`);
   }
@@ -409,7 +489,7 @@ test("同色多笔共用一条要求，导引图无编号且不补绘笔画之�
   assert.deepEqual(annotations, [brushGroup]);
   const frame = { width: 320, height: 240 };
   const bytes = await sharp({ create: { ...frame, channels: 3, background: "#444444" } }).png().toBuffer();
-  const guide = await prepareEmptyRoomAnnotationGuide({ ...frame, imageUrl: `data:image/png;base64,${bytes.toString("base64")}` }, annotations);
+  const guide = await prepareEmptyRoomAnnotationGuide({ ...frame, imageUrl: `data:image/png;base64,${bytes.toString("base64")}` }, [{ ...brushGroup, label: "" }]);
   const sample = (left, top) => sharp(decodeImageDataUrl(guide.imageUrl)).extract({ left, top, width: 1, height: 1 }).raw().toBuffer();
   const [firstStroke, secondStroke, formerBadgePosition, gap, secondStrokeStartOutside] = await Promise.all([
     sample(64, 53), sample(240, 187), sample(42, 43), sample(146, 119), sample(213, 175),
@@ -446,7 +526,7 @@ test("显式颜料的单点笔画可合成圆形点涂，旧笔画仍要求两�
   assert.equal(hitMark(disjointDabs, secondDab, frame.width, frame.height), true);
   assert.equal(hitMark(disjointDabs, { x: 0.65, y: 0.625 }, frame.width, frame.height), false);
   const bytes = await sharp({ create: { ...frame, channels: 3, background: "#444444" } }).png().toBuffer();
-  const guide = await prepareEmptyRoomAnnotationGuide({ ...frame, imageUrl: `data:image/png;base64,${bytes.toString("base64")}` }, [dab]);
+  const guide = await prepareEmptyRoomAnnotationGuide({ ...frame, imageUrl: `data:image/png;base64,${bytes.toString("base64")}` }, [{ ...dab, label: "" }]);
   const sample = (left, top) => sharp(decodeImageDataUrl(guide.imageUrl)).extract({ left, top, width: 1, height: 1 }).raw().toBuffer();
   const [dot, outside] = await Promise.all([sample(157, 109), sample(146, 108)]);
   const opacity = EMPTY_ROOM_ANNOTATION_STYLE.groupedBrushOpacity;
@@ -463,7 +543,7 @@ test("逐笔粗细应用于描边和单点，交叠处只合成一次透明度",
     [{ x: 0.5, y: 0.25 }, { x: 0.5, y: 0.75 }],
     [{ x: 0.8, y: 0.8 }],
   ];
-  const base = { ...brushGroup, strokes };
+  const base = { ...brushGroup, strokes, label: "" };
   const frame = { width: 320, height: 240 };
   const bytes = await sharp({ create: { ...frame, channels: 3, background: "#444444" } }).png().toBuffer();
   const source = { ...frame, imageUrl: `data:image/png;base64,${bytes.toString("base64")}` };

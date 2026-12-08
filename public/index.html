@@ -15,7 +15,7 @@
     <link rel="preload" href="/canvas-action-display.woff2" as="font" type="font/woff2" crossorigin />
     <title>Canvas Lab · 生图测试</title>
     <link rel="stylesheet" href="/styles.css?v=19" />
-    <link rel="stylesheet" href="/result.css?v=30" />
+    <link rel="stylesheet" href="/result.css?v=32" />
     <link rel="stylesheet" href="/result-image-download.css?v=2" />
     <link rel="stylesheet" href="/generation-feedback.css?v=5" />
     <link rel="stylesheet" href="/canvas-view-controls.css?v=4" />
@@ -32,14 +32,14 @@
     <link rel="stylesheet" href="/product-navigation.css?v=32" />
     <link rel="stylesheet" href="/white-model-render-mode.css?v=7" />
     <link rel="stylesheet" href="/empty-room-type.css?v=3" />
-    <link rel="stylesheet" href="/empty-room-annotation.css?v=18" />
-    <link rel="stylesheet" href="/empty-room-annotation-brush.css?v=4" />
+    <link rel="stylesheet" href="/empty-room-annotation.css?v=26" />
+    <link rel="stylesheet" href="/empty-room-annotation-brush.css?v=6" />
     <link rel="stylesheet" href="/analysis-diagram.css?v=6" />
-    <link rel="stylesheet" href="/image-outpaint.css?v=19" />
+    <link rel="stylesheet" href="/image-outpaint.css?v=20" />
     <link rel="stylesheet" href="/image-multi-angle.css?v=12" />
-    <link rel="stylesheet" href="/image-mask-fill.css?v=8" />
+    <link rel="stylesheet" href="/image-mask-fill.css?v=9" />
     <link rel="stylesheet" href="/image-mark-edit.css?v=13" />
-    <link rel="stylesheet" href="/image-relight.css?v=5" />
+    <link rel="stylesheet" href="/image-relight.css?v=6" />
     <link rel="stylesheet" href="/app-update.css?v=6" />
     <link rel="stylesheet" href="/connection-center.css?v=20" />
     <link rel="stylesheet" href="/workspace-panel.css?v=25" />
@@ -377,10 +377,10 @@
               <p id="imageOutpaintPreviewEmpty" class="image-outpaint-preview-empty">上传图片后预览扩展范围</p>
               <div id="imageOutpaintCanvas" class="image-outpaint-canvas hidden" tabindex="0" role="group" aria-label="原图位置，使用方向键调整，Home 键居中" aria-describedby="imageOutpaintCanvasHint" title="拖动原图调整构图">
                 <img id="imageOutpaintSourceImage" class="image-outpaint-source-image" alt="扩图原图的位置预览" />
+                <p id="imageOutpaintCanvasHint" class="workspace-guidance workspace-guidance--overlay" hidden>拖动原图，四角可缩放。</p>
               </div>
             </figure>
             <div class="image-outpaint-position canvas-toolbar" role="group" aria-label="扩图构图工具">
-              <p id="imageOutpaintCanvasHint" class="image-outpaint-canvas-hint sr-only hidden">拖动原图或四角调整构图，棋盘格区域由 AI 补全</p>
               <div class="canvas-toolbar-group">
                 <button id="imageOutpaintPositionReset" class="image-outpaint-position-reset canvas-toolbar-button canvas-toolbar-icon" type="button" aria-label="居中" disabled><svg aria-hidden="true"><use href="/design-system/icons.svg#canvas-center"></use></svg><span class="canvas-toolbar-label" aria-hidden="true">居中</span></button>
               </div>
@@ -537,7 +537,9 @@
                 <svg class="ds-icon"><use href="/design-system/icons.svg#image"></use></svg>
               </div>
               <h3 class="workspace-feedback-title" data-workspace-idle-title tabindex="-1" role="status">等待生成</h3>
-              <img class="workspace-idle-image" data-workspace-idle-image alt="" hidden>
+              <div class="workspace-idle-preview">
+                <img class="workspace-idle-image" data-workspace-idle-image alt="" hidden>
+              </div>
               <button class="secondary-button" data-workspace-idle-upload type="button" hidden>上传原图</button>
               <div class="empty-specs">
                 <span id="emptyModel"></span>
@@ -751,7 +753,7 @@
     </dialog>
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
     <script type="module" src="/app-update.js?v=7"></script>
-    <script type="module" src="/app.js?v=229"></script>
+    <script type="module" src="/app.js?v=239"></script>
     <script type="module" src="/workspace-panel.js?v=18"></script>
     <script type="module" src="/feature-catalog.js?v=10"></script>
     <dialog id="productSidebarDialog" class="product-sidebar-dialog ds-modal-scrim ds-modal-scrim-flat" aria-label="工作台导航"></dialog>

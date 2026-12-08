@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享标注、视图页签与工具栏按钮、上传、读图状态与执行、任务回执与轮询、成片动作及工作区 API
- * [OUTPUT]: 提供户型原图、按素材与成片状态显示工具、空间标注删除、Agent 生图与逐图卡片
+ * [OUTPUT]: 提供等比户型原图与悬浮指引、按素材与成片状态显示工具、空间标注删除、Agent 生图与逐图卡片
  * [POS]: public 的户型平面布局控制器，与实验室会话和收费任务隔离
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -39,7 +39,7 @@ if (window.parent !== window) {
     const settings = parentDoc.getElementById('housePlanSettingsMount');
     const actions = parentDoc.getElementById('housePlanActionsMount');
     if (settings && actions) {
-      const stylesheet = '/house-plan.css?v=24';
+      const stylesheet = '/house-plan.css?v=25';
       if (!parentDoc.querySelector(`link[href="${stylesheet}"]`)) {
         const link = parentDoc.createElement('link'); link.rel = 'stylesheet'; link.href = stylesheet; parentDoc.head.append(link);
       }
@@ -355,11 +355,12 @@ function setSource(source, bitmap) {
   $('uploadIcon').toggleAttribute('hidden', Boolean(source));
   $('sourceName').textContent = source?.name || '添加或拖入户型原图';
   const canvas = $('canvas');
+  const canvasFrame = $('housePlanCanvasFrame');
   if (source) {
     preview.src = source.dataUrl;
-    canvas.style.setProperty('--house-plan-aspect', bitmap.width / bitmap.height);
+    canvasFrame.style.setProperty('--house-plan-aspect', bitmap.width / bitmap.height);
   } else {
-    canvas.style.removeProperty('--house-plan-aspect');
+    canvasFrame.style.removeProperty('--house-plan-aspect');
     preview.removeAttribute('src'); canvas.width = canvas.height = 0;
   }
   remember();

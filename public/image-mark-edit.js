@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖主图上传描述、宿主即时提示、共享画布工具条与图标、表单字段、编号引用和目标识别
- * [OUTPUT]: 提供点标注与上限保护、编辑卡、行内引用和草稿恢复
+ * [OUTPUT]: 提供首次点标注的图上指引、上限保护、编辑卡、行内引用和草稿恢复
  * [POS]: public 的二次编辑标注模式，在共享画布和指令栏内编辑，原图字节与模型调用由宿主保管
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -93,6 +93,7 @@ function controls(id) {
       <div class="image-mark-edit-boxes" aria-hidden="true"></div>
       <div class="image-mark-edit-pins"></div>
       <span class="image-mark-edit-cursor" aria-hidden="true" hidden></span>
+      <p class="workspace-guidance workspace-guidance--overlay" data-mark-placement-guide role="status" hidden>点击图中要修改的位置</p>
     </div>
     <p id="${id}-help" class="sr-only">用方向键移动画布光标，Shift 加速。按 Enter 或空格添加标注。</p>
     <div class="image-mark-edit-composer">
@@ -130,6 +131,7 @@ export function bindImageMarkEdit({ root, toolbarHost, composerHost, revealCompo
   const boxes = select(".image-mark-edit-boxes");
   const pins = select(".image-mark-edit-pins");
   const crosshair = select(".image-mark-edit-cursor");
+  const placementGuide = select("[data-mark-placement-guide]");
   const editor = select(".image-mark-edit-input");
   const toolbar = select(".image-mark-edit-toolbar");
   const composer = select(".image-mark-edit-composer");
@@ -357,6 +359,7 @@ export function bindImageMarkEdit({ root, toolbarHost, composerHost, revealCompo
   }
 
   function sync() {
+    placementGuide.hidden = !usable() || marks.length > 0;
     for (const chip of chipNodes()) {
       const mark = findMark(chip.dataset.markReference);
       if (mark) {

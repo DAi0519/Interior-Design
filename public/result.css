@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 styles.css 的设计令牌、结果节点、共享生图反馈、对比叠层、图面下载、弹层表面及成片面板样式
- * [OUTPUT]: 提供右侧读图、任务反馈、自适应画廊、逐图归档、原图对比和大图样式
+ * [OUTPUT]: 提供图内读图、任务反馈、自适应画廊、逐图归档、原图对比和大图样式
  * [POS]: public 的输出区样式模块，与 styles.css 的输入控制样式并列
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -8,7 +8,7 @@
 @import url("./result-receipt.css?v=5");
 @import url("./result-image-viewer.css");
 @import url("./design-system/workspace-idle.css");
-@import url("./design-system/workspace-feedback.css");
+@import url("./design-system/workspace-feedback.css?v=2");
 
 .result-panel {
   display: flex;
@@ -17,6 +17,7 @@
   padding: 22px 24px;
 }
 
+.result-panel:has(> #resultStage:not(.hidden) > #emptyState:not(.hidden) .workspace-idle-preview > .workspace-read-notice:not([hidden])) > .workspace-read-notice,
 html:not(.image-chat-home) .result-panel:has(> #resultStage:not(.hidden) > #emptyState[data-workspace-idle="reading-source"]:not(.hidden)) > .workspace-read-notice {
   display: none;
 }
@@ -95,10 +96,16 @@ html:not(.image-chat-home) .result-panel:has(> #resultStage:not(.hidden) > #empt
   display: none;
 }
 
-.empty-state:has(> .workspace-idle-image:not([hidden])) {
+.empty-state:has(.workspace-idle-image:not([hidden])) {
   inline-size: min(calc(100% - 2 * var(--ds-space-4)), 720px);
   max-inline-size: none;
 }
+
+.workspace-idle-preview {
+  max-inline-size: 100%;
+}
+
+.workspace-idle-preview:has(> img[hidden]) { display: none; }
 
 .workspace-idle-image {
   border-radius: var(--ds-radius-md);
