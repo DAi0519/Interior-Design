@@ -8,9 +8,23 @@
     "./styles.css": "./index.css",
     "./tokens.css": "./tokens.css",
     "./typography.css": "./typography.css",
+    "./icons.css": "./icons.css",
+    "./icons.svg": "./icons.svg",
+    "./surfaces.css": "./surfaces.css",
+    "./pressable.css": "./pressable.css",
     "./buttons.css": "./buttons.css",
     "./choice-select.css": "./choice-select.css",
-    "./parameters.css": "./parameters.css"
+    "./parameters.css": "./parameters.css",
+    "./form-controls.css": "./form-controls.css",
+    "./canvas-toolbar.css": "./canvas-toolbar.css",
+    "./indexed-chip.css": "./indexed-chip.css",
+    "./media-attachment.css": "./media-attachment.css",
+    "./file-drop.css": "./file-drop.css",
+    "./workspace-idle.css": "./workspace-idle.css",
+    "./workspace-feedback.css": "./workspace-feedback.css",
+    "./progress.css": "./progress.css",
+    "./status-text.css": "./status-text.css",
+    "./toast.css": "./toast.css"
   },
-  "files": ["*.css", "*.js", "inter-latin-wght-normal.woff2", "inter-OFL-1.1.txt", "demo/index.html", "demo/demo.css", "demo/demo.js"]
+  "files": ["*.css", "*.js", "*.svg", "lucide-LICENSE.txt", "inter-latin-wght-normal.woff2", "inter-OFL-1.1.txt", "demo/index.html", "demo/demo.css", "demo/demo.js"]
 }

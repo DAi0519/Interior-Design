@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、Beta Store/runner、独立扩图/超分模型目录与三表字段响应内存替身
- * [OUTPUT]: 验证稳定归档单选标签、共用 Agent 目录的融合标签、多角度和人物/宠物按功能准入、Schema 漂移前置阻断、实时分页和合同错误不重生成
+ * [OUTPUT]: 验证稳定归档单选标签、共用 Agent 标签、二次编辑/多角度/人物宠物按功能准入、实时分页和合同错误不重生成
  * [POS]: test 的 Beta 归档 Schema 合同集成测试，不读写真实 Base 或调用模型
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -16,6 +16,7 @@ import { publicModelCatalog } from "../src/model-config.mjs";
 import { IMAGE_UPSCALE_WORKFLOWS, publicImageUpscaleConfig } from "../src/image-upscale-workflow.mjs";
 import { IMAGE_OUTPAINT_ARCHIVE_MODEL_LABELS } from "../src/image-outpaint-archive.mjs";
 import { MULTI_ANGLE_ARCHIVE_MODEL_LABELS } from "../src/image-multi-angle-archive.mjs";
+import { IMAGE_MASK_FILL_ARCHIVE_FEATURE_LABEL, IMAGE_MASK_FILL_ARCHIVE_MODEL_LABEL } from "../src/image-mask-fill-archive.mjs";
 
 function schemaFixture() {
   const textFields = (names) => names.map((name) => ({ id: `field-${name}`, name, type: "text" }));
@@ -28,7 +29,8 @@ function schemaFixture() {
       ...["Attempt", "Agent 版本", "时延（ms）", "费用（USD）"].map((name) => ({ name, type: "number" })),
       select("功能", features), select("状态", ["运行中", "成功", "失败"]), select("场景标签", EMPTY_ROOM_TYPES, true),
       select("出图模型", [...publicModelCatalog().map((model) => model.label), ...IMAGE_OUTPAINT_ARCHIVE_MODEL_LABELS,
-        ...MULTI_ANGLE_ARCHIVE_MODEL_LABELS, ...Object.values(IMAGE_UPSCALE_WORKFLOWS).map(({ label }) => label)]),
+        ...MULTI_ANGLE_ARCHIVE_MODEL_LABELS, IMAGE_MASK_FILL_ARCHIVE_MODEL_LABEL,
+        ...Object.values(IMAGE_UPSCALE_WORKFLOWS).map(({ label }) => label)]),
       select("Prompt融合", publicAgentModelCatalog().filter((model) => model.imageInput).map((model) => model.label)),
       ...[["输入图", config.inputFieldId], ["风格参考图", config.styleReferenceFieldId], ["结果图", config.resultFieldId]].map(([name, id]) => ({ name, id, type: "attachment" })),
     ],
@@ -159,6 +161,26 @@ test("多角度核验两表功能和 Qwen 独立模型标签，其他功能可�
     && error.message.includes(`跑图明细“功能”缺少选项：${label}`)
     && error.message.includes(`样本集“功能”缺少选项：${label}`)
     && error.message.includes(`跑图明细“出图模型”缺少选项：${qwenLabel}`));
+});
+
+test("二次编辑用既有归档字段，新增的功能与 Flux 选项仅对本功能准入", async () => {
+  const featureMode = "imageMaskFill";
+  const label = IMAGE_MASK_FILL_ARCHIVE_FEATURE_LABEL;
+  assert.equal(betaFeatureLabel(featureMode), label);
+  const schemas = schemaFixture();
+  const options = [[config.tableId, "功能", label], [config.sampleSetTableId, "功能", label],
+    [config.tableId, "出图模型", IMAGE_MASK_FILL_ARCHIVE_MODEL_LABEL]];
+  const store = storeForSchema(schemas, []);
+  await store.verifySchema({ featureMode });
+  for (const [tableId, fieldName, value] of options) {
+    const field = schemas[tableId].find(entry => entry.name === fieldName);
+    field.options = field.options.filter(option => option.name !== value);
+  }
+  await store.verifySchema({ featureMode: "free" });
+  await assert.rejects(store.verifySchema({ featureMode }), error => error.statusCode === 409 && error.retryable === false
+    && error.message.includes(`跑图明细“功能”缺少选项：${label}`)
+    && error.message.includes(`样本集“功能”缺少选项：${label}`)
+    && error.message.includes(`跑图明细“出图模型”缺少选项：${IMAGE_MASK_FILL_ARCHIVE_MODEL_LABEL}`));
 });
 
 test("AI扩图复用三表现有字段，缺少功能或任一独立扩图模型选项时拒绝入队", async () => {

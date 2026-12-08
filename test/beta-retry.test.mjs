@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、Beta Runner/API 与生成任务注册表的内存替身
- * [OUTPUT]: 对外提供仅失败项手动重试、成功项保留、仅同步失败零生成、Attempt续号、并发重试幂等、旧批次附件恢复及结构化预警合同
+ * [OUTPUT]: 验证分阶段重试、成功项保留、仅同步失败零生成、Attempt续号、重复任务查询、旧批次附件恢复及结构化预警
  * [POS]: test 的 Beta重试状态机回归保障，不调用真实模型或飞书
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -88,6 +88,93 @@ test("自动同步重试不创建新Run也不重新调用模型，并保留归�
   assert.equal(job.result.results[0].attempt, 1);
 });
 
+test("混合失败可分别同步与生成，未选阶段和原成功项随继任任务保留", async () => {
+  let rejectGeneration = true, rejectSync = true, sampleAvailable = true;
+  const generated = [], archives = [], synced = [];
+  const service = createBetaRunnerService({ maxAttempts: 1, baseStore: mockStore({
+    async getSampleSet() {
+      assert.ok(sampleAvailable, "仅同步不得重新读取样本集或校验模型");
+      return { status: "可用", recordId: "rec-set", samples: input().items.map(({ caseId, input: { prompt } }) =>
+        ({ sampleId: caseId, recordId: `rec-${caseId}`, prompt })) };
+    },
+    async beginRun({ item }) { archives.push(item.runId); return { recordId: item.runId }; },
+    async completeRun(recordId) {
+      if (recordId === "RUN-retry-state-2" && rejectSync) throw new Error("附件暂不可用");
+      synced.push(recordId);
+      return { recordId };
+    },
+  }), generationService: { async executeForMode(_mode, { prompt }) {
+    generated.push(prompt);
+    if (prompt === "generation" && rejectGeneration) throw new Error("生成暂不可用");
+    return { images: [] };
+  } } });
+  const batch = input();
+  const start = await service.start({ ...batch, sampleSetId: "SET-1",
+    items: batch.items.map(item => ({ ...item, sampleId: item.caseId })) });
+  await settled(service, start.jobId);
+  rejectGeneration = false;
+  const generation = await service.retry(start.jobId, { jobId: "beta-retry-generation01", retryScope: "generation" });
+  assert.equal(generation.result.retryScope, "generation");
+  const waiting = await settled(service, generation.jobId);
+  assert.equal(waiting.status, "failed");
+  assert.deepEqual(waiting.stages, { generated: 3, synced: 2 });
+  assert.deepEqual(waiting.result.retryWork, { generate: 0, sync: 1, checkArchive: 0, blocked: 0 });
+  assert.deepEqual(synced, ["RUN-retry-state-0", "RUN-retry-state-1-A2"]);
+  rejectSync = false;
+  sampleAvailable = false;
+  const sync = await service.retry(generation.jobId, { jobId: "beta-retry-sync-scope01", retryScope: "sync" });
+  assert.equal(sync.result.retryScope, "sync");
+  const done = await settled(service, sync.jobId);
+  assert.equal(done.status, "success");
+  assert.equal(done.result.retryScope, "sync");
+  assert.deepEqual(generated, ["good", "generation", "sync", "generation"]);
+  assert.deepEqual(archives, ["RUN-retry-state-0", "RUN-retry-state-1", "RUN-retry-state-2", "RUN-retry-state-1-A2"]);
+  assert.deepEqual(done.result.results.map(({ attempt }) => attempt), [1, 2, 1]);
+  assert.deepEqual(synced, ["RUN-retry-state-0", "RUN-retry-state-1-A2", "RUN-retry-state-2"]);
+});
+
+test("混合失败先选择仅同步时保留生图失败项，重复请求只返回继任任务", async () => {
+  let rejectSync = true;
+  const generated = [];
+  const syncGate = Promise.withResolvers();
+  const service = createBetaRunnerService({ maxAttempts: 1, baseStore: mockStore({
+    config: {},
+    async completeRun(recordId) {
+      if (recordId === "RUN-retry-state-2") {
+        if (rejectSync) throw new Error("附件暂不可用");
+        await syncGate.promise;
+      }
+      return { recordId };
+    },
+  }), generationService: { async executeForMode(_mode, { prompt }) {
+    generated.push(prompt);
+    if (prompt === "generation") throw new Error("生成暂不可用");
+    return { images: [] };
+  } } });
+  assert.deepEqual((await service.config()).retryScopes, ["generation", "sync"]);
+  const original = await service.start(input());
+  await settled(service, original.jobId);
+  rejectSync = false;
+  const retry = { jobId: "beta-retry-sync-first01", retryScope: "sync" };
+  const started = await service.retry(original.jobId, retry);
+  const path = `/api/beta/jobs/${started.jobId}`;
+  const handler = createBetaApiHandler({ service, sendJson(_response, status, { job }) {
+    assert.equal(status, 200);
+    assert.equal(job.status, "running");
+    assert.equal(job.result.retryScope, "sync");
+    assert.equal(job.result.results, undefined);
+  } });
+  await handler({ method: "GET", url: `${path}?view=progress` }, {}, path);
+  syncGate.resolve();
+  const done = await settled(service, started.jobId);
+  assert.deepEqual(await service.retry(original.jobId, retry), done);
+  assert.deepEqual(generated, ["good", "generation", "sync"]);
+  assert.equal(done.status, "failed");
+  assert.deepEqual(done.stages, { generated: 2, synced: 2 });
+  assert.deepEqual(done.result.retryWork, { generate: 1, sync: 0, checkArchive: 0, blocked: 0 });
+  assert.deepEqual(done.result.results.map(({ attempt }) => attempt), [1, 1]);
+});
+
 test("同一失败来源重复点击RETRY复用正在执行的新任务", async () => {
   let shouldFail = true;
   const gate = Promise.withResolvers();
@@ -107,11 +194,11 @@ test("同一失败来源重复点击RETRY复用正在执行的新任务", async 
   assert.equal((await settled(service, one.jobId)).status, "success");
 });
 
-async function legacyJob(jobs) {
+async function legacyJob(jobs, warnings = []) {
   const batch = input();
   jobs.enqueue(batch.jobId, { featureMode: "free", total: 3 }, async (update) => {
     update({ completed: 1, stages: { generated: 2, synced: 1 }, result: { batchId: batch.batchId,
-      results: [{ attempt: 1, index: 0, runId: batch.items[0].runId, caseId: "CASE-0", recordUrl: "https://example.test/old" }] } });
+      warnings, results: [{ attempt: 1, index: 0, runId: batch.items[0].runId, caseId: "CASE-0", recordUrl: "https://example.test/old" }] } });
     throw new Error("旧批次未完成");
   });
   await turn();
@@ -151,6 +238,58 @@ test("已有附件恢复失败保持同步预警，禁止回退收费生成", as
   assert.equal(generationCalls, 0);
   assert.deepEqual(job.result.retryWork, { generate: 0, sync: 0, checkArchive: 2, blocked: 0 });
   assert.ok(job.result.warnings.every((warning) => warning.stage === "sync" && warning.retryable === false));
+});
+
+test("旧任务明确已有成图时没有附件或恢复器也不会重新生成", async () => {
+  for (const recoverRun of [undefined, async () => null]) {
+    const jobs = createGenerationJobRegistry();
+    await legacyJob(jobs, [{ stage: "sync", runId: input().items[1].runId, attempt: 1, message: "原成片未同步",
+      recordUrl: "https://example.test/old-pending" }]);
+    const calls = [];
+    const service = createBetaRunnerService({ jobs, maxAttempts: 1, baseStore: mockStore({ recoverRun }),
+      generationService: { async executeForMode(_mode, payload) { calls.push(payload.prompt); return { images: [] }; } } });
+    const retryId = "beta-legacy-knownsync01";
+    await service.start({ ...input(), jobId: retryId, retryOfJobId: input().jobId });
+    const job = await settled(service, retryId);
+    assert.equal(job.status, "failed");
+    assert.deepEqual(calls, ["sync"]);
+    assert.deepEqual(job.stages, { generated: 3, synced: 2 });
+    assert.equal(job.result.warnings[0].stage, "sync");
+    assert.equal(job.result.warnings[0].recordUrl, "https://example.test/old-pending");
+    assert.deepEqual(job.result.retryWork, { generate: 0, sync: 0, checkArchive: recoverRun ? 1 : 0, blocked: recoverRun ? 0 : 1 });
+  }
+});
+
+test("仅核对历史归档找不到附件时保持原成功项且不调用模型", async () => {
+  const jobs = createGenerationJobRegistry();
+  await legacyJob(jobs, [{ stage: "generation", runId: input().items[2].runId, message: "原生图失败" }]);
+  const service = createBetaRunnerService({ jobs, baseStore: mockStore({ async recoverRun() { return null; } }),
+    generationService: { async executeForMode() { assert.fail("仅核对归档不得调用模型"); } } });
+  const retryId = "beta-legacy-archiveonly01";
+  await service.start({ ...input(), jobId: retryId, retryOfJobId: input().jobId, retryScope: "sync" });
+  const job = await settled(service, retryId);
+  assert.equal(job.status, "failed");
+  assert.equal(job.result.results[0].recordUrl, "https://example.test/old");
+  assert.deepEqual(job.result.retryWork, { generate: 2, sync: 0, checkArchive: 0, blocked: 0 });
+  assert.deepEqual(job.result.warnings.map(({ stage, message }) => [stage, message]), [["generation", "原生图失败"]]);
+});
+
+test("同任务 ID 的 GET 和重复 POST 只返回现有状态，不再校验或提交", async () => {
+  const batch = { ...input(), items: input().items.slice(0, 1) };
+  let verifyCalls = 0, generationCalls = 0;
+  const service = createBetaRunnerService({ baseStore: mockStore({ async verifySchema() { verifyCalls += 1; } }),
+    generationService: { async executeForMode() { generationCalls += 1; return { images: [] }; } } });
+  const started = await service.start(batch);
+  const done = await settled(service, started.jobId);
+  const responses = [];
+  const handler = createBetaApiHandler({ service, readJson: async () => ({ ...batch, featureMode: "whiteModel" }),
+    sendJson(_response, status, body) { responses.push([status, body.job]); },
+    getAgentModels: async () => assert.fail("重复 POST 不应重新读取模型权限") });
+  await handler({ method: "GET" }, {}, `/api/beta/jobs/${batch.jobId}`);
+  await handler({ method: "POST" }, {}, "/api/beta/jobs");
+  assert.deepEqual(responses, [[200, done], [202, done]]);
+  assert.deepEqual(await service.start({ jobId: batch.jobId }), done);
+  assert.deepEqual([verifyCalls, generationCalls], [1, 1]);
 });
 
 test("重试API支持新路由及已有/jobs轻请求，运行/成功任务和缺失任务拒绝重试", async () => {

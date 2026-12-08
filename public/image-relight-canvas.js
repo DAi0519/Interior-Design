@@ -1,11 +1,12 @@
 /**
- * [INPUT]: 依赖共享光源编辑/历史保护动作参数及几何校验、原图比例与图片URL、Canvas2D、显示尺寸/DPR变化、指针捕获及键盘事件
+ * [INPUT]: 依赖光源编辑与历史动作规则、原图、Canvas2D、DPR 变化、指针捕获、键盘事件及共享工具按钮
  * [OUTPUT]: 对外提供bindRelightCanvas及按显示像素密度独立重绘的标注、新增/原灯绘制动作与按需定位提示，支持点线面混用、原灯减弱/关闭同类转换、历史保护恢复、撤销/删除/清空及换图清除
  * [POS]: public 打光工具的多对象标注交互层，只绘制定位标记，不模拟最终光照或修改原图
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { RELIGHT_LIMITS, RELIGHT_ACTION_GUIDES, normalizeRelightLights, relightCenter as meanLight, relightPoint as relightCanvasPoint } from "./image-relight-geometry.js";
+import { updateCanvasToolbarButton } from "./design-system/canvas-toolbar.js";
 export { relightCanvasPoint };
 
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -124,20 +125,22 @@ export function bindRelightCanvas({ preview, toolbar, maxLights = RELIGHT_LIMITS
     context.clearRect(0, 0, canvas.width, canvas.height);
     lights.forEach(paintLight);
     toolbar.querySelectorAll("[data-relight-tool]").forEach(button => {
-      const active = button.dataset.relightTool === tool;
-      button.classList.toggle("selected", active); button.setAttribute("aria-pressed", String(active));
-      button.disabled = locked() || !source;
-      if (button.dataset.relightTool !== "select") {
-        const label = drawingAction === "brighten" ? TYPE_LABELS[button.dataset.relightTool]
-          : { point: "点标记", line: "线标记", area: "面标记" }[button.dataset.relightTool];
-        const labelNode = button.querySelector?.("[data-relight-tool-label]") || button;
-        labelNode.textContent = button.title = label;
-        button.setAttribute("aria-label", label);
+      const key = button.dataset.relightTool;
+      const pressed = key === tool;
+      const disabled = locked() || !source;
+      button.classList.toggle("selected", pressed);
+      if (key !== "select") {
+        const label = drawingAction === "brighten" ? TYPE_LABELS[key]
+          : { point: "点标记", line: "线标记", area: "面标记" }[key];
+        updateCanvasToolbarButton(button, { pressed, disabled, label, hint: label });
+      } else {
+        updateCanvasToolbarButton(button, { pressed, disabled });
       }
     });
     for (const [selector, isDisabled] of [["[data-relight-undo]", !history.length], ["[data-relight-clear]", !lights.length],
       ["[data-relight-delete]", !selected()], ["[data-relight-add]", !source || lights.length >= maxLights || tool === "select"]]) {
-      const button = toolbar.querySelector(selector); if (button) button.disabled = locked() || isDisabled;
+      const button = toolbar.querySelector(selector);
+      if (button) updateCanvasToolbarButton(button, { disabled: locked() || isDisabled });
     }
     canvas.tabIndex = locked() ? -1 : 0;
     canvas.style.cursor = locked() ? "default" : "crosshair";
@@ -157,6 +160,7 @@ export function bindRelightCanvas({ preview, toolbar, maxLights = RELIGHT_LIMITS
       nextStatus = `${original ? `${action}，` : ""}${instruction[tool]}。`;
     }
     if (status.textContent !== nextStatus) status.textContent = nextStatus;
+    status.hidden = !nextStatus;
   }
 
   function hitTest(point) {

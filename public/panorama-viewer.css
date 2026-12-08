@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 result.css 的结果按钮语义、theme.css 的银灰令牌、共享底部工具栏与弹层配色，以及 Pannellum 内部容器
+ * [INPUT]: 依赖二维大图的关闭按钮、银灰令牌、共享工具栏和弹层表面，以及 Pannellum 容器
  * [OUTPUT]: 提供全景预览入口、沉浸式画布、相对弹窗和全屏统一内距的居中工具栏及窄屏适配
  * [POS]: public 的全景预览视觉层，仅在 panoramaEnhancement 结果主动打开时显示
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -10,8 +10,6 @@
 }
 
 .panorama-viewer-dialog {
-  border: 1px solid;
-  border-radius: 12px;
   height: min(820px, calc(100dvh - 48px));
   margin: auto;
   max-height: none;
@@ -23,7 +21,7 @@
 
 .panorama-viewer-shell {
   display: grid;
-  grid-template-rows: 44px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   height: 100%;
 }
 
@@ -57,37 +55,6 @@
   flex: 0 0 auto;
   height: 6px;
   width: 6px;
-}
-
-.panorama-viewer-action {
-  background: var(--brand-key-bg, #fff);
-  border: 1px solid var(--brand-key-border, #e3e3e6);
-  border-radius: var(--brand-control-radius, 6px);
-  box-shadow: var(--brand-key-shadow, 0 1px 2px rgb(20 20 24 / 5%));
-  color: var(--brand-key-ink, #5b5b61);
-  font: inherit;
-  font-size: 11px;
-  font-weight: 500;
-  height: 30px;
-  padding: 0 11px;
-  transition:
-    background-color 160ms ease,
-    border-color 160ms ease,
-    box-shadow 160ms ease,
-    color 160ms ease,
-    transform 140ms var(--ease-out, ease-out);
-}
-
-.panorama-viewer-action:active {
-  background: var(--brand-key-active-bg, #dedfe3);
-  border-color: var(--brand-key-active-border, #bbbcc2);
-  box-shadow: inset 0 1px 2px rgb(20 20 24 / 10%);
-  transform: scale(0.985);
-}
-
-.panorama-viewer-action:focus-visible {
-  outline: 2px solid var(--brand-key-focus, #6d6e75);
-  outline-offset: 2px;
 }
 
 .panorama-viewer-canvas {
@@ -133,20 +100,10 @@
   border-color: var(--line-strong, #d1d1d5);
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .panorama-viewer-action:hover:not(:active) {
-    background: var(--brand-key-hover-bg, #fafafa);
-    border-color: var(--brand-key-hover-border, #d7d8dc);
-    box-shadow: var(--brand-key-hover-shadow, 0 3px 8px rgb(25 26 28 / 11%));
-    color: var(--brand-key-strong-ink, #202024);
-    transform: translateY(-1px);
-  }
-}
-
 @media (max-width: 700px) {
   .panorama-viewer-dialog {
-    border: 0;
-    border-radius: 0;
+    --ds-modal-border-width: 0px;
+    --ds-modal-radius: 0px;
     height: 100dvh;
     width: 100vw;
   }
@@ -160,21 +117,9 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .panorama-viewer-dialog::backdrop {
-    backdrop-filter: none;
-  }
-
   .panorama-viewer-header,
   .panorama-viewer-canvas .pnlm-load-box,
   .panorama-viewer-canvas .pnlm-info-box {
     background: var(--panel, #fcfcfd);
-  }
-
-}
-
-@media (prefers-contrast: more) {
-  .panorama-viewer-dialog,
-  .panorama-viewer-action {
-    border-color: #73747a;
   }
 }

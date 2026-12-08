@@ -1,9 +1,13 @@
 /**
- * [INPUT]: 依赖 Style DNA 反推 DOM、共享本地 API、服务端图片/PDF 附件能力策略、Agent 模型目录与浏览器文件能力
- * [OUTPUT]: 提供 Prompt 版本和模型选择、发送校验、图片角标及 PDF 附件、多模态分析与草稿展示
+ * [INPUT]: 依赖 Style DNA 反推 DOM、共享上传、文件读取及附件卡、本地 API 与服务端模型和附件策略
+ * [OUTPUT]: 提供按需读取的 Prompt 版本、附件读取与校验、分析轮次状态、原位置重试、草稿展示
  * [POS]: public 的 Style DNA 反推浏览器控制器，以服务端附件能力为上传单一真源并与生成控制器隔离
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+
+import { bindFileDrop, focusAfterFileRemoval } from "./design-system/file-drop.js";
+import { createMediaAttachment } from "./design-system/media-attachment.js";
+import { formatBytes, readFileAsDataUrl } from "./workbench-utils.js";
 
 const FALLBACK_ATTACHMENT_POLICY = Object.freeze({
   accept: Object.freeze([
@@ -18,20 +22,6 @@ const FALLBACK_ATTACHMENT_POLICY = Object.freeze({
   maxTotalBytes: 20 * 1024 * 1024,
 });
 const PROMPT_VERSION_STORAGE_KEY = "canvas-lab-style-dna-prompt-version";
-
-function readFileAsDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.addEventListener("load", () => resolve(reader.result));
-    reader.addEventListener("error", () => reject(new Error(`无法读取 ${file.name}`)));
-    reader.readAsDataURL(file);
-  });
-}
-
-function formatBytes(bytes) {
-  if (bytes < 1024 * 1024) return `${Math.ceil(bytes / 1024)}KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)}MB`;
-}
 
 function normalizedAttachmentPolicy(input) {
   const policy = input && typeof input === "object" ? input : {};
@@ -67,7 +57,7 @@ function formatAcceptedTypes(accept) {
   return accept.map((type) => labels[type] || type).join("、");
 }
 
-function messageElement({ content, role }) {
+function messageElement({ content, role, error = false }) {
   const article = document.createElement("article");
   const avatar = document.createElement("div");
   const body = document.createElement("div");
@@ -80,29 +70,18 @@ function messageElement({ content, role }) {
   body.className = "message-body";
   author.textContent = role === "assistant" ? "反推 Agent" : "你";
   copy.textContent = content;
+  if (error) {
+    copy.className = "workspace-inline-error";
+    copy.setAttribute("role", "alert");
+  }
   body.append(author, copy);
   article.append(avatar, body);
   return article;
 }
 
 function thinkingElement() {
-  const article = document.createElement("article");
-  const avatar = document.createElement("div");
-  const body = document.createElement("div");
-  const dots = document.createElement("span");
-  article.className = "chat-message assistant-message assistant-thinking";
-  avatar.className = "message-avatar";
-  avatar.textContent = "DNA";
-  body.className = "message-body";
-  dots.className = "thinking-dots";
-  dots.ariaLabel = "正在分析参考附件";
-  dots.append(
-    document.createElement("i"),
-    document.createElement("i"),
-    document.createElement("i"),
-  );
-  body.append(dots);
-  article.append(avatar, body);
+  const article = messageElement({ content: "正在分析风格", role: "assistant" });
+  article.querySelector(".message-body > p").setAttribute("role", "status");
   return article;
 }
 
@@ -212,15 +191,21 @@ export function bindStyleDnaChat({ api, onConnectionRequired, showToast }) {
     promptVersion: Number(sessionStorage.getItem(PROMPT_VERSION_STORAGE_KEY)) || null,
     promptVersions: [],
     attachmentPolicy: normalizedAttachmentPolicy(),
+    attachmentReading: false,
+    attachmentIssue: "",
+    retryTurn: null,
     sending: false,
     home: false,
   };
   const sendStatus = elements.chat.ownerDocument.createElement("p");
   sendStatus.id = "styleDnaSendStatus";
-  sendStatus.className = "style-dna-send-status";
+  sendStatus.className = "style-dna-send-status ds-type-caption";
   sendStatus.setAttribute("role", "status");
   sendStatus.hidden = true;
   elements.input.before(sendStatus);
+  const followupPlaceholder = elements.input.placeholder;
+  elements.promptVersionNote.setAttribute("role", "status");
+  let runtimeConfigState = "idle";
 
   function setPromptVersion(version) {
     state.promptVersion = Number.isInteger(version) && version > 0
@@ -274,6 +259,8 @@ export function bindStyleDnaChat({ api, onConnectionRequired, showToast }) {
   }
 
   async function loadRuntimeConfig({ forceRefresh = false } = {}) {
+    if (runtimeConfigState === "loading") return;
+    runtimeConfigState = "loading";
     setPromptRefreshPending(true);
     try {
       const config = await api(
@@ -297,9 +284,9 @@ export function bindStyleDnaChat({ api, onConnectionRequired, showToast }) {
     } catch (error) {
       state.promptVersions = [];
       renderPromptVersions();
-      elements.promptVersionNote.textContent = error.message;
-      showToast(`反推配置读取失败：${error.message}`);
+      elements.promptVersionNote.textContent = `反推配置读取失败：${error.message}`;
     } finally {
+      runtimeConfigState = "checked";
       setPromptRefreshPending(false);
     }
   }
@@ -333,50 +320,38 @@ export function bindStyleDnaChat({ api, onConnectionRequired, showToast }) {
       "hidden",
       maxCount !== null && state.attachments.length >= maxCount,
     );
-    elements.referenceInput.disabled =
-      maxCount !== null && state.attachments.length >= maxCount;
     elements.referenceList.replaceChildren(
       ...state.attachments.map((attachment, index) => {
-        const item = document.createElement("article");
-        const preview = attachment.type.startsWith("image/")
-          ? document.createElement("img")
-          : document.createElement("span");
-        const copy = document.createElement("div");
-        const name = document.createElement("strong");
-        const size = document.createElement("span");
-        const remove = document.createElement("button");
-        item.className = "reference-item";
-        if (preview instanceof HTMLImageElement) {
-          item.dataset.chatAttachment = "";
-          remove.dataset.chatAttachmentRemove = "";
-          preview.src = attachment.dataUrl;
-          preview.alt = "";
-        } else {
+        const doc = elements.referenceList.ownerDocument;
+        const isImage = attachment.type.startsWith("image/");
+        let preview;
+        if (!isImage) {
+          preview = doc.createElement("span");
           preview.className = "reference-file-icon";
           preview.textContent = "PDF";
           preview.ariaHidden = "true";
         }
-        name.textContent = attachment.name;
-        size.textContent = `${
-          attachment.type === "application/pdf" ? "PDF · " : ""
-        }${formatBytes(attachment.size)}`;
-        copy.append(name, size);
-        remove.className = "reference-remove";
-        remove.type = "button";
-        remove.ariaLabel = `移除 ${attachment.name}`;
-        remove.textContent = "×";
-        remove.addEventListener("click", () => {
-          state.attachments = state.attachments.filter(
-            (entry) => entry.id !== attachment.id,
-          );
-          renderAttachments();
-          const neighbor = elements.referenceList.children[index] ?? elements.referenceList.lastElementChild;
-          (neighbor?.querySelector(".reference-remove") ?? elements.referenceInput).focus({ preventScroll: true });
+        const card = createMediaAttachment(doc, {
+          preview, src: attachment.dataUrl, name: attachment.name,
+          metadata: [isImage ? "" : "PDF", formatBytes(attachment.size)],
+          onRemove() {
+            state.attachments = state.attachments.filter(entry => entry.id !== attachment.id);
+            renderAttachments();
+            focusAfterFileRemoval(elements.referenceList, index, elements.referenceInput);
+          },
         });
-        item.append(preview, copy, remove);
-        return item;
+        if (isImage) {
+          card.item.dataset.chatAttachment = "";
+          card.remove.dataset.chatAttachmentRemove = "";
+        }
+        return card.item;
       }),
     );
+    syncSendState();
+  }
+
+  function rejectAttachment(message) {
+    state.attachmentIssue = message;
     syncSendState();
   }
 
@@ -389,7 +364,7 @@ export function bindStyleDnaChat({ api, onConnectionRequired, showToast }) {
         ? incoming.length
         : maxCount - state.attachments.length;
     if (maxCount !== null && remaining <= 0) {
-      showToast(`当前接口最多支持 ${maxCount} 个参考附件`);
+      rejectAttachment(`最多添加 ${maxCount} 个参考附件`);
       return;
     }
     const accepted = incoming.slice(0, remaining);
@@ -401,14 +376,14 @@ export function bindStyleDnaChat({ api, onConnectionRequired, showToast }) {
     const acceptedTypes = new Set(accept);
     for (const file of accepted) {
       if (!acceptedTypes.has(file.type)) {
-        showToast(
-          `${file.name} 不是当前接口支持的 ${formatAcceptedTypes(accept)}`,
+        rejectAttachment(
+          `${file.name} 格式不支持。请选择 ${formatAcceptedTypes(accept)} 文件。`,
         );
         return;
       }
       if (file.size > maxBytesPerAttachment) {
-        showToast(
-          `${file.name} 超过当前接口的单文件 ${formatBytes(maxBytesPerAttachment)} 限制`,
+        rejectAttachment(
+          `${file.name} 超过单文件 ${formatBytes(maxBytesPerAttachment)} 限制。`,
         );
         return;
       }
@@ -418,22 +393,32 @@ export function bindStyleDnaChat({ api, onConnectionRequired, showToast }) {
       0,
     );
     if (totalBytes > maxTotalBytes) {
-      showToast(
-        `风格参考附件合计不能超过当前接口的 ${formatBytes(maxTotalBytes)}`,
+      rejectAttachment(
+        `附件合计不能超过 ${formatBytes(maxTotalBytes)}。`,
       );
       return;
     }
-    const attachments = await Promise.all(
-      accepted.map(async (file) => ({
-        dataUrl: await readFileAsDataUrl(file),
-        id: crypto.randomUUID(),
-        name: file.name,
-        size: file.size,
-        type: file.type,
-      })),
-    );
-    state.attachments.push(...attachments);
-    renderAttachments();
+    state.attachmentReading = true;
+    state.attachmentIssue = "";
+    syncSendState();
+    try {
+      const attachments = await Promise.all(
+        accepted.map(async (file) => ({
+          dataUrl: await readFileAsDataUrl(file),
+          id: crypto.randomUUID(),
+          name: file.name,
+          size: file.size,
+          type: file.type,
+        })),
+      );
+      state.attachments.push(...attachments);
+      renderAttachments();
+    } catch (error) {
+      state.attachmentIssue = error.message;
+    } finally {
+      state.attachmentReading = false;
+      syncSendState();
+    }
   }
 
   function scrollToLatest() {
@@ -485,26 +470,40 @@ export function bindStyleDnaChat({ api, onConnectionRequired, showToast }) {
   }
 
   function syncSendState() {
-    const issue = state.sending ? "" : sendIssue();
-    elements.sendButton.disabled = state.sending || (state.home && Boolean(issue));
-    elements.resetButton.disabled = state.sending;
+    const busy = state.sending || state.attachmentReading;
+    const hasInput = state.attachments.length > 0 || Boolean(elements.input.value.trim());
+    const { maxCount } = state.attachmentPolicy;
+    const issue = busy ? "" : sendIssue();
+    const inputIssue = state.attachmentIssue || (hasInput ? issue : "");
+    const feedback = state.attachmentReading
+      ? "正在读取参考附件"
+      : inputIssue;
+    elements.input.placeholder = !state.attachments.length && !state.messages.length
+      ? "先添加风格参考附件" : followupPlaceholder;
+    elements.sendButton.disabled = busy || !hasInput || (state.home && Boolean(issue));
+    elements.referenceInput.disabled = busy || (maxCount !== null && state.attachments.length >= maxCount);
+    elements.resetButton.hidden = !hasInput && !state.messages.length && !state.retryTurn && !state.sending;
+    elements.resetButton.disabled = busy;
+    elements.referenceList.querySelectorAll(".reference-remove").forEach(button => { button.disabled = busy; });
+    elements.referenceList.setAttribute("aria-busy", String(state.attachmentReading));
     elements.sendButton.setAttribute("aria-label", state.sending ? "分析中" : "发送");
     elements.sendButton.setAttribute("aria-busy", String(state.sending));
-    sendStatus.hidden = !state.home || !issue;
-    if (sendStatus.textContent !== issue) sendStatus.textContent = issue;
+    sendStatus.hidden = !feedback;
+    sendStatus.classList.toggle("workspace-inline-error", Boolean(!state.attachmentReading && inputIssue));
+    if (sendStatus.textContent !== feedback) sendStatus.textContent = feedback;
     if (sendStatus.hidden) elements.sendButton.removeAttribute("aria-describedby");
     else elements.sendButton.setAttribute("aria-describedby", sendStatus.id);
   }
 
   async function send() {
-    if (state.sending) return;
+    if (state.sending || state.attachmentReading) return;
     if (!state.connected) {
       onConnectionRequired();
       return;
     }
     const issue = sendIssue();
     if (issue) {
-      showToast(issue);
+      syncSendState();
       return;
     }
 
@@ -512,14 +511,17 @@ export function bindStyleDnaChat({ api, onConnectionRequired, showToast }) {
     const messageContent =
       content || `已上传 ${state.attachments.length} 个风格参考附件`;
     const userMessage = { content: messageContent, role: "user" };
-    const visibleUserMessage = userMessage;
+    const signature = JSON.stringify([content, ...state.attachments.map(({ id }) => id)]);
     const requestMessages = [...state.messages, userMessage].slice(-19);
     const pending = thinkingElement();
     state.sending = true;
+    state.attachmentIssue = "";
     syncSendState();
     elements.input.value = "";
     resizeComposerInput();
-    elements.thread.append(messageElement(visibleUserMessage), pending);
+    if (state.retryTurn?.signature === signature) state.retryTurn.feedback.replaceWith(pending);
+    else elements.thread.append(messageElement(userMessage), pending);
+    state.retryTurn = null;
     scrollToLatest();
 
     try {
@@ -543,13 +545,13 @@ export function bindStyleDnaChat({ api, onConnectionRequired, showToast }) {
       pending.replaceWith(draftElement(result, copyJson));
       scrollToLatest();
     } catch (error) {
-      pending.replaceWith(
-        messageElement({
-          content: `这次没有完成：${error.message}`,
-          role: "assistant",
-        }),
-      );
-      elements.input.value = content;
+      const feedback = messageElement({
+        content: `这次没有完成。${error.message}`,
+        role: "assistant", error: true,
+      });
+      pending.replaceWith(feedback);
+      state.retryTurn = { signature, feedback };
+      if (!elements.input.value) elements.input.value = content;
       resizeComposerInput();
     } finally {
       state.sending = false;
@@ -560,6 +562,8 @@ export function bindStyleDnaChat({ api, onConnectionRequired, showToast }) {
   function reset() {
     state.messages = [];
     state.attachments = [];
+    state.attachmentIssue = "";
+    state.retryTurn = null;
     renderAttachments();
     elements.thread.replaceChildren();
     elements.input.value = "";
@@ -579,26 +583,8 @@ export function bindStyleDnaChat({ api, onConnectionRequired, showToast }) {
   elements.promptRefreshButton.addEventListener("click", () => {
     void loadRuntimeConfig({ forceRefresh: true });
   });
-  elements.referenceInput.addEventListener("change", async (event) => {
-    await addFiles(event.target.files);
-    event.target.value = "";
-    event.target.blur();
-  });
-  for (const eventName of ["dragenter", "dragover"]) {
-    elements.dropZone.addEventListener(eventName, (event) => {
-      event.preventDefault();
-      elements.dropZone.classList.add("dragging");
-    });
-  }
-  for (const eventName of ["dragleave", "drop"]) {
-    elements.dropZone.addEventListener(eventName, (event) => {
-      event.preventDefault();
-      elements.dropZone.classList.remove("dragging");
-    });
-  }
-  elements.dropZone.addEventListener("drop", async (event) => {
-    await addFiles(event.dataTransfer.files);
-  });
+  bindFileDrop({ input: elements.referenceInput, dropZone: elements.dropZone, onFiles: addFiles,
+    isEnabled: () => !state.attachmentReading && !state.sending });
   elements.resetButton.addEventListener("click", reset);
   elements.sendButton.addEventListener("click", send);
   elements.input.addEventListener("input", () => {
@@ -611,8 +597,6 @@ export function bindStyleDnaChat({ api, onConnectionRequired, showToast }) {
       void send();
     }
   });
-  void loadRuntimeConfig();
-
   return {
     setAvailability(models) {
       state.availability = new Map(models.map((model) => [model.id, model]));
@@ -652,6 +636,7 @@ export function bindStyleDnaChat({ api, onConnectionRequired, showToast }) {
       elements.chat.classList.toggle("hidden", !visible);
       syncSendState();
       if (visible) {
+        if (runtimeConfigState === "idle") void loadRuntimeConfig();
         resizeComposerInput();
         scrollToLatest();
       }

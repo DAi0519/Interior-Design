@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖共享侧栏的折叠状态、生图测试和批量任务目录、搜索弹窗及共享视觉令牌
+ * [INPUT]: 依赖共享侧栏、生图测试和批量任务目录、共享复合搜索字段及弹层表面
  * [OUTPUT]: 提供复用侧栏内距的功能目录和查找入口、跨页统一的查找文字与分类标题行高、视口居中的查找弹窗与可滚动结果、当前功能反色、触屏命中区及已选文字焦点
  * [POS]: public 的共享分组目录与搜索样式
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -101,13 +101,13 @@
 .feature-catalog-trigger svg,
 .feature-catalog-dialog svg {
   fill: none;
-  flex: 0 0 16px;
-  height: 16px;
+  flex: 0 0 var(--ds-icon-md);
+  height: var(--ds-icon-md);
   stroke: currentColor;
   stroke-linecap: round;
   stroke-linejoin: round;
-  stroke-width: 1.6;
-  width: 16px;
+  stroke-width: var(--ds-icon-stroke);
+  width: var(--ds-icon-md);
 }
 
 #featureModeList .feature-directory-group + .feature-directory-group {
@@ -148,11 +148,7 @@
 
 /* -------- 桌面与移动使用同一搜索弹窗 -------- */
 .feature-catalog-dialog {
-  background: var(--panel);
-  border: 0;
-  border-radius: 12px;
-  box-shadow: var(--brand-modal-shadow, 0 24px 64px rgb(25 26 28 / 26%));
-  color: var(--text);
+  --ds-modal-border-width: 0px;
   inset: 0;
   margin: auto;
   max-height: calc(100dvh - 24px);
@@ -166,10 +162,6 @@
 .feature-catalog-dialog[open] {
   display: flex;
   flex-direction: column;
-}
-
-.feature-catalog-dialog::backdrop {
-  background: var(--brand-modal-backdrop, rgb(25 26 28 / 38%));
 }
 
 .feature-catalog-header {
@@ -193,6 +185,8 @@
 }
 
 .feature-catalog-field {
+  --form-field-font-size: var(--ds-touch-type-size);
+  --form-input-height: var(--ds-touch-target);
   align-items: center;
   background: var(--surface-control, var(--panel-soft));
   border-radius: 8px;
@@ -206,24 +200,7 @@
 
 #featureCatalogQuery {
   appearance: none;
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  color: var(--text);
   flex: 1 1 auto;
-  font-size: 16px;
-  min-height: 44px;
-  min-width: 0;
-  outline: none;
-  padding: 0;
-}
-
-#featureCatalogQuery::placeholder {
-  color: var(--muted);
-}
-
-.feature-catalog-field:focus-within {
-  outline: 1px solid var(--line-strong);
 }
 
 .feature-catalog-results {

@@ -1,12 +1,13 @@
 /**
- * [INPUT]: 依赖空房原图身份、任务阶段、画板和共享结果视图
- * [OUTPUT]: 驱动右侧空房原图标注、结果切换、首页缩略图入口和草稿恢复，校验未完成的标注与逐笔粗细等服务能力
+ * [INPUT]: 依赖空房原图身份、任务阶段、画板、共享结果视图与标注入口图标
+ * [OUTPUT]: 驱动右侧空房原图标注、共用底栏结果切换、首页缩略图入口和草稿恢复，校验未完成的标注与服务能力
  * [POS]: public 的空房设计上传与标注画板之间的控制器，由首页和专用工作台共用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-import { createEmptyRoomAnnotationBoard } from "./empty-room-annotation.js?v=20";
-import { bindImageToolWorkspace } from "./image-outpaint-workspace.js?v=4";
+import { createEmptyRoomAnnotationBoard } from "./empty-room-annotation.js?v=22";
+import { iconHref } from "./design-system/icons.js";
+import { bindImageToolWorkspace } from "./image-outpaint-workspace.js?v=8";
 
 export function emptyRoomAnnotationAvailability(marks, version = 0) {
   if (!marks.length || version >= 6) return null;
@@ -35,6 +36,7 @@ export function bindEmptyRoomAnnotationControl({ root = document, getSource, get
   const inlineBoard = createEmptyRoomAnnotationBoard({ host, onChange: save });
   const workspace = bindImageToolWorkspace({ root: host.parentElement, prefix: "emptyRoomAnnotation",
     label: "空房设计工作区", previewLabel: "空房标注", previewSelector: "#emptyRoomAnnotationHost", footerSelectors: [],
+    viewToolbarSelector: ".empty-room-annotation-toolbar", sharedEmpty: true,
     onShow: openInline, onHide: closeInline });
 
   function value() {
@@ -106,9 +108,7 @@ export function bindEmptyRoomAnnotationControl({ root = document, getSource, get
     button.setAttribute("aria-haspopup", "dialog");
     button.innerHTML = `<span class="empty-room-annotation-badge" aria-hidden="true">
       <span data-annotation-count></span>
-      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round">
-        <path d="m10.8 3.2 2 2m-8.9 3.9 6.4-6.4a1.4 1.4 0 0 1 2 0l1 1a1.4 1.4 0 0 1 0 2l-6.4 6.4-3.9.9z"/>
-      </svg>
+      <svg class="ds-icon" aria-hidden="true"><use href="${iconHref("pencil")}"></use></svg>
     </span>`;
     button.prepend(preview);
     button.addEventListener("click", openHome);
@@ -125,11 +125,12 @@ export function bindEmptyRoomAnnotationControl({ root = document, getSource, get
   }
 
   function syncWorkspace({ reveal = false } = {}) {
-    const source = getMode() === "emptyRoom" && isWorkspace() ? getSource() : null;
-    workspace.setActive(Boolean(source));
-    if (!source) return;
+    const active = getMode() === "emptyRoom" && isWorkspace();
+    workspace.setActive(active);
+    if (!active) return;
+    const source = getSource();
     workspace.setSource(source);
-    if (reveal) {
+    if (reveal && source) {
       workspace.showPreview();
       root.querySelector("#workspacePanelDialog[open]")?.close();
     }

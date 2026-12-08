@@ -1,17 +1,20 @@
 /**
- * [INPUT]: 依赖 choice-select.js 唯一菜单结构、共享主题令牌及 selected/disabled/expanded 状态
- * [OUTPUT]: 下拉及原生适配器样式，提供同心圆角、选中和归焦反馈，支持侧开与行内菜单
+ * [INPUT]: 依赖 form-controls.css 的搜索输入、按压和焦点样式，以及 choice-select.js 写入的下拉状态
+ * [OUTPUT]: 下拉及原生适配器样式，支持侧开、行内菜单及按内容扩宽的选项换行
  * [POS]: public/design-system 的下拉样式真源，可由宿主直接加载
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+
+@import url("./form-controls.css");
+
 :root {
-  --select-menu-bg: var(--panel, #fcfcfd);
+  --select-menu-bg: var(--panel);
   --select-menu-shadow: 0 18px 44px rgb(20 20 24 / 18%), inset 0 1px 0 #fff;
-  --select-option-height: 38px;
-  --select-option-gap: 4px;
-  --select-selected-bg: var(--brand-key-selected-bg, oklch(0 0 0));
-  --select-selected-ink: var(--brand-key-selected-ink, oklch(1 0 0));
-  --select-check: var(--functional-action-bg, #f37021);
+  --select-option-height: var(--ds-control-height);
+  --select-option-gap: var(--ds-space-1);
+  --select-selected-bg: var(--brand-key-selected-bg);
+  --select-selected-ink: var(--brand-key-selected-ink);
+  --select-check: var(--functional-action-bg);
 }
 
 
@@ -26,26 +29,25 @@ select.custom-select-native {
 }
 
 .model-picker-trigger {
-  align-items: center;
+  --pressable-border-color: var(--line-strong);
+  --pressable-display: flex;
+  --pressable-height: var(--select-option-height);
+  --pressable-justify: start;
+  --pressable-padding: 0 10px 0 11px;
   background: var(--model-picker-trigger-bg, rgb(255 255 255 / 74%));
-  border: 1px solid var(--line-strong, #d1d1d5);
-  border-radius: 6px;
   box-shadow: var(--control-shadow, inset 0 1px 0 rgb(255 255 255 / 95%));
-  color: var(--text, #202024);
-  display: flex;
-  font-size: 11px;
-  font-weight: 400;
+  color: var(--text);
+  font-size: var(--ds-type-label-size);
+  font-weight: var(--ds-type-body-weight);
   gap: 6px;
-  min-height: var(--select-option-height);
   min-width: 0;
-  padding: 0 10px 0 11px;
   text-align: left;
   width: 100%;
 }
 
 .model-picker-primary {
   flex: 0 1 auto;
-  line-height: 1.5;
+  line-height: var(--ds-leading-control);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -53,23 +55,23 @@ select.custom-select-native {
 }
 
 .model-picker-extra {
-  color: var(--muted, #67676d);
+  color: var(--muted);
   flex: 0 0 auto;
-  font-size: 10px;
+  font-size: var(--ds-type-caption-size);
   font-variant-numeric: tabular-nums;
 }
 
 .model-picker-chevron {
-  color: var(--muted, #67676d);
+  color: var(--muted);
   fill: none;
-  flex: 0 0 14px;
-  height: 14px;
+  flex: 0 0 var(--ds-icon-sm);
+  height: var(--ds-icon-sm);
   margin-left: auto;
   stroke: currentColor;
   stroke-linecap: round;
   stroke-linejoin: round;
-  stroke-width: 1.6;
-  width: 14px;
+  stroke-width: var(--ds-icon-stroke);
+  width: var(--ds-icon-sm);
 }
 
 .model-picker-trigger[aria-expanded="true"] .model-picker-chevron {
@@ -85,22 +87,23 @@ select.custom-select-native {
   transform: rotate(-90deg);
 }
 
-.model-picker-trigger:disabled {
-  cursor: not-allowed;
-  opacity: 0.46;
+.model-picker-trigger,
+.model-picker-action,
+.model-picker-option {
+  --pressable-pressed-transform: none;
 }
 
 .model-picker-popover {
-  --select-menu-radius: 9px;
-  --select-menu-border: 1px;
-  --select-menu-inset: 4px;
-  --select-option-radius: calc(var(--select-menu-radius) - var(--select-menu-border) - var(--select-menu-inset));
+  --select-menu-radius: var(--ds-radius-md);
+  --select-menu-border: var(--ds-border-width);
+  --select-menu-inset: var(--ds-space-1);
+  --select-option-radius: var(--ds-radius-xs);
   background: var(--select-menu-bg);
-  border: var(--select-menu-border) solid var(--line-strong, #d1d1d5);
+  border: var(--select-menu-border) solid var(--line-strong);
   border-radius: var(--select-menu-radius);
   box-shadow: var(--select-menu-shadow);
   box-sizing: border-box;
-  color: var(--text, #202024);
+  color: var(--text);
   display: none;
   flex-direction: column;
   inset: auto;
@@ -131,7 +134,7 @@ select.custom-select-native {
 
 @media (prefers-reduced-motion: no-preference) {
   .model-picker-popover[data-choice-right][data-choice-hover] {
-    animation: model-picker-slide-in 135ms var(--ease-out, cubic-bezier(.23, 1, .32, 1));
+    animation: model-picker-slide-in var(--ds-motion-press) var(--ds-ease-out);
   }
   @keyframes model-picker-slide-in {
     from { opacity: 0; translate: -4px 0; }
@@ -150,55 +153,32 @@ select.custom-select-native {
 
 .model-picker-search-wrap {
   align-items: center;
-  border-bottom: 1px solid var(--line, #e2e2e5);
+  border-bottom: var(--ds-border-width) solid var(--line);
   display: flex;
   flex: 0 0 auto;
-  gap: 4px;
-  margin-bottom: 4px;
+  gap: var(--ds-space-1);
+  margin-bottom: var(--ds-space-1);
   min-width: 0;
 }
 
-.model-picker-search,
-.model-picker-search:hover,
-.model-picker-search:focus,
-.model-picker-search:focus-visible {
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  color: var(--text, #202024);
+.model-picker-search {
+  --form-field-font-size: var(--ds-type-label-size);
+  --form-input-height: var(--ds-control-compact);
+  --form-input-inline-padding: var(--ds-space-2);
   flex: 1 1 0;
-  font-size: 11px;
-  height: 32px;
-  min-width: 0;
-  outline: 0;
-  padding: 0 8px;
-  width: 0;
-}
-
-.model-picker-search:focus-visible {
-  border-radius: var(--select-option-radius);
-}
-
-.model-picker-search::placeholder {
-  color: var(--muted, #67676d);
-  opacity: 1;
+  block-size: var(--ds-control-compact);
+  inline-size: 0;
 }
 
 .model-picker-action {
+  --pressable-height: 28px;
+  --pressable-padding: 0 var(--ds-space-2);
   background: transparent;
   border: 0;
   border-radius: var(--select-option-radius);
-  color: var(--muted, #67676d);
+  color: var(--muted);
   flex: 0 0 auto;
-  font-size: 10px;
-  min-height: 28px;
-  padding: 0 8px;
-}
-
-.model-picker-action:disabled {
-  cursor: not-allowed;
-  opacity: 0.46;
+  font-size: var(--ds-type-caption-size);
 }
 
 .model-picker-list {
@@ -216,31 +196,36 @@ select.custom-select-native {
 }
 
 .model-picker-option {
-  align-items: center;
+  --pressable-display: flex;
+  --pressable-height: var(--select-option-height);
+  --pressable-justify: start;
+  --pressable-padding: 7px 9px;
   background: transparent;
   border: 0;
   border-radius: var(--select-option-radius);
-  color: var(--text, #202024);
-  display: flex;
+  color: var(--text);
   flex: 0 0 auto;
   flex-wrap: wrap;
-  font-size: 11px;
-  font-weight: 400;
+  font-size: var(--ds-type-label-size);
+  font-weight: var(--ds-type-body-weight);
   gap: 2px 8px;
-  min-height: var(--select-option-height);
   min-width: 0;
-  padding: 7px 9px;
   text-align: left;
   width: 100%;
 }
 
 .model-picker-option-label {
   flex: 1 1 0;
-  line-height: 1.5;
+  line-height: var(--ds-leading-control);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.model-picker-popover[data-choice-fit-content] .model-picker-option-label {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .model-picker-option-check {
@@ -260,46 +245,45 @@ select.custom-select-native {
 }
 
 .model-picker-option-reason {
-  color: var(--muted, #67676d);
+  color: var(--muted);
   flex: 0 0 100%;
-  font-size: 10px;
-  line-height: 1.4;
+  font-size: var(--ds-type-caption-size);
+  line-height: var(--ds-leading-control);
 }
 
-.model-picker-option:disabled {
-  color: var(--muted, #67676d);
-  cursor: not-allowed;
+.model-picker-popover[data-choice-fit-content] .model-picker-option-reason {
+  contain: inline-size;
+  overflow-wrap: anywhere;
+}
+
+.model-picker-option:is(:disabled, [aria-disabled="true"]) {
+  color: var(--muted);
 }
 
 .model-picker-empty {
-  color: var(--muted, #67676d);
-  font-size: 11px;
+  color: var(--muted);
+  font-size: var(--ds-type-caption-size);
   margin: 0;
-  padding: 16px 8px;
+  padding: var(--ds-space-4) var(--ds-space-2);
   text-align: center;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .model-picker-trigger:hover:not(:disabled, :focus-visible) {
-    background: #fff;
+  .model-picker-trigger:hover:not(:disabled, [aria-disabled="true"], :focus-visible) {
+    background: var(--brand-key-bg);
     border-color: #a8a8ae;
   }
 
-  .model-picker-action:hover:not(:disabled, :focus-visible),
-  .model-picker-option:hover:not(:disabled, :focus-visible, .selected) {
-    background: var(--panel-soft, #f0f0f2);
+  .model-picker-action:hover:not(:disabled, [aria-disabled="true"], :focus-visible),
+  .model-picker-option:hover:not(:disabled, [aria-disabled="true"], :focus-visible, .selected) {
+    background: var(--panel-soft);
   }
 }
 
-.model-picker-trigger:active:not(:disabled),
-.model-picker-action:active:not(:disabled),
-.model-picker-option:active:not(:disabled):not(.selected) {
-  background: var(--brand-key-active-bg, #dedfe3);
-}
-
-@media (pointer: coarse) {
-  :root { --select-option-height: 44px; }
-  .model-picker-action, .model-picker-search { min-height: 44px; }
+.model-picker-trigger:active:not(:disabled, [aria-disabled="true"]),
+.model-picker-action:active:not(:disabled, [aria-disabled="true"]),
+.model-picker-option:active:not(:disabled, [aria-disabled="true"], .selected) {
+  background: var(--brand-key-active-bg);
 }
 
 /* -------- 唯一选中态：普通单选、搜索单选与多选共用 -------- */
@@ -308,13 +292,15 @@ select.custom-select-native {
   color: var(--select-selected-ink);
 }
 .model-picker-option.selected .model-picker-option-reason { color: #d6d6da; }
-.model-picker-option:disabled { opacity: 0.5; }
 
 .model-picker-trigger[aria-expanded="true"]:focus-visible,
-:is(.model-picker-action, .model-picker-option, .model-picker-search):focus-visible:where(:not(.selected)) {
-  background: var(--brand-key-active-bg, #dedfe3);
+:is(.model-picker-action, .model-picker-option):focus-visible:where(:not(.selected)),
+.model-picker-search.form-input:focus-visible {
+  background: var(--brand-key-active-bg);
   outline: none;
 }
+
+.model-picker-search.form-input:focus-visible { border-radius: var(--select-option-radius); }
 
 /* -------- 下拉收起归焦时屏蔽宿主表单的通用外框 -------- */
 .model-picker-trigger[aria-expanded="false"]:focus-visible {
@@ -322,7 +308,7 @@ select.custom-select-native {
 }
 
 .model-picker-trigger[aria-expanded="false"]:focus-visible .model-picker-chevron {
-  color: var(--text, #202024);
+  color: var(--text);
   stroke-width: 2.25;
 }
 
@@ -340,7 +326,8 @@ select.custom-select-native {
 
 @media (forced-colors: active) {
   .model-picker-trigger[aria-expanded="true"]:focus-visible,
-  :is(.model-picker-action, .model-picker-option, .model-picker-search):focus-visible:where(:not(.selected)) {
+  :is(.model-picker-action, .model-picker-option):focus-visible:where(:not(.selected)),
+  .model-picker-search.form-input:focus-visible {
     background: Highlight;
     color: HighlightText;
     forced-color-adjust: none;

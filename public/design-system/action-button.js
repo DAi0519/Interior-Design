@@ -13,7 +13,7 @@ export function bindActionButton(button, { label = button, onActivate } = {}) {
       event.preventDefault();
       return;
     }
-    onActivate?.(event);
+    return onActivate?.(event);
   }
 
   button.addEventListener("click", activate);

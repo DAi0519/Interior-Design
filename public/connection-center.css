@@ -1,15 +1,11 @@
 /**
- * [INPUT]: 依赖生图测试和批量跑图的连接页脚、connection-center-markup.js 的弹层结构、共享侧栏尺寸和中性弹层令牌
+ * [INPUT]: 依赖生图测试和批量跑图的连接页脚、connection-center-markup.js 的弹层结构、共享侧栏尺寸、弹层与字段样式，等宽文字使用 design-system/typography.css
  * [OUTPUT]: 提供侧栏额度与版本对齐、置于操作栏上层且矮窗折叠时仍可见的额度提示、直接刷新、共享连接弹层及授权样式
  * [POS]: public 的模型连接视觉层，在侧栏底部显示额度，在弹层组织凭据和同步设置
- * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
- */
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md */
 
-:where(#connectionDialog).dialog-backdrop {
+:where(#connectionDialog).ds-modal-scrim {
   align-items: center;
-  background: var(--brand-modal-backdrop);
-  -webkit-backdrop-filter: var(--brand-modal-blur);
-  backdrop-filter: var(--brand-modal-blur);
   display: flex;
   inset: 0;
   justify-content: center;
@@ -19,11 +15,6 @@
 }
 
 .connection-dialog {
-  background: var(--panel);
-  border: 1px solid var(--line-strong);
-  border-radius: 12px;
-  box-shadow: var(--brand-modal-shadow);
-  color: var(--text);
   line-height: normal;
   max-height: calc(100vh - 40px);
   max-width: 688px;
@@ -170,37 +161,7 @@
 }
 
 .api-key-field {
-  display: block;
-}
-
-.api-key-field > span {
-  color: var(--muted);
-  display: block;
-  font-size: 10px;
-  font-weight: 500;
-  margin: 0 0 6px 2px;
-}
-
-.api-key-field input {
-  background: rgb(244 244 246 / 94%);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  color: var(--text);
-  height: 40px;
-  outline: none;
-  padding: 0 13px;
-  width: 100%;
-}
-
-.api-key-field input::placeholder {
-  color: var(--muted);
-}
-
-.api-key-field input:focus {
-  background: var(--surface-control);
-  border-color: var(--line);
-  box-shadow: none;
-  outline: none;
+  --form-input-inline-padding: 13px;
 }
 
 .connection-dialog .inline-error {
@@ -337,10 +298,6 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .api-key-field input:hover:not(:focus) {
-    border-color: var(--line-strong);
-  }
-
   .product-sidebar-footer .connection-control > .connection-button:hover:not(:active) {
     background: var(--surface-hover);
   }
@@ -364,16 +321,12 @@
 }
 
 @media (forced-colors: active) {
-  .api-key-field input:focus,
   .product-sidebar-footer .connection-control > :is(.connection-button, #apiQuotaRefresh):focus-visible {
     background: Highlight;
     color: HighlightText;
     forced-color-adjust: none;
   }
 
-  .api-key-field input:focus::placeholder {
-    color: HighlightText;
-  }
 }
 
 .workbench-sidebar-collapsed .workbench-shell > .product-sidebar .connection-control {
@@ -522,7 +475,7 @@
 
 .connection-hint code {
   color: var(--text);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+  font-family: var(--ds-font-mono);
   font-size: 10px;
 }
 

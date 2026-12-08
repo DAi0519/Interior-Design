@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖批量跑图的三个面板、进度入口、底部操作栏与批次状态
- * [OUTPUT]: 控制桌面右侧进度的可见性、窄屏面板切换与焦点恢复，以及恢复批次时的底栏显示
+ * [OUTPUT]: 控制各任务设置栏与桌面进度栏的可见性、窄屏面板切换与焦点恢复，以及恢复批次时的底栏显示
  * [POS]: public 的批量跑图布局接线，保留三个面板及监控节点的身份
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -19,6 +19,7 @@ export function bindBetaLayout() {
   const configScroll = byId("betaConfigScroll");
   const mobile = window.matchMedia("(max-width: 900px)");
   let hasTask = false;
+  let hasSettings = true;
   let panel = "samples";
   let previous = { job: null, error: "", warnings: false, canRefresh: false };
   let lastFocused = document.activeElement;
@@ -39,11 +40,17 @@ export function bindBetaLayout() {
   function render() {
     const { job, error, warnings, canRefresh } = previous;
     grid.dataset.betaPanel = panel;
+    grid.dataset.betaBatchSettings = String(hasSettings);
     grid.dataset.betaProgressAvailable = String(Boolean(job || error));
     grid.dataset.betaProgressState = error || warnings || job?.status === "failed" ? "error" : job?.status || "idle";
-    for (const tab of tabs) tab.setAttribute("aria-pressed", String(tab.dataset.betaPanelTarget === panel));
+    for (const tab of tabs) {
+      const target = tab.dataset.betaPanelTarget;
+      tab.hidden = target === "settings" && !hasSettings;
+      tab.setAttribute("aria-pressed", String(target === panel));
+    }
     taskHeading.hidden = form.hidden;
     switcher.hidden = form.hidden;
+    panels.settings.hidden = !hasSettings;
     panels.progress.hidden = form.hidden && !job && !error;
     opener.hidden = !form.hidden || !job && !error;
     opener.setAttribute("aria-pressed", String(panel === "progress"));
@@ -51,11 +58,12 @@ export function bindBetaLayout() {
   }
 
   function selectPanel(name, { moveFocus = false } = {}) {
+    const next = name === "settings" && !hasSettings ? "samples" : name;
     const active = document.activeElement;
-    const hidesFocusedPanel = mobile.matches && panel !== name && panels[panel].contains(active);
-    panel = name;
+    const hidesFocusedPanel = mobile.matches && panel !== next && panels[panel].contains(active);
+    panel = next;
     render();
-    if (moveFocus || hidesFocusedPanel) focusHeading(name);
+    if (moveFocus || hidesFocusedPanel) focusHeading(panel);
   }
 
   function showProgress({ moveFocus = false } = {}) {
@@ -78,13 +86,15 @@ export function bindBetaLayout() {
     else render();
   }
 
-  function showTask() {
-    // 切换任务后两个滚动区域从顶部开始，保留用户正在查看的参数或进度面板。
-    if (!hasTask) panel = "samples";
+  function showTask({ hasSettings: taskHasSettings = true } = {}) {
+    const hidesFocusedSettings = !taskHasSettings && panels.settings.contains(document.activeElement);
+    hasSettings = taskHasSettings;
+    if (!hasTask || (!hasSettings && panel === "settings")) panel = "samples";
     hasTask = true;
     sampleScroll.scrollTop = 0;
     configScroll.scrollTop = 0;
     render();
+    if (hidesFocusedSettings) focusHeading(panel);
   }
 
   switcher.addEventListener("click", (event) => {
@@ -105,7 +115,7 @@ export function bindBetaLayout() {
         return;
       }
       selectPanel(owner);
-      if (!visible(focused)) focusHeading(owner);
+      if (!visible(focused)) focusHeading(panel);
       else if (active !== focused) focus(focused);
     } else if (switcher.contains(focused)) focusHeading(panel);
     else if (focused === opener || owner === "progress" && !visible(focused)) focusHeading("progress");

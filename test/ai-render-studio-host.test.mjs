@@ -1,13 +1,14 @@
 /**
  * [INPUT]: 依赖正式渲染台宿主、主目录/编排/布局源码和内存DOM/历史记录替身
- * [OUTPUT]: 验证独立入口、直达首帧、设计实验室下架、原控件挂载、保活交接、移动抽屉、浮层切换和旧动作恢复
+ * [OUTPUT]: 验证四个独立工具的共享参数栏和原控件挂载、直达首帧、保活交接、移动抽屉、浮层切换和旧动作恢复
  * [POS]: test 的主工作台渲染台集成合同，不加载真实iframe、不调用网络或生图模型
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { bindAiRenderStudioHost } from "../public/ai-render-studio-host.js";
+import { bindAiRenderStudioHost, mountWorkspaceControls } from "../public/ai-render-studio-host.js";
+import { readSceneCastTestDocument } from "./scene-cast-ui-document.mjs";
 
 function fixture(feature = null) {
   const created = [], events = [], menus = [], map = new Map(), listeners = new Map();
@@ -100,6 +101,44 @@ test("正式目录项使用同源独立宿主，不保留预览链接或接入�
   assert.match(app, /if \(\["aiRenderStudio", SCENE_CAST_MODE, FURNITURE_SHOWCASE_MODE\]\.includes\(featureMode\)\) \{ aiRenderStudioHost\.show\(featureMode\); return; \}/);
   assert.doesNotMatch(app.match(/const supported = \[[\s\S]*?\];/)?.[0] || "", /aiRenderStudio|furnitureShowcase/);
   assert.doesNotMatch(hostSource, /fetch\(|\/api\/generation-jobs|method:\s*["']POST/);
+});
+
+test("四个工具生成同一参数栏标题，独立及停靠模式保留原表单和动作", async () => {
+  const pages = [
+    ["ai-render-studio", "aiRenderStudio", "#studioSettingsForm", "#studioRenderActions", "renderSettingsTitle"],
+    ["floor-plan-camera", "floorPlanCamera", "#camera-settings", "#camera-actions", "cameraSettingsTitle"],
+    ["furniture-showcase", "furnitureShowcase", "#furnitureSettingsForm", "#furnitureActions", "furnitureSettingsTitle"],
+    ["scene-cast", "sceneCast", ".scene-cast-settings", ".scene-cast-actions", "castSettingsTitle"],
+  ];
+  for (const [page, dock, settingsSelector, actionsSelector, headingId] of pages) {
+    const html = await readFile(new URL(`../public/${page}.html`, import.meta.url), "utf8");
+    const doc = readSceneCastTestDocument(html);
+    const settings = doc.querySelector(settingsSelector), actions = doc.querySelector(actionsSelector);
+    const root = settings.parentElement;
+    const view = {};
+    doc.defaultView = view;
+    view.parent = view;
+    assert.equal(root.querySelector(`#${headingId}`), null);
+    assert.equal(mountWorkspaceControls(dock, settings, actions), false);
+    const header = root.firstElementChild;
+    assert.equal(header.firstElementChild.id, headingId);
+    assert.equal(header.firstElementChild.textContent, "参数配置");
+    assert.equal(root.getAttribute("aria-label") || root.getAttribute("aria-labelledby"),
+      dock === "floorPlanCamera" ? "平面图与生成设置" : headingId);
+    assert.deepEqual(root.children, [header, settings, actions]);
+    assert.equal(mountWorkspaceControls(dock, settings, actions), false);
+    assert.deepEqual(root.children, [header, settings, actions]);
+
+    const settingsMount = doc.createElement("div"), actionsMount = doc.createElement("div");
+    const slots = { [`${dock}SettingsMount`]: settingsMount, [`${dock}ActionsMount`]: actionsMount };
+    view.parent = { document: { getElementById: id => slots[id] } };
+    assert.equal(mountWorkspaceControls(dock, settings, actions), true);
+    assert.deepEqual(root.children, [header]);
+    assert.equal(settingsMount.firstElementChild, settings);
+    assert.equal(actionsMount.firstElementChild, actions);
+    assert.ok(settings.classList.contains("parameter-panel-scroll"));
+    assert.ok(actions.classList.contains("parameter-panel-actions"));
+  }
 });
 
 test("家具宣传图复用桌面和对话参数槽且保活独立工作区", () => {

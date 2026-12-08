@@ -92,13 +92,12 @@ test('每次上传只读取一份共用墙线，用原图尺寸绘制标注并�
   } });
   await f.upload(input);
   assert.equal(f.node('showPreview'), undefined);
-  assert.equal(f.node('drawingStatus').hidden, false);
-  assert.equal(f.node('drawingStatus').textContent, '请在图上放置相机');
+  assert.equal(f.node('placementGuide').hidden, false);
   assert.equal(f.node('visibilityLegend').hidden, true); assert.equal(f.node('canvas').attributes.get('aria-describedby'), 'drawingHint');
   const drawCalls = () => f.drawing.slice(f.drawing.findLastIndex(call => call.name === 'clearRect'));
   await f.click('placeCenter');
   const clipped = drawCalls(), operations = clipped.map(call => call.name);
-  assert.equal(f.node('drawingStatus').hidden, true);
+  assert.equal(f.node('placementGuide').hidden, true);
   assert.match(f.node('drawingHint').textContent, /方向键移动/);
   assert.equal(f.node('visibilityLegend').hidden, false);
   assert.equal(f.node('canvas').attributes.get('aria-describedby'), 'drawingHint visibilityLegend');
@@ -193,7 +192,7 @@ test('替换图的墙线请求失败时保留原图和机位', async () => {
   assert.equal(f.node('sourceCount').textContent, '1 / 1');
   assert.equal(f.node('sourceThumbnail').src, original.dataUrl);
   assert.equal(f.node('heading').value, '125');
-  assert.match(f.node('error').textContent, /墙线识别未完成/);
+  assert.match(f.node('sourceError').textContent, /墙线识别未完成/);
   await f.click('generate');
   assert.deepEqual(f.posts()[0].body.referenceImage, original);
 });
@@ -286,7 +285,7 @@ test('读取失败保留旧图和机位，成功换图必须重新放机位', as
   const f = await fixture(); await f.upload(source('原户型')); await f.click('placeCenter');
   await f.upload({ ...source('坏文件'), fail: true });
   assert.equal(f.node('sourceThumbnail').src, source('原户型').dataUrl); assert.equal(f.node('generate').disabled, false);
-  assert.match(f.node('error').textContent, /文件读取失败/);
+  assert.match(f.node('sourceError').textContent, /文件读取失败/);
   await f.upload(source('新户型')); assert.equal(f.node('generate').disabled, true);
   await f.click('generate'); assert.equal(f.posts().length, 0);
 });
@@ -307,9 +306,9 @@ test('非法机位参数显示范围、清除旧视锥，合法恢复仅清除�
     assert.equal(f.node('status').textContent, '机位已设置，可以生成');
     assert.equal(f.node(id).attributes.get('aria-invalid'), 'false');
   }
-  await f.upload({ ...source('损坏文件'), fail: true }); assert.match(f.node('error').textContent, /文件读取失败/);
-  await f.input('fov', 101); assert.match(f.node('error').textContent, /水平视野请输入.*文件读取失败/);
-  await f.input('fov', 60); assert.equal(f.node('error').hidden, false);
-  assert.equal(f.node('error').textContent, '文件读取失败', '相机恢复不能吞掉独立操作错误');
-  assert.equal(f.node('status').textContent, '相机参数已更新，请处理错误提示');
+  await f.upload({ ...source('损坏文件'), fail: true }); assert.match(f.node('sourceError').textContent, /文件读取失败/);
+  await f.input('fov', 101); assert.match(f.node('error').textContent, /水平视野请输入/);
+  await f.input('fov', 60); assert.equal(f.node('error').hidden, true);
+  assert.equal(f.node('sourceError').textContent, '文件读取失败', '相机恢复不能吞掉独立的上传错误');
+  assert.equal(f.node('status').textContent, '机位已设置，可以生成');
 });

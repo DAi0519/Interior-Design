@@ -1,9 +1,20 @@
 /**
- * [INPUT]: 依赖任务 ID、类型、异步执行函数、AbortController、阶段更新与可选时钟
- * [OUTPUT]: 对外提供带进度/阶段/落库状态/具体错误的评测后台任务入队、取消、状态查询与只读忙碌检查
+ * [INPUT]: 依赖可选客户端任务 ID、任务类型、异步执行函数、停止信号和阶段更新
+ * [OUTPUT]: 提供任务 ID 解析、幂等入队、停止、状态查询及忙碌检查
  * [POS]: src 的评测工作台进程内调度层，隔离长耗时生图与 AI 评分请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+
+import { createHash, randomUUID } from "node:crypto";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+export function benchmarkJobId(kind, requested) {
+  if (requested === undefined) return `${kind}-${randomUUID()}`;
+  if (typeof requested === "string" && requested.startsWith(`${kind}-`)
+    && UUID.test(requested.slice(kind.length + 1))) return requested;
+  throw Object.assign(new Error("评测任务编号无效"), { statusCode: 400 });
+}
 
 function publicJob(job) {
   return {
@@ -42,8 +53,15 @@ function failureMessage(job) {
 export function createBenchmarkJobRegistry({ maxJobs = 50, now = Date.now } = {}) {
   const jobs = new Map();
 
-  function enqueue(jobId, kind, task) {
-    if (jobs.has(jobId)) return publicJob(jobs.get(jobId));
+  function enqueue(jobId, kind, task, input) {
+    const fingerprint = input === undefined ? null : createHash("sha256").update(JSON.stringify(input)).digest("hex");
+    const existing = jobs.get(jobId);
+    if (existing) {
+      if (kind !== existing.kind || fingerprint !== existing.fingerprint) {
+        throw Object.assign(new Error("同一评测任务编号不能用于不同输入"), { statusCode: 409 });
+      }
+      return publicJob(existing);
+    }
     while (jobs.size >= maxJobs) {
       const finished = [...jobs.entries()].find(
         ([, job]) => !["running", "cancelling"].includes(job.status),
@@ -55,6 +73,7 @@ export function createBenchmarkJobRegistry({ maxJobs = 50, now = Date.now } = {}
     const job = {
       completed: 0,
       error: null,
+      fingerprint,
       finishedAt: null,
       jobId,
       kind,

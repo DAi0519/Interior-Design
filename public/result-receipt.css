@@ -61,7 +61,14 @@
   min-block-size: var(--receipt-target);
   padding-inline: 5px;
 }
-.result-receipt .result-card-sync { padding-inline-start: 4px; }
+.result-receipt .result-card-sync {
+  min-inline-size: 0;
+  padding-inline-start: 4px;
+}
+.result-receipt .result-card-sync > [role="status"] {
+  min-inline-size: 0;
+  text-align: start;
+}
 .result-receipt .result-card-sync.has-record [role="status"] {
   block-size: 1px;
   clip-path: inset(50%);

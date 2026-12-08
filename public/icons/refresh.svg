@@ -1,7 +1,7 @@
 <!--
   [INPUT]: 依赖使用方提供的 CSS color 与图标尺寸
   [OUTPUT]: 提供 ID 为 refresh 的圆角单箭头 SVG 符号
-  [POS]: public/icons 的共享刷新图标，供顶栏和业务面板复用
+  [POS]: public/icons 的旧链接兼容资源，现行图标在设计系统 icons.svg
   [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
 <svg xmlns="http://www.w3.org/2000/svg">

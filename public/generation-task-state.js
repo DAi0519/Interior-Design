@@ -1,9 +1,11 @@
 /**
- * [INPUT]: 依赖 sessionStorage 的任务引用、含旧房/空房独立入口的功能编码、服务端普通出图任务快照与 ComfyUI/API 编辑阶段消息
- * [OUTPUT]: 对外提供分析图/光影转换/质感增强/打光/遮罩/旧房独立任务与按功能持久化的任务引用、安全读取，以及图片计数或图片工具/全景MaaS阶段推导的结果区状态
+ * [INPUT]: 依赖本地任务引用、服务端出图任务快照、ComfyUI/API 阶段消息与设计系统的任务反馈语义
+ * [OUTPUT]: 对外提供按功能保存的原任务及终态凭证、区分已确认结果与待确认状态的结果区视图
  * [POS]: public 的生成任务恢复状态层，只保存任务引用而不复制图片结果
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+
+import { taskFeedback } from "./design-system/task-feedback.js";
 
 export const GENERATION_TASK_STORAGE_KEY = "canvas-lab:generation-tasks:v1";
 const FEATURE_MODES = new Set([
@@ -71,36 +73,36 @@ export function saveGenerationTask(storage, task) {
   return tasks;
 }
 
-export function generationTaskView(task, job) {
+export function generationTaskView(task, job, issue) {
   if (!task) return { stage: "empty" };
-  if (!job || job.status === "running") {
+  const outcomes = Array.isArray(job?.result?.outcomes) ? job.result.outcomes : [];
+  const generated = outcomes.filter(outcome => outcome.status === "fulfilled").length;
+  const total = Number(job?.total) || task.items?.length || 0;
+  if (issue) {
+    const feedback = taskFeedback({ status: "unconfirmed", total: generated ? total : 0,
+      generated, checking: issue.checking, detail: issue.detail });
+    return { blocksStart: true, checking: Boolean(issue.checking), feedback, message: feedback.detail,
+      ...(generated ? { stage: "results", outcomes } : { stage: "error" }) };
+  }
+  if (!job || job.status === "submitting" || job.status === "running") {
     const completed = Number(job?.completed) || 0;
-    const total = Number(job?.total) || task.items.length;
     const imageToolMessage = ["imageUpscale", "imageOutpaint", "imageMultiAngle", "imageMaskFill", "imageRelight", "panoramaEnhancement"].includes(task.featureMode)
       && (job?.stages?.comfyUi || job?.stages?.imageEdit)
       ? job.message
       : null;
-    return {
-      message: imageToolMessage || (completed > 0
-        ? `已完成 ${completed} / ${total} 张图…`
-        : task.loadingLabel),
-      stage: "loading",
-    };
+    const feedback = taskFeedback({ status: job?.status === "submitting" ? "submitting" : "running" });
+    const message = imageToolMessage || (job?.status === "submitting" ? feedback.title
+      : completed > 0 ? `已处理 ${completed} / ${total} 张` : task.loadingLabel);
+    return { blocksStart: true, feedback, message, stage: "loading" };
   }
-  if (job.status === "failed") {
-    return {
-      message: job.error || "生成任务未完成",
-      stage: "error",
-    };
-  }
+  const feedback = taskFeedback({ status: job.status === "success" ? "finished" : "failed", total, generated });
   if (job.status === "missing") {
-    return {
-      message: "生成任务已过期或本地服务已重启，请重新生成",
-      stage: "error",
-    };
+    return { feedback: { ...feedback, kind: "expired", title: "原任务记录已过期" },
+      message: "已确认结束的任务记录已不在本机。", stage: "error" };
   }
-  return {
-    outcomes: Array.isArray(job.result?.outcomes) ? job.result.outcomes : [],
-    stage: "results",
-  };
+  if (!generated) {
+    const reasons = [...new Set(outcomes.map(outcome => outcome.reason?.message).filter(Boolean))];
+    return { feedback, message: job.error || reasons.join("\n") || "本轮未生成图片", retry: true, stage: "error" };
+  }
+  return { feedback, outcomes, stage: "results" };
 }

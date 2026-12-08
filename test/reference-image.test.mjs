@@ -145,7 +145,7 @@ function uploadFixture(t, { limit = 1, policy = {}, isEnabled = () => true, getS
       contains(child) { return child === this || this.children.some((node) => node.contains(child)); },
     };
   };
-  globalThis.document = { createElement(tag) {
+  globalThis.document = { createElementNS: () => element(), createElement(tag) {
     if (tag !== "canvas") return element();
     return { getContext: () => ({ drawImage() {} }),
       toBlob: resolve => resolve({ name: "converted.webp", type: "image/webp", size: 100 }) };
@@ -198,6 +198,7 @@ test("参考图按当前功能显示，在途上传完成后归到原功能", as
   const replacement = ui.select([uploadFile("打光新图.png", { deferRead: true })]);
   scope = "emptyRoom";
   ui.controller.render();
+  assert.equal(ui.controller.isReading(), false);
   assert.deepEqual(ui.controller.images(), []);
   await ui.select([uploadFile("空房.png")]);
   const emptyRoomImage = ui.controller.images()[0];
@@ -330,6 +331,28 @@ test("替换的格式、单图容量、读取或解码校验失败均保留旧�
     assert.equal(ui.input.value, "");
     assert.match(ui.messages.at(-1), message);
   }
+});
+
+test("响应用于右侧的读取状态，同时保留旧图并忽略清图前的在途读取", async (t) => {
+  const ui = uploadFixture(t);
+  const initial = ui.select([uploadFile("original.png", { deferRead: true })]);
+  assert.equal(ui.controller.isReading(), true);
+  ui.finishRead();
+  await initial;
+  assert.equal(ui.controller.isReading(), false);
+  const replacement = ui.select([uploadFile("replace.png", { deferRead: true, decodeError: true })]);
+  assert.equal(ui.controller.isReading(), true);
+  assert.equal(ui.controller.images()[0]?.name, "original.png");
+  ui.finishRead();
+  await replacement;
+  assert.equal(ui.controller.isReading(), false);
+  assert.equal(ui.controller.images()[0]?.name, "original.png");
+  const abandoned = ui.select([uploadFile("abandoned.png", { deferRead: true })]);
+  ui.controller.clear();
+  assert.equal(ui.controller.isReading(), false);
+  ui.finishRead();
+  await abandoned;
+  assert.deepEqual(ui.controller.images(), []);
 });
 
 test("单图替换仍校验新图合计容量，失败保留旧图", async (t) => {

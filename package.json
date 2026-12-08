@@ -11,6 +11,7 @@
   "scripts": {
     "benchmark": "node --env-file-if-exists=.env.local benchmark-runner.mjs",
     "benchmark:backfill": "node --env-file-if-exists=.env.local benchmark-backfill.mjs",
+    "icons:sync": "node scripts/sync-design-icons.mjs",
     "lark:init": "lark-cli config init --new",
     "lark:status": "lark-cli auth status --json --verify",
     "release:check": "node scripts/release-check.mjs",
@@ -34,6 +35,7 @@
     "@larksuite/cli@1.0.77": true
   },
   "devDependencies": {
+    "lucide-static": "1.88.0",
     "playwright-core": "1.62.1"
   }
 }

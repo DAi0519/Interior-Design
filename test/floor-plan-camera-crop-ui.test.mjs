@@ -93,6 +93,28 @@ test('直出预览省略推理版本，预览失败保留机位且可以重试',
   assert.equal(callsAt(f, '/jobs').length, 0);
 });
 
+test('机位方向键跳过不可用成片，预览只在显式激活时读取', async () => {
+  const f = await fixture({ configuration: cropConfig, respond: async () => preview('键盘预览') });
+  await place(f);
+  const sourceTab = f.node('showSource');
+  const previewTab = f.node('showInputPreview');
+  const resultTab = f.node('showResult');
+  assert.equal(f.node('viewActions').attributes.get('role'), 'tablist');
+  assert.equal(sourceTab.attributes.get('tabindex'), '0');
+  sourceTab.focus();
+  await f.keyTab('showSource', 'End');
+  assert.equal(f.focused(), previewTab);
+  assert.equal(previewTab.attributes.get('tabindex'), '0');
+  assert.equal(resultTab.attributes.get('tabindex'), '-1');
+  assert.equal(sourceTab.attributes.get('aria-selected'), 'true');
+  assert.equal(callsAt(f, '/preview').length, 0);
+  await f.click('showInputPreview');
+  assert.equal(previewTab.attributes.get('aria-selected'), 'true');
+  assert.equal(f.focused(), previewTab);
+  assert.equal(callsAt(f, '/preview').length, 1);
+  assert.equal(callsAt(f, '/jobs').length, 0);
+});
+
 test('返回改机位再预览时，较晚完成的旧请求不能覆盖新图或改变当前页签', async () => {
   const first = Promise.withResolvers(), second = Promise.withResolvers();
   let attempts = 0;
@@ -149,7 +171,10 @@ test('生成有待确认任务时锁住删除，完成后清除草稿原图保�
   let complete = false;
   const f = await fixture({ configuration: cropConfig, respond: async call => call.method === 'POST' || !complete
     ? { job: { status: 'running' } } : { job: { status: 'success', result: rendered({ x: .5, y: .5, heading: 0, fov: 60 }) } } });
+  assert.equal(f.node('cameraTools').hidden, true);
   await place(f);
+  assert.equal(f.node('showResult').hidden, true);
+  assert.equal(f.node('showInputPreview').hidden, false);
   await f.click('generate');
   assert.equal(f.node('removeSource').disabled, true);
   await f.click('removeSource');
@@ -157,9 +182,11 @@ test('生成有待确认任务时锁住删除，完成后清除草稿原图保�
   complete = true; await f.nextPoll();
   const resultUrl = f.node('result').src;
   const { jobId } = JSON.parse(f.storage.get(SESSION));
+  assert.equal(f.node('showResult').hidden, false);
   await f.click('removeSource');
   assert.equal(f.node('settings').getAttribute('data-camera-source'), 'empty');
   assert.equal(f.node('resultView').hidden, false);
+  assert.equal(f.node('viewActions').hidden, true);
   assert.equal(f.node('result').src, resultUrl);
   assert.equal(JSON.parse(f.storage.get(SESSION)).jobId, jobId);
   assert.equal(callsAt(f, '/jobs').length, 1);

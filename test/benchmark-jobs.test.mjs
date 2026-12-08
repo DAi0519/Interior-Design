@@ -8,11 +8,31 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createBenchmarkJobRegistry } from "../src/benchmark-jobs.mjs";
+import { benchmarkJobId, createBenchmarkJobRegistry } from "../src/benchmark-jobs.mjs";
 
 async function nextTurn() {
   await new Promise((resolve) => setImmediate(resolve));
 }
+
+test("客户端编号可读回，同号同输入只执行一次，冲突输入被拒绝", async () => {
+  const id = "generation-ec6b7f55-982d-4582-b20f-f914eb889fa8";
+  const registry = createBenchmarkJobRegistry();
+  let submissions = 0;
+  assert.equal(benchmarkJobId("generation", id), id);
+  assert.throws(() => benchmarkJobId("review", id), { statusCode: 400 });
+  assert.match(benchmarkJobId("review"), /^review-[\w-]+$/);
+  assert.notEqual(benchmarkJobId("generation"), benchmarkJobId("generation"));
+  for (let index = 0; index < 2; index += 1) {
+    assert.equal(registry.enqueue(benchmarkJobId("generation", id), "generation", async () => {
+      submissions += 1;
+    }, { experimentId: "EXP-1" }).jobId, id);
+  }
+  assert.throws(() => registry.enqueue(id, "generation", () => assert.fail("冲突任务不能执行"),
+    { experimentId: "EXP-2" }), { statusCode: 409 });
+  await nextTurn();
+  assert.equal(submissions, 1);
+  assert.equal(registry.get(id).status, "success");
+});
 
 test("评测任务入队即忙碌，成功或失败终态后释放更新守卫", async () => {
   const registry = createBenchmarkJobRegistry();

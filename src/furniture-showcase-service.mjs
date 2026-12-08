@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖商品原图或单张 GLB 取景、摄影导演、飞书场景提示词、共享模型尺寸矩阵、任务批处理和 OneAPI
- * [OUTPUT]: 提供场景目录、分辨率与画幅能力、摄影导演 v4 全英文送模词及带实际像素和模板身份的逐图回执
+ * [INPUT]: 依赖普通生图的参考图合计容量、商品原图或单张 GLB 取景、摄影导演、飞书场景提示词、共享模型尺寸矩阵、任务批处理和 OneAPI
+ * [OUTPUT]: 提供场景目录和出图规格，将补充要求前置于导演正文并记录最终送模词、逐图像素及模板身份
  * [POS]: src 的家具宣传图生成服务，同一商品与机位用于所有场景，各场景共用自身摄影方案，以图 1 保真
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -11,15 +11,17 @@ import { executeFurnitureDirector, FURNITURE_ENGLISH_DIRECTION_LABELS, prepareFu
   readFurnitureDirectorConfig } from "./furniture-showcase-director.mjs";
 import { runGenerationJobBatch } from "./generation-jobs.mjs";
 import { MODEL_CONFIGS } from "./model-config.mjs";
-import { normalizeReferenceImage, REFERENCE_IMAGE_POLICY } from "./reference-image.mjs";
+import { GENERATION_REFERENCE_IMAGE_POLICY, normalizeReferenceImage, normalizeReferenceImages, REFERENCE_IMAGE_POLICY } from "./reference-image.mjs";
 import { FURNITURE_ACTIVE_SCENES, FURNITURE_SCENES, FURNITURE_FALLBACK_SCENE, FURNITURE_LANDSCAPE_OUTDOOR_SCENE,
   FURNITURE_VIEW_ANGLES, FURNITURE_VIEW_HEIGHTS, FURNITURE_CUSTOM_VIEW, FURNITURE_ORBIT_PITCH, FURNITURE_COMPOSITIONS, FURNITURE_RATIOS,
   FURNITURE_LIGHTING } from "../public/furniture-showcase-config.js";
 
 export const FURNITURE_SHOWCASE_FEATURE = "furnitureShowcase";
-const WORKFLOW = Object.freeze({ key: "furniture-showcase", label: "家具宣传图", version: "2026-12-04.furniture-showcase.51" });
+const WORKFLOW = Object.freeze({ key: "furniture-showcase", label: "家具宣传图", version: "2026-12-07.furniture-showcase.55" });
 const IMAGE_POLICY = Object.freeze({ accept: REFERENCE_IMAGE_POLICY.accept,
-  maxBytesPerImage: REFERENCE_IMAGE_POLICY.maxBytesPerImage, maxDimension: 4096, maxPixels: 16_777_216 });
+  maxBytesPerImage: GENERATION_REFERENCE_IMAGE_POLICY.maxBytesPerImage,
+  maxTotalBytes: GENERATION_REFERENCE_IMAGE_POLICY.maxTotalBytes,
+  maxCaptureBytes: REFERENCE_IMAGE_POLICY.maxBytesPerImage, maxDimension: 4096, maxPixels: 16_777_216 });
 const IMAGE_MIME = Object.freeze({ png: "image/png", jpeg: "image/jpeg", webp: "image/webp" });
 const MODEL_KEYS = Object.freeze(["banana21", "bananaPro", "banana2", "gptImage26Sunburst", "gptImage26Flare",
   "gptImage25Sunburst", "gptImage25Flare", "gptImage2", "seedream55", "seedream5Pro", "seedream5"]);
@@ -220,7 +222,9 @@ function withinAspect(width, height, ratio) {
 
 async function readSource(raw, { sourceKind, ratio }) {
   checkedObject(raw, IMAGE_FIELDS, "家具图片");
-  const source = normalizeReferenceImage(raw, IMAGE_POLICY);
+  const source = sourceKind === "model"
+    ? normalizeReferenceImage(raw, { ...IMAGE_POLICY, maxBytesPerImage: IMAGE_POLICY.maxCaptureBytes })
+    : normalizeReferenceImages([raw], { ...IMAGE_POLICY, normalizeFormats: false })[0];
   const originalBytes = decodeImageDataUrl(source.imageUrl);
   try {
     const pipeline = sharp(originalBytes, { failOn: "error", limitInputPixels: IMAGE_POLICY.maxPixels });
@@ -229,7 +233,7 @@ async function readSource(raw, { sourceKind, ratio }) {
       || Math.max(metadata.width, metadata.height) > IMAGE_POLICY.maxDimension) throw new Error("format or dimensions");
     await pipeline.stats();
   } catch {
-    throw fail("家具图片无法解码，或超过单帧 4096px、16MP 限制");
+    throw fail("家具图片需为可解码的单帧图片，最长边不超过 4096 px");
   }
   if (sourceKind === "model" && (source.mimeType !== "image/png" || !withinAspect(source.width, source.height, ratio))) {
     throw fail("三维家具需要与所选画幅一致的 PNG 取景，请重新预览");
@@ -515,8 +519,10 @@ async function executeScenePlans(scenePlans, plan, { director, source, geometry,
       plan: { ...plan, scene: scenePlan.scene, resolvedScene: scenePlan.resolvedScene },
       geometry, lightingOverride: lightingPrompts[plan.lighting] }) : null;
     const renderPrompt = englishOutput ? createEnglishPrompt : createPrompt;
-    const prompt = directorReceipt ? renderPrompt({ ...plan, scene, geometry,
-      directorDirection: directorReceipt.direction, openingLine: director.asset.openingLine }) : scenePlan.prompt;
+    const prompt = director?.asset.directOutput
+      ? [plan.requirements, directorReceipt.prompt].filter(Boolean).join("\n\n")
+      : directorReceipt ? renderPrompt({ ...plan, scene, geometry,
+        directorDirection: directorReceipt.direction, openingLine: director.asset.openingLine }) : scenePlan.prompt;
     return { ...scenePlan, receipt: { prompt, submittedPromptSha256: sha256(prompt), director: directorReceipt } };
   }
   if (!director) return Promise.all(scenePlans.map(execute));

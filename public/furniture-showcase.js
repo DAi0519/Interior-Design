@@ -1,30 +1,36 @@
 /**
- * [INPUT]: 依赖场景及模型多选、画幅与分辨率合同、照片原图与 GLB 取景、共享执行按钮、任务及画廊工具
- * [OUTPUT]: 提交冻结的场景、模型、画幅、分辨率和单张 GLB 取景，显示张数作用范围，支持用底部工具栏查看机位和切换视图，复用整批任务并回显成片、同步状态及提示词
+ * [INPUT]: 依赖场景及模型多选、画幅与分辨率合同、照片和 GLB 取景、共享素材读取、执行与刷新、任务回执、视图页签和结果工具
+ * [OUTPUT]: 提供照片和 GLB 取景、场景与模型提交、可用视图切换及逐图成片与参数复用
  * [POS]: public 的家具宣传图工作区控制器，主工作台和独立页共用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { mountWorkspaceControls } from "./ai-render-studio-host.js";
+import { bindFileDrop } from "./design-system/file-drop.js";
+import { bindWorkspaceReadNotice } from "./design-system/workspace-idle.js";
+import { bindWorkspaceTaskNotice, taskFeedback } from "./design-system/task-feedback.js";
 import { bindActionButton } from "./design-system/action-button.js";
+import { setRefreshButtonBusy } from "./design-system/refresh-action.js";
+import { bindCanvasViewSwitch } from "./design-system/canvas-view-switch.js";
+import { confirmTaskSnapshot } from "./design-system/task-monitor.js";
 import { api, fillSelect, formatBytes, readFileAsInput } from "./workbench-utils.js";
 import { readImageDimensions } from "./image-ratio.js";
 import { referenceImageMime } from "./reference-image-format.js";
 import { bindResultImageViewer } from "./result-image-viewer.js";
-import { bindGenerationSync } from "./generation-sync.js?v=1";
+import { bindGenerationSync } from "./generation-sync.js?v=2";
 import { bindFurnitureModelOrbit } from "./furniture-model-orbit.js?v=3";
 import { bindFurnitureImageModel } from "./furniture-showcase-models.js?v=4";
 import { bindFurnitureScenes } from "./furniture-showcase-scenes.js?v=7";
-import { bindFurnitureCount, bindFurnitureResultGallery, furnitureOutputs } from "./furniture-showcase-results.js?v=14";
+import { bindFurnitureCount, bindFurnitureResultGallery, furnitureOutputs } from "./furniture-showcase-results.js?v=16";
 import {
   bindFurnitureShowcaseCamera, DEFAULT_FURNITURE_VIEW, DEFAULT_FURNITURE_HEIGHT,
   furnitureCameraLabel,
-} from "./furniture-showcase-camera.js";
+} from "./furniture-showcase-camera.js?v=2";
 import { FURNITURE_CUSTOM_VIEW, FURNITURE_RATIOS } from "./furniture-showcase-config.js?v=6";
 
 const API = "/api/furniture-showcase";
 const SESSION_KEY = "canvas-lab:furniture-showcase:job:v1";
-const DEFAULT_POLICY = { maxBytesPerImage: 8 * 1024 * 1024, maxDimension: 4096, maxPixels: 16 * 1024 * 1024 };
+const DEFAULT_POLICY = { maxTotalBytes: 20 * 1024 * 1024, maxCaptureBytes: 8 * 1024 * 1024, maxDimension: 4096, maxPixels: 16 * 1024 * 1024 };
 const POLL_INTERVAL = 1200;
 const nodes = new Map([...document.querySelectorAll("[id]")].map(element => [element.id, element]));
 const by = suffix => nodes.get(`furniture${suffix}`);
@@ -35,6 +41,8 @@ const generateAction = bindActionButton(by("Generate"), {
   onActivate: () => void generate(),
 });
 const viewer = bindResultImageViewer();
+const readNotice = bindWorkspaceReadNotice(by("Stage"));
+const taskNotice = bindWorkspaceTaskNotice(by("Stage"));
 
 const sidebar = settings.closest("aside");
 if (mountWorkspaceControls("furnitureShowcase", settings, actions)) {
@@ -53,7 +61,6 @@ const state = {
   reading: false,
   orbiting: false,
   frozenLighting: null,
-  frozenComposition: null,
   preferredDirectorModelKey: null,
   view: "source",
   result: null,
@@ -95,10 +102,13 @@ function setImage(suffix, source) {
 
 // --- 拍摄选项与本地预览 ---
 
+const photoUploadLimit = (policy = DEFAULT_POLICY) => policy.maxTotalBytes ?? policy.maxBytesPerImage;
+
 async function readPhoto(file) {
-  const policy = { ...DEFAULT_POLICY, ...state.config?.imagePolicy };
-  if (!file.size || file.size > policy.maxBytesPerImage) {
-    throw new Error(`请上传 ${formatBytes(policy.maxBytesPerImage)} 以内的有效图片。`);
+  const policy = state.config?.imagePolicy ?? DEFAULT_POLICY;
+  const maxUploadBytes = photoUploadLimit(policy);
+  if (!file.size || file.size > maxUploadBytes) {
+    throw new Error(`请上传 ${maxUploadBytes / (1024 * 1024)} MiB 以内的有效图片。`);
   }
   const mime = referenceImageMime(new Uint8Array(await file.slice(0, 12).arrayBuffer()));
   if (!mime || (policy.accept && !policy.accept.includes(mime))) throw new Error("请选择 PNG、JPEG、WebP 图片或 GLB 模型。");
@@ -106,7 +116,7 @@ async function readPhoto(file) {
   const normalized = `data:${mime};base64,${dataUrl.slice(dataUrl.indexOf(",") + 1)}`;
   const { width, height } = await readImageDimensions(normalized, name);
   if (width > policy.maxDimension || height > policy.maxDimension || width * height > policy.maxPixels) {
-    throw new Error(`图片超出尺寸上限。请上传单边 ≤ ${policy.maxDimension} px，且总像素 ≤ ${Math.floor(policy.maxPixels / 1e6)} MP 的图片。`);
+    throw new Error(`图片超出尺寸上限。请上传最长边 ≤ ${policy.maxDimension} px 的图片。`);
   }
   return { dataUrl: normalized, name, size, type: mime, width, height };
 }
@@ -116,8 +126,9 @@ function capture(renderer, name, camera) {
   const { dataUrl, perspective = null } = renderer.capturePerspective?.(options) ?? { dataUrl: renderer.capture(options) };
   const encoded = dataUrl.slice(dataUrl.indexOf(",") + 1);
   const size = 3 * encoded.length / 4 - (encoded.endsWith("==") ? 2 : encoded.endsWith("=") ? 1 : 0);
-  const policy = { ...DEFAULT_POLICY, ...state.config?.imagePolicy };
-  if (size > policy.maxBytesPerImage) throw new Error(`当前模型取景图超出 ${formatBytes(policy.maxBytesPerImage)}，请更换模型文件。`);
+  const policy = state.config?.imagePolicy ?? DEFAULT_POLICY;
+  const maxCaptureBytes = policy.maxCaptureBytes ?? policy.maxBytesPerImage;
+  if (size > maxCaptureBytes) throw new Error(`当前模型取景图超出 ${formatBytes(maxCaptureBytes)}，请更换模型文件。`);
   return { image: { dataUrl, name: `${name.replace(/\.glb$/i, "")}.png`, type: "image/png", size }, perspective };
 }
 
@@ -127,6 +138,7 @@ async function useFile(file) {
   state.reading = true;
   let renderer;
   notice("SourceError");
+  taskNotice();
   render();
   try {
     let next;
@@ -148,10 +160,8 @@ async function useFile(file) {
     renderer = null;
     cameraControls.restore(next);
     state.frozenLighting = null;
-    state.frozenComposition = null;
     state.view = "source";
     showConfigMessage();
-    notice("JobError");
   } catch (error) {
     if (revision === state.uploadRevision) notice("SourceError", error.message);
   } finally {
@@ -170,11 +180,10 @@ function removeFile() {
   state.asset?.renderer?.dispose();
   state.asset = null;
   state.frozenLighting = null;
-  state.frozenComposition = null;
-  state.view = "source";
+  state.view = state.result ? "result" : "source";
   showConfigMessage();
   notice("SourceError");
-  notice("JobError");
+  taskNotice();
   render();
   by("Upload").focus({ preventScroll: true });
 }
@@ -255,34 +264,19 @@ function renderOrbitViewport(visible) {
 
 function bindUpload() {
   const input = by("SourceInput");
+  const upload = by("Upload"), replace = by("Replace");
   const open = () => input.click();
-  for (const id of ["Upload", "Replace"]) {
-    const button = by(id);
-    button.addEventListener("click", open);
-    button.addEventListener("dragover", event => {
-      if (button.disabled || !event.dataTransfer?.types.includes("Files")) return;
-      event.preventDefault();
-      event.dataTransfer.dropEffect = "copy";
-      button.classList.add("dragging");
-    });
-    button.addEventListener("dragleave", event => {
-      if (!button.contains(event.relatedTarget)) button.classList.remove("dragging");
-    });
-    button.addEventListener("drop", event => {
-      event.preventDefault();
-      button.classList.remove("dragging");
-      if (button.disabled) return;
-      const files = event.dataTransfer?.files;
-      if (files?.length > 1) notice("SourceError", "每次请上传一件家具的图片或模型。");
-      else void useFile(files?.[0]);
-    });
-  }
+  upload.addEventListener("click", open);
+  replace.addEventListener("click", open);
   by("AngleImage").addEventListener("click", open);
   by("Remove").addEventListener("click", removeFile);
-  input.addEventListener("change", () => {
-    const file = input.files?.[0];
-    input.value = "";
-    void useFile(file);
+  bindFileDrop({
+    input, dropZone: upload, additionalDropZones: [replace],
+    isEnabled: (target = input) => !target.disabled,
+    onFiles(files) {
+      if (files.length > 1) notice("SourceError", "每次请上传一件家具的图片或模型。");
+      else void useFile(files[0]);
+    },
   });
 }
 
@@ -307,11 +301,12 @@ function render() {
   const directorVersion = state.config?.directorPrompt?.version;
   const directorReady = !directorEnabled || (directorVersion && selectedDirectorModel()?.available === true);
   const camera = currentCamera();
-  const customView = camera.view === FURNITURE_CUSTOM_VIEW;
   const canGenerate = Boolean(image && modelReady && directorReady && !state.configLoading && !state.directorPromptRefreshing
     && !cameraSupportIssue(camera) && !scenePicker.issue() && !overLimit);
   const count = asset ? "1 / 1" : "0 / 1";
   if (by("SourceCount").textContent !== count) by("SourceCount").textContent = count;
+  const uploadHint = `PNG / JPEG / WebP ≤ ${photoUploadLimit(state.config?.imagePolicy) / (1024 * 1024)} MiB · GLB ≤ 32 MiB`;
+  if (by("SourcePolicy").textContent !== uploadHint) by("SourcePolicy").textContent = uploadHint;
   setVisibility("Upload", !asset);
   setVisibility("SourceSummary", Boolean(asset));
   setVisibility("Remove", Boolean(asset));
@@ -321,15 +316,10 @@ function render() {
   for (const id of ["Upload", "Replace", "Remove", "SourceInput", "AngleImage"]) by(id).disabled = busy || state.orbiting;
   setVisibility("AngleImage", Boolean(threeD && !asset.renderer));
   setVisibility("ModelViewField", threeD);
-  setVisibility("ModelCamera", Boolean(threeD));
   setVisibility("DirectorField", directorEnabled);
   notice("DirectorPromptVersion", directorVersion ? `提示词版本 ${directorVersion}` : "提示词未配置");
-  const directorRefresh = by("DirectorPromptRefresh");
-  directorRefresh.disabled = busy || state.configLoading;
-  directorRefresh.setAttribute("aria-disabled", String(directorRefresh.disabled || state.directorPromptRefreshing));
-  directorRefresh.setAttribute("aria-busy", String(state.directorPromptRefreshing));
-  for (const id of ["View", "ViewHeight", "Front"]) by(id).disabled = locked || !asset?.renderer;
-  if (customView) by("ViewHeight").disabled = true;
+  setRefreshButtonBusy(by("DirectorPromptRefresh"), state.directorPromptRefreshing, { unavailable: busy || state.configLoading });
+  by("View").disabled = locked || !asset?.renderer;
   by("Prompt").disabled = locked;
   scenePicker.setLocked(locked || state.configLoading || !state.config);
   setVisibility("SceneComparisonHint", state.config?.supportsSceneComparison === true);
@@ -344,7 +334,7 @@ function render() {
     ? `${groups.join(" × ")} × ${perGroupCount} 张，共 ${total} 张${overLimit ? `（每批最多 ${limit} 张）` : ""}` : "");
   by("BatchTotal").classList.toggle("error", overLimit);
   by("DirectorModel").disabled = locked || state.configLoading || !state.config?.directorModels?.some(model => model.available);
-  by("Refresh").disabled = busy || state.configLoading || state.directorPromptRefreshing;
+  setRefreshButtonBusy(by("Refresh"), state.configLoading, { unavailable: busy || state.directorPromptRefreshing });
   generateAction.update({
     state: busy ? "running" : locked || !canGenerate ? "blocked" : "ready",
     text: busy ? "RUNNING…" : "START",
@@ -354,30 +344,21 @@ function render() {
   setVisibility("Resume", state.uncertain);
   by("Resume").disabled = state.checking;
   by("Resume").textContent = state.resubmit ? "用同一任务重试" : "检查现有任务";
-  const working = busy || state.reading;
+  readNotice({ reading: state.reading, sourceCount: asset ? 1 : 0, sourceLabel: "家具素材", replacementLabel: "新家具素材", centered: !asset && !result && !busy });
+  const working = busy;
   const showResult = Boolean(result && state.view === "result" && !working);
   const showSource = !working && state.view === "source";
   const showPreview = Boolean(image && showSource);
   const showViewActions = Boolean(result && !working);
   const showCameraReadout = showViewActions && showPreview && threeD;
+  by("ShowSource").hidden = !asset;
   setVisibility("ViewActions", showViewActions);
   setVisibility("CameraReadout", showCameraReadout);
   const previewLabel = by("PreviewLabel"), sourceCaption = by("SourceCaption");
   const labelTarget = showCameraReadout ? by("CameraReadout") : sourceCaption;
   if (previewLabel.parentElement !== labelTarget) labelTarget.prepend(previewLabel);
   sourceCaption.classList.toggle("sr-only", showCameraReadout);
-  for (const [button, view] of viewTabs) {
-    const selected = state.view === view;
-    button.setAttribute("aria-selected", String(selected));
-    button.tabIndex = selected ? 0 : -1;
-  }
-  const sourceTab = by("ShowSource");
-  const sourceLabel = threeD ? "调整机位" : "参考图";
-  if (sourceTab.getAttribute("aria-label") !== sourceLabel) {
-    sourceTab.setAttribute("aria-label", sourceLabel);
-    sourceTab.querySelector(".canvas-toolbar-label").textContent = sourceLabel;
-    by("SourceViewIcon").setAttribute("href", `/icons/workbench.svg#${threeD ? "camera" : "image"}`);
-  }
+  viewSwitch.render(state.view, { source: { label: threeD ? "调整机位" : "参考图", icon: threeD ? "camera" : "image" } });
   setVisibility("SourceView", showSource);
   setVisibility("InputPreview", Boolean(result && state.view === "input" && !working));
   setVisibility("LivePreview", showPreview);
@@ -396,9 +377,9 @@ function render() {
   }
   sourcePreview.title = orbitable ? "拖动旋转，点击查看送图" : "点击查看大图";
   setVisibility("ResultPanel", showResult);
-  setVisibility("Empty", showSource && !image);
+  setVisibility("Empty", showSource && !image && !state.reading);
   setVisibility("JobState", working);
-  if (state.reading) by("JobMessage").textContent = "正在读取家具素材…";
+  by("JobState").querySelector(".generation-feedback-preview").hidden = state.uncertain;
   if (showPreview) {
     if (threeD) {
       const label = furnitureCameraLabel(camera.view, camera.viewHeight);
@@ -513,8 +494,6 @@ function restoreResultDraft({ request, asset }) {
   state.frozenLighting = request.lighting ?? null;
   state.preferredDirectorModelKey = request.directorModelKey ?? null;
   fillDirectorOptions();
-  const { composition, detailTarget } = request;
-  state.frozenComposition = composition ? { composition, ...(detailTarget ? { detailTarget } : {}) } : null;
   imageModel.restore(request);
   imageCount.restore(request.imageCount);
   by("Prompt").value = request.requirements || "";
@@ -551,13 +530,11 @@ function finish(result) {
 }
 
 function acceptJob(job) {
-  if (!job || job.jobId !== state.jobId || !["running", "success", "failed"].includes(job.status)) {
-    throw new Error("任务状态返回不完整。");
-  }
+  confirmTaskSnapshot(job, state.jobId);
   clearTimeout(state.pollTimer);
   state.running = job.status === "running";
   state.uncertain = state.resubmit = false;
-  notice("JobError");
+  taskNotice();
   if (state.running) {
     by("JobMessage").textContent = job.total > 1 && job.completed > 0
       ? `已处理 ${job.completed} / ${job.total} 张` : job.message || "正在生成家具宣传图…";
@@ -566,11 +543,11 @@ function acceptJob(job) {
     try { finish(job.result); }
     catch (error) {
       remember(state.result?.jobId ?? null);
-      notice("JobError", error.message);
+      taskNotice({ title: "成片暂未读取", detail: error.message });
     }
   } else {
     remember(state.result?.jobId ?? null);
-    notice("JobError", job.error || "生成未完成，请检查设置后再试。");
+    taskNotice(taskFeedback({ status: "failed", detail: job.error || "请检查设置后再试。" }));
   }
   if (!state.running) state.snapshot = null;
   render();
@@ -591,16 +568,15 @@ async function checkJob() {
       state.running = false;
       state.uncertain = state.resubmit = true;
       by("JobMessage").textContent = "尚未查到提交结果，可用同一任务编号重试。";
-      notice("JobError");
     } else if (error.statusCode === 404) {
       state.running = state.uncertain = false;
       state.snapshot = null;
       remember(null);
-      notice("JobError", "任务尚未接收或已过期，请检查设置后重新发起。");
+      taskNotice({ title: "任务未找到", detail: "可检查设置后手动开始新任务。" });
     } else {
       state.uncertain = true;
-      by("JobMessage").textContent = "暂时无法确认已有任务，请检查现有任务。";
-      notice("JobError", error.message);
+      const feedback = taskFeedback({ status: "unconfirmed" });
+      by("JobMessage").textContent = `${feedback.title} · 点击“${feedback.actionLabel}”继续查询。`;
     }
   } finally {
     state.checking = false;
@@ -616,7 +592,6 @@ async function generate() {
     sourceImage: { name: sourceImage.name, type: sourceImage.type, size: sourceImage.size, dataUrl: sourceImage.dataUrl },
     sourceKind: state.asset.kind, ...scenePicker.request(), ratio,
     ...imageCount.request(),
-    ...(state.frozenComposition ?? { composition: "product" }),
     ...(state.config?.supportsPerspectiveGeometry === true && Number.isFinite(horizonY)
       ? { perspective: { horizonY, cameraHeightRatio, dimensionsMeters } } : {}),
     ...currentCamera(), requirements: by("Prompt").value.trim(),
@@ -637,7 +612,7 @@ async function submitSnapshot() {
   state.uncertain = state.resubmit = false;
   state.running = true;
   by("JobMessage").textContent = "正在提交家具宣传图任务…";
-  notice("JobError");
+  taskNotice();
   render();
   try {
     const { job } = await api(`${API}/generate`, { method: "POST", body: JSON.stringify({ jobId, input }) });
@@ -647,7 +622,7 @@ async function submitSnapshot() {
       state.running = false;
       state.snapshot = null;
       remember(state.result?.jobId ?? null);
-      notice("JobError", error.message);
+      taskNotice({ title: "请求未接受", detail: error.message });
       render();
     } else {
       by("JobMessage").textContent = "正在检查已提交的任务…";
@@ -656,9 +631,7 @@ async function submitSnapshot() {
   }
 }
 
-const cameraControls = bindFurnitureShowcaseCamera({
-  view: by("View"), height: by("ViewHeight"), front: by("Front"),
-});
+const cameraControls = bindFurnitureShowcaseCamera({ view: by("View") });
 const scenePicker = bindFurnitureScenes(by("Scene"), {
   onChange() { state.frozenLighting = null; showConfigMessage(); render(); },
   onMessage: message => notice("SceneError", message || ""),
@@ -680,19 +653,13 @@ const resultGallery = bindFurnitureResultGallery(by("ResultGallery"), {
   viewer, modelLabel: request => imageModel.receiptLabel(request) || "家具宣传图",
   createSync: elements => bindGenerationSync({ api, ...elements }), onReuse: reuseFurnitureResult,
 });
-const viewTabs = [[by("ShowSource"), "source"], [by("ShowInput"), "input"], [by("ShowResult"), "result"]];
-for (const [button, view] of viewTabs) button.addEventListener("click", () => { state.view = view; render(); });
-by("ViewActions").addEventListener("keydown", event => {
-  const current = viewTabs.findIndex(([button]) => button === event.target);
-  if (current < 0 || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-  event.preventDefault();
-  const last = viewTabs.length - 1;
-  const next = event.key === "Home" ? 0 : event.key === "End" ? last
-    : (current + (event.key === "ArrowLeft" ? last : 1)) % viewTabs.length;
-  const [button, view] = viewTabs[next];
-  state.view = view;
-  render();
-  button.focus({ preventScroll: true });
+const viewSwitch = bindCanvasViewSwitch(by("ViewSwitch"), {
+  choices: [
+    { key: "source", button: by("ShowSource"), label: "参考图", icon: "image", controls: by("SourceView").id },
+    { key: "input", button: by("ShowInput"), label: "送模预览", icon: "frame", controls: by("InputPreview").id },
+    { key: "result", button: by("ShowResult"), label: "生成结果", icon: "result", controls: by("ResultPanel").id },
+  ],
+  onSelect(view) { state.view = view; render(); },
 });
 bindUpload();
 for (const id of ["SourcePreview", "SubmittedPreview"]) {
@@ -716,7 +683,7 @@ new ResizeObserver(() => {
   if (state.orbiting) orbit.resize(viewport);
   else render();
 }).observe(by("OrbitFrame"));
-for (const id of ["View", "ViewHeight", "Front", "Ratio"]) {
+for (const id of ["View", "Ratio"]) {
   by(id).addEventListener("change", event => {
     if (id === "Ratio") imageModel.refresh();
     if (event.bubbles) {
@@ -748,7 +715,7 @@ function reuseFurnitureResult() {
   if (!state.result || isBusy() || state.reading) return;
   state.view = "source";
   notice("SourceError");
-  notice("JobError");
+  taskNotice();
   restoreResultDraft(state.result);
   render();
   by("ShowSource").focus({ preventScroll: true });

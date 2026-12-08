@@ -1,0 +1,30 @@
+/**
+ * [INPUT]: 依赖色彩令牌、轨道与填充节点、进度比例和减少动态效果偏好
+ * [OUTPUT]: 提供可自定义高度和颜色的进度条原子
+ * [POS]: design-system 的进度条样式，功能单独提供进度说明
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+
+@import url("./tokens.css") layer(canvas-lab-foundation-fallback);
+
+.ds-progress {
+  background: var(--ds-progress-track, var(--line));
+  border-radius: var(--ds-radius-pill);
+  block-size: var(--ds-progress-size, var(--ds-space-1));
+  overflow: hidden;
+}
+
+.ds-progress-fill {
+  background: var(--ds-progress-ink, var(--text));
+  block-size: 100%;
+  display: block;
+  inline-size: 100%;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.ds-progress:dir(rtl) .ds-progress-fill { transform-origin: right; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ds-progress-fill { transition: transform var(--ds-motion-normal) var(--ds-ease-out); }
+}

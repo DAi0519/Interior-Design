@@ -1,22 +1,26 @@
 /**
- * [INPUT]: 依赖 node:test/assert 与 benchmark-job-ui.js 的持久化任务投影、停止/继续准入和失败出图恢复输入纯函数
- * [OUTPUT]: 对外提供运行中出图停止准入、停止任务真实进度与继续生成、部分失败任务文案、出图重试准入、评分断点继续及同实验冻结参数恢复回归保障
- * [POS]: test 的 Benchmark 任务恢复前端护栏，不访问 DOM、Base 或模型
+ * [INPUT]: 依赖 Benchmark 任务呈现和共享 DOM 替身
+ * [OUTPUT]: 验证任务阶段、同号检查、部分进度、停止与继续、评分断点和操作保焦
+ * [POS]: test 的 Benchmark 任务呈现回归，不访问 Base 或模型
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { FixtureElement } from "./choice-element-fixture.mjs";
 
 import {
+  benchmarkJobFeedback,
   canCancelGenerationJob,
   canResumeGenerationJob,
+  createJobRenderer,
   generationResumeInput,
   generationRetryInput,
   persistedGenerationJob,
   reviewResumeLabel,
   retryableFailedImages,
 } from "../public/benchmark-job-ui.js";
+import { jobPanelFor } from "../public/benchmark-review-ui.js";
 
 test("只有运行中的生成任务显示停止出图", () => {
   assert.equal(canCancelGenerationJob({ kind: "generation", status: "running" }), true);
@@ -83,4 +87,57 @@ test("失败出图沿用同一实验与冻结参数发起断点重试", () => {
     () => generationRetryInput({ ...partialExperiment, result: { failedImages: 0 } }),
     /没有可重试的失败出图/,
   );
+});
+
+test("任务状态统一语义，已处理数与实际出图数各自呈现", () => {
+  const partial = persistedGenerationJob(partialExperiment);
+  assert.equal(benchmarkJobFeedback(partial).title, "部分出图");
+  assert.equal(benchmarkJobFeedback(partial).generationLabel, "已出图 3 / 4 张");
+  assert.equal(benchmarkJobFeedback({ ...partial, status: "running" }).title, "正在出图");
+  assert.equal(benchmarkJobFeedback({ ...partial, status: "cancelling" }).title, "停止中");
+  assert.equal(benchmarkJobFeedback({ kind: "review", phase: "review", status: "running" }).title, "评分中");
+});
+
+test("停止键保焦防重复，原任务待确认只暴露检查动作", () => {
+  const doc = {};
+  const nodes = new Map();
+  function byId(id) {
+    if (!nodes.has(id)) nodes.set(id, Object.assign(new FixtureElement("div", doc), {
+      getAttribute(name) { return this.attributes.get(name) ?? null; },
+      removeAttribute(name) { this.attributes.delete(name); },
+    }));
+    return nodes.get(id);
+  }
+  const card = byId("jobProgress");
+  const check = byId("jobCheckButton");
+  const cancel = byId("jobCancelButton");
+  const resume = byId("jobResumeButton");
+  const retry = byId("jobRetryButton");
+  card.append(check, cancel, resume, retry, byId("jobMessage"));
+  let checks = 0;
+  let cancellations = 0;
+  const render = createJobRenderer({ byId, jobPanelFor, onCheck: () => { checks += 1; },
+    onCancel: () => { cancellations += 1; } });
+  const active = { kind: "generation", jobId: "original-id", phase: "generation", status: "running", completed: 2, total: 4 };
+  render(active, { tracked: true });
+  cancel.focus();
+  cancel.emit("click");
+  render(active, { tracked: true, operation: "stopping" });
+  assert.equal(doc.activeElement, cancel);
+  assert.equal(cancel.disabled, false);
+  assert.equal(cancel.getAttribute("aria-busy"), "true");
+  cancel.emit("click");
+  assert.equal(cancellations, 1);
+
+  render(active, { tracked: true, recovering: true });
+  assert.equal(doc.activeElement, byId("jobMessage"));
+  assert.equal(byId("jobId").textContent, active.jobId);
+  assert.equal(byId("jobNumbers").textContent, "2 / 4");
+  assert.equal(byId("jobStatus").textContent, "任务状态待确认");
+  assert.equal(cancel.classList.contains("hidden"), true);
+  assert.equal(resume.classList.contains("hidden"), true);
+  assert.equal(retry.classList.contains("hidden"), true);
+  assert.equal(check.textContent, "检查现有任务");
+  check.emit("click");
+  assert.equal(checks, 1);
 });

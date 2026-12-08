@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、crypto/fs、sharp真实PNG与Beta独立Base Store的CLI替身
- * [OUTPUT]: 对外提供已有结果附件的字节/尺寸/SHA-256与冻结字段恢复、数值机器精度容差、真实差异阻断及同步重试上传幂等合同
+ * [OUTPUT]: 验证已有附件重新查找、字节/尺寸/SHA-256与冻结字段恢复、真实差异阻断及同步重试上传幂等
  * [POS]: test 的 Beta失败归档恢复回归保障，不调用真实模型或飞书
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -74,6 +74,16 @@ test("原记录不存在附件时返回null，允许调用方生成尚未生成�
   const { store, request, commands } = fixture({ mutate(fields) { fields["结果图"] = []; } });
   assert.equal(await store.recoverRun(request), null);
   assert.equal(commands.length, 1);
+});
+
+test("后续核对重新读取同一批次，找回上次缺失而随后到达的成片", async () => {
+  const { store, request, fields, commands } = fixture();
+  const result = fields["结果图"];
+  fields["结果图"] = [];
+  assert.equal(await store.recoverRun(request), null);
+  fields["结果图"] = result;
+  assert.equal((await store.recoverRun(request)).runId, request.item.runId);
+  assert.equal(commands.filter((args) => args.includes("+record-list")).length, 2);
 });
 
 test("已有附件的冻结配置/费用/字节/尺寸/SHA差异及恢复后漂移均阻断，不退回生图", async () => {

@@ -1,11 +1,42 @@
 /**
  * [INPUT]: 依赖项目的近白银灰、纯黑选中和盒橙执行规则
- * [OUTPUT]: 提供应用表面、文字、边界、按钮、导航及弹层 CSS 语义令牌
+ * [OUTPUT]: 提供色彩、布局尺度、焦点、动效及按钮和弹层的语义令牌
  * [POS]: public/design-system 的主题真源，可由工作台和独立页面共同加载
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 :root {
+  --ds-space-1: 4px;
+  --ds-space-2: 8px;
+  --ds-space-3: 12px;
+  --ds-space-4: 16px;
+  --ds-space-5: 20px;
+  --ds-space-6: 24px;
+  --ds-radius-xs: 4px;
+  --ds-radius-sm: 6px;
+  --ds-radius-md: 8px;
+  --ds-radius-lg: 12px;
+  --ds-radius-pill: 999px;
+  --ds-border-width: 1px;
+  --ds-control-compact: 32px;
+  --ds-control-height: 38px;
+  --ds-control-parameter: 40px;
+  --ds-touch-target: 44px;
+  --ds-focus-width: 2px;
+  --ds-focus-offset: 2px;
+  --ds-icon-sm: 14px;
+  --ds-icon-md: 16px;
+  --ds-icon-lg: 18px;
+  --ds-icon-stroke: 1.6;
+  --ds-icon-focus-stroke: 2.25;
+  --ds-motion-press: 140ms;
+  --ds-motion-fast: 160ms;
+  --ds-motion-normal: 200ms;
+  --ds-ease-out: cubic-bezier(.2, .8, .2, 1);
+  --ds-ease-emphasized: cubic-bezier(.22, 1, .36, 1);
+  --ds-press-scale: .985;
+  --ds-disabled-opacity: .42;
+
   --bg: oklch(0.97 0.001 286);
   --panel: oklch(0.991 0.001 286);
   --surface-sidebar: oklch(0.973 0.001 286);
@@ -20,16 +51,18 @@
   --muted: oklch(0.516 0.009 286);
   --quiet: oklch(0.662 0.01 286);
   --danger: oklch(0.5 0.182 29.5);
+  --ds-selection-bg: #dfe0e3;
+  --ds-scrollbar-ink: #c8c8ce;
 
   --brand-nav-bg-top: rgb(255 255 255 / 94%);
   --brand-nav-bg-bottom: rgb(245 245 247 / 90%);
   --brand-nav-border: #d9dadd;
   --functional-action-bg: #f37021;
-  --functional-action-border: #f37021;
-  --functional-action-hover-bg: #f37021;
-  --functional-action-hover-border: #f37021;
-  --functional-action-active-bg: #f37021;
-  --functional-action-active-border: #f37021;
+  --functional-action-border: var(--functional-action-bg);
+  --functional-action-hover-bg: var(--functional-action-bg);
+  --functional-action-hover-border: var(--functional-action-border);
+  --functional-action-active-bg: var(--functional-action-bg);
+  --functional-action-active-border: var(--functional-action-border);
   --functional-action-ink: #202024;
   --functional-action-highlight: rgb(255 255 255 / 10%);
   --functional-action-shadow:
@@ -49,7 +82,7 @@
     inset 0 1px 0 var(--functional-action-highlight),
     inset 0 -1px 0 rgb(32 32 36 / 16%),
     0 4px 12px rgb(25 26 28 / 13%);
-  --brand-control-radius: 6px;
+  --brand-control-radius: var(--ds-radius-sm);
   --brand-key-bg: #fff;
   --brand-key-selected-bg: #000;
   --brand-key-selected-active-bg: #000;
@@ -71,6 +104,14 @@
   --brand-key-focus: #6d6e75;
   --brand-key-focus-ring: rgb(109 110 117 / 14%);
   --brand-check-bg: #000;
+  --ds-workbench-control-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 92%),
+    0 1px 2px rgb(20 20 24 / 5%);
+  --ds-workbench-key-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 92%),
+    inset 0 -1px 0 rgb(20 20 24 / 5%),
+    0 1px 2px rgb(20 20 24 / 4%),
+    0 14px 34px rgb(20 20 24 / 6%);
   --brand-key-shadow:
     inset 0 1px 0 rgb(255 255 255 / 96%),
     0 1px 2px rgb(25 26 28 / 7%);

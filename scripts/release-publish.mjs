@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 release-pack、release-files、app-version 展示标签、Git/GitHub CLI、package.json 与 dist 发布物
- * [OUTPUT]: 对外提供版本与候选验收回执检查、带版本亮点的 Release 文案、上传校验及临时分支清理
+ * [OUTPUT]: 对外提供远端主线、版本与候选验收回执检查、带版本亮点的 Release 文案、上传校验及临时分支清理
  * [POS]: scripts 的对外发布边界，在本地发布准入之上增加显式且可验证的 GitHub 写操作
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -14,6 +14,8 @@ import { fileURLToPath } from "node:url";
 import { formatAppVersion } from "../public/app-version.js";
 import { projectRoot } from "./release-check.mjs";
 import { RELEASE_BROWSER_SMOKE, releaseArtifactNames } from "./release-files.mjs";
+
+const MAIN_REF = "refs/heads/main";
 
 function execute(command, args, { allowFailure = false, inherit = false } = {}) {
   return new Promise((resolveExecute, reject) => {
@@ -129,6 +131,32 @@ function isReleaseBranch(branch, tag) {
   return branch === `codex/canvas-lab-${tag}` || branch === `codex/canvas-lab-agent-${tag}`;
 }
 
+async function readOriginRefs(run, ...refs) {
+  const remote = await run("git", ["ls-remote", "origin", ...refs]);
+  return new Map(remote.stdout.trim().split("\n").filter(Boolean).map((line) => {
+    const [sha, ref] = line.split("\t");
+    return [ref, sha];
+  }));
+}
+
+async function fetchOriginMain(run) {
+  await run("git", ["fetch", "--no-tags", "--no-write-fetch-head", "origin", MAIN_REF]);
+}
+
+async function assertMainContainsCommit(commit, mainTip, run) {
+  if (!mainTip) throw new Error("远端 main 不存在");
+  if (mainTip === commit) return;
+  const merged = await run("git", ["merge-base", "--is-ancestor", commit, mainTip], { allowFailure: true });
+  if (merged.code === 1) throw new Error("发布提交尚未合入远端 main");
+  if (merged.code !== 0) throw new Error(`无法核对远端 main：${merged.stderr.trim()}`);
+}
+
+export async function assertPublishCommitOnMain(commit, run = execute) {
+  const mainTip = (await readOriginRefs(run, MAIN_REF)).get(MAIN_REF);
+  if (mainTip && mainTip !== commit) await fetchOriginMain(run);
+  await assertMainContainsCommit(commit, mainTip, run);
+}
+
 async function assertBranchWorktreeUse(run, branchRef, allowedCount = 0) {
   const worktrees = await run("git", ["worktree", "list", "--porcelain", "-z"]);
   const checkouts = worktrees.stdout.split("\0").filter((line) => line === `branch ${branchRef}`);
@@ -143,24 +171,17 @@ export async function cleanupReleaseBranch({ branch, commit, tag, allowDetached 
   const branchRef = `refs/heads/${branch}`;
   const tagRef = `refs/tags/${tag}`;
   const peeledTagRef = `${tagRef}^{}`;
-  const mainRef = "refs/heads/main";
-  await run("git", ["fetch", "--no-tags", "--no-write-fetch-head", "origin", mainRef]);
-  const remote = await run("git", ["ls-remote", "origin", mainRef, branchRef, tagRef, peeledTagRef]);
-  const refs = new Map(remote.stdout.trim().split("\n").filter(Boolean).map((line) => {
-    const [sha, ref] = line.split("\t");
-    return [ref, sha];
-  }));
+  await fetchOriginMain(run);
+  const refs = await readOriginRefs(run, MAIN_REF, branchRef, tagRef, peeledTagRef);
   if ((refs.get(peeledTagRef) ?? refs.get(tagRef)) !== commit) {
     throw new Error(`${tag} 的远端标签未指向发布提交`);
   }
-  if (!refs.has(mainRef)) throw new Error("远端 main 不存在");
+  if (!refs.has(MAIN_REF)) throw new Error("远端 main 不存在");
   if (refs.has(branchRef) && refs.get(branchRef) !== commit) {
     throw new Error(`远端分支 ${branch} 已指向别的提交`);
   }
 
-  const merged = await run("git", ["merge-base", "--is-ancestor", commit, refs.get(mainRef)], { allowFailure: true });
-  if (merged.code === 1) throw new Error("发布提交尚未合入远端 main");
-  if (merged.code !== 0) throw new Error(`无法核对远端 main：${merged.stderr.trim()}`);
+  await assertMainContainsCommit(commit, refs.get(MAIN_REF), run);
 
   const current = await run("git", ["branch", "--show-current"]);
   const currentBranch = current.stdout.trim();
@@ -268,6 +289,7 @@ async function publishRelease({ cleanupOnly = false } = {}) {
     }
     if (!isReleaseBranch(branch, tag)) throw new Error(`请切回 ${tag} 的临时发布分支再清理`);
   } else {
+    await assertPublishCommitOnMain(commit);
     await assertPublishPrerequisites(tag);
     process.stdout.write(`\n→ 打包并验证 ${tag}\n`);
     await execute(process.execPath, ["scripts/release-pack.mjs"], { inherit: true });

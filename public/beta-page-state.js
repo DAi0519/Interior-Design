@@ -9,7 +9,7 @@ import { normalizeEffectBeautification, normalizeEffectBeautificationSelections 
 import { normalizeEffectBeautificationLighting } from "./effect-beautification-lighting.js";
 import { normalizeRefinedRender } from "./refined-render-presets.js";
 import { normalizeRefinedLighting } from "./refined-lighting-controls.js";
-import { BETA_FEATURE_COPY } from "./beta-model-rules.js?v=13";
+import { BETA_FEATURE_COPY } from "./beta-model-rules.js?v=14";
 import { normalizeBetaFurnitureShowcaseState } from "./beta-furniture-showcase.js";
 import { normalizeBetaMultiAngleState } from "./beta-multi-angle.js";
 import { normalizeBetaOutpaintState } from "./beta-outpaint.js?v=4";

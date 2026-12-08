@@ -1,94 +1,12 @@
 /**
- * [INPUT]: 依赖房型/家具控制器写入的 selected 状态与空房输入 DOM
- * [OUTPUT]: 提供空房类型与家具三列按钮、其他输入、银灰必填标识与已选房型的文字焦点提示
- * [POS]: public 的空房房间类型增量视觉层，遵循生图工作台中性按钮与深色选中规则
+ * [INPUT]: 依赖通用表单控件与空房房型和家具输入 DOM
+ * [OUTPUT]: 提供空房条件字段与上方选项的间距
+ * [POS]: public 的空房房间类型局部布局，按钮和输入视觉由设计系统提供
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-.required-badge {
-  background: var(--surface-badge);
-  border-radius: 999px;
-  color: var(--small-ink);
-  font-size: 9px;
-  font-weight: 600;
-  padding: 4px 7px;
-}
-
-.room-type-list {
-  display: grid;
-  gap: 7px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.room-type-option {
-  background: var(--panel-soft);
-  border: 1px solid transparent;
-  border-radius: 6px;
-  color: var(--muted);
-  font-size: 11px;
-  min-height: 36px;
-  padding: 0 8px;
-  transition:
-    background-color 140ms ease,
-    border-color 140ms ease,
-    color 140ms ease,
-    transform 120ms var(--ease-out);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .room-type-option:hover:enabled:not(.selected) {
-    border-color: var(--line-strong);
-  }
-}
-
-.room-type-option:focus-visible {
-  outline: 2px solid rgb(23 24 26 / 24%);
-  outline-offset: 2px;
-}
-.room-type-option.selected:focus-visible { outline: none; -webkit-text-stroke: .5px currentColor; }
-
-.room-type-option.selected {
-  background: var(--mist);
-  border-color: var(--mist);
-  color: #fff;
-  font-weight: 600;
-}
-
 .room-type-detail {
+  --form-input-border: transparent;
+  --form-field-font-size: 11px;
   margin-top: 12px;
-}
-
-.room-type-detail-label {
-  color: var(--ink);
-  display: grid;
-  font-size: 11px;
-  font-weight: 600;
-  gap: 7px;
-}
-
-.room-type-detail-input {
-  background: var(--panel-soft);
-  border: 1px solid transparent;
-  border-radius: 6px;
-  color: var(--ink);
-  font: inherit;
-  font-weight: 400;
-  height: 38px;
-  padding: 0 11px;
-}
-
-.room-type-detail-input:focus {
-  border-color: var(--line-strong);
-  box-shadow: 0 0 0 3px rgb(23 24 26 / 7%);
-  outline: none;
-}
-
-.room-type-detail-input::placeholder {
-  color: var(--muted);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .room-type-option {
-    transition: none;
-  }
 }

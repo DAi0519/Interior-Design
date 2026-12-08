@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 ai-render-studio.css 的无外框嵌入结果面、工作台参数、共享上传、下拉、START及生图反馈样式
+ * [INPUT]: 依赖嵌入结果面、通用表单控件、工作台参数、共享上传、下拉、START及生图反馈样式
  * [OUTPUT]: 参数分区和出图布局继承共享样式；提供逐角色控件、人数宠物与年龄性别的同行文字基线、模型多选菜单、共享结果区内距和原渲染参数排版
  * [POS]: public 的人物宠物合成局部样式，主工作台负责参数伸缩、抽屉和START停靠
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -7,23 +7,17 @@
 .scene-cast-settings [hidden], .scene-cast-actions [hidden] { display: none !important; }
 .scene-cast-settings {
   --scene-cast-hit: 40px;
+  --form-switch-height: var(--parameter-control-height, var(--scene-cast-hit));
+  --form-textarea-height: 64px;
+  --form-textarea-padding: 8px;
 }
 #sceneCastSettingsMount > .scene-cast-settings {
   overflow: visible;
   overscroll-behavior: auto;
 }
-.scene-cast-source .reference-drop-zone small { font-size: 9px; }
 .scene-cast-fields { display: grid; gap: 12px; min-width: 0; }
 .scene-cast-fields > .section-heading { margin-block-end: 0; }
 .scene-cast-roles { display: grid; gap: 12px; min-inline-size: 0; }
-.scene-cast-settings textarea {
-  box-sizing: border-box;
-  inline-size: 100%;
-  min-block-size: 64px;
-  min-inline-size: 0;
-  padding: 8px;
-  resize: vertical;
-}
 .scene-cast-character {
   border-block-start: 1px solid var(--line);
   display: grid;
@@ -37,7 +31,7 @@
   font-weight: 600;
   margin: 0;
 }
-.scene-cast-quick-choices :is(.model-picker-trigger, .scene-cast-pet-toggle) {
+.scene-cast-quick-choices .model-picker-trigger {
   font-size: 12px;
   line-height: 1.5;
   min-block-size: var(--parameter-control-height, var(--scene-cast-hit));
@@ -69,46 +63,6 @@
   --model-picker-trigger-bg: var(--panel-soft);
   padding-inline: 8px;
 }
-.scene-cast-pet-toggle {
-  align-items: center;
-  background: var(--panel-soft);
-  border-radius: 6px;
-  color: var(--text);
-  cursor: pointer;
-  display: inline-flex;
-  gap: 7px;
-  padding-inline: 8px;
-}
-.scene-cast-pet-toggle input {
-  appearance: none;
-  background: var(--surface-hover);
-  border: 1px solid var(--muted);
-  border-radius: 999px;
-  box-sizing: border-box;
-  cursor: inherit;
-  display: grid;
-  block-size: 16px;
-  inline-size: 28px;
-  margin: 0;
-  padding: 2px;
-  place-items: center start;
-}
-.scene-cast-pet-toggle input::before {
-  background: var(--muted);
-  border-radius: 50%;
-  content: "";
-  block-size: 10px;
-  inline-size: 10px;
-}
-.scene-cast-pet-toggle input:checked {
-  background: var(--text);
-  border-color: var(--text);
-  justify-items: end;
-}
-.scene-cast-pet-toggle input:checked::before { background: var(--panel); }
-.scene-cast-pet-toggle:has(input:disabled) { cursor: default; opacity: .55; }
-.scene-cast-pet-toggle:has(input:focus-visible) { outline: 2px solid var(--text); outline-offset: 2px; }
-.scene-cast-pet-toggle input:focus { box-shadow: none; outline: none; }
 .scene-cast-quick-choices > [data-choice-inline] {
   flex-basis: 100%;
   order: 1;
@@ -116,18 +70,12 @@
 .scene-cast-quick-choices .model-picker-trigger[aria-expanded="true"] {
   background: var(--surface-hover);
 }
-.scene-cast-role-hint { color: var(--muted); font-size: 12px; margin: 0; }
 #castModel .model-picker-trigger { --model-picker-menu-min-width: 240px; }
-#castSourceDetails > summary { color: var(--text); cursor: pointer; font-size: 12px; min-height: 32px; padding: 8px 0; }
 @media (hover: hover) and (pointer: fine) {
   .scene-cast-quick-choices .model-picker-trigger:hover:not(:disabled, :focus-visible) {
     background: var(--surface-hover);
     border-color: transparent;
   }
-}
-@media (forced-colors: active) {
-  .scene-cast-pet-toggle input { appearance: auto; }
-  .scene-cast-pet-toggle input::before { content: none; }
 }
 .scene-cast-details dl { display: grid; gap: 8px; margin: 4px 0 8px; }
 .scene-cast-details dl > div { display: grid; gap: 4px; }
@@ -139,13 +87,11 @@
 .scene-cast-stage { align-items: center; display: grid; flex: 1 1 0; justify-items: center; min-height: 0; overflow: hidden; padding: 16px; position: relative; }
 .scene-cast-integrated .scene-cast-stage { grid-template-rows: minmax(0, 1fr); }
 .scene-cast-stage img { grid-area: 1 / 1; height: 100%; min-height: 0; object-fit: contain; width: 100%; }
-.scene-cast-empty { color: var(--muted); font-size: 12px; grid-area: 1 / 1; margin: 0; max-width: 28ch; text-align: center; }
+.scene-cast-empty { grid-area: 1 / 1; }
 .scene-cast-progress { grid-area: 1 / 1; inline-size: min(100%, 320px); }
 .scene-cast-progress p:not(.generation-feedback-text) { color: var(--muted); font-size: 12px; line-height: 1.8; margin: 0; overflow-wrap: anywhere; }
 .scene-cast-results { padding: 16px; }
 .scene-cast-results > .error-state { margin: auto; }
-.scene-cast-result-status { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
-.scene-cast-actions .studio-error, .scene-cast-settings .studio-error { color: var(--danger); font-size: 11px; line-height: 1.65; margin: 8px 0; overflow-wrap: anywhere; }
 .scene-cast-actions .studio-secondary { margin-top: 8px; width: 100%; }
 @media (max-width: 740px) {
   .scene-cast-page { padding: 4px; }
@@ -155,7 +101,4 @@
 }
 @media (max-width: 900px), (pointer: coarse) {
   .scene-cast-settings { --scene-cast-hit: 44px; }
-}
-@media (pointer: coarse) {
-  .scene-cast-settings textarea { font-size: 16px; }
 }

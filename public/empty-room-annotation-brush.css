@@ -1,6 +1,6 @@
 /*
  * [INPUT]: 依赖空房画板的画笔浮层、粗细输入与当前色/示意尺寸变量，以及共享画布工具条令牌。
- * [OUTPUT]: 提供共用五色色板、画笔粗细预览、画线和画笔色点及提示避让。
+ * [OUTPUT]: 提供五色色板、笔径预览、工具色点及共享状态提示的浮层避让。
  * [POS]: public 空房标注画板的画笔样式，与 empty-room-annotation.css 及控制器配套。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -11,15 +11,7 @@
   inset-block-end: calc(100% + var(--canvas-toolbar-above));
   inset-inline: var(--canvas-toolbar-gutter);
   inline-size: fit-content;
-  min-block-size: 0;
-  max-inline-size: min(40ch, calc(100% - 2 * var(--canvas-toolbar-gutter)));
-  box-sizing: border-box;
   margin-inline: auto;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: var(--annotation-control);
-  box-shadow: var(--annotation-dock-shadow);
-  pointer-events: none;
 }
 
 .empty-room-annotation-footer:has(> .empty-room-annotation-palette:not([hidden])) > [data-annotation-hint]:not(:empty) {

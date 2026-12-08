@@ -1,9 +1,11 @@
 /**
- * [INPUT]: 依赖同目录的 Inter Variable 拉丁字形、系统中文字体及 Design-system 的字体层级规范
- * [OUTPUT]: 提供 --ds-font-sans、--ds-font-mono、.ds-typography 和六种 .ds-type-* 排版角色
+ * [INPUT]: 依赖同目录的 Inter Variable、系统中文字体及基础文字与焦点令牌
+ * [OUTPUT]: 提供共享字族、字号行高字重、排版角色及行内链接样式
  * [POS]: public/design-system 的排版基础，由调用方通过作用域或角色类接入
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+
+@import url("./tokens.css") layer(canvas-lab-foundation-fallback);
 
 @font-face {
   font-family: "Inter Variable";
@@ -21,32 +23,49 @@
     "Noto Sans CJK SC", "Hiragino Sans GB", system-ui, sans-serif;
   --ds-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas,
     "Noto Sans Mono CJK SC", monospace;
+  --ds-type-title-size: 1.5rem;
+  --ds-type-section-size: 1rem;
+  --ds-type-body-size: 0.875rem;
+  --ds-type-control-size: 0.8125rem;
+  --ds-type-label-size: 0.75rem;
+  --ds-type-caption-size: var(--ds-type-label-size);
+  --ds-type-compact-size: 0.6875rem;
+  --ds-type-help-size: var(--ds-type-compact-size);
+  --ds-touch-type-size: 1rem;
+  --ds-type-body-weight: 400;
+  --ds-type-label-weight: 500;
+  --ds-type-heading-weight: 600;
+  --ds-leading-title: 1.25;
+  --ds-leading-section: 1.375;
+  --ds-leading-body: 1.55;
+  --ds-leading-control: 1.5;
 }
 
 :is(.ds-typography, .ds-type-title, .ds-type-section, .ds-type-body, .ds-type-label, .ds-type-caption) {
   font-family: var(--ds-font-sans);
+  font-optical-sizing: auto;
   font-synthesis: none;
   letter-spacing: 0;
 }
 
 .ds-type-title {
-  font-size: 1.5rem;
-  font-weight: 600;
-  line-height: 1.25;
+  font-size: var(--ds-type-title-size);
+  font-weight: var(--ds-type-heading-weight);
+  line-height: var(--ds-leading-title);
   text-wrap: balance;
 }
 
 .ds-type-section {
-  font-size: 1rem;
-  font-weight: 600;
-  line-height: 1.375;
+  font-size: var(--ds-type-section-size);
+  font-weight: var(--ds-type-heading-weight);
+  line-height: var(--ds-leading-section);
   text-wrap: balance;
 }
 
 :is(.ds-typography, .ds-type-body) {
-  font-size: 0.875rem;
-  font-weight: 400;
-  line-height: 1.55;
+  font-size: var(--ds-type-body-size);
+  font-weight: var(--ds-type-body-weight);
+  line-height: var(--ds-leading-body);
 }
 
 .ds-type-body {
@@ -54,13 +73,14 @@
 }
 
 :is(.ds-type-label, .ds-type-mono, .ds-type-caption) {
-  font-size: 0.75rem;
-  font-weight: 400;
-  line-height: 1.5;
+  font-size: var(--ds-type-caption-size);
+  font-weight: var(--ds-type-body-weight);
+  line-height: var(--ds-leading-control);
 }
 
 .ds-type-label {
-  font-weight: 500;
+  font-size: var(--ds-type-label-size);
+  font-weight: var(--ds-type-label-weight);
 }
 
 .ds-type-mono {
@@ -70,6 +90,16 @@
   letter-spacing: 0;
 }
 
+.ds-text-link {
+  color: var(--small-ink);
+  text-underline-offset: .2em;
+}
+
+.ds-text-link:focus-visible {
+  outline: var(--ds-focus-width) solid var(--brand-key-focus);
+  outline-offset: var(--ds-focus-offset);
+}
+
 :where(.ds-typography, .ds-type-body) :where(b, strong) {
-  font-weight: 600;
+  font-weight: var(--ds-type-heading-weight);
 }

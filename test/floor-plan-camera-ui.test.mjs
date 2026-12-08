@@ -102,9 +102,10 @@ test('恢复的风格模板失效后须重选，可返回智能默认', async ()
 
 test('提交响应未知保留原任务，检查及会话恢复只GET不再POST', async () => {
   const camera = { x: .5, y: .5, heading: 0, fov: 60, height: 1.5 };
+  let otherJob = true;
   const f = await fixture({ respond: async call => {
     if (call.method === 'POST') throw new Error('网络响应中断');
-    return { job: { status: 'success', result: rendered(camera) } };
+    return { job: { ...(otherJob ? { jobId: 'unrelated-camera-job' } : {}), status: 'success', result: rendered(camera) } };
   } });
   await f.upload(source('原户型')); await f.click('placeCenter'); await f.click('generate');
   assert.equal(f.posts().length, 1); assert.equal(f.node('generate').disabled, true); assert.equal(f.node('sourceInput').disabled, true);
@@ -114,6 +115,13 @@ test('提交响应未知保留原任务，检查及会话恢复只GET不再POST'
   const saved = JSON.parse(f.storage.get(SESSION)); assert.ok(saved.pending);
   await f.click('generate'); assert.equal(f.posts().length, 1);
   await f.click('refresh'); assert.equal(f.posts().length, 1); assert.equal(f.reads().length, 1);
+  assert.equal(JSON.parse(f.storage.get(SESSION)).pending, saved.pending);
+  assert.equal(f.resultCards().length, 0);
+  otherJob = false;
+  await f.click('refresh');
+  assert.equal(f.resultCards().length, 1);
+  assert.equal(f.posts().length, 1);
+  assert.deepEqual(f.reads().map(call => call.path), Array(2).fill(`/api/floor-plan-camera/jobs/${saved.pending}`));
   const restored = await fixture({ saved, respond: async () => ({ job: { status: 'success', result: rendered(camera) } }) });
   assert.equal(restored.posts().length, 0); assert.equal(restored.reads().length, 1);
   assert.equal(restored.node('result').src, rendered(camera).image.url);
@@ -142,15 +150,15 @@ test('取景格式失败结束进度提示，保留原设置并允许手动重�
   assert.match(f.node('status').textContent, /正在分析/);
   assert.match(f.node('generationFeedbackText').textContent, /正在分析/);
   failed = true; await f.nextPoll();
-  assert.equal(f.node('status').textContent, '取景说明不完整');
-  assert.match(f.node('error').textContent, /未开始生图.*重试.*更换推理模型/);
-  assert.doesNotMatch(f.node('error').textContent, /JSON/);
+  assert.match(f.node('taskNotice').textContent, /^取景说明不完整.*未开始生图.*重试.*更换推理模型/);
+  assert.doesNotMatch(f.node('taskNotice').textContent, /JSON/);
   assert.equal(f.node('generate').disabled, false);
   assert.equal(f.node('refreshLabel').textContent, '刷新配置');
   assert.equal(JSON.parse(f.storage.get(SESSION)).pending, null);
   assert.equal(f.posts().length, 1);
   await f.click('refresh');
   assert.equal(f.node('status').textContent, '机位已设置，可以生成');
+  assert.equal(f.node('taskNotice').hidden, true);
   assert.equal(f.node('error').hidden, true);
   assert.equal(f.posts().length, 1);
   assert.equal(f.reads().length, 2, '刷新失败终态不继续轮询原任务');
@@ -162,13 +170,12 @@ test('取景格式失败结束进度提示，保留原设置并允许手动重�
 test('不可确认的机位和普通任务失败各显示对应终态', async () => {
   for (const [diagnostic, expected, detail] of [
     [{ code: 'camera_view_unresolved' }, '该机位的可见范围未确认', '请调整机位或补充空间说明后再生成。'],
-    [{ phase: 'image' }, '生成任务未完成', '图片服务超时'],
+    [{ phase: 'image' }, '出图失败', '图片服务超时'],
   ]) {
     const f = await fixture({ saved: { pending: 'original-task' }, respond: async () => ({ job: {
       status: 'failed', error: '图片服务超时', result: { diagnostic },
     } }) });
-    assert.equal(f.node('status').textContent, expected);
-    assert.equal(f.node('error').textContent, detail);
+    assert.equal(f.node('taskNotice').textContent, `${expected} · ${detail}`);
     assert.equal(f.posts().length, 0);
   }
 });
@@ -185,6 +192,20 @@ test('运行时锁定输入、失权不切换模型、非法参数不能提交',
   await f.useModel('gptImage25Sunburst'); assert.equal(f.node('generate').disabled, false);
   await f.click('generate');
   for (const id of ['sourceInput','placeCenter','heading','fov','model','agentModel','imageCount','requirements','generate']) assert.equal(f.node(id).disabled, true, id);
+});
+
+test('键盘聚焦的机位 START 在运行中保焦，重复激活不再提交', async () => {
+  const f = await fixture({ respond: async () => ({ job: { status: 'running' } }) });
+  await f.upload(source('原户型')); await f.click('placeCenter');
+  const start = f.node('generate');
+  start.focus();
+  await f.click('generate');
+  assert.equal(f.focused(), start);
+  assert.equal(start.disabled, false);
+  assert.equal(start.getAttribute('aria-disabled'), 'true');
+  assert.equal(start.getAttribute('aria-busy'), 'true');
+  await f.click('generate');
+  assert.equal(f.posts().length, 1);
 });
 
 test('多模型取实际支持的共同分辨率，保留机位与全部选中的模型', async () => {
@@ -336,8 +357,8 @@ test('混合结果顺序展示，支持逐图下载和复用，刷新只读取�
   const [, bananaDownload] = bananaMedia.children;
   assert.equal(bananaDownload.tagName, 'a');
   assert.equal(bananaDownload.className, 'result-image-download');
-  assert.match(bananaMedia.className, /result-image-download-surface/);
-  assert.equal(bananaDownload.children[0].children[0].getAttribute('href'), '/icons/workbench.svg?v=2#download');
+  assert.equal(bananaMedia.classList.contains('result-image-download-surface'), true);
+  assert.equal(bananaDownload.children[0].children[0].getAttribute('href'), new URL('../public/design-system/icons.svg#download', import.meta.url).href);
   assert.equal(bananaDownload.attributes.get('aria-label'), '下载 Banana 2.1 · 第 2 张 生成结果');
   bananaDownload.click();
   assert.deepEqual(f.resultCards(), [failed, gptSecondCard, bananaFirstCard, bananaSecondCard], '下载不更新画廊');
@@ -402,7 +423,7 @@ test('整批出图失败保留失败卡片，隐藏提示词和下载入口', as
   assert.equal(f.posts().length, 0); assert.equal(f.reads().length, 1);
 });
 
-test('恢复批次独立查每张图片的飞书记录，失败仅重试该张归档', async () => {
+test('恢复批次按图查询飞书，重试回包不明时只检查原归档', async () => {
   const model = { key: 'banana21', label: 'Banana 2.1' };
   const first = { generationId: 'camera-first', status: 'pending' };
   const second = { generationId: 'camera-second', status: 'failed', error: '归档暂时失败' };
@@ -413,23 +434,30 @@ test('恢复批次独立查每张图片的飞书记录，失败仅重试该张�
     return { model, index: index + 1, status: 'success', result: { ...picture, sync,
       image: { ...picture.image, url: source(sync.generationId).dataUrl } } };
   }) };
+  let checkingSecond = 0;
   const f = await fixture({ saved: { jobId: 'camera-archive-batch' }, respond: async ({ path, method }) => {
     if (path === '/api/floor-plan-camera/jobs/camera-archive-batch') return { job: { status: 'success', result } };
     if (path === '/api/sync-jobs/camera-first') return { sync: firstSuccess };
-    if (method === 'POST' && path === '/api/sync-jobs/camera-second/retry') return { sync: { ...second, status: 'pending', error: null } };
-    if (path === '/api/sync-jobs/camera-second') return { sync: success };
+    if (method === 'POST' && path === '/api/sync-jobs/camera-second/retry') throw new Error('重试回包丢失');
+    if (path === '/api/sync-jobs/camera-second') {
+      if (++checkingSecond === 1) throw new Error('暂时查不到原归档');
+      return { sync: success };
+    }
     assert.fail(`意外请求 ${method} ${path}`);
   } });
   const [firstCard, secondCard] = f.resultCards();
   const archive = card => f.findCardContent(card, node => node.className === 'result-card-sync');
   const [firstStatus, firstLink, firstRetry] = archive(firstCard).children;
   const [secondStatus, secondLink, secondRetry] = archive(secondCard).children;
-  assert.match(firstStatus.textContent, /正在同步/);
+  assert.equal(firstStatus.textContent, '飞书同步中');
   assert.match(secondStatus.textContent, /同步失败/);
   assert.equal(firstRetry.hidden, true);
   assert.equal(secondRetry.hidden, false);
   await secondRetry.fire('click'); await f.settle();
-  await f.nextPoll(); await f.nextPoll();
+  assert.match(secondStatus.textContent, /飞书同步待确认/);
+  assert.equal(secondRetry.textContent, '检查同步状态');
+  await secondRetry.fire('click'); await f.settle();
+  await f.nextPoll();
   assert.match(firstStatus.textContent, /已同步/);
   assert.match(secondStatus.textContent, /已同步/);
   assert.equal(firstLink.href, firstSuccess.recordUrl);
@@ -443,7 +471,8 @@ test('恢复批次独立查每张图片的飞书记录，失败仅重试该张�
   assert.equal(f.node('canvasFooter').hidden, true);
   assert.equal(secondLink.href, success.recordUrl);
   assert.deepEqual(f.calls.filter(call => call.path.includes('/sync-jobs/')).map(({ path, method }) => [method, path]), [
-    ['POST', '/api/sync-jobs/camera-second/retry'], ['GET', '/api/sync-jobs/camera-first'], ['GET', '/api/sync-jobs/camera-second'],
+    ['POST', '/api/sync-jobs/camera-second/retry'], ['GET', '/api/sync-jobs/camera-second'],
+    ['GET', '/api/sync-jobs/camera-second'], ['GET', '/api/sync-jobs/camera-first'],
   ]);
   assert.equal(f.posts().length, 1);
 });

@@ -233,23 +233,26 @@ test("触笔、触摸、右键和 macOS Ctrl 点击不会抢占下拉选项焦�
 });
 
 test("下拉统一加载组件视觉真源并保持完整标签与单行省略", async () => {
-  const [entry, compat, css] = await Promise.all([
+  const [entry, compat, css, fields] = await Promise.all([
     readFile(new URL("../public/custom-select.css", import.meta.url), "utf8"),
     readFile(new URL("../public/choice-select.css", import.meta.url), "utf8"),
     readFile(new URL("../public/design-system/choice-select.css", import.meta.url), "utf8"),
+    readFile(new URL("../public/design-system/form-controls.css", import.meta.url), "utf8"),
   ]);
   assert.match(entry, /@import url\("\.\/choice-select\.css\?v=9"\)/);
   assert.match(compat, /@import url\("\.\/design-system\/choice-select\.css"\)/);
+  assert.match(css, /@import url\("\.\/form-controls\.css"\)/);
+  assert.match(fields, /@import url\("\.\/pressable\.css"\)/);
   assert.match(css, /select\.custom-select-native\s*\{\s*display:\s*none;/);
   assert.doesNotMatch(css, /max-width:\s*55%/);
   assert.match(css, /text-overflow: ellipsis/);
   assert.match(css, /\.model-picker-option.selected\s*\{[^}]*background: var\(--select-selected-bg\)[^}]*color: var\(--select-selected-ink\)/s);
-  assert.match(css, /--select-menu-bg: var\(--panel, #fcfcfd\)/);
+  assert.match(css, /--select-menu-bg: var\(--panel\)/);
   const selected = css.match(/\.model-picker-option\.selected\s*\{([^}]+)\}/)?.[1] || "";
   assert.doesNotMatch(selected, /(?:box-shadow|outline|border)\s*:/);
-  assert.match(css, /--select-selected-bg: var\(--brand-key-selected-bg, oklch\(0 0 0\)\)/);
-  assert.match(css, /--select-selected-ink: var\(--brand-key-selected-ink, oklch\(1 0 0\)\)/);
-  assert.match(css, /\.model-picker-trigger\[aria-expanded="true"\]:focus-visible,\s*:is\([^)]*\.model-picker-option[^)]*\):focus-visible:where\(:not\(\.selected\)\)\s*\{[^}]*background:/s);
+  assert.match(css, /--select-selected-bg: var\(--brand-key-selected-bg\)/);
+  assert.match(css, /--select-selected-ink: var\(--brand-key-selected-ink\)/);
+  assert.match(css, /\.model-picker-trigger\[aria-expanded="true"\]:focus-visible,\s*:is\([^)]*\.model-picker-option[^)]*\):focus-visible:where\(:not\(\.selected\)\),\s*\.model-picker-search\.form-input:focus-visible\s*\{[^}]*background:/s);
   assert.match(css, /\.model-picker-trigger\[aria-expanded="false"\]:focus-visible\s*\{\s*outline: none !important;\s*\}/);
   assert.match(css, /\.model-picker-trigger\[aria-expanded="false"\]:focus-visible \.model-picker-chevron\s*\{[^}]*stroke-width: 2\.25;/);
   const selectedFocus = css.match(/\.model-picker-option\.selected:focus-visible\s*\{([^}]+)\}/)?.[1] || "";

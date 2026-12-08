@@ -1,6 +1,6 @@
 <!--
-  [INPUT]: 依赖 benchmark.css/benchmark-responsive.css、parameter-section.css 出图参数、三工作台共享侧栏 product-navigation.css/js/raycast-accent.css、app-update.css/js 运行来源和被动更新检查、dataset/experiment/run/review/custom-select 增量视觉层、benchmark-app.js 与服务端 /api/benchmark 系列接口
-  [OUTPUT]: 提供评测满视口工作区、内容宽度驱动的流程与表单排布、可键盘滚动的表格容器；对外提供侧栏底部版本号、运行来源及更新下载弹层、纯文字 Canvas Lab 品牌、共享侧栏返回生图测试和批量跑图的横排入口、中性焦点反馈、横向五步流程、左侧紧凑样本管理与右侧样本列表、可分次累加且缩略图稳定的人工已有分类/AI 分类双路径样本治理、因子与计数同组且固定出图项使用共享出图参数的八类单变量实验、停止/继续出图与失败重试、seven_evaluate_v3.1 单次调用/断点继续 AI 评分、分析与飞书跳转
+  [INPUT]: 依赖 benchmark.css/benchmark-responsive.css、parameter-section.css 出图参数、三工作台共享侧栏 product-navigation.css/js/raycast-accent.css、移动抽屉共享遮罩、app-update.css/js 版本号和被动更新检查、dataset/experiment/run/review/custom-select 增量视觉层、benchmark-app.js 与服务端 /api/benchmark 系列接口
+  [OUTPUT]: 提供共享上传的样本表单和评测流程、任务反馈、检查原任务、停止与继续出图、断点评分及分析和飞书入口
   [POS]: public 的独立 Benchmark 页面，与日常 Canvas Lab 生图页路由隔离但共享工作台语义与视觉规范
   [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -11,43 +11,42 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="室内生图模型批量评测工作台" />
     <link rel="icon" href="data:," />
-    <link rel="preload" href="/vendor/inter-variable-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/design-system/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <title>Canvas Lab · Benchmark</title>
     <link rel="stylesheet" href="./benchmark.css?v=20" />
     <link rel="stylesheet" href="/parameter-section.css?v=6" />
     <link rel="stylesheet" href="./custom-select.css?v=19" />
     <link rel="stylesheet" href="./benchmark-dataset.css?v=11" />
     <link rel="stylesheet" href="./benchmark-experiment.css?v=9" />
-    <link rel="stylesheet" href="./benchmark-run.css?v=5" />
+    <link rel="stylesheet" href="./benchmark-run.css?v=6" />
     <link rel="stylesheet" href="./benchmark-review.css?v=5" />
     <link rel="stylesheet" href="./benchmark-responsive.css?v=5" />
     <link rel="stylesheet" href="./product-navigation.css?v=32" />
-    <link rel="stylesheet" href="./app-update.css?v=5" />
+    <link rel="stylesheet" href="./app-update.css?v=6" />
     <link rel="stylesheet" href="./raycast-accent.css?v=45" />
     <script src="/product-navigation.js?v=14"></script>
   </head>
-  <body>
+  <body data-workbench-fields data-field-density="compact">
     <div class="app-shell workbench-shell">
       <aside id="productSidebar" class="product-sidebar" aria-label="工作台导航">
         <div class="product-sidebar-head">
           <a class="brand" href="/" aria-label="Canvas Lab 首页"><span class="brand-title">Canvas Lab</span></a>
-          <button id="productSidebarToggle" class="product-sidebar-toggle" type="button" aria-label="折叠侧栏" title="折叠侧栏" aria-expanded="true" aria-controls="productSidebar"><svg aria-hidden="true"><use href="/icons/workbench.svg#sidebar"></use></svg></button>
+          <button id="productSidebarToggle" class="product-sidebar-toggle" type="button" aria-label="折叠侧栏" title="折叠侧栏" aria-expanded="true" aria-controls="productSidebar"><svg aria-hidden="true"><use href="/design-system/icons.svg#sidebar"></use></svg></button>
         </div>
         <nav id="productSwitcher" class="product-switcher" aria-label="工作台切换">
-          <a class="product-switch-option" href="/" aria-label="生图测试" title="生图测试"><svg aria-hidden="true"><use href="/icons/workbench.svg#image"></use></svg><span class="product-switch-label">生图测试</span></a>
-          <a class="product-switch-option" href="/beta.html" aria-label="批量跑图" title="批量跑图"><svg aria-hidden="true"><use href="/icons/workbench.svg#batch"></use></svg><span class="product-switch-label">批量跑图</span></a>
+          <a class="product-switch-option" href="/" aria-label="生图测试" title="生图测试"><svg aria-hidden="true"><use href="/design-system/icons.svg#image"></use></svg><span class="product-switch-label">生图测试</span></a>
+          <a class="product-switch-option" href="/beta.html" aria-label="批量跑图" title="批量跑图"><svg aria-hidden="true"><use href="/design-system/icons.svg#batch"></use></svg><span class="product-switch-label">批量跑图</span></a>
         </nav>
         <footer class="product-sidebar-footer" aria-label="工作台状态">
           <span id="connectionStatus" class="status-pill product-status" aria-live="polite">读取中</span>
           <button class="app-update-trigger sidebar-version" data-app-update type="button" aria-label="检查 Canvas Lab 更新">
             <span class="sidebar-version-label" data-app-update-label>检查更新</span>
-            <span data-app-build-channel hidden></span>
           </button>
         </footer>
       </aside>
       <header class="topbar">
         <div class="workbench-topbar-start">
-          <button id="productSidebarOpen" class="product-sidebar-open" type="button" aria-label="打开侧栏" aria-haspopup="dialog" aria-expanded="false" aria-controls="productSidebarDialog"><svg aria-hidden="true"><use href="/icons/workbench.svg#menu"></use></svg></button>
+          <button id="productSidebarOpen" class="product-sidebar-open" type="button" aria-label="打开侧栏" aria-haspopup="dialog" aria-expanded="false" aria-controls="productSidebarDialog"><svg aria-hidden="true"><use href="/design-system/icons.svg#menu"></use></svg></button>
           <span class="workbench-topbar-title">模型评测</span>
         </div>
       </header>
@@ -117,7 +116,12 @@
                   <label class="field">样本准入（人工）<select id="sampleTypeInput" aria-label="样本准入"><option>有效白模</option><option>边缘输入</option></select></label>
                   <label class="field">样本来源<select id="sourceInput" aria-label="样本来源"><option>用户输入</option><option>小红书</option><option>抖音</option><option>其他授权来源</option></select></label>
                 </div>
-                <label class="drop-field">参考图<input id="caseImageInput" data-requires-service required multiple type="file" accept="image/png,image/jpeg,image/webp" /><span id="fileLabel" aria-live="polite">选择 PNG / JPEG / WebP，可分次添加</span></label>
+                <label class="ds-file-drop">
+                  <input id="caseImageInput" class="ds-file-input" type="file" data-requires-service required multiple accept="image/png,image/jpeg,image/webp" aria-label="添加参考图" aria-describedby="fileLabel" />
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><use href="/design-system/icons.svg#upload"></use></svg>
+                  <span>添加或拖入参考图</span>
+                  <small id="fileLabel" aria-live="polite">选择 PNG / JPEG / WebP，可分次添加</small>
+                </label>
                 <div id="sampleDrafts" class="sample-drafts hidden" aria-live="polite"></div>
                 <button id="saveCasesButton" class="primary-button" data-requires-service type="submit">保存样本</button>
               </form>
@@ -178,8 +182,7 @@
               <label id="experimentAgentField" class="field">固定 Prompt 版本<select id="experimentAgentSelect" aria-label="固定 Prompt 版本" data-requires-service></select></label>
               <label>Prompt 批次数<input id="promptBatchesInput" type="number" min="1" max="20" value="1" /></label>
             </div>
-            <section class="panel-section output-parameters benchmark-output-parameters" aria-labelledby="benchmarkOutputTitle">
-              <div class="section-heading"><h2 id="benchmarkOutputTitle">出图参数</h2></div>
+            <section class="panel-section output-parameters benchmark-output-parameters" data-output-parameters="benchmarkOutputTitle">
               <div class="output-parameter-fields">
                 <label id="experimentFixedImageModelField" class="field hidden" data-output-parameter="model"><span>模型</span><select id="experimentFixedImageModelSelect" aria-label="模型" data-requires-service></select></label>
                 <label id="experimentRatioField" class="field" data-output-parameter="ratio"><span>比例</span><select id="experimentRatioSelect" aria-label="比例" data-requires-service></select></label>
@@ -215,10 +218,16 @@
             <button id="runButton" class="danger-button functional-accent-button" disabled type="button">确认并开始</button>
           </div>
           <div id="generationJobSlot" class="job-slot">
-          <div id="jobProgress" class="progress-card hidden" data-status="running">
+          <div id="jobProgress" class="progress-card hidden">
             <div class="job-progress-head">
-              <div class="job-progress-title"><strong id="jobMessage">任务运行中</strong><span id="jobPhase" class="job-phase">等待执行</span></div>
-              <div class="job-progress-actions"><button id="jobCancelButton" class="secondary-button job-cancel-button hidden" type="button">停止出图</button><button id="jobResumeButton" class="primary-button job-resume-button hidden" type="button">继续生成</button><button id="jobRetryButton" class="secondary-button hidden" type="button">重试失败出图</button><span id="jobStatus" class="job-status">运行中</span></div>
+              <div class="job-progress-title"><strong id="jobMessage" role="status" tabindex="-1">任务运行中</strong><span id="jobPhase" class="job-phase">等待执行</span></div>
+              <div class="job-progress-actions">
+                <button id="jobCheckButton" class="secondary-button hidden" type="button">检查现有任务</button>
+                <button id="jobCancelButton" class="secondary-button job-cancel-button hidden" type="button">停止出图</button>
+                <button id="jobResumeButton" class="primary-button job-resume-button hidden" type="button">继续生成</button>
+                <button id="jobRetryButton" class="secondary-button hidden" type="button">重试失败出图</button>
+                <span id="jobStatus" class="job-status">运行中</span>
+              </div>
             </div>
             <section id="jobFailure" class="job-failure hidden" aria-live="polite">
               <div class="job-failure-summary">
@@ -237,7 +246,7 @@
               </details>
             </section>
             <div class="job-meta"><span id="jobStorage">尚未写入 Benchmark Base</span><code id="jobId"></code></div>
-            <div class="job-progress-row"><progress id="jobBar" max="1" value="0"></progress><span id="jobNumbers">0 / 0</span></div>
+            <div class="job-progress-row"><progress id="jobBar" aria-label="当前任务进度" max="1" value="0"></progress><span id="jobNumbers">0 / 0</span></div>
           </div>
           </div>
         </section>
@@ -300,9 +309,9 @@
       </div>
       </main>
     </div>
-    <script type="module" src="./app-update.js?v=6"></script>
+    <script type="module" src="./app-update.js?v=7"></script>
     <script type="module" src="./custom-select.js?v=13"></script>
-    <script type="module" src="./benchmark-app.js?v=36"></script>
-    <dialog id="productSidebarDialog" class="product-sidebar-dialog" aria-label="工作台导航"></dialog>
+    <script type="module" src="./benchmark-app.js?v=37"></script>
+    <dialog id="productSidebarDialog" class="product-sidebar-dialog ds-modal-scrim ds-modal-scrim-flat" aria-label="工作台导航"></dialog>
   </body>
 </html>

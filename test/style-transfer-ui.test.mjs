@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、公开模型目录、共享搜索单选下拉的内存 DOM 替身及设计配置/图片能力/生成输入/任务恢复纯函数
- * [OUTPUT]: 验证风格转换主图/单选/独立 Agent、设计功能各自恢复风格、配置错误与参考互斥、图片和任务隔离
+ * [OUTPUT]: 验证空房与风格转换的显式风格来源、独立 Agent、各设计功能的选择恢复、配置错误和参考图互斥
  * [POS]: test 的风格转换浏览器合同测试，不调用付费模型或真实飞书
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -215,8 +215,23 @@ test("搜索单选下拉保留风格隔离、明确目标、参考图互斥与�
   assert.equal(changes.length, 2);
   assert.ok(changes.every((choice) => choice.mode === "style-dna" && choice.styleCode === style.code));
   controller.setDesignContext({ featureMode: "emptyRoom" });
+  controller.setSmartDefault({ available: true, version: 34 });
+  controller.restore({ mode: "smart-default", styleCode: style.code });
+  assert.equal(controller.current().mode, null);
+  assert.equal(row("smart-default"), undefined);
+  assert.match(controller.unavailableReason(), /选择.*平台风格.*上传风格参考图/);
+  controller.setDesignContext({ featureMode: "emptyRoom", referenceCount: 1 });
+  assert.equal(trigger.children[0].textContent, "参考图风格");
   assert.equal(controller.current().mode, "smart-default");
+  assert.equal(controller.current().agentVersion, 34);
+  assert.equal(controller.unavailableReason(), null);
+  assert.equal(row("style-dna", style.code).disabled, true);
+  controller.setDesignContext({ featureMode: "emptyRoom", referenceCount: 0 });
+  assert.equal(controller.current().mode, null);
   selectStyle();
+  controller.setDesignContext({ featureMode: "emptyRoom", referenceCount: 1 });
+  controller.setDesignContext({ featureMode: "emptyRoom", referenceCount: 0 });
+  assert.equal(controller.current().styleCode, style.code);
   controller.setDesignContext({ featureMode: "roomRenovation" });
   assert.equal(controller.current().mode, "smart-default");
   controller.setDesignContext({ featureMode: "emptyRoom" });

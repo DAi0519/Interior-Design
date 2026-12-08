@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖光照模板/Prompt脱敏版本与飞书入口/整体原灯和可选新增光源及单灯精修状态、共享画布工作区、工具栏间距及工作台银灰控件令牌
+ * [INPUT]: 依赖光照模板/Prompt脱敏版本与飞书入口/整体原灯和可选新增光源及单灯精修状态、共享画布工作区、表单字段、工具栏间距及工作台银灰控件令牌
  * [OUTPUT]: 提供生成设置、光照模板与光源分区、渲染台内嵌设置、原灯和局部精修、等比画布及按需提示的底部工具栏
  * [POS]: public 的AI编辑打光视觉层，沿用38px共享控件与黑白选中态，光源彩色标记仅用于定位
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -55,23 +55,19 @@
 }
 .relight-settings button:focus-visible:not(.selected), .relight-frame canvas:focus-visible { outline: 2px solid var(--brand-key-focus, #6d6e75); outline-offset: 2px; }
 .relight-settings button.selected:focus-visible { outline: none; -webkit-text-stroke: .5px currentColor; }
-.relight-settings input:focus-visible, .relight-settings textarea:focus-visible { outline: 2px solid var(--brand-key-focus, #6d6e75); outline-offset: 2px; }
 .relight-settings button:disabled { cursor: default; opacity: .4; }
-.relight-settings input[type="number"] { min-height: 38px; width: 100%; }
+.relight-temperature { --form-input-height: var(--ds-control-height); }
 .relight-intensity { display: grid; gap: 8px; font-size: 12px; }
 .relight-intensity > span { display: flex; justify-content: space-between; }
 .relight-intensity output { color: var(--muted); font-variant-numeric: tabular-nums; }
 .relight-intensity input { accent-color: #000; cursor: pointer; width: 100%; }
-.relight-fixture textarea { font-size: 12px; font-weight: 400; min-height: 70px; resize: vertical; }
+.relight-fixture { --form-textarea-height: 70px; }
 .relight-preview { align-items: center; container-type: size; display: grid; flex: 1; height: 100%; justify-items: center; min-height: 0; width: 100%; }
-.relight-empty { color: var(--muted); font-size: 13px; line-height: 1.7; max-width: 28ch; text-align: center; }
 .relight-frame { aspect-ratio: var(--relight-ratio, 1); isolation: isolate; position: relative; width: min(100cqw, calc(100cqh * var(--relight-ratio, 1))); }
 .relight-frame img { display: block; height: 100%; object-fit: fill; pointer-events: none; width: 100%; }
 .relight-frame canvas { cursor: crosshair; height: 100%; inset: 0; position: absolute; touch-action: none; user-select: none; width: 100%; }
 .outpaint-workspace-footer:has(.relight-toolbar[hidden]), .relight-toolbar[hidden] { display: none; }
 .relight-toolbar { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--canvas-toolbar-above); justify-items: center; min-width: 0; width: 100%; }
-.relight-toolbar p { margin: 0; text-align: center; text-wrap: balance; }
-.relight-toolbar p:empty { position: absolute; }
 /* ---- 打光工具栏优先保留可操作高度，预览使用剩余空间 ---- */
 @media (max-width: 760px) {
   #imageRelightWorkspace .outpaint-workspace-canvas { overflow: hidden; }

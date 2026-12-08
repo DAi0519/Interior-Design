@@ -1,0 +1,91 @@
+/**
+ * [INPUT]: 依赖 tokens.css 的控件尺寸、焦点、禁用及动效令牌和 typography.css 的字族
+ * [OUTPUT]: 提供 .pressable 及共享命中区、边框、焦点、按压和减少动效策略
+ * [POS]: public/design-system 的按钮、选择项、下拉及画布键面底座
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+
+@import url("./tokens.css") layer(canvas-lab-foundation-fallback);
+@import url("./typography.css") layer(canvas-lab-foundation-fallback);
+
+@layer canvas-lab-pressable {
+  :root {
+    --ds-pressable-transition:
+      background-color var(--ds-motion-fast) var(--ds-ease-out),
+      border-color var(--ds-motion-fast) var(--ds-ease-out),
+      box-shadow var(--ds-motion-fast) var(--ds-ease-out),
+      color var(--ds-motion-fast) var(--ds-ease-out),
+      transform var(--ds-motion-press) var(--ds-ease-out);
+    --ds-pressable-inset-shadow: inset 0 1px 2px rgb(25 26 28 / 10%);
+  }
+
+  :where(
+    .pressable,
+    .secondary-button,
+    .primary-button,
+    .danger-button,
+    .functional-accent-button,
+    .regenerate-prompt-button,
+    .config-refresh-button,
+    .feature-mode-option,
+    .model-option-toggle,
+    .model-picker-trigger,
+    .model-picker-action,
+    .model-picker-option,
+    .form-choice-option,
+    .canvas-view-button,
+    .canvas-toolbar .canvas-toolbar-button
+  ) {
+    align-items: center;
+    border: var(--pressable-border-width, var(--ds-border-width)) solid var(--pressable-border-color, transparent);
+    border-radius: var(--pressable-radius, var(--ds-radius-sm));
+    box-sizing: border-box;
+    cursor: pointer;
+    display: var(--pressable-display, inline-flex);
+    font-family: var(--ds-font-sans, inherit);
+    font-size: inherit;
+    justify-content: var(--pressable-justify, center);
+    min-block-size: max(var(--pressable-height, var(--ds-control-compact)), var(--pressable-touch-size, 0px));
+    min-inline-size: var(--pressable-touch-size, 0px);
+    padding: var(--pressable-padding, 0 var(--ds-space-3));
+    text-decoration: none;
+    touch-action: manipulation;
+    transition: var(--ds-pressable-transition);
+
+    &:focus-visible {
+      outline: var(--ds-focus-width) solid var(--brand-key-focus);
+      outline-offset: var(--pressable-focus-offset, var(--ds-focus-offset));
+    }
+
+    &:is(:disabled, [aria-disabled="true"]) {
+      cursor: var(--pressable-disabled-cursor, not-allowed);
+      opacity: var(--pressable-disabled-opacity, var(--ds-disabled-opacity));
+    }
+
+    &:active:where(:not(:disabled, [aria-disabled="true"], :focus-visible)) {
+      transform: var(--pressable-pressed-transform, scale(var(--ds-press-scale)));
+    }
+
+    &[hidden] {
+      display: none;
+    }
+
+    @media (pointer: coarse) {
+      --pressable-touch-size: var(--ds-touch-target);
+    }
+
+    @media (forced-colors: active) {
+      &:focus-visible {
+        outline-color: Highlight;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none !important;
+
+      &:is(:hover, :active) {
+        transform: none !important;
+      }
+    }
+  }
+}

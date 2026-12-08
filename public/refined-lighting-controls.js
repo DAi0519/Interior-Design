@@ -176,7 +176,7 @@ export function bindRefinedLightingControls({ root, onChange = () => {}, storage
       <div data-lighting-list class="reference-list"></div>
       <div data-lighting-drop class="reference-drop-zone">
         <input data-lighting-input class="reference-input" type="file" accept="image/png,image/jpeg,image/webp" aria-label="添加氛围参考图" />
-        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="/reference-upload-icons.svg#upload"></use></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="/design-system/icons.svg#upload"></use></svg>
         <span>添加或拖入光影参考图</span><small data-lighting-upload-hint>PNG / JPEG / WebP</small>
       </div>
     </section>
@@ -184,7 +184,7 @@ export function bindRefinedLightingControls({ root, onChange = () => {}, storage
       <div class="section-heading">
         <div class="config-heading-label">
           <h2>光影选择</h2>
-          ${withConfigRefresh ? `<button type="button" class="config-refresh-button config-refresh-button--icon" data-config-refresh aria-label="刷新光影预设" title="立即读取飞书光影预设"><svg class="refresh-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons/refresh.svg#refresh"></use></svg><span data-refresh-label>刷新</span></button>` : ""}
+          ${withConfigRefresh ? `<button type="button" class="config-refresh-button config-refresh-button--icon" data-config-refresh aria-label="刷新光影预设" title="立即读取飞书光影预设"><svg class="refresh-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/design-system/icons.svg#refresh"></use></svg><span data-refresh-label>刷新</span></button>` : ""}
         </div>
         <div class="section-heading-actions">
           <span data-lighting-availability class="micro-status">读取中</span>

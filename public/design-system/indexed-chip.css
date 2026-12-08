@@ -1,0 +1,103 @@
+/**
+ * [INPUT]: 依赖宿主颜色、排版与尺寸令牌、编号标签结构和共享图标
+ * [OUTPUT]: 对齐只读和交互编号标签的字号、内距、编号基线与焦点反馈
+ * [POS]: design-system 的编号标签样式，可独立用于编辑器、对话和只读记录
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+
+@import url("./tokens.css") layer(canvas-lab-foundation-fallback);
+@import url("./icons.css");
+
+.ds-indexed-chip {
+  --ds-indexed-chip-hit: 24px;
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  gap: 1px;
+  max-width: 100%;
+  margin-inline: 2px;
+  padding: 1px;
+  border: var(--ds-border-width) solid var(--line);
+  border-radius: var(--ds-radius-sm);
+  background: var(--surface-control);
+  color: var(--text);
+  font-family: var(--ds-font-sans, inherit);
+  font-size: var(--ds-type-label-size, .75rem);
+  line-height: var(--ds-leading-control, 1.5);
+  user-select: none;
+}
+
+.ds-indexed-chip > :is(.ds-indexed-chip-body, .ds-indexed-chip-remove) {
+  box-sizing: border-box;
+  min-block-size: var(--ds-indexed-chip-hit);
+  padding: 0 var(--ds-space-1);
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: var(--ds-radius-xs);
+  font: inherit;
+}
+
+.ds-indexed-chip .ds-indexed-chip-body {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  min-width: 0;
+}
+
+.ds-indexed-chip .ds-indexed-chip-index {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  min-inline-size: 18px;
+  block-size: var(--ds-space-4);
+  padding-inline: 2px;
+  border-radius: var(--ds-radius-xs);
+  background: var(--brand-key-strong-ink);
+  color: var(--brand-key-selected-ink);
+  font-size: var(--ds-type-compact-size, .6875rem);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.ds-indexed-chip :is(.ds-indexed-chip-label, .ds-indexed-chip-note) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-indexed-chip .ds-indexed-chip-label {
+  flex-shrink: 0;
+  max-width: 11em;
+}
+
+.ds-indexed-chip .ds-indexed-chip-note {
+  color: var(--small-ink);
+}
+
+.ds-indexed-chip > .ds-indexed-chip-remove {
+  --ds-icon-size: var(--ds-icon-sm);
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-inline-size: var(--ds-indexed-chip-hit);
+}
+
+.ds-indexed-chip > button:focus-visible {
+  background: var(--brand-key-active-bg);
+  outline: none;
+  -webkit-text-stroke: .35px currentColor;
+}
+
+.ds-indexed-chip > button:focus-visible .ds-icon {
+  stroke-width: var(--ds-icon-focus-stroke);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ds-indexed-chip > button:enabled:hover:not(:focus-visible) { background: var(--surface-hover); }
+}
+
+@media (pointer: coarse) {
+  .ds-indexed-chip { --ds-indexed-chip-hit: var(--ds-touch-target); }
+}

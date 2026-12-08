@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖平面图机位 HTML、浏览器控制器、共享归档状态和模型目录
+ * [INPUT]: 依赖平面图机位 HTML、浏览器控制器、共享工具栏、画布反馈、画布页签和归档状态
  * [OUTPUT]: 提供机位控制器的独立及参数挂载 DOM、同源 API 替身、机位与模型数据、风格选择、共享画廊与逐图提示词和规格查询、预览绑定与逐图下载记录
  * [POS]: test 的平面图机位 UI 试验夹具，所有请求留在内存
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -8,11 +8,19 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import * as geometry from '../public/floor-plan-camera-geometry.js';
-import { bindCameraInputs, CAMERA_COMPLEXITY_LABELS as COMPLEXITY_LABELS, hasCameraResultImage, presentCameraSource, renderCameraResultCards,
+import { bindCameraInputs, CAMERA_COMPLEXITY_LABELS as COMPLEXITY_LABELS, hasCameraResultImage, presentCameraSource, presentCameraSourceError, renderCameraResultCards,
   showCameraVisibility, updateCameraPresentation } from '../public/floor-plan-camera-presentation.js';
 import { toggleModelSelection } from '../public/model-multi-select.js';
 import { whiteModelRenderModeOptions } from '../public/white-model-render-mode.js';
 import { publicModelCatalog } from '../src/model-config.mjs';
+import { bindCanvasViewSwitch } from '../public/design-system/canvas-view-switch.js';
+import { updateCanvasToolbarButton } from '../public/design-system/canvas-toolbar.js';
+import { bindActionButton } from '../public/design-system/action-button.js';
+import { bindFileDrop } from '../public/design-system/file-drop.js';
+import { bindWorkspaceReadNotice } from '../public/design-system/workspace-idle.js';
+import { confirmTaskSnapshot, isTaskSubmissionRejected, watchTask } from '../public/design-system/task-monitor.js';
+import { bindWorkspaceTaskNotice, taskFeedback, workspaceTaskError } from '../public/design-system/task-feedback.js';
+import { updateResultSyncActions } from '../public/result-receipt.js';
 const [page, script] = await Promise.all(['html', 'js'].map(extension => readFile(new URL(`../public/floor-plan-camera.${extension}`, import.meta.url), 'utf8')));
 const generationSyncScript = await readFile(new URL('../public/generation-sync.js', import.meta.url), 'utf8');
 const cameraStyleScript = await readFile(new URL('../public/floor-plan-camera-style.js', import.meta.url), 'utf8');
@@ -46,11 +54,14 @@ async function fixture({ saved, respond = async () => ({ job: { status: 'failed'
     constructor(tag) {
       this.tagName = tag; this.listeners = new Map(); this.children = []; this.attributes = new Map(); this._value = '';
       this.disabled = false; this.hidden = false; this.open = false; this.textContent = '';
+      this.dataset = {};
       const classes = new Set();
       this.classList = { add: name => classes.add(name), remove: name => classes.delete(name), contains: name => classes.has(name),
         toggle: (name, enabled) => enabled ? classes.add(name) : classes.delete(name) };
     }
     append(...nodes) { this.children.push(...nodes); }
+    prepend(...nodes) { this.children.unshift(...nodes); }
+    contains(node) { return this === node || this.children.some(child => child.contains(node)); }
     replaceChildren(...nodes) { this.children = nodes; }
     querySelector(selector) { return this.children.map(child => findCardContent(child, node => node.className?.split(' ').includes(selector.slice(1)))).find(Boolean) ?? null; }
     get value() { return this.tagName === 'select' ? this.children.find(item => item.selected)?.value || '' : this._value; }
@@ -64,7 +75,8 @@ async function fixture({ saved, respond = async () => ({ job: { status: 'failed'
     dispatchEvent(event) { void this.fire(event.type); }
     async fire(name, values = {}) { for (const callback of this.listeners.get(name) || []) await callback({ preventDefault() {}, target: this, ...values }); }
     click() { if (this.tagName === 'a') downloads.push({ href: this.href, download: this.download }); else if (!this.disabled) void this.fire('click'); }
-    focus() {} remove() { this.removed = true; } setPointerCapture() {} releasePointerCapture() {} hasPointerCapture() { return true; }
+    focus() { if (this.ownerDocument) this.ownerDocument.activeElement = this; }
+    remove() { this.removed = true; } setPointerCapture() {} releasePointerCapture() {} hasPointerCapture() { return true; }
     getBoundingClientRect() { return bounds; }
     getContext() {
       return new Proxy({}, { get: (_, name) => (...args) => drawing.push({ name, args }) });
@@ -84,16 +96,25 @@ async function fixture({ saved, respond = async () => ({ job: { status: 'failed'
   const resultDetails = card => findCardContent(card ?? resultCards().find(card => !card.classList.contains('failed')), node => node.tagName === 'details');
   const resultPrompt = card => findCardContent(resultDetails(card), node => node.tagName === 'pre')?.textContent;
   const resultSpecs = card => findCardContent(card ?? resultCards()[0], node => node.className?.split(' ').includes('result-receipt-specs'))?.textContent;
-  const node = id => id === 'result' ? result(node => node.tagName === 'img')
+  const node = id => id === 'taskNotice' ? workspace.querySelector('.workspace-task-notice')
+    : id === 'result' ? result(node => node.tagName === 'img')
     : byId(id) || byId('complexityField').children.flatMap(label => label.children).find(child => child.id === `camera-${id}`);
   const body = new Element('body');
   const mounting = [];
   const parent = { createElement: tag => new Element(tag) };
-  const document = { querySelectorAll: () => [...ids.values()], createElement: tag => new Element(tag),
-    createElementNS: (_namespace, tag) => new Element(tag), body };
+  const document = { querySelector: selector => selector === '.plan-camera-workspace' ? workspace : null,
+    querySelectorAll: () => [...ids.values()], createElement: tag => Object.assign(new Element(tag), { ownerDocument: document }),
+    createElementNS: (_namespace, tag) => document.createElement(tag), body };
+  const workspace = document.createElement('section');
   byId('resultGallery').ownerDocument = document;
+  const viewIds = ['showSource', 'showInputPreview', 'showResult'];
+  for (const id of ['generate', 'viewActions', ...viewIds]) byId(id).ownerDocument = document;
+  byId('viewActions').append(...viewIds.map(byId));
   const context = vm.createContext({ ...geometry, bindCameraInputs, COMPLEXITY_LABELS, hasCameraResultImage, whiteModelRenderModeOptions,
-    presentCameraSource, renderCameraResultCards, showCameraVisibility, updateCameraPresentation,
+    bindActionButton, bindCanvasViewSwitch, bindFileDrop, bindWorkspaceReadNotice, bindWorkspaceTaskNotice,
+    confirmTaskSnapshot, isTaskSubmissionRejected, taskFeedback, workspaceTaskError,
+    updateCanvasToolbarButton, updateResultSyncActions, watchTask,
+    presentCameraSource, presentCameraSourceError, renderCameraResultCards, showCameraVisibility, updateCameraPresentation,
     bindResultImageViewer: () => ({ bind: (media, image) => imageViewers.push({ media, image }) }),
     atob, cameraVisibility: wallAnalysis.visible ?? (() => null),
     drawCameraAnnotation: (_context, camera, width, height, visiblePolygon) => {
@@ -161,16 +182,23 @@ async function fixture({ saved, respond = async () => ({ job: { status: 'failed'
         const { width, height } = call.body.referenceImage;
         return { width, height, walls: null };
       }
-      return respond(call);
+      const response = await respond(call);
+      const match = /^\/api\/floor-plan-camera\/jobs\/(.+)$/.exec(path);
+      if (match && response?.job && !Object.hasOwn(response.job, 'jobId')) {
+        return { ...response, job: { jobId: decodeURIComponent(match[1]), ...response.job } };
+      }
+      return response;
     },
   });
-  await vm.runInContext(`(async () => {${generationSyncScript.replace('export function', 'function')}
+  await vm.runInContext(`(async () => {${generationSyncScript.replace(/^import\s+[^;]+;\n/gm, '').replace(/^export /gm, '')}
     ${cameraStyleScript.replace(/^import\s+[^;]+;\n/gm, '').replace('export function', 'function')}
     ${script.replace(/^import\s+[^;]+;\n/gm, '').replace(/void import\([^;]+\);/g, '')}})()`, context);
   async function settle() { for (let i = 0; i < 3; i++) await new Promise(resolve => setImmediate(resolve)); }
   const fire = async (id, event = 'click', values = {}) => { await node(id).fire(event, values); await settle(); };
   await settle();
   return { node, calls, storage, downloads, drawing, mounting, body, reveals, imageViewers, resultCards, findCardContent, resultDetails, resultPrompt, resultSpecs, settle, models: () => picker.keys,
+    focused: () => document.activeElement,
+    keyTab: (id, key) => fire(id, 'keydown', { key }),
     loadResultImage: async (card = resultCards()[0], width = 2048, height = 1152) => {
       const image = card.querySelector('.result-output-image');
       Object.assign(image, { naturalWidth: width, naturalHeight: height });

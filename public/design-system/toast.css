@@ -1,0 +1,33 @@
+/**
+ * [INPUT]: 依赖共享排版、空间、阴影和动效令牌
+ * [OUTPUT]: 提供工作区右上和通用视口右上的短提示布局
+ * [POS]: design-system 的即时反馈样式，由 bindToast 绑定
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+
+@import url("./tokens.css") layer(canvas-lab-foundation-fallback);
+
+:where(.ds-toast-host) { position: relative; }
+
+.ds-toast {
+  background: var(--text);
+  border-radius: var(--ds-radius-md);
+  box-shadow: var(--brand-modal-shadow);
+  box-sizing: border-box;
+  color: var(--panel);
+  font-size: var(--ds-type-caption-size, .75rem);
+  inline-size: max-content;
+  inset-block-start: max(var(--ds-space-4), env(safe-area-inset-top, 0px));
+  inset-inline-end: max(var(--ds-space-4), env(safe-area-inset-right, 0px));
+  line-height: var(--ds-leading-control, 1.5);
+  margin: 0;
+  max-inline-size: min(360px, calc(100% - 2 * var(--ds-space-4)));
+  overflow-wrap: anywhere;
+  padding: var(--ds-space-2) var(--ds-space-3);
+  pointer-events: none;
+  position: fixed;
+  z-index: 70;
+}
+
+.ds-toast-host > .ds-toast { position: absolute; }
+.ds-toast[hidden] { display: none; }

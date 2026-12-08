@@ -1,18 +1,52 @@
 /**
- * [INPUT]: 依赖同源请求接口、单张图片归档回执及结果状态/链接/重试元素
- * [OUTPUT]: 提供当前图片的归档状态轮询与链接，允许失败归档只重试同步
- * [POS]: public 的三种平面图出图工作区共享归档交互
+ * [INPUT]: 依赖宿主的归档读取或重试、工作台任务文案和成片操作区域
+ * [OUTPUT]: 提供归档状态文案、同编号读取、重试回包不明时的只读检查与逐图轮询
+ * [POS]: public 的成片归档交互，供主工作台和独立工作区消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
+import { updateResultSyncActions } from "./result-receipt.js?v=4";
+import { taskFeedback } from "./design-system/task-feedback.js";
+
 const pollIntervalMs = 1500;
 const maxPolls = 160;
-const syncLabels = {
-  pending: '正在同步飞书…',
-  success: '已同步飞书',
-  failed: '飞书同步失败',
-  unavailable: '暂时无法读取飞书同步状态',
-};
+const SYNC_PHASES = new Map([
+  ['pending', 'syncing'], ['success', 'synced'], ['failed', 'failed'], ['unavailable', 'unconfirmed'],
+]);
+
+export function syncReceiptFeedback(status) {
+  return taskFeedback({ syncStatus: SYNC_PHASES.get(status) });
+}
+
+export async function requestSyncReceipt({ read, retry }) {
+  if (retry) {
+    try { return await retry(); }
+    catch { /* --- 重试回包不明时检查原归档 --- */ }
+  }
+  return read();
+}
+
+export async function readResultSync(api, generationId, { retry = false } = {}) {
+  const route = `/api/sync-jobs/${encodeURIComponent(generationId)}`;
+  const { sync } = retry ? await api(`${route}/retry`, { method: 'POST', body: '{}' }) : await api(route);
+  if (sync?.generationId !== generationId || !['pending', 'success', 'failed'].includes(sync.status)) {
+    throw new Error('同步状态暂未确认');
+  }
+  return sync;
+}
+
+export async function resolveResultSync(api, receipt, { retry = false } = {}) {
+  const { generationId } = receipt;
+  try {
+    return await requestSyncReceipt({
+      read: () => readResultSync(api, generationId),
+      retry: retry ? () => readResultSync(api, generationId, { retry: true }) : undefined,
+    });
+  } catch (error) {
+    return { ...receipt, status: 'unavailable', error: error.statusCode === 404
+      ? '同步状态已过保留时间' : '同步状态暂未确认' };
+  }
+}
 
 function safeRecordUrl(value) {
   if (!value) return null;
@@ -23,6 +57,8 @@ function safeRecordUrl(value) {
 }
 
 export function bindGenerationSync({ api, container, status, link, retry }) {
+  const elements = { container, status, link, retry };
+  status.tabIndex = -1;
   const known = new WeakMap();
   const retrying = new WeakSet();
   let active = null;
@@ -31,22 +67,20 @@ export function bindGenerationSync({ api, container, status, link, retry }) {
   let timer;
 
   function render() {
-    const label = Object.hasOwn(syncLabels, current?.status) ? syncLabels[current.status] : '';
-    container.hidden = !label;
-    status.textContent = retrying.has(active) ? '正在提交同步重试…' : label;
-    if (current?.error) status.setAttribute('title', current.error);
-    else status.removeAttribute('title');
-    const url = safeRecordUrl(current?.recordUrl);
-    link.hidden = !url;
-    if (url) link.href = url;
-    else link.removeAttribute('href');
-    retry.hidden = current?.status !== 'failed' || !current.generationId || current.retryable === false;
-    retry.disabled = retry.hidden || retrying.has(active);
+    const { syncLabel, syncActionLabel } = syncReceiptFeedback(current?.status);
+    const busy = retrying.has(active);
+    const canAct = current?.generationId && (current.status === 'unavailable' || current.retryable !== false);
+    updateResultSyncActions(elements, {
+      state: busy ? 'pending' : current?.status,
+      visible: Boolean(syncLabel), message: busy ? (current?.status === 'unavailable' ? '正在检查同步状态…' : '正在提交同步重试…') : syncLabel,
+      error: current?.error,
+      href: safeRecordUrl(current?.recordUrl), synced: current?.status === 'success', action: canAct ? syncActionLabel : '', busy,
+    });
   }
 
   function setReceipt(receipt) {
     current = receipt;
-    if (active && receipt.status !== 'unavailable') known.set(active, receipt);
+    if (active) known.set(active, receipt);
     render();
   }
 
@@ -56,11 +90,8 @@ export function bindGenerationSync({ api, container, status, link, retry }) {
     timer = setTimeout(async () => {
       if (version !== revision) return;
       try {
-        const { sync } = await api(`/api/sync-jobs/${encodeURIComponent(generationId)}`);
+        const sync = await readResultSync(api, generationId);
         if (version !== revision) return;
-        if (!sync || sync.generationId !== generationId || !['pending', 'success', 'failed'].includes(sync.status)) {
-          throw new Error('归档状态无法确认');
-        }
         setReceipt(sync);
         if (sync.status !== 'pending') return;
       } catch (error) {
@@ -76,30 +107,18 @@ export function bindGenerationSync({ api, container, status, link, retry }) {
   }
 
   retry.addEventListener('click', async () => {
-    if (retry.hidden || retry.disabled) return;
+    if (retry.hidden || retry.disabled || retrying.has(active)) return;
     const source = active;
-    const { generationId } = current;
+    const receipt = current;
     retrying.add(source);
     render();
-    let failure = null;
     try {
-      const { sync } = await api(`/api/sync-jobs/${encodeURIComponent(generationId)}/retry`, { method: 'POST', body: '{}' });
-      if (sync?.generationId !== generationId || !['pending', 'success', 'failed'].includes(sync.status)) {
-        throw new Error('同步重试状态无法确认');
-      }
+      const sync = await resolveResultSync(api, receipt, { retry: receipt.status === 'failed' });
       known.set(source, sync);
-    } catch (error) {
-      failure = error;
     } finally {
       retrying.delete(source);
     }
     if (source !== active) return;
-    if (failure) {
-      render();
-      status.textContent = '同步重试未确认';
-      status.setAttribute('title', failure.message || '请求失败');
-      return;
-    }
     setReceipt(known.get(source));
     follow(revision);
   });

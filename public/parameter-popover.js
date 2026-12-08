@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖原生 Popover、原参数节点与触发按钮
- * [OUTPUT]: 底栏上方的可滚动非模态参数下拉，支持原内容暂回参数面板、关闭及焦点归还；内层控件优先处理 Esc
+ * [OUTPUT]: 底栏上方的可滚动非模态参数下拉，支持最小宽度、对齐方式和归焦，原内容可暂回参数面板
  * [POS]: public 的参数下拉定位与键盘交互
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -10,7 +10,8 @@ const gutter = 8;
 const gap = 5;
 const focusable = "button:enabled, input:enabled, textarea:enabled, [tabindex='0']";
 
-export function bindParameterPopover({ trigger, content, beforeOpen = () => {}, onOpen = () => {}, closeOnClick = () => false }) {
+export function bindParameterPopover({ trigger, content, minWidth = 312, align = "start",
+  beforeOpen = () => {}, onOpen = () => {}, closeOnClick = () => false }) {
   const doc = trigger.ownerDocument;
   const view = doc.defaultView;
   const originalId = content.id;
@@ -27,8 +28,9 @@ export function bindParameterPopover({ trigger, content, beforeOpen = () => {}, 
     if (!isOpen()) return;
     const anchor = trigger.getBoundingClientRect();
     if (!anchor.width || anchor.bottom <= 0 || anchor.top >= view.innerHeight) { close(); return; }
-    const width = Math.min(Math.max(anchor.width, 312), view.innerWidth - gutter * 2);
-    const left = Math.max(gutter, Math.min(anchor.left, view.innerWidth - width - gutter));
+    const width = Math.min(Math.max(anchor.width, minWidth), view.innerWidth - gutter * 2);
+    const anchorLeft = align === "center" ? anchor.left + (anchor.width - width) / 2 : anchor.left;
+    const left = Math.max(gutter, Math.min(anchorLeft, view.innerWidth - width - gutter));
     content.style.setProperty("--parameter-popover-width", `${width}px`);
     content.style.setProperty("--parameter-popover-left", `${left}px`);
     const space = Math.max(0, anchor.top - gap - gutter);
@@ -37,7 +39,7 @@ export function bindParameterPopover({ trigger, content, beforeOpen = () => {}, 
     const top = Math.max(gutter, anchor.top - gap - height);
     content.style.setProperty("--parameter-popover-top", `${top}px`);
   }
-  const resizeObserver = new ResizeObserver(position);
+  const resizeObserver = new view.ResizeObserver(position);
   const dismiss = () => close();
   function track(enabled) {
     const listen = enabled ? "addEventListener" : "removeEventListener";

@@ -1,13 +1,36 @@
 /**
  * [INPUT]: 依赖机位渲染状态、原生成资格校验、逐图任务回执、共享成图卡片与画廊、图片预览和归档控制器
- * [OUTPUT]: 发布上传预览和机位读数，提供生成阻断原因及含机位、推理、实测像素、请求规格和实际送模词的逐图卡片，支持下载、归档和复用
+ * [OUTPUT]: 提供上传预览和上传原位错误、机位读数和生成阻断原因，以及含逐图回执的结果卡
  * [POS]: public 的平面图机位呈现桥接，共用工作台和首页输入区的生成门槛
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { CAMERA_DEFAULT_FOV, CAMERA_FOV_LIMITS, equivalentFocalLengthMm } from './floor-plan-camera-geometry.js?v=14';
-import { createImageResultCard, resultOutputSpecs, showResultGallery, submittedImagePrompt } from './result-receipt.js?v=3';
+import {
+  createFailedResultCard, createImageResultCard, createResultReuseAction, createResultSyncActions,
+  mountResultDownload, resultOutputSpecs, showResultGallery, submittedImagePrompt,
+} from './result-receipt.js?v=4';
 
 export const CAMERA_COMPLEXITY_LABELS = { low: '低', medium: '中', high: '高' };
+
+function uploadFieldInView(field) {
+  const window = field.ownerDocument?.defaultView;
+  if (!window) return true;
+  const { top, bottom, width, height } = field.getBoundingClientRect();
+  return width > 0 && height > 0 && bottom > 0 && top < window.innerHeight
+    && window.getComputedStyle(field).visibility === 'visible';
+}
+
+export function presentCameraSourceError($, error) {
+  const field = $('sourceError'), canvas = $('canvasSourceError'), empty = $('empty');
+  const showOnCanvas = Boolean(error) && !uploadFieldInView($('upload')) && (!empty.hidden || !$('sourceView').hidden);
+  const detail = error instanceof DOMException ? '无法读取这张平面图，请更换图片重试。' : error?.message || '';
+  if (showOnCanvas) {
+    if (empty.hidden) $('canvasFooter').prepend(canvas);
+    else $('emptyUpload').before(canvas);
+  }
+  field.textContent = showOnCanvas ? '' : detail; field.hidden = !field.textContent;
+  canvas.textContent = showOnCanvas ? detail : ''; canvas.hidden = !canvas.textContent;
+}
 
 export function bindCameraInputs(get, state) {
   const updateFocalLength = () => {
@@ -81,15 +104,6 @@ export function hasCameraResultImage(result) {
   return Boolean(result?.image?.url && result.image.width && result.image.height);
 }
 
-function cameraResultIcon(doc, name) {
-  const icon = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  icon.setAttribute('aria-hidden', 'true');
-  const mark = doc.createElementNS('http://www.w3.org/2000/svg', 'use');
-  mark.setAttribute('href', `/icons/workbench.svg?v=2#${name}`);
-  icon.append(mark);
-  return icon;
-}
-
 function cameraResultParameters(result, batch, prompt) {
   const { actual = {}, request = {}, source = batch.source } = result;
   const camera = result.camera || actual.camera || batch.camera;
@@ -140,55 +154,31 @@ export function renderCameraResultCards(gallery, items, {
     const title = modelLabel || '室内效果';
     const label = index ? `${title} · 第 ${index} 张` : title;
     if (item.status !== 'success' || !hasCameraResultImage(result)) {
-      const card = element('article', 'result-card');
-      card.classList.add('failed');
-      const copy = element('div');
-      copy.append(element('strong', '', label), element('p', '', item.error || '未返回完整图片'));
-      card.append(element('div', 'result-card-error', '!'), copy);
-      return { card };
+      return { card: createFailedResultCard(doc, { title: label, message: item.error || '未返回完整图片' }) };
     }
 
-    const media = element('div', 'result-media result-image-download-surface');
+    const media = element('div', 'result-media');
     const image = element('img', 'result-output-image');
     image.alt = `${label} 生成结果`;
     image.addEventListener('error', onImageError);
     image.src = result.image.url;
-    const download = element('a', 'result-image-download');
     const safeModel = title.replace(/[\\/:*?"<>|]/g, '-');
-    download.href = result.image.url;
-    download.download = index ? `平面图相机-${safeModel}-${index}.png` : '平面图相机-室内效果.png';
-    download.title = '下载图片';
-    download.setAttribute('aria-label', `下载 ${label} 生成结果`);
-    download.append(cameraResultIcon(doc, 'download'));
-    media.append(image, download);
+    media.append(image);
+    mountResultDownload(media, { href: result.image.url, label: `下载 ${label} 生成结果`,
+      fileName: index ? `平面图相机-${safeModel}-${index}.png` : '平面图相机-室内效果.png' });
     bindImageViewer(media, image);
 
     const actions = element('div', 'result-card-actions');
-    let reuse;
-    if (canReuse(model || result.model)) {
-      reuse = element('button', 'result-download-button result-reuse-button');
-      reuse.type = 'button';
-      reuse.title = '复用参数';
-      reuse.setAttribute('aria-label', `复用参数 · ${label}`);
-      reuse.append(cameraResultIcon(doc, 'reuse'));
-      reuse.addEventListener('click', () => onReuse(model || result.model));
-    }
+    const reuse = canReuse(model || result.model) ? createResultReuseAction(doc, {
+      label: `复用参数 · ${label}`, onReuse: () => onReuse(model || result.model),
+    }) : undefined;
 
     let archive;
     if (result.sync) {
-      const container = element('div', 'result-card-sync');
-      container.hidden = true;
-      const status = element('span');
-      status.setAttribute('role', 'status');
-      status.setAttribute('aria-live', 'polite');
-      const link = element('a', 'result-record-link', '飞书记录');
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      const retry = element('button', 'result-download-button', '仅重试飞书同步');
-      retry.type = 'button';
-      container.append(status, link, retry);
-      actions.append(container);
-      archive = createSync({ container, status, link, retry });
+      const sync = createResultSyncActions(doc, { action: '仅重试飞书同步' });
+      sync.container.hidden = true;
+      actions.append(sync.container);
+      archive = createSync(sync);
     }
     if (reuse) actions.append(reuse);
     const prompt = submittedImagePrompt(result) ?? submittedImagePrompt(batchResult);

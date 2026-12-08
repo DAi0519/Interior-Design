@@ -1,18 +1,9 @@
 /**
- * [INPUT]: 依赖三页工作台外壳、侧栏导航及状态入口、原生 dialog、共享表头高度及颜色令牌与同源 Inter Variable
+ * [INPUT]: 依赖三页工作台外壳、侧栏导航及状态入口、原生 dialog、共享遮罩、表头高度、颜色令牌与设计系统字族
  * [OUTPUT]: 桌面满视口布局、侧栏外边线和内容内距、和参数表头同高的品牌行、文字切换条、底部额度及版本入口、移动原生抽屉与键盘焦点
  * [POS]: public 的跨工作台布局与产品导航视觉真源
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-
-@font-face {
-  font-display: swap;
-  font-family: "Inter Raycast";
-  font-style: normal;
-  font-weight: 100 900;
-  src: url("/vendor/inter-variable-latin.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
 
 .app-shell.workbench-shell {
   --workbench-sidebar-width: 168px;
@@ -113,7 +104,7 @@
 
 .product-sidebar-head .brand-title {
   color: var(--text, var(--ink));
-  font-family: "Inter Raycast", Inter, ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--ds-font-sans);
   font-feature-settings: "calt", "kern", "liga", "ss03";
   font-size: 16px;
   font-optical-sizing: auto;
@@ -153,13 +144,13 @@
 
 :is(.product-sidebar-toggle, .product-sidebar-open, .product-switch-option) svg {
   fill: none;
-  flex: 0 0 18px;
-  height: 18px;
+  flex: 0 0 var(--ds-icon-lg);
+  height: var(--ds-icon-lg);
   stroke: currentColor;
   stroke-linecap: round;
   stroke-linejoin: round;
-  stroke-width: 1.5;
-  width: 18px;
+  stroke-width: var(--ds-icon-stroke);
+  width: var(--ds-icon-lg);
 }
 
 .product-switcher {
@@ -182,9 +173,9 @@
 
 .product-switch-option svg {
   display: none;
-  flex-basis: 16px;
-  height: 16px;
-  width: 16px;
+  flex-basis: var(--ds-icon-md);
+  height: var(--ds-icon-md);
+  width: var(--ds-icon-md);
 }
 
 .product-switch-option[aria-current="page"] {
@@ -342,10 +333,6 @@
   flex: 1;
 }
 
-.product-sidebar-dialog::backdrop {
-  background: var(--brand-modal-backdrop, rgb(25 26 28 / 38%));
-}
-
 @media (hover: hover) and (pointer: fine) {
   :is(.product-sidebar-toggle, .product-sidebar-open):hover:not(:active) {
     background: var(--surface-hover, var(--panel-soft));
@@ -383,7 +370,7 @@
 }
 
 .product-switch-option[aria-current="page"]:focus-visible svg {
-  stroke-width: 2.25;
+  stroke-width: var(--ds-icon-focus-stroke);
 }
 
 @media (forced-colors: active) {

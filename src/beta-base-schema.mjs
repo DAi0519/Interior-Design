@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖出图/扩图/多角度模型、超分工作流、按功能准入的图片输入 Agent/房型真源及 Beta 三表字段响应与表/附件 ID
- * [OUTPUT]: 提供建档模型标签、三表字段/选项/附件/关联目标准入、实时 Schema 读取与不可重试合同错误归一化
+ * [INPUT]: 依赖出图/扩图/多角度/二次编辑模型、超分工作流、图片输入 Agent/房型真源及 Beta 三表字段响应
+ * [OUTPUT]: 提供建档模型标签、按功能校验三表字段/选项/附件/关联目标、实时 Schema 读取与不可重试错误归一化
  * [POS]: src 的 Beta 独立归档合同边界，被 beta-base Store 和批量入队前检查消费，不访问旧生成记录或 Benchmark 表
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -15,6 +15,8 @@ import { resolveImageOutpaintModel } from "./image-outpaint-workflow.mjs";
 import { IMAGE_UPSCALE_WORKFLOWS, imageUpscaleWorkflow } from "./image-upscale-workflow.mjs";
 import { MULTI_ANGLE_ARCHIVE_MODEL_LABELS } from "./image-multi-angle-archive.mjs";
 import { resolveMultiAngleModel } from "./image-multi-angle-service.mjs";
+import { maskFillModel } from "../public/image-mask-fill-geometry.js";
+import { IMAGE_MASK_FILL_ARCHIVE_MODEL_LABEL } from "./image-mask-fill-archive.mjs";
 
 const RUN_FIELD_TYPES = Object.freeze({
   "Run ID": "text", "批次 ID": "text", "测试时间": "text", "功能": "select",
@@ -49,6 +51,13 @@ export function normalizeBetaBaseError(error) {
 }
 
 export function betaRunModelLabel(item, featureMode) {
+  if (featureMode === "imageMaskFill") {
+    try {
+      const model = maskFillModel(item.input?.maskFillModel);
+      if (item.input?.modelKey !== model.key) throw new Error("模型与二次编辑候选不一致");
+      return model.key === "flux2Klein" ? IMAGE_MASK_FILL_ARCHIVE_MODEL_LABEL : MODEL_CONFIGS[model.key]?.label || model.label;
+    } catch (cause) { throw betaBaseContractError("Beta 二次编辑模型缺少合法的目录标签", cause); }
+  }
   if (featureMode === "imageMultiAngle") {
     try {
       const model = resolveMultiAngleModel(item.input?.multiAngleModel);
@@ -86,6 +95,7 @@ function tableContracts(config, featureLabels, featureMode) {
       options: { "功能": featureLabels, "状态": ["运行中", "成功", "失败"], "场景标签": EMPTY_ROOM_TYPES,
         "出图模型": [...publicModelCatalog().map((model) => model.label), ...IMAGE_OUTPAINT_ARCHIVE_MODEL_LABELS,
           ...(featureMode === "imageMultiAngle" ? MULTI_ANGLE_ARCHIVE_MODEL_LABELS : []),
+          ...(featureMode === "imageMaskFill" ? [IMAGE_MASK_FILL_ARCHIVE_MODEL_LABEL] : []),
           ...Object.values(IMAGE_UPSCALE_WORKFLOWS).map((workflow) => workflow.label)],
         "Prompt融合": publicAgentModelCatalog(featureMode).filter((model) => model.imageInput).map((model) => model.label) },
       attachments: { "输入图": config.inputFieldId, "风格参考图": config.styleReferenceFieldId, "结果图": config.resultFieldId },

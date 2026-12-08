@@ -1,0 +1,297 @@
+/**
+ * [INPUT]: 依赖设计系统的表面、文字、键面、焦点令牌和 pressable.css 的选择按钮底座
+ * [OUTPUT]: 提供原生字段状态、组合输入框和焦点容器、开关、展开项及选择网格的样式
+ * [POS]: public/design-system 的表单控件样式，由主工作台、批量及独立页使用
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+
+@import url("./pressable.css");
+
+.form-input-label {
+  display: grid;
+  gap: 6px;
+}
+
+:is(.form-input-label, .form-field-caption,
+  :where([data-workbench-fields]) label:where(:has(> select, > textarea, > input:is(:not([type]), [type="text"], [type="number"], [type="search"], [type="password"]))),
+  :where([data-workbench-fields]) .field > :where(span:first-child),
+  :is([data-parameter-field], [data-output-parameter]:not(:where([data-output-parameter="extra"]))) > :where(span:first-child, label:first-child)
+) {
+  color: var(--form-field-label-color, var(--muted));
+  font-size: var(--form-field-label-size, var(--ds-type-label-size));
+  font-weight: var(--form-field-label-weight, var(--ds-type-label-weight));
+  line-height: var(--ds-leading-control);
+}
+
+:is(.form-field-caption,
+  :where([data-workbench-fields]) .field > :where(span:first-child),
+  :is([data-parameter-field], [data-output-parameter]:not(:where([data-output-parameter="extra"]))) > :where(span:first-child, label:first-child)
+) {
+  align-items: baseline;
+  display: flex;
+  gap: 6px;
+  margin: 0;
+}
+
+:is(.form-field-help, :where([data-workbench-fields]) .field > :where(small),
+  :is([data-parameter-field], [data-output-parameter]) > :where(span:first-child small)
+) {
+  color: var(--muted);
+  font-size: var(--form-field-help-size, var(--ds-type-help-size));
+  font-weight: var(--ds-type-body-weight);
+  line-height: var(--ds-leading-control);
+  overflow-wrap: anywhere;
+}
+
+:is(.form-field-help, :where([data-workbench-fields]) .field > :where(small)):is(.error, [data-tone="error"]) {
+  color: var(--danger);
+}
+
+[data-field-density="compact"] { --form-input-height: var(--ds-control-height); }
+
+/* 工作台旧标记由入口显式启用，独立项目可直接使用 .form-* 类。 */
+:is(.form-input, .form-textarea, .form-select,
+  :where([data-workbench-fields] :is(
+    textarea, select,
+    input:is(:not([type]), [type="text"], [type="number"], [type="search"], [type="password"], [type="email"], [type="tel"], [type="url"])
+  ):not(.canvas-toolbar input, [data-form-composite], [data-form-composite] *)),
+  :where(:is([data-parameter-field], [data-output-parameter]) :is(select, input[type="number"]))
+):not(:where(.custom-select-native)) {
+  background: var(--form-field-surface, var(--surface-control));
+  border: var(--ds-border-width) solid var(--form-input-border, var(--line));
+  border-radius: var(--brand-control-radius);
+  box-sizing: border-box;
+  color: var(--text);
+  font: inherit;
+  font-family: var(--ds-font-sans);
+  font-size: max(var(--form-field-font-size, var(--ds-type-control-size)), var(--form-touch-font-size, 0px));
+  font-variant-numeric: inherit;
+  font-weight: var(--ds-type-body-weight);
+  inline-size: 100%;
+  min-block-size: max(var(--form-input-height, var(--ds-control-parameter)), var(--form-touch-target-size, 0px));
+  min-inline-size: 0;
+  padding-inline: var(--form-input-inline-padding, 11px);
+
+  &:is(textarea, .form-textarea) {
+    line-height: var(--form-textarea-line-height, 1.65);
+    min-block-size: var(--form-textarea-height, 128px);
+    padding: var(--form-textarea-padding, 12px 13px);
+    resize: vertical;
+  }
+
+  &::placeholder { color: var(--muted); opacity: 1; }
+  &:is(input, textarea)[readonly] { color: var(--small-ink); }
+
+  &:focus-visible {
+    background: var(--brand-key-bg);
+    border-color: var(--brand-key-focus);
+    box-shadow: 0 0 0 3px var(--brand-key-focus-ring);
+    outline: var(--ds-focus-width) solid transparent;
+    outline-offset: var(--ds-focus-offset);
+  }
+
+  &:enabled:is([aria-invalid="true"], :user-invalid) {
+    border-color: var(--danger);
+  }
+
+  &:disabled {
+    background: var(--brand-key-disabled-bg);
+    border-color: var(--brand-key-disabled-border);
+    color: var(--muted);
+    cursor: not-allowed;
+    opacity: 1;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:enabled:not(:where(:focus-visible, [aria-invalid="true"], :user-invalid)) {
+      border-color: var(--line-strong);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    & {
+      transition: background-color var(--ds-motion-fast) var(--ds-ease-out),
+        border-color var(--ds-motion-fast) var(--ds-ease-out),
+        box-shadow var(--ds-motion-fast) var(--ds-ease-out);
+    }
+  }
+
+  @media (forced-colors: active) {
+    &:focus-visible { outline-color: Highlight; }
+  }
+}
+
+/* 复合输入把外框交给容器，仍沿用原生字段尺寸、文字和禁用状态。 */
+:is(.form-input, .form-textarea):where([data-form-composite], [data-form-composite] *) {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding-inline: var(--form-input-inline-padding, 0px);
+
+  &:is(:focus-visible, :disabled) {
+    background: transparent;
+    box-shadow: none;
+    outline: none;
+  }
+
+  &:is(textarea, .form-textarea) {
+    padding: var(--form-textarea-padding, 0);
+    resize: none;
+  }
+}
+
+.form-field-shell:has(:is(.form-input, .form-textarea):focus-visible):not(:has(.form-field-shell :focus-visible)) {
+  outline: var(--ds-focus-width) solid var(--brand-key-focus);
+  outline-offset: var(--ds-focus-offset);
+
+  @media (forced-colors: active) {
+    & { outline-color: Highlight; }
+  }
+}
+
+.form-field-shell:has(:is(.form-input, .form-textarea):enabled:is([aria-invalid="true"], :user-invalid)) {
+  border-color: var(--danger);
+}
+
+@media (max-width: 760px), (any-pointer: coarse) {
+  :root { --form-touch-font-size: var(--ds-touch-type-size); --form-touch-target-size: var(--ds-touch-target); }
+}
+
+.form-switch {
+  align-items: center;
+  background: var(--surface-control);
+  border-radius: var(--brand-control-radius);
+  color: var(--text);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 12px;
+  gap: 7px;
+  line-height: 1.5;
+  min-block-size: var(--form-switch-height, 40px);
+  padding-inline: 8px;
+}
+
+.form-switch > input {
+  appearance: none;
+  background: var(--surface-hover);
+  border: 1px solid var(--muted);
+  border-radius: 999px;
+  block-size: 16px;
+  box-sizing: border-box;
+  cursor: inherit;
+  display: grid;
+  flex: none;
+  inline-size: 28px;
+  margin: 0;
+  padding: 2px;
+  place-items: center start;
+}
+
+.form-switch > input::before {
+  background: var(--muted);
+  border-radius: 50%;
+  content: "";
+  block-size: 10px;
+  inline-size: 10px;
+}
+
+.form-switch > input:checked {
+  background: var(--brand-check-bg);
+  border-color: var(--brand-check-bg);
+  justify-items: end;
+}
+
+.form-switch > input:checked::before { background: var(--brand-key-selected-ink); }
+.form-switch:has(> input:disabled) { cursor: default; opacity: 0.55; }
+.form-switch:has(> input:focus-visible) { outline: 2px solid var(--brand-key-focus); outline-offset: 2px; }
+.form-switch > input:focus { box-shadow: none; outline: none; }
+
+.form-range[type="range"] {
+  accent-color: var(--form-range-accent, var(--brand-key-selected-bg));
+  background: transparent;
+  border: 0;
+  min-inline-size: 0;
+}
+.form-range[type="range"]:focus-visible {
+  box-shadow: none;
+  outline: 2px solid var(--brand-key-focus);
+  outline-offset: 2px;
+}
+.form-range[type="range"]:disabled { cursor: default; opacity: 0.55; }
+
+.form-choice-grid {
+  display: grid;
+  gap: var(--form-choice-gap, 7px);
+  grid-template-columns: repeat(var(--form-choice-columns, 3), minmax(0, 1fr));
+}
+
+.form-choice-option {
+  --pressable-border-color: var(--brand-key-border);
+  --pressable-disabled-opacity: 1;
+  --pressable-height: var(--choice-control-height, var(--ds-control-height));
+  --pressable-padding: 0 var(--ds-space-2);
+  background: var(--brand-key-bg);
+  box-shadow: var(--brand-key-shadow);
+  color: var(--brand-key-ink);
+  font-size: var(--ds-type-label-size);
+}
+
+.form-choice-option:is(:disabled, [aria-disabled="true"]) { color: var(--brand-key-muted-ink); }
+.form-choice-option[aria-checked="true"] {
+  background: var(--brand-key-selected-bg);
+  border-color: var(--brand-key-selected-border);
+  box-shadow: var(--brand-selected-shadow);
+  color: var(--brand-key-selected-ink);
+  font-weight: var(--ds-type-heading-weight);
+}
+.form-choice-option[aria-checked="true"]:focus-visible { outline: none; -webkit-text-stroke: .5px currentColor; }
+
+.form-disclosure > summary {
+  align-items: center;
+  border-radius: var(--brand-control-radius);
+  color: var(--small-ink);
+  cursor: pointer;
+  display: flex;
+  font-size: 12px;
+  gap: 8px;
+  min-block-size: var(--form-disclosure-height, 32px);
+  padding-inline: 10px;
+}
+
+.form-disclosure > summary::-webkit-details-marker { display: none; }
+.form-disclosure > summary::before {
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  content: "";
+  flex: none;
+  block-size: 6px;
+  inline-size: 6px;
+  rotate: -45deg;
+}
+.form-disclosure[open] > summary::before { rotate: 45deg; }
+.form-disclosure > summary:focus-visible {
+  background: var(--surface-hover);
+  outline: 2px solid var(--brand-key-focus);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .form-choice-option:hover:enabled:not([aria-checked="true"], [aria-disabled="true"]) { background: var(--brand-key-hover-bg); }
+  .form-switch:hover:not(:has(> input:disabled)) { background: var(--surface-hover); }
+  .form-disclosure > summary:hover { background: var(--surface-hover); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .form-choice-grid:has(> .form-choice-option:focus-visible) > .form-choice-option { transition: none; }
+  .form-choice-grid > .form-choice-option:focus-visible:active { transform: none; }
+}
+
+@media (pointer: coarse) {
+  .form-switch { min-block-size: max(44px, var(--form-switch-height, 40px)); }
+  .form-disclosure > summary { min-block-size: max(44px, var(--form-disclosure-height, 32px)); }
+}
+
+@media (forced-colors: active) {
+  .form-switch > input { appearance: auto; }
+  .form-switch > input::before { content: none; }
+}

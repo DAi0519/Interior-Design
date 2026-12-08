@@ -1,12 +1,13 @@
 /**
  * [INPUT]: 依赖家具成片画廊、任务参数、提示词与同步回执及可观测的最小 DOM
- * [OUTPUT]: 验证多场景和多模型的成片与失败原序、逐图规格及 512 档、送图、下载、同步、复用和旧提示词回执兼容
+ * [OUTPUT]: 验证 GLB 视角选择与历史机位复用、多场景和多模型的成片与失败原序、逐图规格、下载、同步及旧提示词回执
  * [POS]: test 的家具成片表现层回归，使用本地回执，不调用生图服务
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { bindFurnitureShowcaseCamera } from "../public/furniture-showcase-camera.js";
 import { bindFurnitureResultGallery, furnitureOutputs } from "../public/furniture-showcase-results.js";
 
 function resultGalleryFixture() {
@@ -21,6 +22,7 @@ function resultGalleryFixture() {
     className = "";
     children = [];
     attributes = new Map();
+    dataset = {};
     ownerDocument = doc;
     style = { setProperty() {} };
     classList = {
@@ -72,7 +74,8 @@ function loadResultImage(card, naturalWidth, naturalHeight) {
 test("家具成片按生成位置直接排列，每张成功图有自己的查看和下载入口", () => {
   const { root, gallery, compared, archives, reuses } = resultGalleryFixture();
   const request = { size: "2000x2000", imageCount: 3, outputFormat: "png", ratio: "1:1", sourceKind: "model",
-    resolvedScene: "wood_dining_room", view: "front", viewHeight: "eye_level", front: 0, composition: "environment",
+    resolvedScene: "wood_dining_room", view: "front", viewHeight: "eye_level", front: 0,
+    composition: "detail", detailTarget: "旧任务的扶手细节",
     lighting: "warm_light", directorModelLabel: "测试导演", requirements: "用户提交要求" };
   const firstOutput = { metadata: { actualOutputWidth: 2048, actualOutputHeight: 2048 } };
   const thirdOutput = { metadata: { actualOutputWidth: 1920, actualOutputHeight: 1920 } };
@@ -114,6 +117,8 @@ test("家具成片按生成位置直接排列，每张成功图有自己的查�
     assert.equal(parameters.请求模型, "Banana 2.1");
     assert.equal(parameters.场景, "原木餐厅");
     assert.equal(parameters.镜头, "正面 · 平视");
+    assert.equal(parameters.构图, undefined);
+    assert.equal(parameters.细节目标, undefined);
     assert.equal(parameters.参考图, "原始家具.png");
     assert.equal(parameters.原图尺寸, "1472 × 896");
     assert.equal(parameters.补充要求, "用户提交要求");
@@ -153,9 +158,36 @@ test("家具宣传图新任务显示场景选择，旧场景可复用至当前�
   ]);
   assert.match(page, /<div\b[^>]*\bid="furnitureScene"/);
   assert.doesNotMatch(page, /自动搭配/);
+  assert.doesNotMatch(page, /景别|细节目标/);
+  assert.match(page, /id="furnitureView"/);
+  assert.doesNotMatch(page, /furnitureViewHeight|furnitureFront|机位高度|模型正面校正/);
+  assert.match(page, /PNG \/ JPEG \/ WebP ≤ 20 MiB/);
+  assert.doesNotMatch(page, /\b8\s*M(?:i)?B\b/);
   assert.match(controller, /scenePicker\.restore\(request\)/);
+  assert.doesNotMatch(controller, /\b(?:frozenComposition|composition|detailTarget)\b/);
   assert.match(scenes, /\bFURNITURE_ACTIVE_SCENES\b/);
   assert.match(scenes, /sceneById\.has\(request\.resolvedScene\) \? request\.resolvedScene : request\.scene/);
+});
+
+test("GLB 只通过视角选择器设置机位，复用时能恢复旧的高度与朝向", context => {
+  const document = Object.getOwnPropertyDescriptor(globalThis, "document");
+  Object.defineProperty(globalThis, "document", { configurable: true, value: { createElement: () => ({}) } });
+  context.after(() => {
+    if (document) Object.defineProperty(globalThis, "document", document);
+    else delete globalThis.document;
+  });
+  const view = {
+    replaceChildren(...options) { this.value = (options.find(option => option.selected) ?? options[0]).value; },
+  };
+  const camera = bindFurnitureShowcaseCamera({ view });
+  const asset = { kind: "model" };
+  camera.restore(asset);
+  assert.deepEqual(camera.value(asset), { view: "front_left_45", viewHeight: "eye_level", front: 0 });
+  camera.restore(asset, { view: "front_right_45", viewHeight: "slight_top_down", front: 180 });
+  assert.deepEqual(camera.value(asset), { view: "front_right_45", viewHeight: "slight_top_down", front: 180 });
+  const freeView = { yaw: 60, pitch: 25 };
+  camera.restore(asset, { view: "custom", front: 90, freeView });
+  assert.deepEqual(camera.value(asset), { view: "custom", viewHeight: null, front: 90, freeView });
 });
 
 test("家具成片回执区分 512 档与实际像素尺寸", () => {

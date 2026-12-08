@@ -1,11 +1,13 @@
 /**
- * [INPUT]: 依赖工作台原参数、画布工具参数、共用选择器及右侧工作区
- * [OUTPUT]: 底栏快捷项、规格摘要和全部参数。原生字段及分辨率说明临时挂接并归位，嵌入工具沿用自己的出图参数整组及可调规格。
+ * [INPUT]: 依赖工作台原参数、环境效果组件、共用出图参数区、共享浮层退出和画布工具的原生字段
+ * [OUTPUT]: 组装底栏快捷项和全部参数，整体移动环境子分区并归还原控件，嵌入工具沿用各自的参数节点
  * [POS]: public 的首页生图参数宿主，复用各功能控制器和表单
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { bindParameterPopover } from "./parameter-popover.js";
+import { mountOutputParameters } from "./design-system/parameter-section.js";
+import { bindOverlayDismiss, restoreOverlayFocus } from "./design-system/overlay.js";
 import { restoreWorkspacePopoverFields } from "./workspace-quick-parameters.js?v=22";
 import { hasOutputChoice } from "./home-image-chat-toolbar.js?v=3";
 
@@ -19,13 +21,13 @@ const room = { prompt: designPrompt, quick: [
 const tools = {
   free: {},
   analysisDiagram: { quick: [["#analysisDiagramSection", "分析图模板"]] },
-  emptyRoom: room,
+  emptyRoom: { ...room, quick: [...room.quick, ["#styleReferenceSection", "风格参考图"]] },
   roomRenovation: room,
   styleTransfer: { prompt: designPrompt, quick: [[style], ["#styleReferenceSection", "风格参考图"]] },
   whiteModel: { prompt: designPrompt, quick: [[style], ["#whiteModelLightingSection", "光影", { expand: true }]] },
   refinedModel: { prompt: "#refinedPromptInput", quick: [["#refinedRenderSection", "光影与参考图", { expand: true }]] },
   effectBeautification: { quick: [["#effectBeautificationSection", "美化方案", { expand: true }]] },
-  effectEnhancement: { quick: [["#effectTimeSelect", null, { field: true }], ["#effectWeatherSelect", null, { field: true }]] },
+  effectEnhancement: {},
   panoramaEnhancement: { prompt: "[data-panorama-prompt]", quick: [["#panoramaLightingSection", "光影", { expand: true }]] },
   textureEnhancement: {},
   lightingTransfer: { prompt: "[data-transfer-prompt]", quick: [["#lightingTransferSection", "光影与参考图", { expand: true }]] },
@@ -42,13 +44,13 @@ function parameterLabel(section, fallback) {
   if (section?.id === "emptyRoomTypeSection") {
     return section.querySelector('button[aria-checked="true"]')?.textContent.trim() || fallback;
   }
-  const current = section?.querySelector("[data-lighting-selected-name], [data-panorama-name], [data-lighting-toggle] span");
+  const current = section?.querySelector("[data-lighting-selected-name], [data-panorama-selected-name], [data-lighting-toggle] span");
   const selected = current || section?.querySelector("[role='radio'][aria-checked='true']");
   if (selected?.textContent.trim()) return selected.textContent.trim();
   return fallback;
 }
 
-export function bindHomeChatParameters(root) {
+export function bindHomeChatParameters(root, { environmentEffect }) {
   const doc = root.ownerDocument;
   const view = doc.defaultView;
   const pane = root.parentElement;
@@ -67,7 +69,7 @@ export function bindHomeChatParameters(root) {
   const allToolSettings = root.querySelector(".home-image-chat-tool-parameter-trigger");
   const sizeTrigger = root.querySelector(".home-image-chat-size-trigger");
   const outputSection = root.querySelector(".home-image-chat-size-options");
-  const outputFields = outputSection.querySelector(".output-parameter-fields");
+  const { fields: outputFields } = mountOutputParameters(outputSection, { titleId: "homeImageChatOutputTitle", fields: [] });
   const originalOutput = doc.getElementById("parameterSection");
   const modelRow = doc.getElementById("modelSection");
   const title = dialog.querySelector("h2");
@@ -75,7 +77,6 @@ export function bindHomeChatParameters(root) {
   let feature;
   let shortcutButtons = [];
   let directFields = [];
-  let backdropPress = false;
   let advanced;
   const primaryRegions = [doc.querySelector("#referenceInput").closest("section"), doc.querySelector("#promptSection")];
 
@@ -138,9 +139,11 @@ export function bindHomeChatParameters(root) {
       if (field.parentElement !== outputFields) restore.push(moveToDialog(field, node => outputFields.append(node)));
     }
     restore.push(moveToDialog(doc.getElementById("qualityField"), field => outputFields.append(field)));
+    const environment = feature === "effectEnhancement" ? environmentEffect.root : null;
+    if (environment) restore.push(moveToDialog(environment, section => outputSection.append(section)));
     originalOutput.setAttribute("data-home-chat-moved", "");
     restore.push(() => originalOutput.removeAttribute("data-home-chat-moved"));
-    if (outputFields.childElementCount) host.append(outputSection);
+    if (outputFields.childElementCount || environment) host.append(outputSection);
     return restore;
   }
 
@@ -148,7 +151,6 @@ export function bindHomeChatParameters(root) {
     if (!advanced) return;
     const { content, opener, fields } = advanced;
     advanced = null;
-    backdropPress = false;
     paneObserver.disconnect();
     view.removeEventListener("resize", positionAdvanced);
     view.visualViewport?.removeEventListener("resize", positionAdvanced);
@@ -156,7 +158,7 @@ export function bindHomeChatParameters(root) {
     for (const restore of fields) restore();
     parking.append(outputSection, content);
     opener.setAttribute("aria-expanded", "false");
-    if (opener.getClientRects().length) opener.focus({ preventScroll: true });
+    restoreOverlayFocus([opener]);
   }
 
   function closeAdvanced() {
@@ -245,11 +247,11 @@ export function bindHomeChatParameters(root) {
     directFields.push({ field, marker });
   }
 
-  function addQuickField(selector, label, { field, single, expand, hideFixed } = {}) {
+  function addQuickField(selector, label, { single, expand, hideFixed } = {}) {
     const section = doc.querySelector(selector);
     if (!section) return;
     if (!label) {
-      moveField(field ? section.closest("label") : section, shortcuts);
+      moveField(section, shortcuts);
       return;
     }
     const button = doc.createElement("button");
@@ -279,18 +281,7 @@ export function bindHomeChatParameters(root) {
   allToolSettings.addEventListener("click", openAdvanced);
   sizeTrigger.addEventListener("click", openAdvanced);
   dialog.querySelector(".home-image-chat-parameter-close").addEventListener("click", closeAdvanced);
-  function onBackdrop(event) {
-    if (event.target !== dialog) return false;
-    const bounds = dialog.getBoundingClientRect();
-    return event.clientX < bounds.left || event.clientX > bounds.right ||
-      event.clientY < bounds.top || event.clientY > bounds.bottom;
-  }
-  dialog.addEventListener("pointerdown", event => { backdropPress = onBackdrop(event); });
-  dialog.addEventListener("pointercancel", () => { backdropPress = false; });
-  dialog.addEventListener("click", event => {
-    if (backdropPress && onBackdrop(event)) closeAdvanced();
-    backdropPress = false;
-  });
+  bindOverlayDismiss(dialog, { dismiss: closeAdvanced });
   dialog.addEventListener("close", () => {
     if (dialog.open) return;
     restoreAdvanced();
@@ -338,6 +329,9 @@ export function bindHomeChatParameters(root) {
       scroll.inert = false;
       mountPrompt(config.prompt);
       for (const [selector, label, options] of config.quick || []) addQuickField(selector, label, options);
+      if (mode === "effectEnhancement") {
+        for (const select of [environmentEffect.time, environmentEffect.weather]) moveField(select.closest("label"), shortcuts);
+      }
       if (mode !== "free" && mode !== "imageUpscale") moveField(doc.querySelector("#modelSelect"), settings, settings.querySelector(".field"));
       updateShortcuts();
       observer.observe(scroll, { subtree: true, characterData: true, childList: true,

@@ -1,46 +1,28 @@
 /**
- * [INPUT]: 依赖共享分区、工作台外壳、颜色、画布工具栏圆角令牌，以及 beta.html 的样本集、批量设置和双阶段监控
- * [OUTPUT]: 提供批量分区、与主工作台同底色的参数栏、家具场景图卡、三栏与窄屏切换、固定底栏、样本读取搜索及异常样式
+ * [INPUT]: 依赖共享分区、文件上传、附件样式、工作台外壳、颜色、画布圆角令牌及批量页面
+ * [OUTPUT]: 提供批量分区、可省略的批次设置栏、家具场景图卡、桌面与窄屏切换、固定底栏及中性恢复动作、样本读取搜索及异常样式
  * [POS]: public 的批量跑图配置与任务监控视觉层，承接共享外壳分配的工作区并保持全部配置和监控动作可达
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 @import url("/workbench-colors.css?v=1");
+@import url("./design-system/media-attachment.css");
+@import url("./design-system/file-drop.css");
 
 :root {
-  color-scheme: light;
   --ink: var(--text);
-  --key-shadow: inset 0 1px 0 rgb(255 255 255 / 92%), inset 0 -1px 0 rgb(20 20 24 / 5%), 0 1px 2px rgb(20 20 24 / 4%), 0 14px 34px rgb(20 20 24 / 6%);
-  --control-shadow: inset 0 1px 0 rgb(255 255 255 / 92%), 0 1px 2px rgb(20 20 24 / 5%);
-  --choice-control-bg: rgb(240 240 242 / 88%);
-  --choice-control-border: rgb(226 226 229 / 92%);
-  --choice-control-radius: 6px;
-  --choice-control-height: 38px;
-  --choice-control-padding: 12px;
-  --beta-control-height: 40px;
-  --beta-field-gap: 16px;
-  --beta-section-inset: 20px;
-  --choice-control-gap: 8px;
-  --choice-control-shadow: inset 0 1px 0 rgb(255 255 255 / 74%), 0 1px 2px rgb(20 20 24 / 4%);
-  --ease-out: cubic-bezier(.16, 1, .3, 1);
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
-  font-feature-settings: "calt", "kern", "liga", "ss03";
+  --beta-control-height: var(--ds-control-parameter);
+  --beta-field-gap: var(--ds-space-4);
+  --beta-section-inset: var(--ds-space-5);
 }
 
-* { box-sizing: border-box; }
-html, body { margin: 0; min-height: 100%; }
 html { overflow: clip; }
 body {
   background: var(--panel);
   color: var(--ink);
-  font-size: 14px;
-  line-height: 1.5;
   overflow: clip;
-  -webkit-font-smoothing: antialiased;
   caret-color: var(--ink);
 }
-button, input, select, textarea { color: inherit; font: inherit; }
-button { cursor: pointer; }
 .hidden { display: none !important; }
 .beta-settings-fields, .beta-task-field-group, .beta-ordinary-output, .beta-outpaint-fields, .beta-upscale-fields { display: grid; gap: var(--beta-field-gap); grid-template-columns: minmax(0, 1fr); }
 .output-parameter-fields #modelOptions.model-picker { width: 100%; }
@@ -53,8 +35,7 @@ button { cursor: pointer; }
 #betaFurnitureScenes .refined-lighting-card img.is-unavailable { visibility: hidden; }
 .beta-scene-cast-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: end; }
 .beta-scene-cast-choices [data-trait="species"] { grid-column: 1 / -1; }
-.beta-scene-cast-pet { display: flex; align-items: center; gap: 6px; min-height: var(--beta-control-height); font-size: 12px; }
-.beta-scene-cast-pet input { flex: none; accent-color: var(--ink); }
+.beta-scene-cast-choices > .form-switch { --form-switch-height: var(--beta-control-height); }
 .beta-scene-cast-role { display: grid; gap: 8px; min-width: 0; }
 .beta-scene-cast-role h3 { margin: 0; font-size: 12px; }
 .beta-scene-cast-role .compact-upload { margin: 0; }
@@ -68,7 +49,6 @@ button { cursor: pointer; }
   white-space: nowrap;
   width: 1px;
 }
-::selection { background: #dfe0e3; color: var(--ink); }
 
 .brand {
   align-items: center;
@@ -130,6 +110,8 @@ button { cursor: pointer; }
   background: var(--panel);
   border-inline-end: 1px solid var(--line);
 }
+.beta-settings-panel[hidden] { display: none; }
+.beta-grid[data-beta-batch-settings="false"] .beta-workspace-panels { grid-template-columns: minmax(0, 1fr); }
 .beta-sample-panel { container: beta-samples / inline-size; }
 .beta-pane-heading {
   border-block-end: 1px solid var(--line);
@@ -256,76 +238,22 @@ button { cursor: pointer; }
   gap: var(--choice-control-gap);
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.model-option-toggle {
-  align-items: center;
-  background: var(--choice-control-bg);
-  border: 1px solid var(--choice-control-border);
-  border-radius: var(--choice-control-radius);
-  box-shadow: var(--choice-control-shadow);
-  display: flex;
-  font-size: 11px;
-  font-weight: 500;
-  gap: 6px;
-  justify-content: space-between;
-  min-height: var(--choice-control-height);
-  min-width: 0;
-  padding: 0 var(--choice-control-padding);
-  text-align: left;
-}
-.model-option-toggle span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.model-option-toggle i {
-  align-items: center;
-  background: #dedee2;
-  border-radius: 50%;
-  display: flex;
-  flex: 0 0 17px;
-  font-size: 10px;
-  font-style: normal;
-  height: 17px;
-  justify-content: center;
-}
-
 .field, .upload-field {
   display: grid;
   gap: 6px;
 }
-.field > span {
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 600;
-  margin-left: 2px;
-}
-.field > small {
-  color: var(--muted);
-  font-size: 10px;
-  line-height: 1.4;
-  margin-left: 2px;
-}
-.field input, .field select, .field textarea {
-  background: rgb(244 244 246 / 94%);
-  border: 1px solid var(--line);
-  border-radius: var(--canvas-toolbar-key-radius, 6px);
-  outline: 0;
-  width: 100%;
-}
-.field input, .field select { min-height: 38px; padding: 0 11px; }
-.field textarea { font-size: 13px; line-height: 1.65; min-height: 88px; padding: 10px 11px; resize: vertical; }
-.field :is(input, select, textarea):hover { border-color: var(--line-strong); }
-.field :is(input, select, textarea):focus-visible:not(:where(.canvas-toolbar *)) {
-  background: #fff;
-  border-color: #77777e;
-  box-shadow: 0 0 0 3px rgb(32 32 36 / 7%), var(--control-shadow);
+.beta-settings .field {
+  --form-textarea-height: 88px;
+  --form-textarea-padding: 10px 11px;
 }
 :is(.beta-config-scroll, .beta-sample-scroll) .field { min-inline-size: 0; }
-:is(.beta-config-scroll, .beta-sample-scroll) :is(.field > span, .upload-field-copy strong) {
+:is(.beta-config-scroll, .beta-sample-scroll) .upload-field-copy strong {
   color: var(--small-ink);
   font-size: 12px;
   margin-inline-start: 0;
 }
-:is(.beta-config-scroll, .beta-sample-scroll) .field > small { font-size: 11px; margin-inline-start: 0; }
-.field > small.error { color: var(--danger); }
-:is(.beta-config-scroll, .beta-sample-scroll) :is(.model-picker-trigger, .refined-lighting-picker-trigger, .field input:not([type="file"]), .field select),
-.house-plan-beta-dialog :is(.quiet-button, .model-picker-trigger, input:not([type="checkbox"])) {
+:is(.beta-config-scroll, .beta-sample-scroll) :is(.model-picker-trigger, .refined-lighting-picker-trigger),
+.house-plan-beta-dialog :is(.quiet-button, .model-picker-trigger) {
   font-size: var(--beta-control-font-size, 13px);
   min-block-size: var(--beta-control-height);
 }
@@ -339,48 +267,19 @@ button { cursor: pointer; }
 }
 .beta-angle-field { align-items: center; grid-template-columns: minmax(0, 1fr) auto; }
 .beta-angle-field output { color: var(--small-ink); font-size: 12px; font-variant-numeric: tabular-nums; }
-.beta-angle-field input[type="range"] {
-  accent-color: var(--ink);
-  background: transparent;
-  border: 0;
+.beta-angle-field > .form-range {
   grid-column: 1 / -1;
   padding: 0;
 }
 .beta-field-qualifier { color: var(--muted); font-size: 11px; font-weight: 400; margin-inline-start: 4px; }
-.beta-disclosure > summary {
-  align-items: center;
-  border-radius: 6px;
-  color: var(--small-ink);
-  cursor: pointer;
-  display: flex;
-  font-size: 12px;
-  gap: 8px;
-  min-block-size: var(--beta-control-height);
-  padding: 0 10px;
-}
-.beta-disclosure > summary::-webkit-details-marker { display: none; }
-.beta-disclosure > summary::before {
-  border: solid currentColor;
-  border-width: 0 1.5px 1.5px 0;
-  content: "";
-  height: 6px;
-  rotate: -45deg;
-  width: 6px;
-}
-.beta-disclosure[open] > summary::before { rotate: 45deg; }
-.beta-disclosure > summary:focus-visible { background: var(--surface-hover); }
-@media (hover: hover) {
-  .beta-disclosure > summary:hover { background: var(--surface-hover); }
-}
+.beta-disclosure { --form-disclosure-height: var(--beta-control-height); }
 .beta-disclosure > .field { margin-top: 8px; }
 .beta-disclosure-filled { color: var(--muted); display: none; font-size: 11px; }
 .beta-disclosure:has(textarea:not(:placeholder-shown)) .beta-disclosure-filled { display: inline; }
 .beta-prompt-label { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; }
 .beta-prompt-label .character-count { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; font-weight: 400; }
-.reference-drop-zone:focus-within { background: var(--surface-hover); outline: 2px solid var(--small-ink); outline-offset: 2px; }
 @media (pointer: coarse) {
-  :root { --beta-control-height: 44px; --beta-control-font-size: 16px; }
-  .beta-config-scroll textarea { font-size: var(--beta-control-font-size); }
+  :root { --beta-control-height: var(--ds-touch-target); --beta-control-font-size: var(--ds-touch-type-size); }
 }
 
 .sample-set-panel { display: grid; gap: var(--beta-field-gap); max-inline-size: 560px; }
@@ -422,35 +321,6 @@ button { cursor: pointer; }
 .upload-field { gap: 8px; }
 .upload-field-copy { display: grid; gap: 2px; }
 .upload-field-copy strong { font-size: 11px; font-weight: 600; }
-.reference-drop-zone {
-  align-items: center;
-  background: var(--panel-soft);
-  border: 1px dashed #c9c9ce;
-  border-radius: 6px;
-  color: var(--muted);
-  cursor: pointer;
-  display: grid;
-  gap: 2px 8px;
-  grid-template-columns: 24px 1fr;
-  min-height: 54px;
-  padding: 8px 11px;
-  position: relative;
-  transition: background-color 160ms ease, border-color 160ms ease;
-}
-.reference-input { cursor: pointer; height: 100%; inset: 0; opacity: 0; position: absolute; width: 100%; z-index: 1; }
-.reference-drop-zone.dragging { background: var(--surface-hover); border-color: var(--ink); }
-.reference-drop-zone svg {
-  fill: none;
-  grid-row: 1 / 3;
-  height: 19px;
-  stroke: var(--muted);
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.6;
-  width: 19px;
-}
-.reference-drop-zone span { color: var(--ink); font-size: 12px; font-weight: 500; }
-.reference-drop-zone small { color: var(--muted); font-size: 11px; line-height: 1.4; }
 .reference-list {
   display: grid;
   gap: 7px;
@@ -459,65 +329,14 @@ button { cursor: pointer; }
 .reference-list:empty { display: none; }
 .upload-reference-list { grid-template-columns: 1fr; }
 .reference-item {
-  align-items: center;
-  background: var(--panel-soft);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  display: grid;
-  gap: 8px;
-  grid-template-columns: 36px minmax(0, 1fr) var(--beta-control-height);
-  min-width: 0;
-  padding: 8px;
+  --media-meta-size: 12px;
 }
-.reference-item img { border: 1px solid rgb(25 26 28 / 9%); border-radius: 6px; height: 36px; object-fit: cover; width: 36px; }
-.reference-item div { min-width: 0; }
-.reference-item strong, .reference-item span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.reference-item strong { font-size: 12px; font-weight: 600; }
-.reference-item span { color: var(--small-ink); font-size: 12px; font-variant-numeric: tabular-nums; margin-top: 2px; }
-.reference-item .reference-replace-hint { color: var(--muted); }
-.reference-name {
-  background: transparent;
-  border: 0;
-  display: block;
-  font-size: 13px;
-  font-weight: 600;
-  inline-size: 100%;
-  line-height: 1.4;
-  overflow: hidden;
-  padding: 1px 0;
-  text-align: start;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.reference-name:enabled { cursor: pointer; }
-.reference-name:focus-visible { outline: 2px solid var(--small-ink); outline-offset: -2px; }
-.reference-name[aria-expanded="true"] { overflow-wrap: anywhere; white-space: normal; }
-@media (hover: hover) and (pointer: fine) {
-  .reference-name:enabled:hover { background: var(--surface-hover); }
-}
-@media (pointer: coarse) {
-  .reference-name:enabled { min-block-size: 44px; }
-}
+.reference-item img { border-color: rgb(25 26 28 / 9%); }
 .reference-list.replace-enabled { grid-template-columns: 1fr; }
-.reference-list.replace-enabled .reference-item { cursor: copy; }
-.reference-list.dragging .reference-item { background: var(--surface-hover); border-color: var(--ink); box-shadow: 0 0 0 3px rgb(25 26 28 / 6%); }
 .reference-remove {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  border-radius: 6px;
+  --media-remove-size: var(--beta-control-height);
   color: var(--quiet);
-  display: flex;
-  font-size: 17px;
-  height: var(--beta-control-height);
-  justify-content: center;
-  padding: 0;
-  width: var(--beta-control-height);
 }
-@media (hover: hover) {
-  .reference-remove:hover:enabled { background: var(--surface-hover); color: var(--ink); }
-}
-.reference-remove:focus-visible { outline: 2px solid var(--small-ink); outline-offset: -2px; }
 /* -------- 稳定卡片，逐图房型和标注操作占完整一行 -------- */
 #sampleList {
   align-items: start;
@@ -591,12 +410,14 @@ button { cursor: pointer; }
 .beta-connection-note.error { color: var(--danger); }
 .run-bar .generation-actions { position: relative; z-index: 1; }
 .run-bar .generation-actions .generate-button { min-height: 54px; width: 100%; }
+.run-bar .generation-actions .generate-button[data-recovery-action] .button-label { font: inherit; letter-spacing: 0; text-indent: 0; }
 
 @container beta-config (min-width: 560px) {
   .run-bar { align-items: center; column-gap: 20px; grid-template-columns: 176px minmax(0, 1fr); }
   .beta-connection-note { grid-column: 1 / -1; }
   .run-bar > .generation-actions { grid-column: 1; }
   .run-meta { grid-column: 2; order: 1; }
+  .run-bar:has(> .generation-actions[hidden]) .run-meta { grid-column: 1 / -1; }
 }
 
 /* -------- 桌面右侧进度栏，窄屏使用同一个进度面板 -------- */
@@ -635,7 +456,7 @@ button { cursor: pointer; }
   height: 5px;
   width: 5px;
 }
-.job-status:is([data-state="running"], [data-state="success"]) { color: var(--ink); }
+.job-status:is([data-state="running"], [data-state="partial"], [data-state="success"]) { color: var(--ink); }
 .job-status[data-state="error"] { color: var(--danger); }
 .job-progress { display: grid; font-size: 12px; gap: 14px; }
 .job-progress-row {
@@ -647,22 +468,10 @@ button { cursor: pointer; }
 .progress-label { color: var(--small-ink); }
 .progress-count { font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; }
 .progress-track {
-  background: var(--line);
-  border-radius: 999px;
+  --ds-progress-ink: var(--ink);
   grid-column: 1 / -1;
-  height: 4px;
-  overflow: hidden;
 }
-.progress-track span {
-  background: var(--ink);
-  display: block;
-  height: 100%;
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 240ms var(--ease-out);
-  width: 100%;
-}
-.sync-progress-track span { background: var(--muted); }
+.sync-progress-track { --ds-progress-ink: var(--muted); }
 .monitor-message {
   color: var(--small-ink);
   font-size: 13px;
@@ -705,6 +514,9 @@ body:has(.beta-grid[data-beta-progress-state="error"]) .beta-monitor-alert { col
     gap: 4px;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     padding: 4px var(--beta-section-inset);
+  }
+  .beta-grid[data-beta-batch-settings="false"] .beta-panel-switch {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .beta-panel-switch button {
     background: transparent;
@@ -753,7 +565,7 @@ body:has(.beta-grid[data-beta-progress-state="error"]) .beta-monitor-alert { col
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
-  .quiet-button, .progress-track span { transition: none; }
+  .quiet-button { transition: none; }
 }
 
 /* 样本房型跟随对应图片，窄屏保持完整行 */

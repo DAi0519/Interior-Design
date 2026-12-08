@@ -1,15 +1,17 @@
 /**
- * [INPUT]: 依赖工作台及嵌入页面的共享配置操作语义、icons/refresh.svg 符号与银灰主题令牌
- * [OUTPUT]: 提供标题与徽标居中对齐、独立于分区标题行高度的 40/44px 刷新命中区、操作行排列及交互反馈
+ * [INPUT]: 依赖可按压底座、共享配置操作语义和 design-system/icons.svg 符号
+ * [OUTPUT]: 提供标题与徽标居中对齐、40/44px 刷新命中区及交互反馈
  * [POS]: public 的共享参数标题和刷新样式，由主工作台、批量跑图和嵌入工具显式加载
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+@import url("./design-system/pressable.css");
+
 .section-heading:has(> :is(h2, h3) + :is(.optional, .required-badge):not([hidden])),
 :is(.section-heading :is(h2, h3), .field > span, .mask-fill-instruction > span):has(> :is(.optional, .required-badge, .beta-field-qualifier):not([hidden])),
 :is(.plan-camera-field > span:not(.plan-camera-count-label), .plan-camera-count-label > span):has(> small:not([hidden])) {
   align-items: center;
   display: flex;
-  gap: 8px;
+  gap: var(--ds-space-2);
   justify-content: flex-start;
 }
 
@@ -28,30 +30,22 @@
 }
 
 .config-refresh-button {
-  align-items: center;
+  --pressable-border-width: 0px;
+  --pressable-disabled-cursor: wait;
+  --pressable-height: 24px;
+  --pressable-padding: 0 var(--ds-radius-sm);
+  --pressable-radius: var(--ds-radius-xs);
   background: transparent;
-  border: 0;
-  border-radius: 4px;
   color: var(--quiet);
-  display: inline-flex;
-  font-size: 10px;
-  gap: 4px;
-  min-height: 24px;
-  padding: 0 6px;
-  transition:
-    background-color 140ms ease,
-    color 140ms ease,
-    transform 120ms var(--ease-out);
+  font-size: var(--ds-type-compact-size);
+  gap: var(--ds-space-1);
 }
 
 .config-refresh-button .refresh-icon {
   flex: none;
-  height: 14px;
-  width: 14px;
+  height: var(--ds-icon-sm);
+  width: var(--ds-icon-sm);
 }
-
-.config-refresh-button:active { transform: scale(0.97); }
-.config-refresh-button:disabled { cursor: wait; opacity: 0.45; }
 
 .config-heading-label {
   align-items: center;
@@ -61,34 +55,27 @@
 }
 
 .config-refresh-button--icon {
+  --config-refresh-target: var(--ds-control-parameter);
+  --pressable-height: var(--config-refresh-target);
+  --pressable-padding: 0;
   color: var(--muted);
   flex: none;
-  inline-size: var(--config-refresh-target, 40px);
-  block-size: var(--config-refresh-target, 40px);
-  justify-content: center;
-  padding: 0;
+  inline-size: var(--config-refresh-target);
+  block-size: var(--config-refresh-target);
 }
 
 .config-refresh-button--icon [data-refresh-label] { display: none; }
-.config-refresh-button--icon:focus-visible {
-  outline: 2px solid var(--small-ink);
-  outline-offset: 2px;
-}
-
 .section-heading .config-refresh-button--icon {
+  --pressable-focus-offset: calc(-1 * var(--ds-focus-offset));
   /* 保留完整命中区，标题行高度由文字决定。 */
   margin-block:
-    calc(var(--config-refresh-target, 40px) / -2 - 1px)
-    calc(var(--config-refresh-target, 40px) / -2 + 1px);
+    calc(var(--config-refresh-target) / -2 - 1px)
+    calc(var(--config-refresh-target) / -2 + 1px);
   padding-block-start: 2px;
 }
 
-.section-heading .config-refresh-button--icon:focus-visible {
-  outline-offset: -2px;
-}
-
 @media (pointer: coarse) {
-  .config-refresh-button--icon { --config-refresh-target: 44px; }
+  .config-refresh-button--icon { --config-refresh-target: var(--ds-touch-target); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -96,10 +83,6 @@
   @keyframes config-refresh-spin { to { transform: rotate(1turn); } }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .config-refresh-button--icon { transition: none; }
-}
-
 @media (hover: hover) and (pointer: fine) {
-  .config-refresh-button:hover:not(:disabled) { background: var(--panel-soft); color: var(--text); }
+  .config-refresh-button:hover:not(:disabled, [aria-disabled="true"]) { background: var(--panel-soft); color: var(--text); }
 }

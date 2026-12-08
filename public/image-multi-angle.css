@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖工作台银灰/选择控件令牌、共享摄影机球与底部工具栏、绘制位置与多角度对话画布面板
- * [OUTPUT]: 提供共享镜头参数与按名称宽度重排的等宽模型选项、多角度机位画布、随可用高度贴底的微调与重置、输出读数及已选项文字焦点
+ * [OUTPUT]: 提供镜头参数、多角度机位、贴底微调与重置、可用原图的尺寸读数及原位错误
  * [POS]: public 的银灰摄影机球样式，由 AI 编辑多角度使用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -84,9 +84,9 @@
 #imageMultiAngleWorkspace .cs-reference-label { font-size:11px; color:var(--camera-muted); }
 #imageMultiAngleWorkspace .cs-toolbar-dock { position:absolute; inset:auto 0 0; z-index:4; pointer-events:none; }
 #imageMultiAngleWorkspace .cs-toolbar-dock > .canvas-toolbar { pointer-events:auto; }
-#imageMultiAngleWorkspace .multi-angle-output { display:flex; max-width:100%; justify-content:center; align-items:center; gap:8px 12px; color:var(--camera-muted); font-size:11px; }
-#imageMultiAngleWorkspace .multi-angle-output > span:first-child { display:inline-flex; align-items:baseline; gap:8px; }
-#imageMultiAngleWorkspace .multi-angle-output output { font-size:12px; font-variant-numeric:tabular-nums; color:var(--text); }
+#imageMultiAngleWorkspace .multi-angle-output:not([hidden]) { display:flex; justify-content:center; align-items:baseline; gap:var(--ds-space-2); }
+#imageMultiAngleWorkspace .multi-angle-output output { color:var(--text); font-variant-numeric:tabular-nums; }
+#imageMultiAngleWorkspace .multi-angle-source-error { max-inline-size:min(100%, 48ch); text-align:center; }
 @media (hover: hover) and (pointer: fine) {
   #imageMultiAngleSection :is(.cs-presets,.cs-framing,.cs-models) button:not([aria-pressed="true"]):hover { background:#eceef1; border-color:#bfc2ca; }
   #imageMultiAngleWorkspace .cs-photo.has-image:hover { box-shadow:0 2px 4px rgb(30 35 45 / 12%),0 7px 14px rgb(30 35 45 / 12%); }

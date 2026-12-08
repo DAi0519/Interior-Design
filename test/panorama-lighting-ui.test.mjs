@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖全景光影控件、共享输入/逐模型适配/光影批次展开/尺寸规则与内存DOM/存储替身
- * [OUTPUT]: 验证原光影首卡默认/互斥/复位且不额外展开、稳定卡片与键盘焦点、刷新忙碌门禁、全景多选/取消/清空、版本漂移阻断、草稿隔离、用户词透传和模型/旧进程门禁
+ * [OUTPUT]: 验证光影卡片选择、版本漂移、草稿隔离、模型准入及批量出图和同步重试边界
  * [POS]: test 的全景光影浏览器交互与请求合同测试，不访问网络、飞书或GPU
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -11,7 +11,8 @@ import { bindPanoramaLightingControls, normalizePanoramaLighting, panoramaLighti
 import { buildGenerationInput } from "../public/generation-input.js";
 import { adaptGenerationInputForModel } from "../public/generation-batch.js";
 import { panoramaItemsForSelection } from "../public/generation-task-request.js";
-import { betaSizeOptions } from "../public/beta-model-rules.js";
+import { betaFeatureUnavailableReason, betaSizeOptions } from "../public/beta-model-rules.js";
+import { betaRecoveryActions } from "../public/beta-results.js";
 import { generationFeatureUnavailableReason, sizeControlState, sizeSummary } from "../public/model-capabilities.js";
 
 const SHA = "a".repeat(64);
@@ -65,7 +66,7 @@ test("原光影首卡默认勾选且不增加请求，模板/自定义互斥并�
   assert.equal(originalCard.attributes.get("aria-pressed"), "false");
   assert.equal(ui.at("grid").hidden, false);
   assert.equal(firstCard.ownerDocument.activeElement, firstCard);
-  assert.equal(ui.at("name").textContent, "斜阳长影");
+  assert.equal(ui.at("selected-name").textContent, "斜阳长影");
   firstCard.fire("click");
   assert.equal(originalCard.attributes.get("aria-pressed"), "true", "取消最后模板自动恢复原光影");
   firstCard.fire("click");
@@ -74,14 +75,14 @@ test("原光影首卡默认勾选且不增加请求，模板/自定义互斥并�
   ui.at("clear").fire("click");
   assert.equal(ui.controller.requestFields().panoramaLighting, null);
   assert.equal(ui.controller.requiresOriginalPrompt(), false);
-  assert.equal(ui.at("name").textContent, "自定义光影");
+  assert.equal(ui.at("selected-name").textContent, "自定义光影");
   assert.equal(ui.controller.requestFields().prompt, "改成暖灯夜景");
   assert.equal(originalCard.attributes.get("aria-pressed"), "false");
   firstCard.fire("click"); originalCard.fire("click");
   assert.deepEqual(ui.controller.getSelections(), []);
   assert.deepEqual(ui.controller.requestFields(), { panoramaLighting: null, prompt: "" });
   assert.deepEqual(JSON.parse(ui.storage.get("main")), { selections: [], prompt: "" });
-  assert.equal(ui.at("name").textContent, "保留原光影");
+  assert.equal(ui.at("selected-name").textContent, "保留原光影");
   assert.equal(ui.controller.requiresOriginalPrompt(), true);
   assert.equal(originalCard.attributes.get("aria-pressed"), "true");
   assert.equal(panoramaItemsForSelection([flux, oneapi], 1, ui.controller.getSelections()).length, 2);
@@ -96,7 +97,7 @@ test("全景连续多选/重复取消、全部清空与独立要求保留，刷�
   firstCard.fire("click");
   ui.at("grid").children[2].fire("click");
   assert.equal(ui.controller.getSelections().length, 2);
-  assert.equal(ui.at("name").textContent, "2 种光影");
+  assert.equal(ui.at("selected-name").textContent, "2 种光影");
   assert.deepEqual(ui.at("grid").children.map(card => card.children[2].hidden), [true, false, false]);
   assert.deepEqual(ui.at("grid").children.map(card => card.children[1].textContent), ["保留原光影", preset.name, secondPreset.name]);
   assert.equal(panoramaItemsForSelection([flux, oneapi], 1, ui.controller.getSelections()).length, 4, "不多展开默认原光影");
@@ -134,7 +135,7 @@ test("全景同ID模板漂移不误勾原光影，保留失效草稿并可用原
   assert.equal(ui.at("grid").children[1].children[2].hidden, true);
   assert.match(ui.controller.validation(), /更新或下架/);
   assert.deepEqual(ui.controller.requestFields().panoramaLighting, selection);
-  assert.equal(ui.at("name").textContent, "重新选择光影模板");
+  assert.equal(ui.at("selected-name").textContent, "重新选择光影模板");
   assert.equal(ui.at("clear").hidden, false);
   ui.at("grid").children[0].fire("click");
   assert.equal(ui.controller.validation(), null);
@@ -248,7 +249,7 @@ test("Main在START和重试前复核所选模型，Beta批次准入和按钮均�
   const [main, beta] = await Promise.all([readFile(new URL("../public/app.js", import.meta.url), "utf8"),
     readFile(new URL("../public/beta-app.js", import.meta.url), "utf8")]);
   assert.match(main, /generationFeatureUnavailableReason\(state\.featureMode, state\.generationFeatureModes, selectedModels\(\)\)/);
-  assert.match(main, /getUnavailableReason: generationUnavailableReason/);
+  assert.match(main, /getUnavailableReason: \(\) => [^\n]*generationUnavailableReason\(\)/);
   assert.match(main, /async function generate\([^]*?const unavailableReason = generationUnavailableReason\(\);\s*if \(unavailableReason\) \{ showToast\(unavailableReason\); return; \}/);
   const admission = beta.match(/function assertFeatureConfig\(\) \{([^]*?)\n\}/)?.[1];
   assert.ok(admission);
@@ -258,18 +259,28 @@ test("Main在START和重试前复核所选模型，Beta批次准入和按钮均�
 });
 
 
-test("Beta失败重试按原任务功能与完整服务目录准入，不受当前界面改选影响", async () => {
+test("Beta补出图按原任务复核全景目录，仅同步复用原图并绕过出图门禁", async () => {
   const source = await readFile(new URL("../public/beta-app.js", import.meta.url), "utf8");
-  const beforePost = source.match(/if \(previousJob\?\.status === "failed" && previousJob\.jobId\) \{([^]*?)const \{ job \} = await api/)?.[1];
-  assert.ok(beforePost, "失败重试必须在POST之前准入");
-  assert.match(beforePost, /generationFeatureUnavailableReason\(previousJob\.featureMode, state\.catalog\.generationFeatureModes, state\.catalog\.models\)/);
-  assert.doesNotMatch(beforePost, /selectedModels\(\)|state\.featureMode/);
-  const admit = new Function("previousJob", "state", "generationFeatureUnavailableReason", beforePost);
-  const previousJob = { featureMode: "panoramaEnhancement" };
-  const state = { featureMode: "free", selectedModelKeys: [oneapi.key], catalog: { models: [oneapi, { ...flux, panoramaWorkflow: undefined }] } };
-  assert.throws(() => admit(previousJob, state, generationFeatureUnavailableReason), /尚未加载R5_4全景链路/);
+  const start = source.match(/async function startBatch\([^]*?\n\}/)?.[0];
+  assert.ok(start);
+  const requests = [];
+  const monitor = { submit: payload => requests.push(payload) };
+  const state = { featureMode: "free", selectedModelKeys: [oneapi.key],
+    catalog: { models: [oneapi, { ...flux, panoramaWorkflow: undefined }] }, betaConfig: { retryScopes: ["generation", "sync"] } };
+  const startBatch = new Function("state", "betaRecoveryActions", "betaFeatureUnavailableReason",
+    "generationFeatureUnavailableReason", "jobMonitor", `return (${start})`)(
+    state, betaRecoveryActions, betaFeatureUnavailableReason, generationFeatureUnavailableReason, monitor,
+  );
+  const previousJob = { jobId: "beta-panorama-original", status: "failed", featureMode: "panoramaEnhancement",
+    result: { retryWork: { generate: 1, sync: 1 } } };
+  await assert.rejects(startBatch(previousJob, "generation"), /尚未加载R5_4全景链路/);
   state.catalog.generationFeatureModes = ["panoramaEnhancement"];
-  assert.throws(() => admit(previousJob, state, generationFeatureUnavailableReason), /尚未加载R5_4全景链路/);
+  await assert.rejects(startBatch(previousJob, "generation"), /尚未加载R5_4全景链路/);
+  assert.equal(requests.length, 0);
+  await startBatch(previousJob, "sync");
   state.catalog.models = [oneapi, flux];
-  assert.doesNotThrow(() => admit(previousJob, state, generationFeatureUnavailableReason));
+  await startBatch(previousJob, "generation");
+  assert.deepEqual(requests.map(({ retryOfJobId, retryScope }) => [retryOfJobId, retryScope]), [
+    [previousJob.jobId, "sync"], [previousJob.jobId, "generation"],
+  ]);
 });

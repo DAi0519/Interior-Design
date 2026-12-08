@@ -24,6 +24,7 @@ generated/
 *.jpg
 *.jpeg
 *.webp
+!public/design-system/review/workspace-evidence/*.webp
 *.gif
 *.tif
 *.tiff

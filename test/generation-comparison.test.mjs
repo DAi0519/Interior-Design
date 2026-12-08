@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖成片卡片、任务控制器、工作台草稿、二次编辑请求与首页对话
- * [OUTPUT]: 验证成片对比、全景按已加载图片标注实际像素、历史恢复与标注消息的编号引用
+ * [OUTPUT]: 验证成片对比、像素与参数回执、历史恢复及归档重试与状态核查
  * [POS]: test 的生成结果对比专项测试，不提交真实生图任务或持久化图片数据
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -69,7 +69,7 @@ test("首页嵌入的结果区只隔离宽度，让卡片决定对话滚动高�
     read("../public/home-image-chat.css"), read("../public/index.html"),
   ]);
   assert.match(chat, /^#homeImageChat #resultStage\s*\{[^}]*container-type:\s*inline-size;/m);
-  assert.match(html, /home-image-chat\.css\?v=52/);
+  assert.match(html, /home-image-chat\.css\?v=53/);
 });
 
 test("首页人宠对话以等待区和画廊的内容决定结果高度", async () => {
@@ -90,7 +90,7 @@ test("对比原图按任务绑定，普通任务引用与原图缓存分开", as
   assert.match(controller, /comparisonImages\.set\(currentTask\.jobId, comparisonImage\)/);
   assert.match(controller, /saveGenerationTask\(storage, currentTask\)/);
   assert.doesNotMatch(controller, /saveGenerationTask\(storage, currentTask, comparisonImage\)/);
-  assert.match(html, /result\.css\?v=27/);
+  assert.match(html, /result\.css\?v=\d+/);
   assert.match(html, /app\.js\?v=\d+/);
 });
 
@@ -202,11 +202,18 @@ test("精模历史恢复按同步 ID 绑定原图、用户输入和实际送模�
   assert.equal(saved.refinedLighting, refinedLighting);
 });
 
-test("新任务切出后保留首次可见的揭示，历史回执与重复渲染直接显示", () => {
+test("新任务切出后保留首次可见的揭示，历史回执与重复渲染直接显示", async () => {
   const store = new Map();
   const calls = [];
+  const nextPoll = Promise.withResolvers();
   let visible = true;
+  const task = createGenerationTask({ featureMode: "free", loadingLabel: "正在生成图片",
+    models: [{ key: "example", label: "模型" }], createId: () => "feedback" });
+  const outcomes = [{ status: "fulfilled" }, { status: "rejected" }];
+  const job = { jobId: task.jobId, status: "success", result: { outcomes } };
   const options = {
+    api: async (_path, request) => ({ job: request?.method === "POST" ? { jobId: task.jobId, status: "running", completed: 1, total: 2 } : job }),
+    wait: () => nextPoll.promise,
     generationResults: {
       showLoading: (message) => calls.push(message),
       showResults: (outcomes, { jobId, reveal }) => calls.push([outcomes, jobId, reveal]),
@@ -217,39 +224,39 @@ test("新任务切出后保留首次可见的揭示，历史回执与重复渲�
     storage: { getItem: (key) => store.get(key), setItem: (key, value) => store.set(key, value) },
   };
   const controller = bindGenerationTaskController(options);
-  const task = createGenerationTask({
-    featureMode: "free", loadingLabel: "正在提交…",
-    models: [{ key: "example", label: "模型" }], createId: () => "feedback",
-  });
-  const outcomes = [{ status: "fulfilled" }, { status: "rejected" }];
   controller.start(task);
-  controller.setJob(task.jobId, { status: "running", completed: 1, total: 2 });
-  controller.render();
-  const job = { status: "success", result: { outcomes } };
+  const submitted = controller.submit(task, { jobId: task.jobId });
+  await new Promise(setImmediate);
   visible = false;
-  controller.setJob(task.jobId, job);
-  controller.render();
-  assert.deepEqual(calls, ["正在提交…", "已完成 1 / 2 张图…"]);
+  nextPoll.resolve();
+  await submitted;
+  assert.deepEqual(calls, ["正在提交任务", "已处理 1 / 2 张"]);
   visible = true;
   controller.render();
   controller.render();
   const restored = bindGenerationTaskController(options);
-  restored.setJob(task.jobId, job);
-  restored.render();
+  restored.resume();
+  await new Promise(setImmediate);
   assert.deepEqual(calls, [
-    "正在提交…", "已完成 1 / 2 张图…",
+    "正在提交任务", "已处理 1 / 2 张",
     [outcomes, task.jobId, true],
     [outcomes, task.jobId, false],
     [outcomes, task.jobId, false],
   ]);
 });
 
-test("首页隐藏背景自由生图任务时继续同步忙碌状态和保留首次揭示", () => {
+test("首页隐藏背景自由生图任务时继续同步忙碌状态和保留首次揭示", async () => {
   const store = new Map();
   const states = [];
   const reveals = [];
+  const task = createGenerationTask({ featureMode: "free", loadingLabel: "生成中",
+    models: [{ key: "example", label: "模型" }], createId: () => "background" });
+  const outcomes = [{ status: "fulfilled" }];
   let ownsTask = false;
   const controller = bindGenerationTaskController({
+    api: async (_path, request) => ({ job: request?.method === "POST" ? { jobId: task.jobId, status: "running" }
+      : { jobId: task.jobId, status: "success", result: { outcomes } } }),
+    wait: async () => {},
     getFeatureMode: () => "free",
     canShowTask: () => ownsTask,
     onBusy: (busy, { running }) => states.push([busy, running]),
@@ -259,14 +266,8 @@ test("首页隐藏背景自由生图任务时继续同步忙碌状态和保留�
     },
     storage: { getItem: key => store.get(key), setItem: (key, value) => store.set(key, value) },
   });
-  const task = createGenerationTask({ featureMode: "free", loadingLabel: "生成中",
-    models: [{ key: "example", label: "模型" }], createId: () => "background" });
   controller.start(task);
-  controller.setJob(task.jobId, { status: "running" });
-  controller.render();
-  const outcomes = [{ status: "fulfilled" }];
-  controller.setJob(task.jobId, { status: "success", result: { outcomes } });
-  controller.render();
+  await controller.submit(task, { jobId: task.jobId });
   assert.deepEqual(states, [[true, false], [true, true], [false, false]]);
   assert.deepEqual(reveals, []);
   ownsTask = true;
@@ -340,6 +341,7 @@ function galleryFixture() {
       },
     };
     setAttribute(name, value) { this.attributes.set(name, value); }
+    hasAttribute(name) { return this.attributes.has(name); }
     removeAttribute(name) { this.attributes.delete(name); }
     addEventListener(name, callback) { this.listeners.set(name, callback); }
     append(...nodes) {
@@ -542,13 +544,14 @@ test("有对应快照的成功图可逐张复用，移入首页历史时保留�
   assert.equal(elements.gallery.querySelector(".result-batch-meta"), undefined);
   assert.ok(elements.gallery.querySelectorAll(".result-receipt-specs").every(meta => meta.hidden));
   assert.equal(elements.gallery.querySelectorAll(".result-card-title").length, 2);
+  assert.equal(elements.gallery.querySelector(".workspace-inline-error").textContent, "未生成");
   assert.equal(elements.gallery.querySelectorAll(".result-reuse-button").length, 1);
   assert.equal(elements.gallery.querySelectorAll(".result-image-download").length, 2);
   const downloads = elements.gallery.querySelectorAll(".result-image-download");
   assert.deepEqual(downloads.map(download => download.attributes.get("aria-label")), ["下载 模型 A 生成结果", "下载 模型 B 生成结果"]);
   for (const download of downloads) {
     assert.ok(download.parent.classList.contains("result-image-download-surface"));
-    assert.equal(download.children[0].children[0].attributes.get("href"), "/icons/workbench.svg?v=2#download");
+    assert.equal(download.children[0].children[0].attributes.get("href"), new URL("../public/design-system/icons.svg#download", import.meta.url).href);
   }
   const button = elements.gallery.querySelector(".result-reuse-button");
   assert.equal(button.attributes.get("aria-label"), "复用参数");
@@ -559,8 +562,8 @@ test("有对应快照的成功图可逐张复用，移入首页历史时保留�
   ]);
   const compare = button.parent.querySelector(".result-compare-button");
   assert.equal(compare.attributes.get("aria-label"), "滑动对比");
-  assert.equal(compare.children[0].children[0].attributes.get("href"), "/icons/workbench.svg?v=3#compare");
-  assert.equal(button.children[0].children[0].attributes.get("href"), "/icons/workbench.svg#reuse");
+  assert.equal(compare.children[0].children[0].attributes.get("href"), new URL("../public/design-system/icons.svg#compare", import.meta.url).href);
+  assert.equal(button.children[0].children[0].attributes.get("href"), new URL("../public/design-system/icons.svg#reuse", import.meta.url).href);
   await button.listeners.get("click")();
   const expected = { outcome: first, featureMode: "free", jobId: "current" };
   assert.deepEqual(reused, [expected]);
@@ -754,10 +757,36 @@ test("旧失败结果重试请求不明时只读取原同步状态", async conte
   timers.shift()();
   await new Promise(setImmediate);
   assert.equal(button.classList.contains("hidden"), false);
+  const status = elements.gallery.querySelector("[data-result-sync-status]");
+  assert.equal(status.textContent, "飞书同步失败：同步调用失败");
+  assert.equal(status.classList.contains("workspace-inline-error"), true);
+  assert.equal(status.attributes.has("title"), false);
   await button.listeners.get("click")();
   assert.deepEqual(calls, ["GET", "POST", "GET"]);
-  assert.deepEqual(toasts, ["飞书同步失败：同步调用失败"]);
+  assert.deepEqual(toasts, []);
   assert.equal(button.classList.contains("hidden"), true);
-  assert.match(elements.gallery.querySelector("[data-result-sync-status]").textContent, /已同步飞书/);
+  assert.equal(status.textContent, "已同步飞书");
+  assert.equal(status.classList.contains("workspace-inline-error"), false);
   assert.equal(timers.length, 0);
+});
+
+test("同步重试的回执与查询均不明时，卡片保留且核查只发同一同步 GET", async () => {
+  const { elements, fulfilled } = galleryFixture();
+  const generationId = "原归档任务";
+  const calls = [];
+  const gallery = bindGenerationResults({ elements, showToast: assert.fail, api: async (path, options = {}) => {
+    calls.push([options.method || "GET", path]);
+    if (calls.length < 3) throw new Error("连接中断");
+    return { sync: { status: "success", generationId } };
+  } });
+  const outcomes = [fulfilled("模型 A", { generationId, status: "failed", retryable: true })];
+  gallery.showResults(outcomes, { jobId: "archive-check" });
+  const button = elements.gallery.querySelector("[data-sync-retry]");
+  await button.listeners.get("click")();
+  assert.equal(button.textContent, "检查同步状态");
+  assert.equal(elements.gallery.querySelectorAll(".result-card:not(.failed)").length, 1);
+  await button.listeners.get("click")();
+  const route = `/api/sync-jobs/${encodeURIComponent(generationId)}`;
+  assert.deepEqual(calls, [["POST", `${route}/retry`], ["GET", route], ["GET", route]]);
+  assert.match(elements.gallery.querySelector("[data-result-sync-status]").textContent, /已同步飞书/);
 });

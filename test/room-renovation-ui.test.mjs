@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖旧房独立设计配置、共享生成输入/任务、配置刷新、按scope记忆的版本选择器及内存DOM/sessionStorage
- * [OUTPUT]: 对外提供旧房独立配置/版本隔离、刷新分派与真实错误显隐恢复、单份图片请求/Prompt复用和任务恢复合同测试
+ * [OUTPUT]: 校验旧房独立配置、空房参考图 Agent 名称与版本的刷新反馈、真实错误恢复、单份图片请求和任务恢复
  * [POS]: test 的旧房改造前端合同测试，不调用模型、GPU 或真实飞书
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -98,7 +98,7 @@ test("旧房Agent标题与说明独立，切回空房保持空房语义", () => 
   renderPromptAgentContext(elements, state, "style-dna");
   assert.equal(elements.promptAgentTitle.textContent, "旧房风格融合 Agent");
   renderPromptAgentContext(elements, { ...state, featureMode: "emptyRoom" }, "smart-default");
-  assert.equal(elements.promptAgentTitle.textContent, "空房智能默认 Agent");
+  assert.equal(elements.promptAgentTitle.textContent, "空房参考图 Agent");
   assert.doesNotMatch(elements.promptAgentNote.textContent, /旧房/);
 });
 
@@ -120,23 +120,27 @@ function configRefreshFixture(t) {
   } };
   t.after(() => { globalThis.document = previous; });
   const seen = {}, calls = [], toasts = [];
-  let body = { emptyRoom: { promptAgent: { defaultVersion: 34, versions: [{ version: 34 }] }, smartDefault: { available: true, version: 34 } },
+  let body = { emptyRoom: { promptAgent: { defaultVersion: 34, versions: [{ version: 34 }] },
+    smartDefault: { available: true, version: 35, name: "风格参考" } },
     roomRenovation: { promptAgent: { defaultVersion: 1, versions: [{ version: 1 }] }, smartDefault: { available: true, version: 1 } },
     smartDefault: { available: true, version: 6 }, promptAgent: { versions: [] }, refinedPrompt: { versions: [] }, styles: [] };
   let failure = null;
+  const environmentEffect = { refresh: button, setPromptStatus(status) { seen.environment = status; },
+    setRefreshing(value) { button.disabled = value; } };
   const load = bindConfigRefresh({ api: async (path) => { calls.push(path); if (failure) throw failure; return body; },
+    environmentEffect,
     onEmptyRoom(config) { seen.emptyRoom = config; }, onRoomRenovation(config) { seen.roomRenovation = config; },
     onPromptAgentVersions() {}, onRefinedPromptVersions() {}, onSmartDefault() {}, onStyles() {},
     showToast(message) { toasts.push(message); } });
   return { load, seen, calls, toasts, get body() { return body; }, setBody(value) { body = value; },
-    node: selector => nodes.get(selector), fail(error) { failure = error; }, refresh: () => listeners.get("click")() };
+    node: selector => nodes.get(selector), fail(error) { failure = error; }, refresh: () => listeners.get("click")({ currentTarget: button }) };
 }
 
 test("初始化和刷新分别分派旧房/空房配置，旧房未配置或读取失败不借用空房", async (t) => {
   const fixture = configRefreshFixture(t);
   const emptyRoom = structuredClone(fixture.body.emptyRoom);
   await fixture.load();
-  assert.equal(fixture.seen.emptyRoom.smartDefault.version, 34);
+  assert.equal(fixture.seen.emptyRoom.smartDefault.version, 35);
   assert.equal(fixture.seen.roomRenovation.smartDefault.version, 1);
   const next = { promptAgent: { defaultVersion: 2, versions: [{ version: 2 }] }, smartDefault: { available: true, version: 2 } };
   fixture.setBody({ ...fixture.body, roomRenovation: next });
@@ -144,6 +148,8 @@ test("初始化和刷新分别分派旧房/空房配置，旧房未配置或读�
   assert.equal(fixture.seen.roomRenovation, next);
   assert.deepEqual(fixture.seen.emptyRoom, emptyRoom);
   assert.deepEqual(fixture.calls, ["/api/styles", "/api/config/refresh"]);
+  assert.match(fixture.toasts.at(-1), /风格参考 v35/);
+  assert.doesNotMatch(fixture.toasts.at(-1), /空房智能默认/);
   assert.match(fixture.toasts.at(-1), /旧房智能默认 v2/);
   const { roomRenovation: _removed, ...oldServiceBody } = fixture.body;
   fixture.setBody(oldServiceBody);
@@ -162,19 +168,24 @@ test("统一移除普通说明后，Prompt与配置读取错误仍可见且恢�
   const ready = { available: true, version: 2, name: "正式Prompt" };
   f.setBody({ ...f.body, effectEnhancementPrompt: ready, effectBeautificationPrompt: ready });
   await f.load();
-  for (const selector of ["#effectPromptNote", "#effectBeautificationPromptNote"]) {
-    assert.equal(f.node(selector).textContent, "");
-    assert.equal(f.node(selector).hidden, true);
-    assert.equal(f.node(selector).classes.has("error"), false);
-  }
+  assert.equal(f.seen.environment.note, "");
+  assert.equal(f.seen.environment.ready, true);
+  const beautification = f.node("#effectBeautificationPromptNote");
+  assert.equal(beautification.textContent, "");
+  assert.equal(beautification.hidden, true);
+  assert.equal(beautification.classes.has("error"), false);
+  f.fail(new Error("刷新网络失败")); await f.refresh();
+  assert.match(f.seen.environment.note, /刷新网络失败/);
+  assert.match(f.seen.environment.availability, /v2/);
+  f.fail(null);
   f.setBody({ ...f.body, effectEnhancementPrompt: { available: false, reason: "氛围Prompt未上架" },
     effectBeautificationPrompt: { available: false, reason: "美化Prompt读取失败" } });
   await f.load();
-  for (const selector of ["#effectPromptNote", "#effectBeautificationPromptNote"]) {
-    assert.equal(f.node(selector).hidden, false);
-    assert.equal(f.node(selector).classes.has("error"), true);
-    assert.match(f.node(selector).textContent, /未上架|读取失败/);
-  }
+  assert.equal(f.seen.environment.ready, false);
+  assert.match(f.seen.environment.note, /未上架/);
+  assert.equal(beautification.hidden, false);
+  assert.equal(beautification.classes.has("error"), true);
+  assert.match(beautification.textContent, /读取失败/);
   f.fail(new Error("连接失败")); await f.load();
   assert.equal(f.node("#styleNote").hidden, false);
   assert.equal(f.node("#styleNote").classes.has("error"), true);
@@ -183,7 +194,7 @@ test("统一移除普通说明后，Prompt与配置读取错误仍可见且恢�
   await f.load();
   assert.equal(f.node("#styleNote").hidden, true);
   assert.equal(f.node("#styleNote").classes.has("error"), false);
-  assert.equal(f.node("#effectPromptNote").hidden, true);
+  assert.equal(f.seen.environment.note, "");
 });
 
 test("旧房版本记忆独立于原全局版本，切换及下架回退只影响各自目录", (t) => {
@@ -295,7 +306,7 @@ test("旧房沿用空房提示词复用动作与加载状态", () => {
   }
 });
 
-test("旧房和空房独立恢复任务，进度统一按实际出图张数展示", () => {
+test("旧房和空房独立恢复任务，进行中按处理张数、结果按实际成片张数展示", () => {
   const memory = storage();
   const models = publicModelCatalog().slice(0, 2);
   for (const featureMode of ["emptyRoom", "roomRenovation"]) {
@@ -306,11 +317,14 @@ test("旧房和空房独立恢复任务，进度统一按实际出图张数展�
   assert.deepEqual(Object.keys(tasks).sort(), ["emptyRoom", "roomRenovation"]);
   assert.notEqual(tasks.emptyRoom.jobId, tasks.roomRenovation.jobId);
   for (const task of Object.values(tasks)) {
-    assert.deepEqual(generationTaskView(task, { status: "running", completed: 0, total: 2 }),
-      { stage: "loading", message: task.loadingLabel });
-    assert.deepEqual(generationTaskView(task, { status: "running", completed: 1, total: 2 }),
-      { stage: "loading", message: "已完成 1 / 2 张图…" });
+    const running = generationTaskView(task, { status: "running", completed: 0, total: 2 });
+    assert.equal(running.stage, "loading");
+    assert.equal(running.message, task.loadingLabel);
+    assert.equal(generationTaskView(task, { status: "running", completed: 1, total: 2 }).message, "已处理 1 / 2 张");
     const outcomes = [{ status: "fulfilled", value: { images: [{ url: "data:image/png;base64,Ag==" }] } }];
-    assert.deepEqual(generationTaskView(task, { status: "success", result: { outcomes } }), { stage: "results", outcomes });
+    const partial = generationTaskView(task, { status: "success", result: { outcomes } });
+    assert.equal(partial.stage, "results");
+    assert.equal(partial.feedback.generationLabel, "已出图 1 / 2 张");
+    assert.equal(partial.outcomes, outcomes);
   }
 });

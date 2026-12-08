@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、app-update.js 的视图/链接/检查与安装控制器、正式发布说明模板，以及 DOM/JSON/进度流请求替身
- * [OUTPUT]: 验证侧栏常驻版号与来源、更新服务离线时的来源、v1.0.00 展示与规范下载版本、新版圆点与无障碍更新提示、焦点恢复、版本亮点、检查去重、安装与失败恢复
+ * [OUTPUT]: 验证侧栏与弹层的版号和离线回退、v1.0.00 展示与规范下载版本、新版圆点与无障碍更新提示、焦点恢复、版本亮点、检查去重、安装与失败恢复
  * [POS]: test 的共享版本更新交互测试，仅在内存消费安装进度，不访问 GitHub、下载或安装文件
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -39,17 +39,18 @@ test("新版映射保留当前版本、提示和标准运行包下载", () => {
   assert.equal(getAppUpdateView(available, { isChecking: true }).statusLabel, "正在检查更新…");
 });
 
-test("相同版本号按实际来源展示，发行包显示构建提交", () => {
-  const state = { ...available, status: "current", latestVersion: available.currentVersion };
-  const build = { version: available.currentVersion };
-  const development = getAppUpdateView(state, { build: { ...build, channel: "development" } });
-  assert.equal(development.versionLine, "v0.1.10 · 研发版");
-  assert.equal(development.statusLabel, "暂无更新的发行包");
-  const release = getAppUpdateView(state, { build: { ...build, channel: "release", commit: "a".repeat(40) } });
-  assert.equal(release.versionLine, "v0.1.10 · 发行包 (aaaaaaa)");
-  assert.equal(release.statusLabel, "已是最新版本");
-  assert.equal(getAppUpdateView(state, { build: { ...build, channel: "unverified" } }).channelLabel, "待核验");
-  assert.equal(getAppUpdateView({ ...state, installMode: "new-directory" }).channelLabel, "研发版");
+test("侧栏与弹层优先显示本机版号，安装方式独立于版本显示", () => {
+  const state = { ...available, status: "current", latestVersion: "0.1.11", installMode: "new-directory" };
+  const view = getAppUpdateView(state, { localVersion: "0.1.11" });
+  assert.equal(view.versionLine, "v0.1.11");
+  assert.equal(view.statusLabel, "已是最新版本");
+  assert.equal(view.installMode, "new-directory");
+  assert.equal(view.buttonLabel, "v0.1.11");
+  assert.equal(view.buttonTitle, "v0.1.11，检查 Canvas Lab 更新");
+  assert.equal("channelLabel" in view, false);
+
+  const update = getAppUpdateView({ ...available, currentVersion: "0.1.9" }, { localVersion: "0.1.10" });
+  assert.equal(update.versionLine, "v0.1.10 → v0.1.11");
 });
 
 test("v1.0.00 只用于显示，安装保留规范 SemVer 和正式下载地址", () => {
@@ -230,9 +231,9 @@ test("三个工作台接入同一更新模块，运行包包含其全部运行�
   for (const page of ["index", "beta", "benchmark"]) {
     const html = await readFile(new URL(`../public/${page}.html`, import.meta.url), "utf8");
     assert.match(html, /data-app-update/);
-    assert.match(html, /data-app-build-channel/);
-    assert.match(html, /app-update\.js\?v=6/);
-    assert.match(html, /app-update\.css\?v=5/);
+    assert.doesNotMatch(html, /data-app-build-channel/);
+    assert.match(html, /app-update\.js\?v=7/);
+    assert.match(html, /app-update\.css\?v=6/);
   }
   for (const file of ["src/app-build.mjs", "src/app-update.mjs", "public/app-update.js", "public/app-update.css"]) {
     assert.equal(isReleaseFile(file), true);
@@ -328,27 +329,22 @@ test("侧栏版号更新保留图标，弹层关闭后聚焦可见的侧栏入�
 function sidebarVersionFixture() {
   const trigger = new Element();
   const label = new Element();
-  const channel = new Element();
-  trigger.append(label, channel);
-  trigger.querySelector = (selector) => {
-    if (selector === "[data-app-update-label]") return label;
-    return selector === "[data-app-build-channel]" ? channel : null;
-  };
-  return { trigger, label, channel };
+  trigger.append(label);
+  trigger.querySelector = (selector) => selector === "[data-app-update-label]" ? label : null;
+  return { trigger, label };
 }
 
-test("远端更新查询失败时，侧栏与弹层仍显示本机读取的版本与来源", async () => {
-  const { trigger, label, channel } = sidebarVersionFixture();
+test("远端更新查询失败时，侧栏与弹层仍显示本机版号", async () => {
+  const { trigger, label } = sidebarVersionFixture();
   const ui = await updateHarness({
     trigger,
     build: { version: "1.0.8", channel: "development", commit: null },
     request: async () => { throw new Error("offline"); },
   });
   assert.equal(label.textContent, "v1.0.8");
-  assert.equal(channel.textContent, "研发版");
-  assert.equal(channel.hidden, false);
-  assert.match(trigger.attributes.get("aria-label"), /v1\.0\.8 · 研发版/);
-  assert.equal(ui.find("app-update-version-line").textContent, "v1.0.8 · 研发版");
+  assert.equal(trigger.title, "v1.0.8，检查 Canvas Lab 更新");
+  assert.equal(trigger.attributes.get("aria-label"), trigger.title);
+  assert.equal(ui.find("app-update-version-line").textContent, "v1.0.8");
   assert.equal(ui.find("app-update-status").textContent, "暂时无法检查");
   ui.controller.destroy();
 });

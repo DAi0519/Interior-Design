@@ -1,12 +1,12 @@
 /**
- * [INPUT]: 依赖机位/多角度/户型布局/人物宠物/家具宣传图归档合同、Beta 附件操作、结果图片头和三表 Schema
- * [OUTPUT]: 提供独立功能的冻结配置、实际指令/生成参数和附件回读，按结果字节记录文件格式和尺寸，支持样本原图及已有成品恢复校验
+ * [INPUT]: 依赖 Beta 专用归档合同（含二次编辑）、附件操作、结果图片头和三表 Schema
+ * [OUTPUT]: 提供冻结配置、实际指令、产物回读及样本原图；二次编辑保留每条任务的模式与原件，恢复使用当前附件核对成片
  * [POS]: src 的 批量跑图独立持久化边界，以样本集→样本→跑图明细组织资产，以测试时间分组隔离各批结果，并以飞书成功状态和结果附件回读共同裁决完成态
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { createHash } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { join } from "node:path";
@@ -21,6 +21,8 @@ import { assertAttachmentReadback, downloadBetaAttachment, materializeImages, up
 import { assertFloorPlanCameraArchiveInput, BETA_FLOOR_PLAN_CAMERA_LABEL, floorPlanCameraArchiveSnapshot,
   restoreFloorPlanCameraArchiveSnapshot, verifyFloorPlanCameraArchive } from "./beta-floor-plan-camera-archive.mjs";
 import { BETA_MULTI_ANGLE_LABEL, multiAngleArchiveSnapshot, verifyBetaMultiAngleArchive } from "./beta-multi-angle-archive.mjs";
+import { maskFillArchiveReferences, maskFillArchiveSnapshot, verifyBetaMaskFillArchive } from "./beta-mask-fill-archive.mjs";
+import { IMAGE_MASK_FILL_ARCHIVE_FEATURE_LABEL } from "./image-mask-fill-archive.mjs";
 import { actualImageSize, recordIdFrom } from "./lark-sync.mjs";
 import { betaResultCostUsd, betaResultVersion } from "./beta-generation-receipt.mjs";
 import { publicAgentModelCatalog } from "./agent-model-config.mjs";
@@ -40,6 +42,7 @@ export { betaResultCostUsd, betaResultVersion, captureBetaGenerationArchive } fr
 
 async function archiveReferenceImages(input, featureMode = input?.featureMode, resolveLighting = resolveRefinedLightingInput) {
   if (featureMode === "sceneCast") return sceneCastArchiveReferences(input);
+  if (featureMode === "imageMaskFill") return maskFillArchiveReferences(input);
   if (featureMode === "refinedModel" && hasRefinedLightingInput(input)) {
     if (input.refinedLighting?.mode === "preset" && isLightingReference(input.refinedLighting)) {
       return (await resolveLighting(input)).referenceImages;
@@ -97,6 +100,7 @@ const FEATURE_LABELS = Object.freeze({
   emptyRoom: "空房设计",
   roomRenovation: "旧房改造",
   free: "自由生图",
+  imageMaskFill: IMAGE_MASK_FILL_ARCHIVE_FEATURE_LABEL,
   imageMultiAngle: BETA_MULTI_ANGLE_LABEL,
   imageOutpaint: "AI扩图",
   imageUpscale: "AI超分",
@@ -155,6 +159,8 @@ export function betaSceneParameters(input = {}) {
       : input.featureMode === "refinedModel" && hasRefinedLightingInput(input) ? Boolean(input.lightingReferenceImages?.length) : undefined,
     outpaintCanvas: input.featureMode === "imageOutpaint" ? input.outpaintCanvas : undefined,
     upscaleWorkflowKey: input.featureMode === "imageUpscale" ? input.upscaleWorkflowKey : undefined,
+    ...(input.featureMode === "imageMaskFill" ? { maskFillMode: input.maskFillMode,
+      maskFillOperation: input.maskFillOperation, annotationCount: input.annotations?.length } : {}),
   });
 }
 
@@ -163,6 +169,7 @@ export function betaConfigSnapshot(input = {}) {
     ...housePlanArchiveSnapshot(input),
     ...floorPlanCameraArchiveSnapshot(input),
     ...multiAngleArchiveSnapshot(input),
+    ...maskFillArchiveSnapshot(input),
     ...sceneCastArchiveSnapshot(input),
     ...furnitureShowcaseArchiveSnapshot(input),
     emptyRoomPromptAgentVersion: input.emptyRoomPromptAgentVersion,
@@ -248,7 +255,7 @@ function promptModelLabel(value, featureMode) {
 
 export function buildBetaRunFields({ batchId, featureMode, item, testTime }) {
   const attempt = Number(item.attempt || 1);
-  const input = ["floorPlanCamera", "imageMultiAngle", "imageUpscale", "panoramaEnhancement", "sceneCast", "furnitureShowcase", "textureEnhancement"].includes(featureMode)
+  const input = ["floorPlanCamera", "imageMaskFill", "imageMultiAngle", "imageUpscale", "panoramaEnhancement", "sceneCast", "furnitureShowcase", "textureEnhancement"].includes(featureMode)
     ? { ...item.input, featureMode } : item.input;
   const modelLabel = betaRunModelLabel(item, featureMode);
   return {
@@ -355,6 +362,8 @@ function verifyUpscaleArchive(fields, snapshot, bytes = null, options = {}) {
   return verifyUpscaleArchiveContract(fields, snapshot, bytes, { ...options, verifyMetadata });
 }
 
+const attachmentDigest = bytes => createHash("sha256").update(bytes).digest("hex");
+
 export function createBetaBaseStore({
   config = BETA_BASE_CONFIG,
   run: executeCli = runLarkCli,
@@ -378,7 +387,7 @@ export function createBetaBaseStore({
   return {
     verifySchema({ featureMode } = {}) {
       const featureLabels = Object.entries(FEATURE_LABELS)
-        .filter(([mode]) => !["floorPlanCamera", "imageMultiAngle", "sceneCast", "furnitureShowcase"].includes(mode) || mode === featureMode).map(([, label]) => label);
+        .filter(([mode]) => !["floorPlanCamera", "imageMaskFill", "imageMultiAngle", "sceneCast", "furnitureShowcase"].includes(mode) || mode === featureMode).map(([, label]) => label);
       return verifyBetaBaseSchema({ config, featureLabels, featureMode, run });
     },
     config: {
@@ -403,6 +412,8 @@ export function createBetaBaseStore({
         || item.input?.styleReferenceImages?.length)) throw betaBaseContractError("AI超分归档需要唯一原图且不使用风格参考图");
       if (featureMode === "imageMultiAngle" && (item.input?.referenceImages?.length !== 1
         || item.input?.styleReferenceImages?.length)) throw betaBaseContractError("多角度归档需要唯一原图且不使用风格参考图");
+      if (featureMode === "imageMaskFill" && (item.input?.referenceImages?.length !== 1
+        || item.input?.styleReferenceImages?.length)) throw betaBaseContractError("二次编辑归档需要唯一原图和独立编辑附件");
       if (featureMode === "furnitureShowcase" && (item.input?.referenceImages?.length !== 1
         || item.input?.styleReferenceImages?.length)) throw betaBaseContractError("家具宣传图归档需要唯一商品原图");
       const styleReferences = await archiveReferenceImages(item.input, featureMode, resolveLighting);
@@ -414,6 +425,7 @@ export function createBetaBaseStore({
       );
       const directory = await mkdtemp(join(tmpdir(), "canvas-lab-beta-"));
       let inputAttachments = null;
+      let maskFillInputs;
       try {
         const inputFiles = await materializeImages(
           item.input?.referenceImages,
@@ -423,11 +435,20 @@ export function createBetaBaseStore({
         const styleFiles = await materializeImages(
           styleReferences,
           directory,
-          featureMode === "sceneCast" ? "cast-reference" : "style",
+          featureMode === "sceneCast" ? "cast-reference" : featureMode === "imageMaskFill" ? "mask-fill" : "style",
         );
         if (featureMode === "sceneCast" && !isDeepStrictEqual(styleFiles.sizes,
           item.input.sceneCast.references.map(reference => reference.originalSizeBytes))) {
           throw betaBaseContractError("添加人物/宠物原始参考图字节数与冻结配置不一致");
+        }
+        if (featureMode === "imageMaskFill") {
+          if (inputFiles.files.length !== 1 || styleFiles.files.length !== styleReferences.length) throw betaBaseContractError("二次编辑归档缺失原始输入附件");
+          const [sourceSha256, ...auxiliarySha256] = await Promise.all([...inputFiles.files, ...styleFiles.files]
+            .map(async file => attachmentDigest(await readFile(join(directory, file)))));
+          if (item.input.expectedSourceSha256 && item.input.expectedSourceSha256 !== sourceSha256) {
+            throw betaBaseContractError("二次编辑归档原图与标注时的文件不一致");
+          }
+          maskFillInputs = { sourceSha256, auxiliarySha256 };
         }
         await uploadAttachments(
           run,
@@ -445,14 +466,14 @@ export function createBetaBaseStore({
           styleFiles.files,
           directory,
         );
-        if (item.usesSampleImage || ["floorPlanCamera", "housePlanLayout", "roomRenovation", "styleTransfer", "imageMultiAngle", "imageOutpaint", "imageUpscale", "panoramaEnhancement", "sceneCast", "furnitureShowcase", "textureEnhancement"].includes(featureMode)
+        if (item.usesSampleImage || ["floorPlanCamera", "housePlanLayout", "roomRenovation", "styleTransfer", "imageMaskFill", "imageMultiAngle", "imageOutpaint", "imageUpscale", "panoramaEnhancement", "sceneCast", "furnitureShowcase", "textureEnhancement"].includes(featureMode)
           || featureMode === "refinedModel" && hasRefinedLightingInput(item.input)) {
           inputAttachments = { "输入图": inputFiles.sizes, "风格参考图": styleFiles.sizes };
         }
       } finally {
         await rm(directory, { force: true, recursive: true });
       }
-      runArchives.set(recordId, { fields, inputAttachments });
+      runArchives.set(recordId, { fields, inputAttachments, maskFillInputs });
       return { recordId, recordUrl: recordUrl(config, recordId) };
     },
     async completeRun(recordId, result) {
@@ -502,6 +523,13 @@ export function createBetaBaseStore({
           const { "状态": _status, "错误信息": _error, ...receipt } = completionFields;
           Object.assign(generatedFields, receipt);
           verifyBetaMultiAngleArchive(generatedFields, JSON.parse(frozen["配置快照"]), resultBytes);
+        }
+        if (frozen?.["功能"] === IMAGE_MASK_FILL_ARCHIVE_FEATURE_LABEL) {
+          if (result.images.length !== 1) throw betaBaseContractError("二次编辑每个 Run 必须有唯一成片");
+          const { "状态": _status, "错误信息": _error, ...receipt } = completionFields;
+          Object.assign(generatedFields, receipt);
+          verifyBetaMaskFillArchive({ ...frozen, ...generatedFields }, JSON.parse(frozen["配置快照"]),
+            { ...runArchive.maskFillInputs, resultBytes });
         }
         if (sceneCastSnapshot) {
           if (result.images.length !== 1) throw betaBaseContractError("添加人物/宠物结果必须是唯一图片");
@@ -598,10 +626,7 @@ export function createBetaBaseStore({
     async recoverRun({ batchId, featureMode, item, testTime }) {
       if (!recoveryRecords.has(batchId)) {
         recoveryRecords.set(batchId, listRecords(run, config, config.tableId,
-          ["Run ID", "批次 ID", "Attempt", "结果图"]).catch((error) => {
-          recoveryRecords.delete(batchId);
-          throw error;
-        }));
+          ["Run ID", "批次 ID", "Attempt", "结果图"]).finally(() => recoveryRecords.delete(batchId)));
       }
       const records = await recoveryRecords.get(batchId);
       const candidate = records.filter(({ fields }) => fields["批次 ID"] === batchId
@@ -722,6 +747,14 @@ export function createBetaBaseStore({
           verifyPanoramaArchive(fields, snapshot, { bytes, sourceBytes, recovering: true });
         }
         if (featureMode === "imageMultiAngle") verifyBetaMultiAngleArchive(fields, JSON.parse(frozen["配置快照"]), bytes);
+        if (featureMode === "imageMaskFill") {
+          const [sourceSha256, ...auxiliarySha256] = await Promise.all([...fields["输入图"], ...styleAttachments].map(async (file, index) => {
+            const original = await downloadBetaAttachment(run, config, candidate.recordId, file.file_token, `mask-fill-${index}`, directory);
+            if (original.length !== Number(file.size)) throw betaBaseContractError("二次编辑历史输入附件字节数不一致");
+            return attachmentDigest(original);
+          }));
+          verifyBetaMaskFillArchive(fields, JSON.parse(frozen["配置快照"]), { sourceSha256, auxiliarySha256, resultBytes: bytes });
+        }
         if (featureMode === "sceneCast") {
           const actual = verifySceneCastArchive(fields, JSON.parse(frozen["配置快照"]), bytes);
           await verifyRecoveredSceneCastInputs(run, config, candidate.recordId, fields, actual, directory);

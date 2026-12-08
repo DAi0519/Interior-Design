@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖room-renovation 的旧房/空房模式判定、 image-ratio.js，接收公开模型能力、功能模式、参考图、Seedream 5.0 Pro 全景自定义尺寸、Flux 1K/2K 原生档与 2K→4K/6K 后置超分档及当前尺寸选择
- * [OUTPUT]: 提供共享质量档词表、主工作台与 Beta 及服务端共用的尺寸规则、模型准入、后置 KS 预检、参考图校验和最终尺寸摘要
+ * [OUTPUT]: 提供共享质量档词表、尺寸规则、模型准入、后置 KS 预检、参考图要求与数量校验和最终尺寸摘要
  * [POS]: public 的模型能力解释层，隔离 DOM 与模型能力差异，统一分析图的单底图、双参考图和服务版本准入
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -107,7 +107,7 @@ export function referenceCapability({ featureMode, model, policy, analysisRefere
   if (featureMode === "analysisDiagram" && analysisReferenceCount === 2) return {
     ariaLabel: "按顺序添加空间原图和版式参考图",
     dropLabel: "添加或拖入空间原图和版式参考图",
-    limit: 2, multiple: true, optionalLabel: "必填 · 2张", title: "空间原图和版式参考图",
+    limit: 2, requiredCount: 2, multiple: true, optionalLabel: "必填 · 2张", title: "空间原图和版式参考图",
   };
   const isWhiteModel = featureMode === "whiteModel";
   const isEmptyRoom = isEmptyRoomDesign(featureMode);
@@ -136,6 +136,7 @@ export function referenceCapability({ featureMode, model, policy, analysisRefere
           model?.maxReferenceImages || Number.POSITIVE_INFINITY,
           policy?.maxCount || 4,
         ),
+    requiredCount: requiresSingleImage ? 1 : 0,
     multiple: !requiresSingleImage,
     optionalLabel: requiresSingleImage ? "必填 · 1张" : "可选",
     title: fixedSingleImage ? subject : "参考图",

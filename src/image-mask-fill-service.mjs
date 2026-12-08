@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 sharp、共享模型/尺寸/参考用途与局部消除操作规则、编号标注、Flux/Qwen执行图、Sunburst编辑适配器、归档、权限目录与同步调度
- * [OUTPUT]: 三类模型二次编辑目录、局部消除与GPT标注准入、单目标识别、实际送模辅助图归档、实际文本条件、原生交付及执行前权限/Schema复核
+ * [OUTPUT]: 三类模型二次编辑目录、按所选GPT模型的质量档校验、标注准入、单目标识别、实际送模辅助图归档、原生交付及执行前权限/Schema复核
  * [POS]: src 的二次编辑应用服务，复用后台任务与飞书同步，禁止自动缩放遮罩掩盖错位
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -13,7 +13,7 @@ import { buildImageMaskFillArchive } from "./image-mask-fill-archive.mjs";
 import { verifyLarkSyncSchema } from "./lark-sync.mjs";
 import { MASK_FILL_INFERENCE_TIERS, MASK_FILL_MAX_OUTPUT_EDGE, maskFillInferenceTier,
   maskFillInferenceSize, maskFillOutputSize, MASK_FILL_MODELS, maskFillModel, QWEN_MASK_FILL_INFERENCE_TIERS,
-  MASK_FILL_GPT_RESOLUTIONS, maskFillGptResolution, maskFillPromptOptional, normalizeMaskFillEditRegion,
+  maskFillGptResolution, maskFillGuideResolution, maskFillPromptOptional, normalizeMaskFillEditRegion,
   MASK_FILL_REFERENCE_PURPOSES, maskFillReferencePurpose, normalizeMaskFillOperation,
   MASK_FILL_ANNOTATION_LIMIT, MASK_FILL_REMOVAL_PROMPT_VERSION } from "../public/image-mask-fill-geometry.js";
 import { createQwenMaskFillWorkflow, verifyQwenMaskFillCapabilities, QWEN_MASK_FILL_WORKFLOW } from "./image-mask-fill-qwen.mjs";
@@ -47,23 +47,31 @@ export async function readImageMaskFillConfig(imageClient, { getOneApiModels, qw
     }
   }));
   const models = [{ ...MASK_FILL_MODELS[0], available: modes.some(mode => mode.available), modes }];
+  let permittedIds, catalogError;
+  try {
+    if (getOneApiModels) permittedIds = new Set((await getOneApiModels()).map(entry => entry.id));
+  } catch (error) {
+    catalogError = String(error.message).slice(0, 180);
+  }
   for (const candidate of MASK_FILL_MODELS.filter(entry => entry.provider === "oneapi")) {
     const apiModel = MODEL_CONFIGS[candidate.key];
-    let reason = `请连接有${apiModel.label}权限的OneAPI Key`;
-    let permitted = false;
-    try {
-      if (getOneApiModels) {
-        const catalog = await getOneApiModels();
-        permitted = catalog.some(entry => entry.id === apiModel.id);
-        reason = permitted ? null : `当前OneAPI Key没有${apiModel.label}权限`;
-      }
-    } catch (error) { reason = `${apiModel.label}不可用：${String(error.message).slice(0, 180)}`; }
+    const permitted = permittedIds?.has(apiModel.id) ?? false;
+    const reason = permitted ? null
+      : permittedIds ? `当前OneAPI Key没有${apiModel.label}权限`
+        : catalogError ? `${apiModel.label}不可用：${catalogError}` : `请连接有${apiModel.label}权限的OneAPI Key`;
+    const markMode = { ...MARK_EDIT_MODE, label: `${apiModel.label} · ${MARK_EDIT_MODE.label}`, available: permitted, reason };
+    if (candidate.annotationOnly) {
+      models.push({ ...candidate, available: permitted, reason, maskRequired: false, supportsMarkEdit: true,
+        qualityOptions: apiModel.qualityOptions, defaultRatio: apiModel.defaultRatio, sizes: apiModel.sizes,
+        outputResolutions: Object.keys(Object.values(apiModel.sizes)[0]), defaultOutputResolution: apiModel.defaultResolution, modes: [markMode] });
+      continue;
+    }
     models.push({ ...candidate, available: permitted, reason, maskRequired: false, supportsBoxSelection: true, supportsLassoSelection: true, supportsMarkEdit: true, quality: apiModel.defaultQuality,
       qualityOptions: apiModel.qualityOptions, defaultQuality: apiModel.defaultQuality,
       referencePurposes: MASK_FILL_REFERENCE_PURPOSES, defaultReferencePurpose: "object",
       outputResolutions: Object.keys(Object.values(apiModel.sizes)[0]), defaultOutputResolution: "1K", sizes: apiModel.sizes,
       modes: [...modes.map(({ key, label, defaultMaskExpand }) => ({ key, defaultMaskExpand, maskRequired: false, label: `${apiModel.label} · ${label}`, available: permitted, reason })),
-        { ...MARK_EDIT_MODE, label: `${apiModel.label} · ${MARK_EDIT_MODE.label}`, available: permitted, reason }],
+        markMode],
       outputLimits: MASK_FILL_ONEAPI_LIMITS });
   }
   const qwenModes = await Promise.all(IMAGE_MASK_FILL_MODES.map(async ({ key, label, defaultMaskExpand }) => {
@@ -78,7 +86,7 @@ export async function readImageMaskFillConfig(imageClient, { getOneApiModels, qw
     workflow: { key: QWEN_MASK_FILL_WORKFLOW.key, version: QWEN_MASK_FILL_WORKFLOW.version }, steps: 4 });
   const available = models.some(model => model.available);
   const annotationAvailable = models.some(model => model.supportsMarkEdit && model.available);
-  const annotationMode = { ...MARK_EDIT_MODE, available: annotationAvailable, reason: annotationAvailable ? null : "请连接有GPT图像模型权限的OneAPI Key" };
+  const annotationMode = { ...MARK_EDIT_MODE, available: annotationAvailable, reason: annotationAvailable ? null : "请连接有标注改图模型权限的OneAPI Key" };
   return { available, reason: available ? null : modes[0].reason, modes: [...modes, annotationMode], models,
     defaultModel: "flux2Klein", defaultMode: "prompt", supportsMarkEdit: true, maxAnnotations: MASK_FILL_ANNOTATION_LIMIT,
     removalPromptVersion: MASK_FILL_REMOVAL_PROMPT_VERSION,
@@ -127,7 +135,8 @@ export async function validateMaskFillInput(input = {}) {
   if (editRegion && input.maskImage != null) throw error400("框选与涂抹遮罩不能同时提交，请选择一种编辑工具");
   const isMarkEdit = input.maskFillMode === MARK_EDIT_MODE.key;
   const mode = isMarkEdit ? MARK_EDIT_MODE : resolveImageMaskFillMode(input.maskFillMode);
-  if (isMarkEdit && model.provider !== "oneapi") throw error400("标注改图仅支持GPT图像模型");
+  if (isMarkEdit && model.provider !== "oneapi") throw error400("所选模型不支持标注改图");
+  if (!isMarkEdit && model.annotationOnly) throw error400("所选模型仅支持标注编辑");
   if (isMarkEdit && (editRegion || input.maskImage != null || input.fillReferenceImage != null)) {
     throw error400("标注改图只接收标记和一张主图");
   }
@@ -146,9 +155,12 @@ export async function validateMaskFillInput(input = {}) {
   let tier;
   let outputResolution, quality;
   try {
-    if (model.provider === "oneapi") {
+    if (model.annotationOnly) {
+      outputResolution = maskFillGuideResolution(input.outputResolution, input.inferenceTier, MODEL_CONFIGS[model.key].defaultResolution);
+      if (input.quality !== undefined) throw new TypeError("所选模型不提供独立质量档");
+    } else if (model.provider === "oneapi") {
       outputResolution = maskFillGptResolution(input.outputResolution, input.inferenceTier);
-      quality = sunburstMaskQuality(input.quality);
+      quality = sunburstMaskQuality(input.quality, model.key);
     }
     tier = maskFillInferenceTier(outputResolution?.toLowerCase() ?? input.inferenceTier, model.key);
   } catch (error) { throw error400(error.message); }
@@ -192,7 +204,7 @@ export async function executeImageMaskFill(input, { imageClient, onProgress = nu
   const validated = await validateMaskFillInput(input);
   if (validated.provider === "oneapi") {
     if (!getOneApiModels || !(await getOneApiModels()).some(entry => entry.id === MODEL_CONFIGS[validated.modelKey].id)) {
-      throw Object.assign(new Error("当前OneAPI Key没有所选GPT图像模型权限，请重新连接"), { statusCode: 409 });
+      throw Object.assign(new Error("当前OneAPI Key没有所选图像模型权限，请重新连接"), { statusCode: 409 });
     }
     if (scheduleSync) await verifySyncContract();
     const result = await executeSunburstMaskFill(validated, { imageClient, onProgress: onProgress || (() => {}) });

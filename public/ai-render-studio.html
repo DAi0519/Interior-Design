@@ -1,6 +1,6 @@
 <!--
-  [INPUT]: 依赖AI渲染台编排、嵌入结果面、共享画布工具栏、图内下载及上传控件、工作台出图参数/结果/START和生图反馈样式及后台任务/归档接口，复用 Canvas Action Display 字形子集
-  [OUTPUT]: 模型图、光影、精细控光、渲染风格、出图参数和补充要求复用共享分区；提供可挂接的参数/START、共享结果画廊、光影与渲染风格、带底部图标工具栏的精细控光
+  [INPUT]: 依赖AI渲染台编排、共享参数栏外壳、嵌入结果面、共享画布工具栏与图集、图内下载及上传控件、出图参数/START、生图反馈和任务归档接口
+  [OUTPUT]: 提供可挂接的参数与 START、共享结果画廊，以及有模型图后才可开启的精细控光
   [POS]: public 的AI渲染台同源嵌入入口，不新增独立导航或替换现有功能目录
   [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -17,25 +17,24 @@
     <link rel="stylesheet" href="/config-refresh-button.css?v=5" />
     <link rel="stylesheet" href="/custom-select.css?v=19" />
     <link rel="stylesheet" href="/refined-lighting-controls.css?v=7" />
-    <link rel="stylesheet" href="/image-relight.css?v=4" />
+    <link rel="stylesheet" href="/image-relight.css?v=5" />
     <link rel="stylesheet" href="/generation-actions.css?v=18" />
-    <link rel="stylesheet" href="/ai-render-studio.css?v=17" />
+    <link rel="stylesheet" href="/ai-render-studio.css?v=20" />
     <link rel="stylesheet" href="/result-image-download.css?v=2" />
     <link rel="stylesheet" href="/generation-feedback.css?v=4" />
     <link rel="stylesheet" href="/raycast-accent.css?v=45" />
     <link rel="stylesheet" href="/canvas-toolbar.css?v=2" />
     <title>Canvas Lab · AI渲染台</title>
   </head>
-  <body class="studio-page">
+  <body class="studio-page" data-workbench-fields>
     <main class="studio-shell" aria-label="AI渲染台">
-      <aside id="studioRenderSettings" class="control-panel studio-render-settings" aria-labelledby="renderSettingsTitle">
-        <header class="studio-panel-heading"><h2 id="renderSettingsTitle">参数配置</h2></header>
+      <aside id="studioRenderSettings" class="control-panel studio-render-settings" data-parameter-panel="renderSettingsTitle" aria-labelledby="renderSettingsTitle">
         <div id="studioSettingsForm" class="studio-settings-scroll studio-render-form">
           <section class="panel-section reference-source-section" aria-labelledby="sourceTitle">
             <div class="section-heading"><h2 id="sourceTitle">模型图 <span class="optional">必填 · 1张</span></h2><span id="studioSourceCount" class="micro-status">0 / 1</span></div>
             <input id="studioSourceInput" type="file" accept="image/png,image/jpeg,image/webp" hidden />
             <button id="studioUpload" class="reference-drop-zone" type="button" aria-controls="studioSourceInput">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="/reference-upload-icons.svg#upload"></use></svg>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="/design-system/icons.svg#upload"></use></svg>
               <span class="reference-upload-label">添加或拖入模型图</span>
               <small id="studioUploadPolicy">PNG / JPEG / WebP · 单张 8MB</small>
             </button>
@@ -45,40 +44,39 @@
                 <img id="studioSourceThumbnail" alt="" />
                 <span><strong id="studioSourceName"></strong><small id="studioSourceDimensions"></small></span>
               </button>
-              <button id="studioRemoveSource" class="studio-icon-button" type="button" aria-label="移除当前模型图" data-chat-attachment-remove><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
+              <button id="studioRemoveSource" class="studio-icon-button" type="button" aria-label="移除当前模型图" data-chat-attachment-remove><svg viewBox="0 0 24 24" aria-hidden="true"><use href="/design-system/icons.svg#close"></use></svg></button>
             </div>
-            <p id="studioUploadError" class="studio-error" role="alert" hidden></p>
+            <p id="studioUploadError" class="workspace-inline-error" role="alert" hidden></p>
           </section>
           <section id="studioLightingPresets" class="panel-section-group" aria-label="光影选择"></section>
-          <section class="panel-section studio-advanced-section">
-            <button id="studioAdvancedToggle" class="studio-advanced-toggle" type="button" aria-expanded="false" aria-controls="studioAdvancedPanel"><span>精细控光</span><span id="studioLightCount" class="micro-status"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg></button>
+          <section id="studioAdvancedSection" class="panel-section studio-advanced-section" hidden>
+            <button id="studioAdvancedToggle" class="studio-advanced-toggle" type="button" aria-controls="studioAdvancedPanel"><span>精细控光</span><span id="studioLightCount" class="micro-status"></span><svg aria-hidden="true"><use href="/design-system/icons.svg#frame"></use></svg></button>
             <div id="studioAdvancedPanel" hidden></div>
           </section>
           <section class="panel-section" aria-labelledby="studioRenderStyleTitle">
             <div class="section-heading"><h2 id="studioRenderStyleTitle"><label for="studioRenderStyle">渲染风格</label></h2></div>
             <div class="field"><select id="studioRenderStyle" aria-label="渲染风格"><option value="photoreal">写实摄影</option><option value="soft">柔和表现</option><option value="cinematic">电影质感</option><option value="film">胶片质感</option></select></div>
           </section>
-          <section id="studioOutputSection" class="panel-section output-parameters" aria-labelledby="studioOutputTitle" hidden>
-            <div class="section-heading"><h2 id="studioOutputTitle">出图参数</h2></div>
+          <section id="studioOutputSection" class="panel-section output-parameters" data-output-parameters="studioOutputTitle" hidden>
             <div id="studioOutputFields" class="output-parameter-fields">
               <label id="studioImageCountField" class="field" data-output-parameter="count" for="studioImageCount" hidden><span>张数</span><select id="studioImageCount" aria-label="张数"><option value="1">1 张</option><option value="2">2 张</option><option value="3">3 张</option><option value="4">4 张</option></select></label>
             </div>
           </section>
           <section class="panel-section studio-prompt-section" aria-labelledby="studioPromptTitle">
             <div class="section-heading"><h2 id="studioPromptTitle">补充要求 <span class="optional">可选</span></h2><span id="studioPromptCount" class="reference-count">0 / 2000</span></div>
-            <textarea id="studioPrompt" rows="4" maxlength="2000" aria-label="渲染补充要求" placeholder="描述需要保留或调整的画面要求"></textarea>
+            <textarea id="studioPrompt" class="form-textarea" rows="4" maxlength="2000" aria-label="渲染补充要求" placeholder="描述需要保留或调整的画面要求"></textarea>
           </section>
         </div>
         <footer id="studioRenderActions" class="studio-submit-area studio-render-actions">
           <p id="studioSubmitNote" class="studio-submit-note" role="status" hidden></p>
-          <p id="studioRequestError" class="studio-error" role="alert" hidden></p>
+          <p id="studioRequestError" class="workspace-inline-error" role="alert" hidden></p>
           <div id="studioActions" class="generation-actions"><button id="studioGenerate" class="generate-button functional-accent-button" type="button" aria-label="开始生成" disabled><span class="button-label"><span id="studioGenerateLabel">START</span></span></button></div>
           <button id="studioResume" class="studio-secondary" type="button" hidden>检查现有任务</button>
         </footer>
       </aside>
       <div id="studioLighting" class="studio-lighting"></div>
     </main>
-    <div id="studioToast" class="studio-toast" role="status" aria-live="polite" hidden></div>
-    <script type="module" src="/ai-render-studio.js?v=27"></script>
+    <div id="studioToast" role="status" aria-live="polite" hidden></div>
+    <script type="module" src="/ai-render-studio.js?v=34"></script>
   </body>
 </html>

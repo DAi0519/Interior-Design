@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 Beta 表单索引、功能目录、专用出图控制器、持久草稿、样本库、工作台布局和任务监控
- * [OUTPUT]: 加载任务样本与草稿，提供共享出图参数与比例闭合短文案，展开批量组合并执行、恢复、重试和同步进度
+ * [INPUT]: 依赖设计系统分区、字段和按钮，依赖共享环境效果、Beta 表单索引、功能目录、出图控制器和逐样本二次编辑、草稿、样本库和任务监控
+ * [OUTPUT]: 挂载共享环境效果与出图参数、恢复各任务草稿与样本、编排逐样本二次编辑、处理配置刷新、批次执行与恢复
  * [POS]: public 的批量跑图配置与任务监控编排器，把跨图像功能复用、按目标功能校验的样本资产交给 beta-sample-library，并把生成/同步/连接异常交给 beta-results；飞书保持结果真源
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -10,38 +10,45 @@ import { isLightingReference } from "./refined-flux-reference.js";
 import { beautificationItemsForSelection, beautificationSettingsForSelection, generationItemsForSelection, panoramaItemsForSelection, panoramaLightingRequestSelection } from "./generation-task-request.js";
 import { QUALITY_LABELS, generationFeatureUnavailableReason } from "./model-capabilities.js";
 import "./custom-select.js?v=13";
-import { DEFAULT_BETA_MODEL_KEY, readBetaPageState, readBetaTaskDraft } from "./beta-page-state.js?v=18";
-import { createBetaConfigurationPersistence } from "./beta-configuration.js?v=18";
-import { BETA_FEATURE_COPY as FEATURE_COPY, assertBetaImageSource, betaFeatureUnavailableReason, betaModelSelectable, betaPostUpscaleUnavailableReason, betaSizeOptions } from "./beta-model-rules.js?v=13";
-import { readBetaElements } from "./beta-elements.js";
+import { DEFAULT_BETA_MODEL_KEY, readBetaPageState, readBetaTaskDraft } from "./beta-page-state.js?v=19";
+import { createBetaConfigurationPersistence } from "./beta-configuration.js?v=20";
+import { BETA_FEATURE_COPY as FEATURE_COPY, assertBetaImageSource, betaFeatureUnavailableReason, betaModelSelectable, betaPostUpscaleUnavailableReason, betaSizeOptions } from "./beta-model-rules.js?v=14";
+import { readBetaElements } from "./beta-elements.js?v=3";
 import { mountBetaTaskDirectory } from "./beta-task-directory.js";
-import { bindBetaLayout } from "./beta-layout.js?v=7";
+import { bindBetaLayout } from "./beta-layout.js?v=8";
 import { bindBetaConnection, renderBetaPromptAgentModels } from "./beta-connection.js?v=3";
 import { bindFluxNegativePrompt } from "./flux-negative-prompt.js";
 import { isEmptyRoomDesign } from "./room-renovation.js";
 import { createBetaOutpaintConfiguration } from "./beta-outpaint.js?v=4";
 import { createBetaMultiAngleConfiguration } from "./beta-multi-angle.js";
+import { createBetaMaskFillConfiguration } from "./beta-mask-fill.js?v=3";
 import { createBetaSceneCastConfiguration } from "./beta-scene-cast.js";
 import { createBetaFurnitureShowcaseConfiguration } from "./beta-furniture-showcase.js";
 import { createBetaUpscaleConfiguration } from "./beta-upscale.js?v=5";
-import { createBetaDesignConfiguration } from "./beta-design-config.js";
+import { createBetaDesignConfiguration } from "./beta-design-config.js?v=2";
 import { betaRefinedLightingRunSummary, createBetaRefinedRenderConfiguration } from "./beta-refined-render.js";
 import { createRefinedModelSelection } from "./refined-model-controls.js";
 import { bindPanoramaLightingControls } from "./panorama-lighting-controls.js";
 import { bindEffectBeautificationControls } from "./effect-beautification-controls.js?v=2";
 import { bindModelMultiSelect } from "./model-multi-select.js?v=7";
-import { packBatchAssets } from "./beta-assets.js?v=2";
+import { checkBetaBatchPayload, packBatchAssets } from "./beta-assets.js?v=3";
 import { bindImageDrop, readBetaImage as readImage, renderBetaSingleReference } from "./beta-upload.js?v=2";
 import { createBetaSampleLibrary } from "./beta-sample-library.js?v=15";
-import { betaJobSummaryChanged, followBetaJob } from "./beta-job-monitor.js";
-import { betaRetryAction, fillBetaSelect as fillSelect, renderBetaMonitor } from "./beta-results.js?v=5";
+import { betaJobSummaryChanged, createBetaJobMonitor } from "./beta-job-monitor.js?v=2";
+import { betaRecoveryActions, fillBetaSelect as fillSelect, renderBetaRunBar, renderBetaMonitor } from "./beta-results.js?v=6";
+import { bindActionButton } from "./design-system/action-button.js";
+import { createParameterField, mountOutputParameters } from "./design-system/parameter-section.js";
+import { mountEnvironmentEffect } from "./environment-effect.js";
+import { createRefreshAction } from "./design-system/refresh-action.js";
+import { effectEnhancementPromptStatus } from "./config-refresh.js";
 import { createBetaRunId, formatBetaTestTime } from "./beta-run-id.js?v=3";
 import { adaptGenerationInputForModel } from "./generation-batch.js";
 import { api } from "./workbench-utils.js";
-const JOB_STORAGE_KEY = "canvas-lab:beta-run-job";
 const restoredPageState = readBetaPageState(localStorage);
 const refinedModelSelection = createRefinedModelSelection({ saved: readBetaTaskDraft(restoredPageState, "refinedModel").refinedModelSelection });
 const referenceDrafts = new Map();
+const environment = mountEnvironmentEffect(document.getElementById("effectFields"), { headingTag: "h3" });
+mountBetaOutputParameters(document.getElementById("betaOutputSettings"));
 const elements = readBetaElements(document);
 const layout = bindBetaLayout();
 const renderTaskDirectory = mountBetaTaskDirectory(elements.featureModeList, FEATURE_COPY);
@@ -54,7 +61,7 @@ const state = {
   switchingTask: false,
   freeReference: null,
   job: null,
-  submitting: false,
+  taskState: {},
   modelAccess: new Map(),
   modelAccessChecked: false,
   agentAccess: new Map(),
@@ -63,6 +70,12 @@ const state = {
   selectedModelKeys: [],
   styleReference: null,
   stylesConfig: null,
+};
+const jobMonitor = createBetaJobMonitor({ api, storage: sessionStorage, onChange: renderManagedJob });
+const actions = {
+  run: bindActionButton(elements.runButton, { label: elements.runButtonLabel }),
+  check: bindActionButton(elements.monitorRefresh, { onActivate: () => void jobMonitor.check() }),
+  sync: bindActionButton(elements.monitorRetrySync, { onActivate: () => void submitBatch("sync") }),
 };
 const negativePrompt = bindFluxNegativePrompt({ count: elements.negativePromptCount, note: elements.negativePromptNote,
   root: elements.negativePromptField, textarea: elements.negativePromptInput });
@@ -117,8 +130,10 @@ const sampleLibrary = createBetaSampleLibrary({
   },
   readImage,
   validateSourceImage: assertBetaImageSource,
-  canSave: featureMode => !["free", "imageMultiAngle", "sceneCast", "furnitureShowcase"].includes(featureMode) || !betaFeatureUnavailableReason(featureMode, state.betaConfig),
+  canSave: featureMode => !["free", "imageMultiAngle", "imageMaskFill", "sceneCast", "furnitureShowcase"].includes(featureMode) || !betaFeatureUnavailableReason(featureMode, state.betaConfig),
 });
+const maskFillConfiguration = createBetaMaskFillConfiguration({
+  api, elements, sampleLibrary, getState: () => state, onChange: renderRunSummary, showStatus });
 const housePlanConfiguration = createBetaHousePlanConfiguration({ getState: () => state, sampleLibrary, fillSelect,
   onChange() { if (state.featureMode === "housePlanLayout") renderModels(); }, onError: reportUploadError });
 const sceneCastConfiguration = createBetaSceneCastConfiguration({ elements, fillSelect, sourceImages: sampleLibrary.sourceImages,
@@ -164,11 +179,57 @@ const connection = bindBetaConnection({
   api, state, showStatus, renderSummary: renderRunSummary, updateWorkflows,
   renderAccess(options) { renderModels(options); renderPromptAgentModels(); },
 });
+
+function mountBetaOutputParameters(root) {
+  const doc = root.ownerDocument;
+  for (const [id, kind, label] of [
+    ["ratioSelect", "ratio", "比例"], ["resolutionSelect", "resolution", "分辨率"],
+    ["betaCameraCount", "count", "张数"], ["qualitySelect", "quality", "质量档"],
+  ]) {
+    const control = root.querySelector(`#${id}`);
+    const { parentElement, nextSibling } = control;
+    const { field, label: labelNode } = createParameterField(doc, { label, control });
+    field.dataset.outputParameter = kind;
+    if (kind === "count") {
+      const qualifier = doc.createElement("small");
+      qualifier.className = "beta-field-qualifier";
+      qualifier.textContent = "每个模型";
+      labelNode.append(" ", qualifier);
+    }
+    if (kind === "quality") {
+      field.id = "qualityField";
+      labelNode.id = "qualityLabel";
+    }
+    parentElement.insertBefore(field, nextSibling);
+  }
+  const status = root.querySelector("#outputSettingsHint");
+  mountOutputParameters(root, {
+    titleId: "outputSettingsTitle", status, content: [...root.children].filter(node => node !== status),
+  });
+}
+
+function effectPromptReady(key) {
+  const config = state.stylesConfig?.[key];
+  return key === "effectEnhancementPrompt" ? effectEnhancementPromptStatus(config || {}).ready : config?.available;
+}
+
+const refreshEnvironment = createRefreshAction(async () => {
+  try {
+    const { effectEnhancementPrompt } = await api("/api/config/refresh", { method: "POST" });
+    state.stylesConfig = { ...state.stylesConfig, effectEnhancementPrompt };
+    environment.setPromptStatus(effectEnhancementPromptStatus(effectEnhancementPrompt || {}));
+    renderRunSummary();
+  } catch (error) {
+    const status = effectEnhancementPromptStatus(state.stylesConfig?.effectEnhancementPrompt || {});
+    environment.setPromptStatus({ ...status, note: `配置刷新失败：${error.message}` });
+  }
+}, environment.setRefreshing);
 function updateWorkflows(betaConfig) {
   state.betaConfig = betaConfig;
   outpaintConfiguration.configure(betaConfig.outpaint);
   upscaleConfiguration.configure(betaConfig.upscale);
   multiAngleConfiguration.configure(betaConfig.multiAngle);
+  maskFillConfiguration.configure(betaConfig.maskFill);
   sceneCastConfiguration.configure(betaConfig.sceneCast);
   if (state.featureMode === "furnitureShowcase" && !betaFeatureUnavailableReason(state.featureMode, betaConfig)) {
     void furnitureConfiguration.refresh().then(() => { if (state.featureMode === "furnitureShowcase") renderModels(); });
@@ -182,6 +243,7 @@ function selectedModels() {
 }
 function selectedCandidates() {
   if (state.featureMode === "imageMultiAngle") return multiAngleConfiguration.selectedModels();
+  if (state.featureMode === "imageMaskFill") return maskFillConfiguration.selectedModels();
   if (state.featureMode === "imageUpscale") return upscaleConfiguration.selectedWorkflows();
   if (state.featureMode === "furnitureShowcase") return selectedModels().filter(furnitureConfiguration.candidate);
   return state.featureMode === "imageOutpaint" ? outpaintConfiguration.selectedWorkflows() : selectedModels();
@@ -193,9 +255,9 @@ function generationAccessIssue() {
   return state.modelAccessProblem || (denied ? `${denied.label} 当前 Key 不可用，请调整出图模型` : "");
 }
 function sampleCount() { return sampleLibrary.sampleCount(); }
-function postUpscaleIssue() { if (["housePlanLayout", "floorPlanCamera", "imageMultiAngle", "sceneCast", "furnitureShowcase"].includes(state.featureMode)) return null; return betaPostUpscaleUnavailableReason({ featureMode: state.featureMode, models: selectedModels(), resolution: elements.resolutionSelect.value, sources: sampleLibrary.sourceDimensions(state.freeReference), refinedLighting: refinedRenderConfiguration.snapshot() }); }
+function postUpscaleIssue() { if (["housePlanLayout", "floorPlanCamera", "imageMultiAngle", "imageMaskFill", "sceneCast", "furnitureShowcase"].includes(state.featureMode)) return null; return betaPostUpscaleUnavailableReason({ featureMode: state.featureMode, models: selectedModels(), resolution: elements.resolutionSelect.value, sources: sampleLibrary.sourceDimensions(state.freeReference), refinedLighting: refinedRenderConfiguration.snapshot() }); }
 function runCount() {
-  return sampleCount() * selectedCandidates().length
+  return state.featureMode === "imageMaskFill" ? sampleCount() : sampleCount() * selectedCandidates().length
     * (state.featureMode === "refinedModel" ? refinedRenderConfiguration.selections().length
       : state.featureMode === "effectBeautification" ? effectBeautificationControls.selections().length
       : state.featureMode === "panoramaEnhancement" ? Math.max(1, panoramaLighting.getSelections().length)
@@ -222,40 +284,21 @@ function renderReferenceInputs() {
 }
 function renderRunSummary() {
   renderTaskDirectory(state.featureMode, !state.taskDirectoryReady || state.switchingTask || sampleLibrary.isMutating());
-  const total = state.featureMode ? runCount() : 0;
-  const { job, submitting } = state;
-  const failed = job?.status === "failed";
-  const running = job?.status === "running" || submitting;
-  const retry = failed ? betaRetryAction(job) : null;
-  const batchSummary = retry?.summary || (job ? `当前批次 · ${job.total} 张结果` : "");
-  elements.betaGenerationActions.hidden = !state.featureMode && !running && !failed;
-  elements.newBatchButton.hidden = !failed || submitting;
-  elements.monitorBaseLink.hidden = !(Number(job?.stages?.synced ?? job?.completed) > 0 || job?.status === "success");
-  elements.runButtonLabel.textContent = running ? "RUNNING…" : failed ? "RETRY" : "START";
-  elements.runButton.setAttribute("aria-busy", String(running));
-  elements.runButton.setAttribute("aria-label", running ? "批量运行中" : failed ? "仅重试当前批次的失败项" : "开始批量运行");
-  elements.betaGenerationActions.classList.toggle("is-busy", running);
-  elements.runHint.textContent = retry?.hint || "结果自动同步飞书";
-  if (failed || !state.featureMode) {
-    elements.runButton.disabled = running || state.switchingTask || !job?.jobId || !state.taskDirectoryReady || Boolean(retry?.disabled);
-  }
-  if (!state.featureMode) {
-    elements.runSummary.textContent = batchSummary || "批次进度";
-    if (!job) elements.runHint.textContent = "";
-    return;
-  }
-
+  if (!state.featureMode) return renderBetaRunBar(elements, actions, state, "批次进度", "请先选择任务");
+  const total = runCount();
   housePlanConfiguration.decorateSamples();
   floorPlanCameraConfiguration.decorateSamples();
+  maskFillConfiguration.decorateSamples();
   elements.freeReferenceField.classList.toggle("hidden", state.featureMode !== "free" || !sampleLibrary.usesTextSamples());
   const samples = sampleCount();
   const sampleIssue = sampleLibrary.startBlockReason();
   const outpaint = state.featureMode === "imageOutpaint";
   const upscale = state.featureMode === "imageUpscale";
   const multiAngle = state.featureMode === "imageMultiAngle";
+  const maskFill = state.featureMode === "imageMaskFill";
   const models = selectedCandidates().length;
   const candidateLabel = outpaint || upscale ? "工作流" : "模型";
-  const draftSummary = samples && models
+  const draftSummary = state.featureMode === "imageMaskFill" && samples ? `${samples} 个样本 · 每张 1 次编辑` : samples && models
     ? state.featureMode === "refinedModel"
       ? betaRefinedLightingRunSummary({ selections: refinedRenderConfiguration.selections(), samples, models })
       : state.featureMode === "effectBeautification" ? `${samples} 个样本 × ${effectBeautificationControls.selections().length} 种光影 × ${models} 个模型 = ${total} 张结果`
@@ -264,8 +307,6 @@ function renderRunSummary() {
         ? `${samples} 个样本 × ${models} 个模型 × ${panoramaLighting.getSelections().length} 种光影 = ${total} 张结果`
       : `${samples} 个样本 × ${models} 个${candidateLabel}${state.featureMode === "floorPlanCamera" ? ` × ${floorPlanCameraConfiguration.imageCount()} 张` : ""} = ${total} 张结果`
     : samples ? `请选择${upscale ? "超分工作流" : outpaint ? "扩图工作流" : "出图模型"}` : "请选择样本集";
-  elements.runSummary.textContent = job && (running || failed) ? batchSummary : sampleIssue || draftSummary;
-  if (sampleIssue && !running && !failed) elements.runHint.textContent = "";
   const accessIssue = generationAccessIssue();
   const needsPromptAgent = ["whiteModel", "emptyRoom", "roomRenovation", "styleTransfer"].includes(state.featureMode);
   const selectedAgent = state.agentAccess.get(elements.promptAgentModelSelect.value);
@@ -273,13 +314,13 @@ function renderRunSummary() {
   const effectPromptKey = FEATURE_COPY[state.featureMode].promptConfig;
   const effectReady = !effectPromptKey || state.featureMode === "panoramaEnhancement" && !panoramaLighting.requiresOriginalPrompt()
     || state.featureMode === "effectBeautification" && !effectBeautificationControls.requiresOriginalPrompt()
-    || state.stylesConfig?.[effectPromptKey]?.available;
+    || effectPromptReady(effectPromptKey);
   const sharedPromptReady = state.featureMode !== "free" || elements.freeSharedPromptInput.value.trim().length >= 3;
-  const targetIssue = betaFeatureUnavailableReason(state.featureMode, state.betaConfig) || housePlanConfiguration.reason() || floorPlanCameraConfiguration.reason() || postUpscaleIssue()
+  const targetIssue = betaFeatureUnavailableReason(state.featureMode, state.betaConfig) || housePlanConfiguration.reason() || floorPlanCameraConfiguration.reason() || postUpscaleIssue() || maskFillConfiguration.reason()
     || (multiAngle ? multiAngleConfiguration.unavailableReason() : null)
     || (state.featureMode === "sceneCast" ? sceneCastConfiguration.reason(selectedModels()) : null)
     || (state.featureMode === "furnitureShowcase" ? furnitureConfiguration.reason(selectedModels()) : null)
-    || (["styleTransfer", "roomRenovation"].includes(state.featureMode) ? designConfiguration.unavailableReason() : null);
+    || (["emptyRoom", "styleTransfer", "roomRenovation"].includes(state.featureMode) ? designConfiguration.unavailableReason() : null);
   const targetReady = !targetIssue;
   const lightingIssue = state.featureMode === "refinedModel" ? refinedRenderConfiguration.validation()
     : state.featureMode === "effectBeautification" ? effectBeautificationControls.validation()
@@ -288,24 +329,15 @@ function renderRunSummary() {
   const workflowsReady = !(outpaint || upscale) || workflowConfiguration.ready();
   if (upscale) showStatus(workflowsReady ? "ComfyUI 已就绪" : "超分工作流未就绪", { ready: workflowsReady });
   if (multiAngle) showStatus(targetReady ? "多角度已就绪" : "多角度未就绪", { ready: targetReady });
-  if (!failed && !agentReady && !running) {
-    elements.runHint.textContent = state.agentAccessChecked
-      ? "提示词模型不可用，请选择当前 Key 已开放的模型"
-      : "正在检测提示词模型权限";
-  }
-  if (!failed && !targetReady && agentReady && !running) elements.runHint.textContent = targetIssue;
-  if (!failed && !workflowsReady && !running) elements.runHint.textContent = workflowConfiguration.unavailableReason() || `请选择${upscale ? "超分" : "扩图"}工作流`;
-  if (!failed && lightingIssue && !running) elements.runHint.textContent = lightingIssue;
-  if (!failed && !running && targetReady && !sharedPromptReady && samples) elements.runHint.textContent = "请填写整批提示词（至少 3 个字符）";
-  if (!failed && !running && accessIssue) elements.runHint.textContent = accessIssue;
-  if (!failed) elements.runButton.disabled = running || state.switchingTask || (!outpaint && !upscale && !multiAngle && !state.connected)
-    || !sampleLibrary.isReady()
-    || total < 1
-    || !agentReady || Boolean(accessIssue)
-    || !effectReady || !sharedPromptReady
-    || !targetReady
-    || Boolean(lightingIssue)
-    || !workflowsReady;
+  const agentIssue = agentReady ? "" : state.agentAccessChecked
+    ? "提示词模型不可用，请选择当前 Key 已开放的模型" : "正在检测提示词模型权限";
+  const blockReason = (state.switchingTask && "正在读取任务设置") || sampleIssue
+    || (!outpaint && !upscale && !multiAngle && !maskFill && !state.connected && "请先连接 API")
+    || targetIssue || (!workflowsReady && (workflowConfiguration.unavailableReason() || `请选择${upscale ? "超分" : "扩图"}工作流`))
+    || lightingIssue || agentIssue || accessIssue || (!effectReady && "当前上架 Prompt 不可用")
+    || (!sharedPromptReady && "请填写整批提示词（至少 3 个字符）")
+    || ((!sampleLibrary.isReady() || total < 1) && draftSummary);
+  renderBetaRunBar(elements, actions, state, draftSummary, blockReason);
 }
 function modelAvailable(model) {
   if (!state.modelAccessChecked) return true;
@@ -323,7 +355,7 @@ function renderModels({ permissionsOnly = false } = {}) {
   }
   const keepDraft = state.keepModelDraft && state.selectedModelKeys.length > 0;
   if (!keepDraft && state.featureMode === "refinedModel") state.selectedModelKeys = refinedModelSelection.forFeature(state.featureMode, state.selectedModelKeys, state.catalog.models, state.modelAccessChecked ? [...state.modelAccess.values()] : undefined);
-  if (["imageOutpaint", "imageUpscale", "imageMultiAngle"].includes(state.featureMode)) { renderOutputControls(); return; }
+  if (["imageOutpaint", "imageUpscale", "imageMultiAngle", "imageMaskFill"].includes(state.featureMode)) { renderOutputControls(); return; }
   const runnable = state.catalog.models.filter((model) => (modelAvailable(model) || keepDraft && state.selectedModelKeys.includes(model.key)) && housePlanConfiguration.selectable(model) && floorPlanCameraConfiguration.selectable(model)
     && (state.featureMode !== "sceneCast" || sceneCastConfiguration.candidate(model))
     && (state.featureMode !== "furnitureShowcase" || furnitureConfiguration.candidate(model)));
@@ -356,7 +388,7 @@ function renderOutputControls() {
     renderRunSummary();
     return;
   }
-  if (state.featureMode === "imageMultiAngle") { renderRunSummary(); return; }
+  if (["imageMultiAngle", "imageMaskFill"].includes(state.featureMode)) { renderRunSummary(); return; }
   if (state.featureMode === "imageUpscale") { upscaleConfiguration.render(); renderRunSummary(); return; }
   if (state.featureMode === "imageOutpaint") {
     outpaintConfiguration.render();
@@ -395,8 +427,10 @@ function renderFeature() {
   const outpaint = state.featureMode === "imageOutpaint";
   const upscale = state.featureMode === "imageUpscale";
   const multiAngle = state.featureMode === "imageMultiAngle";
+  const maskFill = maskFillConfiguration.renderFeature();
   const design = ["whiteModel", "emptyRoom", "roomRenovation", "styleTransfer"].includes(state.featureMode);
   const effect = Boolean(copy.promptConfig);
+  const atmosphere = state.featureMode === "effectEnhancement";
   const refined = state.featureMode === "refinedModel";
   elements.taskSettingsSection.classList.toggle("hidden", outpaint || upscale);
   elements.outpaintFields.classList.toggle("hidden", !outpaint);
@@ -405,16 +439,16 @@ function renderFeature() {
   elements.multiAngleModelField.classList.toggle("hidden", !multiAngle);
   sceneCastConfiguration.setVisible(state.featureMode === "sceneCast");
   furnitureConfiguration.setVisible(state.featureMode === "furnitureShowcase");
-  elements.ordinaryOutputFields.classList.toggle("hidden", outpaint || upscale || multiAngle);
+  elements.ordinaryOutputFields.classList.toggle("hidden", outpaint || upscale || multiAngle || maskFill);
   elements.ordinaryOutputFields.classList.toggle("is-house-plan", state.featureMode === "housePlanLayout");
   elements.outputSettingsHint.textContent = state.featureMode === "housePlanLayout" ? "沿用户型布局默认参数" : multiAngle ? "同机位对比模型 · 长边最高 2K" : upscale ? "保持原图比例" : outpaint ? "固定 2K" : "";
-  elements.commonPromptField.classList.toggle("hidden", free || effect || outpaint || upscale || multiAngle);
+  elements.commonPromptField.classList.toggle("hidden", free || effect || outpaint || upscale || multiAngle || maskFill);
   floorPlanCameraConfiguration.render();
-  if (!upscale && !multiAngle) showStatus(state.connected ? "服务已连接" : "请先连接 API", { ready: state.connected });
+  if (!upscale && !multiAngle && !maskFill) showStatus(state.connected ? "服务已连接" : "请先连接 API", { ready: state.connected });
   elements.designFields.classList.toggle("hidden", !design);
   elements.styleReferenceField.classList.toggle("hidden", !design);
   elements.emptyRoomFields.classList.add("hidden");
-  elements.effectFields.classList.toggle("hidden", state.featureMode !== "effectEnhancement");
+  elements.effectFields.classList.toggle("hidden", !atmosphere);
   elements.effectBeautificationFields.classList.toggle("hidden", state.featureMode !== "effectBeautification");
   panoramaLighting.setVisible(state.featureMode === "panoramaEnhancement");
   elements.refinedPromptField.classList.toggle("hidden", !refined);
@@ -422,12 +456,13 @@ function renderFeature() {
   elements.sourceFilesTitle.textContent = copy.source;
   elements.sourceFilesDropLabel.textContent = `添加或拖入${copy.source}`;
   elements.sourceFilesInput.setAttribute("aria-label", `添加${copy.source}`);
-  elements.sourceFilesHint.textContent = `PNG / JPEG / WebP · 单张 8MB · 逐张上传${state.featureMode === "panoramaEnhancement" ? " · 必须为 2:1 全景图" : ""}`;
+  if (!maskFill) elements.sourceFilesHint.textContent = `PNG / JPEG / WebP · 单张 8MB · 逐张上传${state.featureMode === "panoramaEnhancement" ? " · 必须为 2:1 全景图" : ""}`;
+  elements.renderModeSelect.closest("label").classList.toggle("hidden", state.featureMode === "emptyRoom");
   elements.styleReferenceTitle.textContent = state.featureMode === "styleTransfer" ? "风格参考图" : "风格参考图（可选）";
   elements.commonPromptLabel.textContent = copy.prompt;
-  elements.configStatus.textContent = design ? "读取设计配置" : effect ? "使用当前上架 Prompt" : refined ? "读取精模 Prompt" : "";
+  elements.configStatus.textContent = design ? "读取设计配置" : refined ? "读取精模 Prompt" : "";
   if (design) designConfiguration.render();
-  if (effect) {
+  if (effect && !atmosphere) {
     const effectConfig = state.stylesConfig?.[copy.promptConfig];
     elements.configStatus.textContent = state.featureMode === "effectBeautification" && !effectBeautificationControls.requiresOriginalPrompt()
       ? `已选 ${effectBeautificationControls.selections().length} 种光影` : effectConfig?.available
@@ -440,7 +475,7 @@ function renderFeature() {
 }
 function currentCases() {
   return sampleLibrary.currentCases({
-    commonPrompt: state.featureMode === "free" ? elements.freeSharedPromptInput.value.trim() : ["imageOutpaint", "imageUpscale", "imageMultiAngle", "textureEnhancement", "sceneCast", "furnitureShowcase"].includes(state.featureMode) ? "" : elements.commonPromptInput.value.trim(),
+    commonPrompt: state.featureMode === "free" ? elements.freeSharedPromptInput.value.trim() : ["imageOutpaint", "imageUpscale", "imageMultiAngle", "imageMaskFill", "textureEnhancement", "sceneCast", "furnitureShowcase"].includes(state.featureMode) ? "" : elements.commonPromptInput.value.trim(),
     freeReference: state.freeReference });
 }
 function designSettings() { return designConfiguration.settings(); }
@@ -448,7 +483,7 @@ function assertFeatureConfig() {
   const unavailableReason = generationAccessIssue() || betaFeatureUnavailableReason(state.featureMode, state.betaConfig) || housePlanConfiguration.reason() || floorPlanCameraConfiguration.reason() || postUpscaleIssue()
     || (state.featureMode === "sceneCast" ? sceneCastConfiguration.reason(selectedModels()) : null)
     || (state.featureMode === "furnitureShowcase" ? furnitureConfiguration.reason(selectedModels()) : null)
-    || (["housePlanLayout", "floorPlanCamera", "imageMultiAngle", "sceneCast", "furnitureShowcase"].includes(state.featureMode) ? null : generationFeatureUnavailableReason(state.featureMode, state.catalog.generationFeatureModes, selectedModels()));
+    || (["housePlanLayout", "floorPlanCamera", "imageMultiAngle", "imageMaskFill", "sceneCast", "furnitureShowcase"].includes(state.featureMode) ? null : generationFeatureUnavailableReason(state.featureMode, state.catalog.generationFeatureModes, selectedModels()));
   if (unavailableReason) throw new Error(unavailableReason);
   sampleLibrary.assertRoomTypes();
   if (state.featureMode === "refinedModel") refinedRenderConfiguration.validate();
@@ -457,7 +492,7 @@ function assertFeatureConfig() {
   const effectCopy = FEATURE_COPY[state.featureMode];
   if (effectCopy.promptConfig && !(state.featureMode === "panoramaEnhancement" && !panoramaLighting.requiresOriginalPrompt())
     && !(state.featureMode === "effectBeautification" && !effectBeautificationControls.requiresOriginalPrompt())
-    && !state.stylesConfig?.[effectCopy.promptConfig]?.available) {
+    && !effectPromptReady(effectCopy.promptConfig)) {
     throw new Error(`${effectCopy.label} Prompt 不可用`);
   }
   if (state.featureMode === "panoramaEnhancement" && panoramaLighting.requiresOriginalPrompt()
@@ -468,6 +503,7 @@ function assertFeatureConfig() {
 }
 function buildItems(startedAt = new Date()) {
   assertFeatureConfig();
+  if (state.featureMode === "imageMaskFill") return maskFillConfiguration.buildItems(startedAt);
   const cases = currentCases();
   if (state.featureMode === "housePlanLayout") return housePlanConfiguration.buildItems(cases, selectedModels(), startedAt);
   if (state.featureMode === "floorPlanCamera") return floorPlanCameraConfiguration.buildItems(cases, selectedModels(), startedAt);
@@ -540,76 +576,62 @@ function buildItems(startedAt = new Date()) {
   }));
 }
 
-function renderJob(job) {
-  const summaryChanged = betaJobSummaryChanged(state.job, job);
+function renderManagedJob(job, taskState) {
+  const summaryChanged = betaJobSummaryChanged(state.job, job)
+    || Object.keys(taskState).some(key => taskState[key] !== state.taskState[key]);
+  const active = document.activeElement;
   state.job = job;
-  renderBetaMonitor(elements, job);
+  state.taskState = taskState;
+  renderBetaMonitor(elements, job, taskState);
   if (summaryChanged) renderRunSummary();
-  layout.updateProgress(job);
+  layout.updateProgress(job || (taskState.recovering || taskState.submitting ? { status: "running" } : null),
+    { error: taskState.error, canRefresh: taskState.recovering });
+  if (active === elements.runButton && elements.betaGenerationActions.hidden && !elements.monitorRefresh.hidden) {
+    elements.monitorRefresh.focus({ preventScroll: true });
+  } else if ((active === elements.monitorRefresh && elements.monitorRefresh.hidden)
+    || (active === elements.monitorRetrySync && elements.monitorRetrySync.hidden)) layout.showProgress({ moveFocus: true });
 }
 
-async function followJob(jobId) {
-  try {
-    return await followBetaJob(api, jobId, renderJob);
-  } catch (error) {
-    reportUploadError(error, { canRefresh: true });
-  }
-}
-
-async function startBatch(previousJob = null) {
+async function startBatch(previousJob = null, retryScope = null) {
   if (previousJob?.status === "failed" && previousJob.jobId) {
-    const retryUnavailable = ["imageMultiAngle", "sceneCast", "furnitureShowcase"].includes(previousJob.featureMode)
-      ? betaFeatureUnavailableReason(previousJob.featureMode, state.betaConfig)
-      : generationFeatureUnavailableReason(previousJob.featureMode, state.catalog.generationFeatureModes, state.catalog.models);
-    if (retryUnavailable) throw new Error(retryUnavailable);
-    const { job } = await api("/api/beta/jobs", {
-      body: JSON.stringify({ retryOfJobId: previousJob.jobId, jobId: `beta-${crypto.randomUUID()}` }),
-      method: "POST",
-    });
-    sessionStorage.setItem(JOB_STORAGE_KEY, job.jobId);
-    renderJob(job);
-    return followJob(job.jobId);
+    if (!retryScope || !betaRecoveryActions(previousJob)[retryScope] || !state.betaConfig?.retryScopes?.includes(retryScope)) return;
+    if (retryScope === "generation") {
+      const retryUnavailable = ["imageMultiAngle", "imageMaskFill", "sceneCast", "furnitureShowcase"].includes(previousJob.featureMode)
+        ? betaFeatureUnavailableReason(previousJob.featureMode, state.betaConfig)
+        : generationFeatureUnavailableReason(previousJob.featureMode, state.catalog.generationFeatureModes, state.catalog.models);
+      if (retryUnavailable) throw new Error(retryUnavailable);
+    }
+    return jobMonitor.submit({ retryOfJobId: previousJob.jobId, jobId: `beta-${crypto.randomUUID()}`, retryScope });
   }
+  if (retryScope) return;
   saveConfiguration();
   const startedAt = new Date();
   const batchId = `BETA-${crypto.randomUUID().replaceAll("-", "")}`;
   const jobId = `beta-${crypto.randomUUID()}`;
   const packed = packBatchAssets(buildItems(startedAt), state.featureMode);
-  const { job } = await api("/api/beta/jobs", {
-    body: JSON.stringify({
-      ...packed,
-      batchId,
-      featureMode: state.featureMode,
-      jobId,
-      sampleSetId: sampleLibrary.activeSampleSetId(),
-      ...(state.featureMode === "free" ? { sharedPrompt: elements.freeSharedPromptInput.value.trim() } : {}),
-      ...(state.featureMode === "sceneCast" ? { sceneCast: sceneCastConfiguration.payload() } : {}),
-      testTime: formatBetaTestTime(startedAt),
-    }),
-    method: "POST",
-  });
-  sessionStorage.setItem(JOB_STORAGE_KEY, jobId);
-  renderJob(job);
-  await followJob(jobId);
+  return jobMonitor.submit(checkBetaBatchPayload({
+    ...packed,
+    batchId,
+    featureMode: state.featureMode,
+    jobId,
+    sampleSetId: sampleLibrary.activeSampleSetId(),
+    ...(state.featureMode === "free" ? { sharedPrompt: elements.freeSharedPromptInput.value.trim() } : {}),
+    ...(state.featureMode === "sceneCast" ? { sceneCast: sceneCastConfiguration.payload() } : {}),
+    testTime: formatBetaTestTime(startedAt),
+  }));
 }
 
-async function restoreJob() {
-  const jobId = sessionStorage.getItem(JOB_STORAGE_KEY);
-  if (!jobId) return;
-  try {
-    const { job } = await api(`/api/beta/jobs/${encodeURIComponent(jobId)}`);
-    renderJob(job);
-    if (job.status === "running") await followJob(jobId);
-  } catch (error) {
-    reportUploadError(error, { canRefresh: true });
-  }
+async function submitBatch(retryScope) {
+  if (state.taskState.recovering || state.taskState.submitting || state.job?.status === "running") return;
+  layout.showProgress();
+  try { await startBatch(state.job, retryScope); }
+  catch (error) { reportUploadError(error); }
 }
 
-function reportUploadError(error, { canRefresh = false } = {}) {
-  if (!state.job?.jobId) state.job = null;
-  renderBetaMonitor(elements, state.job, { error: error.message, canRefresh });
-  renderRunSummary();
-  layout.updateProgress(state.job, { error: error.message, canRefresh });
+function reportUploadError(error) {
+  const taskState = { ...state.taskState, error: state.taskState.error || error.message };
+  renderBetaMonitor(elements, state.job, taskState);
+  layout.updateProgress(state.job, { error: taskState.error, canRefresh: taskState.recovering });
 }
 
 async function setSingleReference(fileList, key) {
@@ -653,7 +675,7 @@ async function selectTask(featureMode) {
     elements.betaEmpty.hidden = true;
     elements.betaForm.hidden = false;
     void sampleLibrary.setFeatureMode(featureMode, state.sampleSetIds[featureMode]).catch(reportUploadError);
-    layout.showTask();
+    layout.showTask({ hasSettings: featureMode !== "imageMaskFill" });
     saveConfiguration();
   } finally {
     state.switchingTask = false;
@@ -664,6 +686,7 @@ async function selectTask(featureMode) {
 function bindEvents() {
   sampleLibrary.bind();
   configuration.bindLifecycle();
+  environment.refresh.addEventListener("click", refreshEnvironment);
   elements.featureModeList.addEventListener("click", (event) => {
     const featureMode = event.target.closest("[data-feature-mode]")?.dataset.featureMode;
     if (!state.taskDirectoryReady || state.switchingTask || sampleLibrary.isMutating()
@@ -719,47 +742,22 @@ function bindEvents() {
     renderRunSummary(); saveConfiguration();
   });
   elements.newBatchButton.addEventListener("click", () => {
-    if (state.job?.status === "running" || state.submitting) return;
-    sessionStorage.removeItem(JOB_STORAGE_KEY);
-    renderJob(null);
+    if (!jobMonitor.clear()) return;
     const focusTarget = !state.featureMode ? elements.betaEmpty : elements.runButton.disabled ? elements.betaSampleScroll : elements.runButton;
     focusTarget.focus({ preventScroll: true });
   });
-  elements.monitorRefresh.addEventListener("click", async () => {
-    layout.showProgress({ moveFocus: true });
-    elements.monitorRefresh.disabled = true;
-    await restoreJob();
-    elements.monitorRefresh.disabled = false;
-  });
-  elements.betaForm.addEventListener("submit", async (event) => {
+  elements.betaForm.addEventListener("submit", (event) => {
     event.preventDefault();
-    if (elements.runButton.disabled) return;
-    const previousJob = state.job;
-    layout.showProgress({ moveFocus: elements.runButton === document.activeElement });
-    state.submitting = true;
-    renderRunSummary();
-    if (previousJob?.status !== "failed") renderJob({
-      completed: 0,
-      message: "正在创建任务…",
-      stages: { generated: 0, synced: 0 },
-      status: "running",
-      total: runCount(),
-    });
-    try {
-      await startBatch(previousJob);
-    } catch (error) {
-      reportUploadError(error);
-    } finally {
-      state.submitting = false;
-      renderRunSummary();
-    }
+    if (elements.runButton.disabled || elements.betaGenerationActions.hidden) return;
+    const retry = betaRecoveryActions(state.job);
+    void submitBatch(retry.generation ? "generation" : retry.sync ? "sync" : null);
   });
 }
 
 async function load() {
   bindEvents();
   renderRunSummary();
-  void restoreJob();
+  void jobMonitor.check();
   try {
     const [catalog, betaConfig] = await Promise.all([
       api("/api/catalog"),
@@ -788,6 +786,8 @@ async function load() {
       panoramaLighting.configure(state.stylesConfig.refinedLighting);
       effectBeautificationControls.setLightingConfig(state.stylesConfig.refinedLighting);
     }
+    environment.setPromptStatus(effectEnhancementPromptStatus(stylesResult.status === "fulfilled"
+      ? state.stylesConfig.effectEnhancementPrompt || {} : { reason: stylesResult.reason?.message }));
     state.taskDirectoryReady = true;
     configuration.markReady();
     renderRunSummary();

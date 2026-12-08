@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖首页对话工具槽、原生画布预览、共用结果区与原功能参数
- * [OUTPUT]: 原生编辑挂入共享画布，复用底栏和参数入口；二次编辑挂载参考图与当前提示词或标注输入
+ * [OUTPUT]: 原生编辑挂入共享画布与同一底栏，保留打光的对话出图与二次编辑的参考图和指令区
  * [POS]: public 的同页面对话工具挂载层，业务执行继续由原工作区控制器管理
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -71,8 +71,8 @@ export function bindHomeNativeTools(homeRoot, { canvas, transcript }) {
     const featureSettings = doc.getElementById(tools[mode]);
     const toolNodes = mode === "styleDna"
       ? [doc.getElementById("styleDnaChat")]
-      : [doc.getElementById(`${mode}PreviewTab`)?.parentElement,
-        doc.getElementById(`${mode}Workspace`), ...(mode === "imageRelight" ? [] : [doc.getElementById("resultStage")])];
+      : [doc.getElementById(`${mode}Workspace`), ...(mode === "imageRelight" ? [] : [doc.getElementById("resultStage")]),
+        doc.getElementById(`${mode}Toolbar`)];
     const originalComposer = mode === "styleDna" && toolNodes[0]?.querySelector(".style-dna-composer");
     if (!mount || !settings || !featureSettings || toolNodes.some(node => !node) ||
       (mode === "styleDna" && (!actions || !originalComposer))) return false;

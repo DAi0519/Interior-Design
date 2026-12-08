@@ -1,0 +1,44 @@
+/**
+ * [INPUT]: 依赖共享角半径、间距、语义边线与辅助字号
+ * [OUTPUT]: 提供可叠放在原图或画板上方的素材读取与任务反馈
+ * [POS]: design-system 的文件读取反馈样式，由宿主决定放置容器
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+
+:where(:has(> .workspace-read-notice, > .workspace-task-notice)) { position: relative; }
+
+:is(.workspace-read-notice, .workspace-task-notice) {
+  background: var(--panel);
+  border: var(--ds-border-width) solid var(--line);
+  border-radius: var(--ds-radius-md);
+  color: var(--text);
+  inset: var(--ds-space-4) auto auto var(--ds-space-4);
+  margin: 0;
+  max-inline-size: min(48ch, calc(100% - 2 * var(--ds-space-4)));
+  overflow-wrap: anywhere;
+  padding: var(--ds-space-1) var(--ds-space-3);
+  pointer-events: none;
+  position: absolute;
+  z-index: 1;
+}
+
+:is(.workspace-read-notice, .workspace-task-notice)[hidden] { display: none; }
+
+:where(:has(> .workspace-read-notice:not([hidden]))) > .workspace-task-notice { display: none; }
+
+.workspace-task-notice[data-state="error"] { color: var(--danger); }
+
+.workspace-read-notice[data-placement="center"] {
+  background: transparent;
+  block-size: max-content;
+  border: 0;
+  color: var(--text);
+  font-size: var(--ds-type-section-size, 1rem);
+  font-weight: var(--ds-type-heading-weight, 600);
+  inline-size: max-content;
+  inset: 0;
+  line-height: var(--ds-leading-section, 1.375);
+  margin: auto;
+  padding: 0;
+  text-align: center;
+}

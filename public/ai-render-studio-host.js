@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖主工作台功能目录、配置/结果原节点，以及渲染台、户型布局、机位渲染、人物宠物和家具宣传图的同源工作区
- * [OUTPUT]: 提供共用保活画布、同源结果交接、原参数与 START 挂载，独立工作区接管时清除首帧标记
+ * [INPUT]: 依赖共享参数栏外壳、主工作台功能目录及同源工具的原配置、动作和结果节点
+ * [OUTPUT]: 提供共用保活画布、同源结果交接、独立参数栏与原参数/START 停靠，接管时清除首帧标记
  * [POS]: public 的共享独立工作区边界，不向普通生成接口注册占位功能或提交请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -8,6 +8,8 @@
 import { SCENE_CAST_MODE, SCENE_CAST_PAGE, SCENE_CAST_LABEL, SCENE_CAST_OPEN, SCENE_CAST_IMPORT } from "./scene-cast-handoff.js";
 import { bindFeatureCatalogFrame } from "./feature-catalog.js?v=10";
 import { FURNITURE_SHOWCASE_MODE, FURNITURE_SHOWCASE_LABEL } from "./furniture-showcase-config.js";
+import { mountParameterPanel } from "./design-system/parameter-panel.js";
+import { enhanceOutputParameters } from "./design-system/parameter-section.js";
 
 const FEATURE_MODE = "aiRenderStudio";
 const FRAME_URL = "/ai-render-studio.html?embedded=1";
@@ -21,6 +23,9 @@ const WORKSPACES = Object.freeze({
 
 // --- 仅同源且主页面提供完整槽位时移动原控件，独立打开可保留本页布局 ---
 export function mountWorkspaceControls(dock, settings, actions) {
+  enhanceOutputParameters(settings);
+  const panel = settings?.parentElement;
+  if (panel?.hasAttribute("data-parameter-panel")) mountParameterPanel(panel, { settings, actions });
   const doc = settings?.ownerDocument;
   const view = doc?.defaultView;
   if (!view || view.parent === view || actions?.ownerDocument !== doc) return false;

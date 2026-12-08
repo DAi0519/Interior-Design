@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖统一生成输入、美化六档/模板逐项选择与Prompt版本、逐模型参数适配、精模光影/三方式多选与旧氛围兼容、各功能状态及后台批次元数据
- * [OUTPUT]: 对外提供美化/全景/精模多光影×模型独立展开与标签、美化逐项覆盖工作流/卡片/Prompt和精确总张数文案、精模逐模式版本及全景逐卡身份、单份共享图片和空房标注载荷的后台请求
+ * [OUTPUT]: 对外提供美化/全景/精模多光影×模型独立展开与标签、美化逐项覆盖工作流/卡片/Prompt和精确总张数文案、精模逐模式版本及全景逐卡身份、旧房和空房对应的进度详情、单份共享图片和空房标注载荷的后台请求
  * [POS]: public 的生成任务请求组装层，介于页面状态与服务端任务契约之间
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -72,6 +72,7 @@ export function generationLoadingCopy({
   effectBeautificationRequest,
   effectBeautificationSelections,
   effectEnhancementRequest,
+  featureMode,
   textureEnhancementRequest,
   lightingTransferRequest,
   forcePromptRegeneration,
@@ -114,6 +115,12 @@ export function generationLoadingCopy({
       : "正在提取参考图风格，保留空间结构与原视角转换风格…";
   }
   if (emptyRoomRequest) {
+    if (featureMode === "roomRenovation") {
+      if (renderMode === "style-dna") return "正在读取平台风格并生成旧房改造方案…";
+      return styleReferenceCount
+        ? "正在结合旧房与风格参考图生成改造方案…"
+        : "正在保留旧房结构与原视角，重新设计家具与软装…";
+    }
     if (renderMode === "style-dna") {
       return "正在读取 Style DNA 并生成完整空房设计…";
     }

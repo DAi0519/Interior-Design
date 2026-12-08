@@ -1,9 +1,11 @@
 /**
- * [INPUT]: 依赖生图工作台独立侧栏的功能按钮、配置栏、原生 dialog、共享 select 适配、指针/RAF/观察器和可选本机存储
+ * [INPUT]: 依赖生图工作台独立侧栏的功能按钮、配置栏、共享浮层退出、共享 select 适配、指针/RAF/观察器和可选本机存储
  * [OUTPUT]: 提供桌面默认宽度、参数栏拖动与键盘收展、收起后的展开按钮、宽度记忆、移动参数抽屉与当前功能标题
  * [POS]: public 的生图工作台布局控制器，仅维护面板呈现，不改变上传、生成配置或后台任务
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+
+import { bindOverlayDismiss, restoreOverlayFocus } from "./design-system/overlay.js";
 
 export const WORKSPACE_PANEL_STORAGE_KEY = "canvas-lab.workspace-panel";
 // -------- 旧偏好中的宽度包含原144px目录，保留偏好值及拖动吸附边界 --------
@@ -117,7 +119,7 @@ export function bindWorkspacePanel({
   catch { preferences = normalizeWorkspacePanelState(null); }
   if (preferences.width === MIN_WIDTH) preferences = expandedPreferences(preferences);
   const mobileQuery = win.matchMedia("(max-width: 900px)");
-  let mobile = mobileQuery.matches, drawerOpen = false, backdropPressed = false, syncingFeature = false, destroyed = false;
+  let mobile = mobileQuery.matches, drawerOpen = false, syncingFeature = false, destroyed = false;
   let drag = null, keyboard = null, frame = null, preview = null, lastMaximum = null;
 
   function bounds() {
@@ -277,8 +279,7 @@ export function bindWorkspacePanel({
   }
   function close() {
     if (!mobile) { setWidth(MIN_WIDTH);return; }
-    backdropPressed = false;
-    closePanelMenus();if (dialog.open) dialog.close();drawerOpen = false;render();launcher.focus({ preventScroll: true });
+    closePanelMenus();if (dialog.open) dialog.close();drawerOpen = false;render();restoreOverlayFocus([launcher]);
   }
   listen(closeButton, "click", close);
   listen(launcher, "click", open);
@@ -287,25 +288,13 @@ export function bindWorkspacePanel({
     toggleParameterPanel();
     resizer.focus({ preventScroll: true });
   });
-  listen(dialog, "cancel", event => { event.preventDefault();close(); });
+  subscriptions.push(bindOverlayDismiss(dialog, {
+    dismiss: close,
+    manualCancel: true,
+    canDismiss: reason => reason !== "backdrop" || !panel.querySelector('.model-picker-trigger[aria-expanded="true"]'),
+  }));
   listen(dialog, "close", () => {
-    backdropPressed = false;
-    if (dialog.open) return;drawerOpen = false;render();if (mobile) launcher.focus({ preventScroll: true });
-  });
-  function onBackdrop(event) {
-    if (event.target !== dialog) return false;
-    const { left, right, top, bottom } = dialog.getBoundingClientRect();
-    return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
-  }
-  listen(dialog, "pointerdown", event => {
-    backdropPressed = event.isPrimary !== false && event.button === 0 && !event.ctrlKey && onBackdrop(event)
-      && !panel.querySelector('.model-picker-trigger[aria-expanded="true"]');
-  });
-  listen(dialog, "pointercancel", () => { backdropPressed = false; });
-  listen(dialog, "click", event => {
-    const dismiss = !event.defaultPrevented && backdropPressed && onBackdrop(event);
-    backdropPressed = false;
-    if (dismiss) close();
+    if (dialog.open) return;drawerOpen = false;render();if (mobile) restoreOverlayFocus([launcher]);
   });
 
   // -------- 横移超过阈值才调宽，纵向手势保持当前宽度 --------

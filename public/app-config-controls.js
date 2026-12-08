@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖旧房/空房模式判定、模型上传和质量能力、共享上传提示与下拉填充、页面配置元素及各设计场景的 Agent 状态
- * [OUTPUT]: 提供启动目录、模型能力与参数来源提示、出图规格草稿和分析图默认模型，以及设计 Agent、上传要求、参考风格和质量字段
+ * [OUTPUT]: 提供启动目录、模型能力、出图规格草稿、设计 Agent、上传要求和右侧空闲及读图反馈
  * [POS]: public 的生图配置展示层，由 app.js 在状态变化后调用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -9,7 +9,34 @@ import { isEmptyRoomDesign } from "./room-renovation.js";
 import { MULTI_ANGLE_IMAGE_POLICY } from "./image-multi-angle-geometry.js";
 import { QUALITY_LABELS, referenceCapability } from "./model-capabilities.js";
 import { referenceUploadHint } from "./reference-upload.js";
+import { bindWorkspaceIdle, bindWorkspaceReadNotice } from "./design-system/workspace-idle.js";
 import { fillSelect } from "./workbench-utils.js";
+
+export function bindWorkbenchIdle({ elements, state, selectedModel, referenceImages, isReading, imageTool, analysisReferenceCount }) {
+  const { referenceInput } = elements;
+  const document = referenceInput.ownerDocument;
+  const idle = document.querySelector("#emptyState");
+  const render = bindWorkspaceIdle(idle, {
+    onUpload: () => referenceInput.click(),
+    readNotice: bindWorkspaceReadNotice(idle.closest(".result-panel")),
+  });
+  return () => {
+    const { featureMode, referencePolicy } = state;
+    const references = referenceImages();
+    const capability = referenceCapability({ featureMode, model: selectedModel(), policy: referencePolicy,
+      analysisReferenceCount: analysisReferenceCount() });
+    const original = references[0];
+    const reading = isReading();
+    render({
+      requiredSources: imageTool(featureMode) ? 1 : capability.requiredCount,
+      sourceCount: references.length,
+      reading,
+      sourceLabel: capability.requiredCount > 1 ? capability.title : "原图",
+      source: original ? { src: original.dataUrl, alt: original.name } : null,
+      canUpload: Boolean(referencePolicy) && !referenceInput.disabled,
+    });
+  };
+}
 
 export function bindFeatureDrafts({ elements, state }) {
   const count = elements.generationCountField.querySelector("select");
@@ -78,7 +105,7 @@ export function designPromptConfiguration(state) {
 export function platformStyleAvailability(featureMode, referenceCount) {
   const label = ({ emptyRoom: "空房设计", roomRenovation: "旧房改造", styleTransfer: "风格转换" })[featureMode];
   const available = !label || referenceCount === 0;
-  return { available, reason: available ? "" : featureMode === "styleTransfer"
+  return { available, reason: available ? "" : ["styleTransfer", "emptyRoom"].includes(featureMode)
     ? "已上传风格参考图，当前使用参考图风格" : `已上传风格参考图，${label}固定使用智能默认` };
 }
 
@@ -91,14 +118,15 @@ export function designSourceValidation(featureMode, referenceCount) {
 export function renderPromptAgentContext(elements, state, renderMode) {
   const prefix = ({ roomRenovation: "旧房", emptyRoom: "空房", styleTransfer: "风格转换" })[state.featureMode] || "";
   const smartDefault = renderMode === "smart-default";
-  const reference = renderMode === "style-reference";
+  const reference = renderMode === "style-reference" || state.featureMode === "emptyRoom" && smartDefault;
+  const referenceLabel = `${prefix}参考图 Agent`;
   const implicitVersion = smartDefault || reference;
-  elements.promptAgentTitle.textContent = reference ? "风格转换参考图 Agent" : smartDefault
+  elements.promptAgentTitle.textContent = reference ? referenceLabel : smartDefault
     ? `${prefix}智能默认 Agent` : prefix ? `${prefix}风格融合 Agent` : "场景融合 Agent";
   for (const field of [elements.promptAgentVersionAvailability, elements.promptAgentVersionField,
     elements.promptAgentVersionLabel]) field.classList.toggle("hidden", implicitVersion);
   elements.promptAgentModelLabelCopy.textContent = implicitVersion ? "Agent 基模" : "融合基模";
-  elements.promptAgentModelSelect.setAttribute("aria-label", reference ? "风格转换参考图 Agent 基模" : smartDefault
+  elements.promptAgentModelSelect.setAttribute("aria-label", reference ? `${referenceLabel} 基模` : smartDefault
     ? `${prefix}智能默认 Agent 基模` : prefix ? `${prefix}风格融合基模` : "融合基模");
   renderPromptAgentModels(elements, state);
 }

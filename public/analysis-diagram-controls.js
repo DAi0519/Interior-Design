@@ -6,6 +6,7 @@
  */
 
 import { bindChoiceSelect } from "./choice-select.js?v=6";
+import { setRefreshButtonBusy } from "./design-system/refresh-action.js";
 import {
   analysisTemplateParameterFields,
   analysisTemplateReferenceCount,
@@ -55,7 +56,7 @@ export function bindAnalysisDiagramControls({ root, onRefresh, onChange = () => 
         <h2>分析图模板</h2>
         <button type="button" class="config-refresh-button config-refresh-button--icon" data-analysis-template-refresh
           aria-label="刷新分析图模板" title="读取飞书最新上架的分析图模板">
-          <svg class="refresh-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons/refresh.svg#refresh"></use></svg>
+          <svg class="refresh-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/design-system/icons.svg#refresh"></use></svg>
         </button>
       </div>
       <span class="micro-status" data-analysis-template-status aria-live="polite"></span>
@@ -155,8 +156,7 @@ export function bindAnalysisDiagramControls({ root, onRefresh, onChange = () => 
     note.hidden = !reason || refreshing || !loaded;
     note.classList.toggle("error", Boolean(catalogReason || selectedCode && !available));
 
-    refreshButton.disabled = refreshing;
-    refreshButton.toggleAttribute("aria-busy", refreshing);
+    setRefreshButtonBusy(refreshButton, refreshing);
     picker.setDisabled(refreshing || Boolean(catalogReason) || root.classList.contains("hidden"));
   }
 

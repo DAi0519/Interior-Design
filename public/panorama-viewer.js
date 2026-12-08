@@ -1,9 +1,12 @@
 /**
- * [INPUT]: 依赖按需加载的本地 Pannellum 脚本和样式、全景结果 Blob URL、预览 dialog 与 Toast 回调
- * [OUTPUT]: 提供全景功能判定、360° 预览器及随全屏显示的底部缩放和视角控制
+ * [INPUT]: 依赖本地 Pannellum、全景结果 Blob URL、共用图标、浮层退出和 Toast
+ * [OUTPUT]: 提供全景功能判定、360° 预览、遮罩退出归焦及全屏内的视角控制
  * [POS]: public 的全景结果专属交互层，仅由 panoramaEnhancement 成功结果按需唤起
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+
+import { bindOverlayDismiss, restoreOverlayFocus } from "./design-system/overlay.js";
+import { iconHref } from "./design-system/icons.js";
 
 const INITIAL_VIEW = Object.freeze({ hfov: 100, pitch: 0, yaw: 0 });
 const ZOOM_STEP = 5;
@@ -50,10 +53,12 @@ export function bindPanoramaViewer({
   const dock = root.querySelector("#panoramaViewerDock");
   const dockHome = dock.parentNode;
   const fullscreen = root.querySelector("#panoramaViewerFullscreen");
-  fullscreen.hidden = !container.ownerDocument.fullscreenEnabled;
+  const doc = container.ownerDocument;
+  fullscreen.hidden = !doc.fullscreenEnabled;
   let openId = 0;
   let viewer = null;
   let objectUrl = null;
+  let returnFocus = null;
 
   function destroyViewer() {
     openId += 1;
@@ -76,7 +81,7 @@ export function bindPanoramaViewer({
       INITIAL_VIEW.pitch,
       INITIAL_VIEW.yaw,
       INITIAL_VIEW.hfov,
-      500,
+      doc.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : 500,
     );
   }
 
@@ -84,7 +89,10 @@ export function bindPanoramaViewer({
     destroyViewer();
     const currentOpenId = ++openId;
     title.textContent = `${modelLabel} · 360°预览`;
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) {
+      returnFocus = doc.activeElement;
+      dialog.showModal();
+    }
     try {
       const createViewer = viewerFactory || await loadPannellum();
       if (currentOpenId !== openId || !dialog.open) return;
@@ -126,14 +134,21 @@ export function bindPanoramaViewer({
     });
   }
   fullscreen.addEventListener("click", () => viewer?.toggleFullscreen());
-  container.ownerDocument.addEventListener("fullscreenchange", () => {
-    const active = container.ownerDocument.fullscreenElement === container;
+  doc.addEventListener("fullscreenchange", () => {
+    const active = doc.fullscreenElement === container;
     fullscreen.setAttribute("aria-pressed", String(active));
     const label = active ? "退出全屏" : "全屏";
     fullscreen.setAttribute("aria-label", label);
     fullscreen.querySelector(".canvas-toolbar-label").textContent = label;
+    fullscreen.querySelector("use").setAttribute("href", iconHref(active ? "minimize" : "maximize"));
   });
-  dialog.addEventListener("close", destroyViewer);
+  bindOverlayDismiss(dialog, { canDismiss: reason => reason !== "backdrop" || doc.fullscreenElement !== container });
+  dialog.addEventListener("close", () => {
+    if (dialog.open) return;
+    destroyViewer();
+    restoreOverlayFocus([returnFocus], { overlay: dialog, previous: returnFocus });
+    returnFocus = null;
+  });
 
   return { close, open, reset };
 }

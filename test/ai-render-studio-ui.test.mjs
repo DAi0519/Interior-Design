@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 AI 渲染台页面脚本、成片面板和图片准入、共享光影和反馈、带画布节点查找的内存 DOM 与 HTTP/存储/时钟替身
- * [OUTPUT]: 验证光影、风格、控光与出图模型挂接、失效张数修正、单次提交、逐图全部参数与实际提示词、冻结原图、逐图下载、归档和复用恢复
+ * [OUTPUT]: 验证上传前后原图预览、光影与控光、失效张数修正、单次提交、逐图参数与实际提示词、归档和复用恢复
  * [POS]: test 的AI渲染台用户交互回归，运行实际页面脚本，不访问浏览器、网络、付费模型或飞书
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -11,7 +11,19 @@ import vm from "node:vm";
 import { RELIGHT_ACTIONS, RELIGHT_IMAGE_POLICY, RELIGHT_MODEL_KEY, RELIGHT_MODES, RELIGHT_ORIGINAL_LIGHT_ACTIONS, RELIGHT_TYPES, relightImageIssue } from "../public/image-relight-geometry.js";
 import { RELIGHT_BLEND_MODES } from "../public/image-relight-presets.js";
 import { comparisonMedia } from "../public/generation-results.js";
-import { createImageResultCard, resultOutputSpecs, showResultGallery, submittedImagePrompt } from "../public/result-receipt.js";
+import { requestSyncReceipt, syncReceiptFeedback } from "../public/generation-sync.js";
+import { bindToast } from "../public/design-system/toast.js";
+import { bindActionButton } from "../public/design-system/action-button.js";
+import { updateCanvasToolbarButton } from "../public/design-system/canvas-toolbar.js";
+import { iconHref } from "../public/design-system/icons.js";
+import { bindFileDrop } from "../public/design-system/file-drop.js";
+import { bindWorkspaceReadNotice } from "../public/design-system/workspace-idle.js";
+import { createRefreshAction, setRefreshButtonBusy } from "../public/design-system/refresh-action.js";
+import { renderTaskFeedbackRegion, taskFeedback } from "../public/design-system/task-feedback.js";
+import {
+  createFailedResultCard, createImageResultCard, createResultReuseAction, createResultSyncActions, mountResultDownload,
+  resultOutputSpecs, showResultGallery, startResultDownload, submittedImagePrompt, updateResultSyncActions,
+} from "../public/result-receipt.js";
 
 const [page, script] = await Promise.all([
   readFile(new URL("../public/ai-render-studio.html", import.meta.url), "utf8"),
@@ -65,6 +77,7 @@ async function fixture(respond, { savedJobId, configuration = config } = {}) {
       node.parentElement = parent;
     }
     setAttribute(name, value) { this.attributes.set(name, String(value)); }
+    getAttribute(name) { return this.attributes.get(name) ?? null; }
     removeAttribute(name) { this.attributes.delete(name); if (name === "src") this.imageUrl = undefined; }
     querySelector(selector) {
       if (selector.startsWith("#")) return ids.get(selector.slice(1));
@@ -87,7 +100,7 @@ async function fixture(respond, { savedJobId, configuration = config } = {}) {
       this.parentElement.children = this.parentElement.children.filter(child => child !== this);
       this.parentElement = null;
     }
-    focus() {}
+    focus() { document.activeElement = this; }
   }
   function parse(html) {
     const nodes = [];
@@ -116,7 +129,9 @@ async function fixture(respond, { savedJobId, configuration = config } = {}) {
     querySelector: selector => styles.find(node => node.dataset.renderStyle === selector.match(/data-render-style="([^"]+)"/)?.[1]),
     addEventListener() {} };
   const context = vm.createContext({ document, location: { href: "http://localhost/ai-render-studio.html?embedded=1", search: "?embedded=1", origin: "http://localhost" },
-    URL, URLSearchParams, Event, RELIGHT_ACTIONS, RELIGHT_IMAGE_POLICY, RELIGHT_MODEL_KEY, RELIGHT_MODES,
+    URL, URLSearchParams, Event, bindToast, bindActionButton, updateCanvasToolbarButton, iconHref,
+    bindFileDrop, bindWorkspaceReadNotice, createRefreshAction, setRefreshButtonBusy,
+    RELIGHT_ACTIONS, RELIGHT_IMAGE_POLICY, RELIGHT_MODEL_KEY, RELIGHT_MODES,
     RELIGHT_ORIGINAL_LIGHT_ACTIONS, RELIGHT_TYPES, RELIGHT_BLEND_MODES, relightImageIssue,
     window: { addEventListener(name, callback) { windowEvents.set(name, callback); } },
     sessionStorage: { getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) },
@@ -142,7 +157,9 @@ async function fixture(respond, { savedJobId, configuration = config } = {}) {
         });
       } };
     },
-    comparisonMedia, createImageResultCard, resultOutputSpecs, showResultGallery, submittedImagePrompt,
+    comparisonMedia, createFailedResultCard, createImageResultCard, createResultReuseAction, createResultSyncActions, mountResultDownload,
+    resultOutputSpecs, showResultGallery, startResultDownload, submittedImagePrompt, updateResultSyncActions,
+    renderTaskFeedbackRegion, taskFeedback, requestSyncReceipt, syncReceiptFeedback,
     bindRefinedLightingControls({ onChange }) {
       let selection = { mode: "unselected" };
       selectLighting = value => { selection = value; onChange(); };
@@ -160,6 +177,7 @@ async function fixture(respond, { savedJobId, configuration = config } = {}) {
         value: () => ({ modelKey: relightModelSelect.value, lights: manualLights, originalLights: { action: "keep" }, templateKey: "custom", blendMode: "balanced", outputResolution: "1K", quality: "medium" }) };
     },
   });
+  document.defaultView = context;
   const moduleBody = script.replace(/^import[^\n]*\n/gm, "").replace(/^\s*void import\([^\n]*\n/m, "");
   await vm.runInContext(`(async () => {\n${moduleBody}\n})()`, context);
   const node = id => ids.get(id);
@@ -291,6 +309,8 @@ test("批次部分成功逐张展示、下载及归档，复用返回控光不�
   assert.equal(archiveStatus(thirdCard).textContent, "已同步飞书");
 
   await f.node("studioRemoveSource").fire("click");
+  assert.equal(f.node("studioEmptyState").hidden, true);
+  assert.equal(f.node("studioResultFrame").hidden, false);
   f.node("studioImageCount").value = "1";
   f.node("studioRenderStyle").value = "soft";
   await f.node("studioRenderStyle").fire("change");
@@ -332,11 +352,13 @@ test("POST响应未知且首次GET断网时锁住原job，手动检查恢复后�
   await f.upload(); await f.submit();
   assert.equal(f.node("studioGenerate").disabled, true);
   assert.equal(f.node("studioResume").hidden, false);
+  assert.equal(f.node("studioJobState").dataset.state, "unconfirmed");
   assert.equal(f.node("studioJobPlaceholder").hidden, true);
   assert.equal(f.node("studioJobMessage").classList.contains("generation-feedback-text"), false);
   assert.equal([...f.storage.values()][0], jobId);
   await f.node("studioResume").fire("click"); await f.settle();
   assert.equal(f.node("studioResume").hidden, true);
+  assert.equal(f.node("studioJobState").dataset.state, "running");
   assert.equal(f.node("studioJobPlaceholder").hidden, false);
   assert.equal(f.node("studioJobMessage").textContent, "正在校验渲染配置…");
   assert.equal(f.node("studioGenerate").disabled, true);
@@ -364,7 +386,7 @@ test("图已生成仍继续GET同步pending到success，不重新提交生成或
   const original = childWithClass(card, "result-before-image");
   const compare = childWithClass(card, "result-compare-button");
   const range = childWithClass(card, "result-comparison-range");
-  assert.match(archiveStatus(card).textContent, /正在同步/);
+  assert.equal(archiveStatus(card).textContent, "飞书同步中");
   assert.equal(cardImage(card).src, output.images[0].url);
   await compare.fire("click");
   range.value = "73"; await range.fire("input");
@@ -442,19 +464,66 @@ test("归档失败的重试只发送sync-retry，页面恢复仍GET同一任务�
   assert.equal(cardImage(card).srcWrites, 1);
 });
 
-test("默认等待结果，精细控光按需展开；选库卡与风格保留手动光源且只提交三字段身份", async () => {
+test("归档重试回包失联后仅核对原任务，保留成片和同步按钮焦点", async () => {
+  let jobId, reads = 0, rejectRetry;
+  const f = await fixture(async call => {
+    if (call.path.endsWith("/sync-retry")) return new Promise((_resolve, reject) => { rejectRetry = reject; });
+    if (call.method === "POST") jobId = call.body.jobId;
+    else if (++reads === 1) throw new Error("暂时查不到原任务");
+    const sync = { status: reads ? "success" : "failed",
+      ...(reads ? { recordUrl: "https://example.feishu.cn/base/recovered" } : { error: "附件上传失败" }) };
+    return { job: { jobId, status: "success", result: { ...output, sync } } };
+  });
+  await f.upload(); await f.submit();
+  const card = studioCard(f);
+  const retry = archiveRetry(card);
+  const status = archiveStatus(card);
+  retry.focus();
+  assert.equal(retry.textContent, "重试同步");
+  await retry.fire("click");
+  await retry.fire("click");
+  assert.equal(retry.getAttribute("aria-busy"), "true");
+  assert.equal(retry.getAttribute("aria-disabled"), "true");
+  assert.equal(retry.ownerDocument.activeElement, retry);
+  assert.equal(f.calls.filter(call => call.path.endsWith("/sync-retry")).length, 1);
+  rejectRetry(new Error("重试回包丢失"));
+  await f.settle();
+  assert.match(status.textContent, /^飞书同步待确认/);
+  assert.equal(retry.textContent, "检查同步状态");
+  assert.equal(retry.getAttribute("aria-busy"), null);
+  assert.equal(retry.ownerDocument.activeElement, retry);
+  assert.deepEqual(f.reads().map(call => call.path), [`/api/ai-render-studio/jobs/${jobId}`]);
+  await retry.fire("click"); await f.settle();
+  assert.equal(status.textContent, "已同步飞书");
+  assert.equal(retry.hidden, true);
+  assert.equal(retry.ownerDocument.activeElement, status);
+  assert.equal(studioCard(f), card);
+  assert.equal(cardImage(card).srcWrites, 1);
+  assert.deepEqual(f.reads().map(call => call.path), Array(2).fill(`/api/ai-render-studio/jobs/${jobId}`));
+  assert.equal(f.calls.filter(call => call.method === "POST").length, 2);
+});
+
+test("上传后显示原图，精细控光按需展开；选库卡与风格保留手动光源且只提交三字段身份", async () => {
   const f = await fixture(async call => ({ job: { jobId: call.body.jobId, status: "running" } }));
   assert.equal(f.node("studioEmptyState").hidden, false);
+  assert.equal(f.node("studioSourcePreview").hidden, true);
   assert.equal(f.node("studioStageHeading"), undefined);
   assert.equal(f.node("studioPreviewActions").hidden, true);
   assert.equal(f.node("studioPreviewPanel").hidden, true);
   assert.equal(f.node("studioAdvancedPanel").hidden, true);
+  assert.equal(f.node("studioAdvancedSection").hidden, true);
   await f.upload();
+  assert.equal(f.node("studioEmptyState").hidden, true);
+  assert.equal(f.node("studioSourcePreview").hidden, false);
+  assert.equal(f.node("studioSourcePreview").src, source.dataUrl);
+  assert.equal(f.node("studioAdvancedSection").hidden, false);
   assert.equal(f.node("studioPreviewPanel").hidden, true, "上传不强制进入控光编辑");
   await f.node("studioAdvancedToggle").fire("click");
   assert.equal(f.node("studioAdvancedPanel").hidden, false);
   assert.equal(f.node("studioPreviewActions").hidden, false);
   assert.equal(f.node("studioPreviewPanel").hidden, false);
+  assert.equal(f.node("studioAdvancedToggle").hidden, true);
+  assert.equal(f.node("studioReturnResult").getAttribute("aria-label"), "返回原图");
   const lights = [{ id: "light1", type: "point", action: "brighten", kelvin: 3000 }];
   f.setLights(lights);
   const card = config.lightingPresets[0];
@@ -463,6 +532,8 @@ test("默认等待结果，精细控光按需展开；选库卡与风格保留�
   assert.equal(f.node("studioAdvancedPanel").hidden, true);
   assert.equal(f.node("studioPreviewActions").hidden, true);
   assert.equal(f.node("studioResultPanel").hidden, false);
+  assert.equal(f.node("studioSourcePreview").hidden, false);
+  assert.equal(f.node("studioAdvancedToggle").hidden, false);
   f.node("studioRenderStyle").value = "cinematic"; await f.node("studioRenderStyle").fire("change");
   await f.submit();
   assert.equal(f.posts().length, 1);

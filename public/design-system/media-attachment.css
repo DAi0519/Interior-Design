@@ -1,0 +1,117 @@
+/**
+ * [INPUT]: 依赖设计系统表面、文字、焦点与动效令牌
+ * [OUTPUT]: 提供便携缩略图、附件说明、移除键和组合卡的默认样式
+ * [POS]: design-system 的附件呈现样式，可由宿主覆盖网格密度与预览尺寸
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+
+@import url("./tokens.css") layer(canvas-lab-foundation-fallback);
+@import url("./typography.css") layer(canvas-lab-foundation-fallback);
+@import url("./icons.css");
+
+@layer canvas-lab-media-defaults {
+  :is(.media-attachment, .reference-item) {
+    align-items: center;
+    background: var(--media-attachment-bg, var(--panel-soft));
+    border: var(--ds-border-width) solid var(--line);
+    border-radius: var(--media-attachment-radius, var(--brand-control-radius));
+    display: grid;
+    gap: var(--ds-space-2);
+    grid-template-columns: var(--media-thumbnail-size, 36px) minmax(0, 1fr) auto;
+    min-inline-size: 0;
+    padding: var(--media-attachment-padding, var(--ds-space-2));
+  }
+
+  .media-attachment:not(:has(> .reference-remove)) {
+    grid-template-columns: var(--media-thumbnail-size, 36px) minmax(0, 1fr);
+  }
+
+  :is(.media-thumbnail, .reference-item > img) {
+    aspect-ratio: 1;
+    background: var(--surface-control);
+    border: var(--ds-border-width) solid var(--line);
+    border-radius: var(--brand-control-radius);
+    block-size: var(--media-thumbnail-size, 36px);
+    box-sizing: border-box;
+    display: block;
+    inline-size: var(--media-thumbnail-size, 36px);
+    object-fit: cover;
+  }
+
+  :is(.media-caption, .reference-item > div) { min-inline-size: 0; }
+
+  :is(.media-caption, .reference-item) :is(strong, span),
+  .reference-name {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  :is(.media-caption, .reference-item) strong {
+    font-size: var(--media-name-size, var(--ds-type-label-size));
+    font-weight: var(--ds-type-heading-weight);
+  }
+  :is(.media-caption, .reference-item) span {
+    color: var(--media-meta-color, var(--small-ink));
+    font-size: var(--media-meta-size, 11px);
+    font-variant-numeric: tabular-nums;
+    margin-block-start: 2px;
+  }
+
+  :is(.media-caption, .reference-item) .reference-replace-hint { color: var(--muted); }
+
+  .reference-name {
+    background: transparent;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    inline-size: 100%;
+    line-height: 1.4;
+    padding: 1px 0;
+    text-align: start;
+  }
+
+  .reference-name:enabled { cursor: pointer; }
+  .reference-name[aria-expanded="true"] { overflow-wrap: anywhere; white-space: normal; }
+
+  .reference-remove {
+    align-items: center;
+    background: transparent;
+    block-size: var(--media-remove-size, var(--ds-control-compact));
+    border: 0;
+    border-radius: var(--brand-control-radius);
+    color: var(--small-ink);
+    display: inline-flex;
+    font: inherit;
+    inline-size: var(--media-remove-size, var(--ds-control-compact));
+    justify-content: center;
+    padding: 0;
+    touch-action: manipulation;
+  }
+
+  :is(.reference-name, .reference-remove):focus-visible {
+    outline: var(--ds-focus-width) solid var(--brand-key-focus);
+    outline-offset: calc(-1 * var(--ds-focus-offset));
+  }
+
+  .reference-remove:disabled { opacity: var(--ds-disabled-opacity); }
+
+  @media (hover: hover) and (pointer: fine) {
+    :is(.reference-name, .reference-remove):enabled:hover { background: var(--surface-hover); }
+  }
+
+  @media (pointer: coarse) {
+    .reference-name:enabled { min-block-size: var(--ds-touch-target); }
+    .reference-remove { --media-remove-size: var(--ds-touch-target); }
+  }
+
+  @media (prefers-reduced-motion: no-preference) and (pointer: fine) {
+    .reference-remove { transition: transform var(--ds-motion-press) var(--ds-ease-out); }
+    .reference-remove:active:not(:disabled, :focus-visible) { transform: scale(var(--ds-press-scale)); }
+  }
+}
+
+.media-caption > [hidden] { display: none; }

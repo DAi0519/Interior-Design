@@ -402,29 +402,8 @@ button.empty-room-annotation-text-note:focus-visible {
   gap: var(--canvas-toolbar-gap);
 }
 
-.empty-room-annotation-footer p {
-  color: var(--annotation-muted);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
 .empty-room-annotation-footer {
   position: relative;
-}
-
-.empty-room-annotation-footer [data-annotation-hint] {
-  display: grid;
-  align-items: center;
-  min-block-size: var(--annotation-hit);
-  max-inline-size: 40ch;
-  padding-inline: 4px;
-  text-align: center;
-  text-wrap: balance;
-}
-
-.empty-room-annotation-footer [data-annotation-hint]:empty {
-  position: absolute;
-  min-block-size: 0;
 }
 
 .empty-room-annotation-footer [data-annotation-finish] {

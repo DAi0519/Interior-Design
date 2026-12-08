@@ -1,9 +1,11 @@
 /**
- * [INPUT]: 依赖空房房间类型容器、服务端公开的允许值/其他类型长度策略与选择变更回调
+ * [INPUT]: 依赖共享选项网格、条件字段、空房房型目录及其他类型长度策略
  * [OUTPUT]: 提供房间类型归一化、其他类型条件必填校验，以及按设计功能保留无默认值的房型草稿。恢复成片所用房型及具体类型。
  * [POS]: public 的空房专属输入层，管理客户显式选择及“其他”具体类型，不推断或默认房间功能
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+
+import { bindChoiceGrid, bindConditionalField } from "./design-system/form-controls.js";
 
 export function normalizeRoomTypeSelection(value, roomTypes) {
   const normalized = String(value || "").trim();
@@ -42,49 +44,35 @@ export function bindEmptyRoomType({ onChange, root }) {
   let scope;
   const drafts = new Map();
   let detailMaxLength = 40;
-  const detailField = document.createElement("div");
-  const detailLabel = document.createElement("label");
-  const detailInput = document.createElement("input");
+  const doc = root.ownerDocument;
+  const detailField = doc.createElement("div");
+  const detailLabel = doc.createElement("label");
+  const detailInput = doc.createElement("input");
   detailField.className = "room-type-detail hidden";
-  detailLabel.className = "room-type-detail-label";
+  detailLabel.className = "room-type-detail-label form-input-label";
   detailLabel.textContent = "具体空间类型";
-  detailInput.className = "room-type-detail-input";
+  detailInput.className = "room-type-detail-input form-input";
   detailInput.type = "text";
   detailInput.placeholder = "例如：衣帽间、影音室";
   detailInput.autocomplete = "off";
   detailLabel.append(detailInput);
   detailField.append(detailLabel);
   root.insertAdjacentElement("afterend", detailField);
+  const showDetail = bindConditionalField(detailField, detailInput, { required: true });
+  const choices = bindChoiceGrid(root, { optionClass: "room-type-option", keyAttribute: "data-room-type",
+    onSelect(roomType) {
+      selection = normalizeRoomTypeSelection(roomType, roomTypes);
+      render();
+      choices.focus(selection);
+      onChange(selection);
+    },
+  });
 
   function render() {
-    root.replaceChildren(...roomTypes.map((roomType) => {
-      const button = document.createElement("button");
-      const selected = roomType === selection;
-      button.type = "button";
-      button.className = "room-type-option";
-      button.dataset.roomType = roomType;
-      button.textContent = roomType;
-      button.classList.toggle("selected", selected);
-      button.setAttribute("aria-checked", String(selected));
-      button.setAttribute("role", "radio");
-      return button;
-    }));
-    const needsDetail = selection === "其他";
-    detailField.classList.toggle("hidden", !needsDetail);
-    detailInput.required = needsDetail;
+    choices.render(roomTypes.map(value => ({ value, label: value })), [selection]);
+    showDetail(selection === "其他");
     detailInput.maxLength = detailMaxLength;
   }
-
-  root.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-room-type]");
-    if (!button || !root.contains(button)) return;
-    selection = normalizeRoomTypeSelection(button.dataset.roomType, roomTypes);
-    render();
-    Array.from(root.children)
-      .find((choice) => choice.dataset.roomType === selection)
-      ?.focus();
-    onChange(selection);
-  });
   detailInput.addEventListener("input", () => onChange(selection));
 
   return {
@@ -101,9 +89,8 @@ export function bindEmptyRoomType({ onChange, root }) {
         roomTypes,
         selection,
       });
-      (validation.field === "roomTypeDetail"
-        ? detailInput
-        : root.querySelector("[data-room-type]"))?.focus();
+      if (validation.field === "roomTypeDetail") detailInput.focus();
+      else choices.focus();
     },
     requestFields() {
       return {

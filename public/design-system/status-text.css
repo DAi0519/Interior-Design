@@ -1,0 +1,34 @@
+/**
+ * [INPUT]: 依赖语义色和宿主指定的辅助文本内容
+ * [OUTPUT]: 提供行内说明、状态文案和字段标记的共用视觉
+ * [POS]: design-system 的状态文字样式，与提示的摆放和播报时机分离
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+
+@import url("./tokens.css") layer(canvas-lab-foundation-fallback);
+@import url("./typography.css") layer(canvas-lab-foundation-fallback);
+
+.ds-status-text {
+  color: var(--muted);
+  font-size: var(--ds-status-size, var(--ds-type-caption-size));
+  line-height: var(--ds-leading-control);
+  overflow-wrap: anywhere;
+}
+
+.ds-status-text[data-tone="ready"] { color: var(--text); }
+.ds-status-text[data-tone="warning"] { color: var(--small-ink); }
+.ds-status-text[data-tone="error"] { color: var(--danger); }
+.ds-status-text[hidden] { display: none; }
+
+:where(.ds-badge, .optional, .required-badge) {
+  background: var(--surface-badge);
+  border-radius: var(--ds-radius-xs);
+  color: var(--small-ink);
+  flex: none;
+  font-size: var(--ds-type-compact-size);
+  font-weight: var(--ds-type-body-weight);
+  padding: 2px var(--ds-space-1);
+  white-space: nowrap;
+}
+
+:where(.required-badge) { font-weight: var(--ds-type-label-weight); }

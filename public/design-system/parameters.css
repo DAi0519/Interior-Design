@@ -1,9 +1,53 @@
 /**
- * [INPUT]: 依赖语义色、宿主参数密度令牌和原生表单结构
- * [OUTPUT]: 提供共享参数分区、标题行、字段网格及窄区和触屏适配
+ * [INPUT]: 依赖 form-controls.css 的原生字段与标签样式、语义色和宿主参数密度令牌
+ * [OUTPUT]: 提供共享参数栏、分区和子分区、字段网格及窄区和触屏适配
  * [POS]: design-system 的可移植布局样式，由独立项目和 Canvas Lab 参数栏消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+
+@import url("./status-text.css");
+@import url("./form-controls.css");
+
+:where(.parameter-panel, [data-parameter-panel]) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-block-size: 0;
+  min-inline-size: 0;
+  overflow: hidden;
+}
+
+:where(.parameter-panel-heading) {
+  align-items: center;
+  border-block-end: 1px solid var(--line);
+  display: flex;
+  flex: 0 0 var(--parameter-panel-header-size, 44px);
+  gap: 12px;
+  justify-content: space-between;
+  min-block-size: var(--parameter-panel-header-size, 44px);
+  padding-inline: var(--parameter-section-inset, var(--workspace-parameter-inset, 16px));
+}
+
+:where(.parameter-panel-heading h2) {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.3;
+  margin: 0;
+}
+
+:where(.parameter-panel-scroll) {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+:where(.parameter-panel-actions) {
+  border-block-start: 1px solid var(--line);
+  flex: none;
+  padding: 12px;
+}
 
 :where(.panel-section, .panel-section-group > section) {
   border-block-end: var(--parameter-section-divider, 1px solid var(--line));
@@ -28,107 +72,137 @@
   margin-block-end: var(--parameter-section-heading-gap, 12px);
 }
 
-:where(.section-heading h2, .section-heading h3) {
+:where(.section-heading :is(h2, h3, h4, h5)) {
   font-size: var(--parameter-section-heading-size, 13px);
   font-weight: 600;
   letter-spacing: var(--parameter-section-heading-tracking, 0);
   margin: 0;
 }
 
-/* -------- 出图参数组件 -------- */
-.output-parameters {
-  --output-parameter-control-height: 40px;
-  container: output-parameters / inline-size;
+.parameter-section-component:where([data-parameter-nested]) {
+  border: 0;
+  padding: 0;
 }
 
-.output-parameters > .section-heading {
+.output-parameters > [data-parameter-nested] {
+  border-block-start: var(--ds-border-width) solid var(--line);
+  margin-block-start: var(--ds-space-4);
+  padding-block-start: var(--ds-space-4);
+}
+
+.section-heading--config {
+  flex-wrap: wrap;
+}
+
+.config-heading-status {
+  align-items: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.config-heading-status > .micro-status {
+  color: var(--small-ink);
+  font-family: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.config-heading-status > .micro-status.ready { color: var(--text); }
+
+.parameter-section-component > .compact-config-note {
+  color: var(--muted);
+  font-size: var(--ds-type-caption-size);
+  line-height: var(--ds-leading-control);
+  margin: var(--ds-space-2) 0 0;
+  overflow-wrap: anywhere;
+}
+
+.parameter-section-component > .compact-config-note.error { color: var(--danger); }
+
+/* -------- 参数字段布局 -------- */
+:is(.parameter-field-section, .output-parameters) {
+  --parameter-control-height: var(--ds-control-parameter);
+  container: parameter-fields / inline-size;
+}
+
+:is(.parameter-field-section, .output-parameters) > .section-heading {
   min-block-size: 24px;
 }
 
-.output-parameter-fields {
-  --output-parameter-gap: 12px;
-  --output-parameter-column: calc((100% - var(--output-parameter-gap)) / 2);
+:is(.parameter-fields, .output-parameter-fields) {
+  --parameter-field-gap: 12px;
+  --parameter-field-column: calc((100% - var(--parameter-field-gap)) / 2);
   align-items: flex-start;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--output-parameter-gap);
+  gap: var(--parameter-field-gap);
   min-inline-size: 0;
 }
 
-.output-parameter-fields :where([data-output-parameter]) {
+:is(.parameter-fields, .output-parameter-fields) :where([data-parameter-field], [data-output-parameter]) {
   align-content: start;
-  flex: 1 1 var(--output-parameter-column);
+  flex: 1 1 var(--parameter-field-column);
   min-inline-size: 0;
 }
 
-.output-parameter-fields :where([data-output-parameter="quality"], [data-output-parameter="format"], [data-output-parameter="extra"], [data-output-parameter-wide]) {
+:is(.parameter-fields, .output-parameter-fields) :where([data-output-parameter="quality"], [data-output-parameter="format"], [data-output-parameter="extra"], [data-output-parameter-wide]) {
   flex-basis: 100%;
 }
 
-.output-parameter-fields [data-output-parameter-group]:not([hidden], .hidden) {
+:is(.parameter-fields, .output-parameter-fields) [data-output-parameter-group]:not([hidden], .hidden) {
   display: contents;
 }
 
-.output-parameter-fields :where(.field[data-output-parameter]) {
+:is(.parameter-fields, .output-parameter-fields) :where(.field:is([data-parameter-field], [data-output-parameter])) {
   margin: 0;
 }
 
-.output-parameters .output-parameter-fields [data-output-parameter]:not(:where([data-output-parameter="extra"], [hidden], .hidden)) {
+:is(.parameter-field-section, .output-parameters) :is(.parameter-fields, .output-parameter-fields) :is([data-parameter-field], [data-output-parameter]):not(:where([data-output-parameter="extra"], [hidden], .hidden)) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   row-gap: 6px;
 }
 
-.output-parameters .output-parameter-fields [data-output-parameter]:not(:where([data-output-parameter="extra"])) > :is(span, label):first-child {
-  align-items: center;
-  color: var(--muted);
-  display: flex;
-  font-size: 12px;
-  font-weight: 500;
-  gap: 6px;
-  justify-content: flex-start;
-  line-height: 18px;
-  margin: 0;
+:is(.parameter-fields, .output-parameter-fields) :is([data-parameter-field], [data-output-parameter]) {
+  --form-field-font-size: var(--ds-type-label-size);
+  --form-field-help-size: 10px;
+  --form-input-height: var(--parameter-control-height);
 }
 
-.output-parameters .output-parameter-fields [data-output-parameter] > span:first-child small {
-  color: var(--muted);
-  font-family: inherit;
-  font-size: 10px;
-  font-weight: 400;
-  line-height: 14px;
+:is(.parameter-field-section, .output-parameters) :is(.parameter-fields, .output-parameter-fields) :is([data-parameter-field], [data-output-parameter]) > span:first-child small {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.output-parameters .output-parameter-fields [data-output-parameter] :is(
-  .model-picker-trigger, select:not(.custom-select-native), input[type="number"], button[role="radio"]
+:is(.parameter-field-section, .output-parameters) :is(.parameter-fields, .output-parameter-fields) :is([data-parameter-field], [data-output-parameter]) :is(
+  .model-picker-trigger, button[role="radio"]
 ) {
-  font-size: 12px;
-  min-block-size: var(--output-parameter-control-height);
+  font-family: inherit;
+  font-size: var(--ds-type-label-size);
+  min-block-size: var(--parameter-control-height);
 }
 
-.output-parameters .output-parameter-fields [data-output-parameter] .model-picker-trigger {
+:is(.parameter-field-section, .output-parameters) :is(.parameter-fields, .output-parameter-fields) :is([data-parameter-field], [data-output-parameter]) .model-picker-trigger {
   padding-inline: 10px 8px;
 }
 
-.output-parameter-fields :where([data-output-parameter="ratio"], [data-output-parameter="resolution"], [data-output-parameter="count"]) {
+:is(.parameter-fields, .output-parameter-fields) :where([data-output-parameter="ratio"], [data-output-parameter="resolution"], [data-output-parameter="count"]) {
   font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 760px), (any-pointer: coarse) {
-  .output-parameters {
-    --output-parameter-control-height: 44px;
+  :is(.parameter-field-section, .output-parameters) {
+    --parameter-control-height: var(--ds-touch-target);
   }
 
-  .output-parameters .output-parameter-fields [data-output-parameter] :is(select:not(.custom-select-native), input[type="number"]) {
-    font-size: 16px;
-  }
 }
 
-@container output-parameters (width <= 220px) {
-  .output-parameter-fields {
-    --output-parameter-column: 100%;
+@container parameter-fields (width <= 220px) {
+  :is(.parameter-fields, .output-parameter-fields) {
+    --parameter-field-column: 100%;
   }
 }

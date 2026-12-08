@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖工作台外壳、参数栏、移动抽屉、工具画布及视觉令牌
+ * [INPUT]: 依赖工作台外壳、参数栏、弹层表面、工具画布及视觉令牌
  * [OUTPUT]: 提供独立参数滚动、结果预览限高、工作台画布贴底、分隔线调宽与窄屏抽屉
  * [POS]: public 主工作台主题后的布局覆盖层，仅约束workspace-panel结构，不修改Beta或动态业务控件
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -363,11 +363,6 @@ body:has(.workspace-panel-layout.is-panel-resizing) * {
 #workspacePanelDialog.workspace-panel-dialog {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  background: var(--panel);
-  border: 1px solid var(--line-strong, #d1d1d5);
-  border-radius: 12px;
-  box-shadow: var(--brand-modal-shadow, 0 28px 100px rgb(25 26 28 / 24%));
-  color: var(--text, #202024);
   filter: none;
   height: calc(100vh - 24px);
   height: calc(100dvh - 24px);
@@ -392,9 +387,8 @@ body:has(.workspace-panel-layout.is-panel-resizing) * {
 }
 
 #workspacePanelDialog::backdrop {
-  background: rgb(25 26 28 / 30%);
-  -webkit-backdrop-filter: blur(5px);
-  backdrop-filter: blur(5px);
+  --ds-scrim-bg: rgb(25 26 28 / 30%);
+  --ds-scrim-filter: blur(5px);
 }
 
 @media (max-width: 900px) {
@@ -531,13 +525,6 @@ body:has(.workspace-panel-layout.is-panel-resizing) * {
   #workspacePanelClose,
   #workspacePanelOpen {
     transition: none;
-  }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  #workspacePanelDialog::backdrop {
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
   }
 }
 

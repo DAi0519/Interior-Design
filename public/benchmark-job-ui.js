@@ -1,9 +1,13 @@
 /**
- * [INPUT]: 依赖 Benchmark 任务进度 DOM、任务阶段/状态以及任务所属面板解析器
- * [OUTPUT]: 对外提供生成/评分任务进度、停止出图状态、落库状态、停止任务续跑与失败出图重试输入、评分断点继续动作、持久化实验任务投影和分层失败建议渲染器
+ * [INPUT]: 依赖共享执行按钮、任务反馈区域、Benchmark 任务阶段和归属面板
+ * [OUTPUT]: 提供生成/评分进度、原任务检查、停止/继续与重试动作、冻结输入和持久化任务投影
  * [POS]: public 的 Benchmark 任务呈现组件，与 benchmark-app.js 的轮询编排和 benchmark-review-ui.js 的面板归属分责
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+
+import { bindActionButton } from "./design-system/action-button.js";
+import { renderProgress } from "./design-system/progress.js";
+import { renderTaskFeedbackRegion, taskFeedback } from "./design-system/task-feedback.js";
 
 const JOB_PHASE_LABELS = {
   "config-write": "冻结生成配置",
@@ -104,6 +108,32 @@ export function reviewResumeLabel(job) {
   return completed > 0 ? `继续评分剩余 ${remaining} 张` : `重试评分 ${remaining} 张`;
 }
 
+export function benchmarkJobFeedback(job, { recovering = false, operation } = {}) {
+  if (recovering) return taskFeedback({ status: "unconfirmed", checking: operation === "checking" });
+  if (operation === "submitting") return taskFeedback({ status: "submitting" });
+  const detail = job.message || JOB_PHASE_LABELS[job.phase] || "任务运行中";
+  if (job.status === "cancelling" || operation === "stopping" && job.status === "running") {
+    return { kind: "running", title: "停止中", detail: "已完成结果会保留。" };
+  }
+  if (job.status === "cancelled") return { kind: "stopped", title: "已停止", detail };
+  if (job.kind === "generation" && job.phase === "generation" && job.status === "running") {
+    return taskFeedback({ status: "running", detail });
+  }
+  if (job.kind === "generation" && job.status === "success" && job.result) {
+    const failed = retryableFailedImages(job);
+    const generated = Object.hasOwn(job.result, "generatedImages")
+      ? Number(job.result.generatedImages || 0) + Number(job.result.skippedImages || 0)
+      : Math.max(0, Number(job.total || 0) - failed);
+    const total = Number(job.total || 0) || generated + failed;
+    return total ? taskFeedback({ status: "finished", total, generated, detail })
+      : { kind: "success", title: "已完成", detail };
+  }
+  const kind = { running: "running", success: "success", failed: "error" }[job.status];
+  const reviewTitle = { running: "评分中", success: "评分完成", failed: "评分未完成" }[job.status];
+  return { kind, title: job.kind === "review" && job.phase === "review"
+    ? reviewTitle : JOB_STATUS_LABELS[job.status], detail };
+}
+
 function failureCopy(job) {
   const error = String(job.error || "");
   const idConflict = error.includes("已存在但冻结参数不同");
@@ -141,62 +171,77 @@ function failureCopy(job) {
   };
 }
 
-export function createJobRenderer({ byId, jobPanelFor }) {
-  function renderFailure(job) {
-    const failed = job.status === "failed" && Boolean(job.error);
-    const section = byId("jobFailure");
-    const resumeButton = byId("jobReviewResumeButton");
-    section.classList.toggle("hidden", !failed);
-    resumeButton.classList.toggle("hidden", !reviewResumeLabel(job));
-    if (!failed) return;
+export function createJobRenderer({ byId, jobPanelFor, onCheck, onCancel, onResume, onRetry, onReviewResume }) {
+  const checkAction = bindActionButton(byId("jobCheckButton"), { onActivate: onCheck });
+  const cancelAction = bindActionButton(byId("jobCancelButton"), { onActivate: onCancel });
+  const resumeAction = bindActionButton(byId("jobResumeButton"), { onActivate: onResume });
+  const retryAction = bindActionButton(byId("jobRetryButton"), { onActivate: onRetry });
+  const reviewResumeAction = bindActionButton(byId("jobReviewResumeButton"), { onActivate: onReviewResume });
+  const card = byId("jobProgress");
+  const heading = byId("jobStatus");
+  const message = byId("jobMessage");
+
+  function renderFailure(job, { recovering, locked, submitting }) {
+    const visible = !recovering && job.status === "failed";
+    const region = byId("jobFailure");
+    region.classList.toggle("hidden", !visible);
+    const canReviewResume = visible && reviewResumeLabel(job);
+    byId("jobReviewResumeButton").classList.toggle("hidden", !canReviewResume);
+    reviewResumeAction.update({ text: canReviewResume || "继续评分",
+      state: submitting ? "running" : canReviewResume && !locked ? "ready" : "blocked" });
+    if (!visible) return;
     const copy = failureCopy(job);
-    byId("jobFailureTitle").textContent = copy.title;
-    byId("jobFailureImpact").textContent = copy.impact;
+    renderTaskFeedbackRegion({
+      region, heading: byId("jobFailureTitle"), message: byId("jobFailureImpact"),
+    }, { kind: "error", title: copy.title, detail: copy.impact });
     byId("jobFailureAdvice").textContent = copy.advice;
-    byId("jobError").textContent = job.error;
+    byId("jobError").textContent = job.error || "";
     byId("jobNewExperimentButton").classList.toggle("hidden", !copy.action);
-    resumeButton.textContent = reviewResumeLabel(job);
   }
 
-  return function renderJob(job) {
-    const card = byId("jobProgress");
+  return function renderJob(job, { recovering = false, operation = "", diagnostic = "", tracked = false } = {}) {
+    card.classList.toggle("hidden", !job);
+    if (!job) return;
+    const focused = card.ownerDocument.activeElement;
     const reviewJob = jobPanelFor(job) === "review";
     const slot = byId(reviewJob ? "reviewJobSlot" : "generationJobSlot");
     if (card.parentElement !== slot) slot.append(card);
     const completed = Number(job.completed || 0);
     const total = Number(job.total || 0);
-    card.classList.remove("hidden");
-    card.dataset.status = job.status;
-    byId("jobMessage").textContent = job.message || "任务运行中";
+    const feedback = benchmarkJobFeedback(job, { recovering, operation });
+    renderTaskFeedbackRegion({ region: card, heading, message }, feedback);
+    if (diagnostic) message.setAttribute("title", diagnostic);
+    else message.removeAttribute("title");
     byId("jobPhase").textContent = JOB_PHASE_LABELS[job.phase] || "后台任务";
-    byId("jobStatus").textContent = JOB_STATUS_LABELS[job.status] || job.status;
     byId("jobId").textContent = job.jobId || "";
     byId("jobNumbers").textContent = total
       ? `${completed} / ${total}`
       : reviewJob ? "尚未进入评分" : "尚未进入出图";
-    byId("jobBar").max = total || 1;
-    byId("jobBar").value = completed || (job.status === "success" ? 1 : 0);
+    renderProgress(byId("jobBar"), {
+      total: total || (job.status === "success" ? 1 : 0),
+      value: completed || (job.status === "success" ? 1 : 0),
+    });
     byId("jobStorage").textContent = job.persisted
       ? `业务数据已写入 ${job.storage || "Benchmark Base"}`
       : `尚未写入 ${job.storage || "Benchmark Base"}`;
     const failedImages = retryableFailedImages(job);
-    const cancelButton = byId("jobCancelButton");
-    const resumeButton = byId("jobResumeButton");
-    const cancelling = job.status === "cancelling";
-    cancelButton.classList.toggle(
-      "hidden",
-      reviewJob || (!canCancelGenerationJob(job) && !cancelling),
-    );
-    cancelButton.disabled = cancelling;
-    cancelButton.textContent = cancelling ? "正在停止…" : "停止出图";
-    resumeButton.classList.toggle("hidden", reviewJob || !canResumeGenerationJob(job));
-    resumeButton.textContent = "继续生成";
-    const retryButton = byId("jobRetryButton");
-    retryButton.classList.toggle(
-      "hidden",
-      reviewJob || job.status !== "success" || failedImages < 1,
-    );
-    retryButton.textContent = `重试 ${failedImages} 张失败出图`;
-    renderFailure(job);
+    const locked = recovering || Boolean(operation);
+    const cancelling = job.status === "cancelling" || operation === "stopping";
+    const canStop = !recovering && !reviewJob && tracked && operation !== "submitting" &&
+      (canCancelGenerationJob(job) || cancelling);
+    const canResume = !recovering && !reviewJob && canResumeGenerationJob(job);
+    const canRetry = !recovering && !reviewJob && failedImages > 0;
+    byId("jobCheckButton").classList.toggle("hidden", !recovering);
+    checkAction.update({ state: operation === "checking" ? "running" : recovering ? "ready" : "blocked",
+      text: feedback.actionLabel || "检查现有任务" });
+    byId("jobCancelButton").classList.toggle("hidden", !canStop);
+    cancelAction.update({ state: cancelling ? "running" : canStop && !locked ? "ready" : "blocked",
+      text: cancelling ? "正在停止…" : "停止出图" });
+    byId("jobResumeButton").classList.toggle("hidden", !canResume);
+    resumeAction.update({ state: canResume && !locked ? "ready" : "blocked", text: "继续生成" });
+    byId("jobRetryButton").classList.toggle("hidden", !canRetry);
+    retryAction.update({ state: canRetry && !locked ? "ready" : "blocked", text: `重试 ${failedImages} 张失败出图` });
+    renderFailure(job, { recovering, locked, submitting: operation === "submitting" });
+    if (focused && card.contains(focused) && focused.closest(".hidden")) message.focus({ preventScroll: true });
   };
 }

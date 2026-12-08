@@ -1,15 +1,13 @@
 /**
  * [INPUT]: 依赖户型布局与平面图机位适配器及实际标注图归档投影、任务批处理、generation-service、美化/精模及全景光影版本/SHA冻结、普通Flux后置超分身份/尺寸规划、Beta图片工具能力与真实原图校验、风格转换/旧房独立Agent版本、共享全景模型和尺寸准入与用户词长度、三表Schema/资产Store及参考图/全景/房型/Agent准入
- * [OUTPUT]: 对外提供轻量运行进度、Beta样本集和墙线读取、自由生图批次共享提示词、功能准入与配置冻结、两路并发及逐图归档。家具按样本、场景和模型展开，复用同机位或家具样本的摄影推理。多角度冻结机位且只提交一次，复用同步失败的原结果并按冻结身份恢复旧批次。失败状态查询附带重试计数。
+ * [OUTPUT]: 提供按原任务 ID 查询、逐样本二次编辑原件及配置冻结、两路并发和独立归档与重试。
  * [POS]: src 的批量跑图应用服务，隔离整批队列与单次生成，同机位共享分析，同批共享人物/宠物参考图，分别记录生成和飞书进度
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { normalizeBetaHousePlanInput, housePlanArchiveItem } from "./beta-house-plan.mjs";
 import { normalizeBetaFloorPlanCameraInput, floorPlanCameraArchiveItem, restoreBetaFloorPlanCameraBatchStyle } from "./beta-floor-plan-camera.mjs";
-import { normalizeEmptyRoomType, normalizeEmptyRoomTypeDetail, EMPTY_ROOM_TYPE_DETAIL_MAX_LENGTH } from "./empty-room-type.mjs";
-import { normalizeBetaSampleImage, singleSharedImages } from "./beta-sample-store.mjs";
-import { REFERENCE_IMAGE_POLICY } from "./reference-image.mjs";
+import { bindBatchSamples, normalizeBetaSampleImage, normalizeBetaSampleSet, normalizeSingleBetaSample, singleSharedImages } from "./beta-sample-store.mjs";
 import { createGenerationRequest, MODEL_CONFIGS, normalizeFluxPostUpscaleInput, USER_PROMPT_LENGTH } from "./model-config.mjs";
 import { panoramaModelSelectable, sizesForFeature } from "../public/model-capabilities.js";
 import { normalizeStyleTransferSelection } from "./white-model-workflow.mjs";
@@ -22,8 +20,9 @@ import { normalizeBetaUpscaleInput } from "./beta-upscale.mjs";
 import { createBetaImageToolAdmission, multiAngleRecoveryError, normalizeBetaMultiAngleInput, singleBetaImageToolAttempt } from "./beta-image-tools.mjs";
 import { normalizeBetaSceneCastItem } from "./beta-scene-cast.mjs";
 import { betaFurnitureAssetIdentity, normalizeBetaFurnitureShowcaseItem, restoreBetaFurnitureAssets } from "./beta-furniture-showcase.mjs";
-import { withBetaRetryWork } from "./beta-retry-work.mjs";
+import { BETA_RETRY_SCOPES, betaRetryIncludes, betaRetryScope, recoverBetaRetryArchive, restoreBetaRetryStates, withBetaRetryWork } from "./beta-retry-work.mjs";
 import { resolveMultiAngleModel } from "./image-multi-angle-service.mjs";
+import { normalizeBetaMaskFillInput } from "./beta-mask-fill.mjs";
 
 import {
   createGenerationJobRegistry,
@@ -49,6 +48,7 @@ export const BETA_FEATURE_MODES = Object.freeze([
   "free",
   "imageOutpaint",
   "imageMultiAngle",
+  "imageMaskFill",
   "imageUpscale",
 ]);
 export const BETA_MAX_ATTEMPTS = 3;
@@ -103,55 +103,12 @@ function assetImages(assets, key, fieldName) {
   return images;
 }
 
-function normalizeSampleSet(body = {}) {
-  const featureMode = String(body.featureMode || "").trim();
-  const name = String(body.name || "").trim();
-  const { sampleType } = body;
-  const samples = Array.isArray(body.samples) ? body.samples : [];
-  if (!BETA_FEATURE_MODES.includes(featureMode)) {
-    throw inputError("样本集功能不受支持");
-  }
-  if (sampleType !== undefined && (featureMode !== "free" || sampleType !== "image")) throw inputError("样本集类型不受支持");
-  if (!name || name.length > 80) throw inputError("样本集名称需要 1–80 个字符");
-  return {
-    featureMode,
-    name,
-    ...(sampleType ? { sampleType } : {}),
-    samples: samples.map((sample, index) => {
-      const prompt = String(sample?.prompt || "").trim();
-      const image = sample?.image && typeof sample.image === "object" ? sample.image : null;
-      if (featureMode === "free" && sampleType !== "image") {
-        if (!prompt) throw inputError(`第 ${index + 1} 个样本缺少提示词`);
-        return { image: null, prompt };
-      }
-      if (!image?.dataUrl || !["image/png", "image/jpeg", "image/webp"].includes(image.type)) {
-        throw inputError(`第 ${index + 1} 个样本缺少有效图片`);
-      }
-      const roomType = normalizeEmptyRoomType(sample.roomType);
-      const roomTypeDetail = roomType === "其他" ? normalizeEmptyRoomTypeDetail(sample.roomTypeDetail) : "";
-      if (["emptyRoom", "roomRenovation"].includes(featureMode) && (!roomType || (roomType === "其他"
-        && (!roomTypeDetail || roomTypeDetail.length > EMPTY_ROOM_TYPE_DETAIL_MAX_LENGTH)))) {
-        throw inputError(`第 ${index + 1} 个样本需要有效房间类型；其他类型需填写 1–40 字详情`);
-      }
-      return {
-        ...(["emptyRoom", "roomRenovation"].includes(featureMode) ? { roomType, roomTypeDetail } : {}),
-        image: ["panoramaEnhancement", "styleTransfer"].includes(featureMode) ? normalizeBetaSampleImage(image, featureMode) : {
-          dataUrl: String(image.dataUrl),
-          name: String(image.name || `sample-${index + 1}`).slice(0, 160),
-          size: Number(image.size) || 0,
-          type: image.type,
-        },
-        prompt,
-      };
-    }),
-  };
-}
-
-function normalizeSingleSample(sample = {}, { featureMode, sampleType }) {
-  const sampleId = String(sample.sampleId || "").trim();
-  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,119}$/.test(sampleId)) throw inputError("样本 ID 无效");
-  const normalized = normalizeSampleSet({ featureMode, sampleType, name: "单样本", samples: [sample] }).samples[0];
-  return { ...normalized, sampleId, image: normalized.image ? normalizeBetaSampleImage(normalized.image, featureMode) : null };
+function maskFillAsset(assets, key, inline, label) {
+  if (key == null) return inline;
+  if (inline != null || typeof key !== "string" || !Object.hasOwn(assets, key)) throw inputError(`${label}资产无效或重复`);
+  const images = assetImages(assets, key, label);
+  if (images.length !== 1) throw inputError(`${label}资产须包含一张图片`);
+  return images[0];
 }
 
 function normalizePanoramaInput(input, { recovering }) {
@@ -171,59 +128,6 @@ function normalizePanoramaInput(input, { recovering }) {
   return { ...input, panoramaLighting: lighting,
     ...(changesLighting ? {} : { panoramaPromptVersion: version }),
     ...(model.panoramaWorkflow ? { resolution: "original" } : {}), ratio: "2:1", ratioMode: "original" };
-}
-
-async function bindBatchSamples(batch, baseStore, { preserveInput = false } = {}) {
-  if (!batch.sampleSetId) throw inputError("请选择已保存的飞书样本集");
-  const set = await baseStore.getSampleSet(batch.sampleSetId);
-  if (!set || set.status !== "可用") throw inputError("样本集不存在或尚未上传完成");
-  const free = batch.featureMode === "free";
-  const usesSampleImage = !free || set.sampleType === "image" || Boolean(batch.sharedPrompt && set.featureMode !== "free");
-  if (free && usesSampleImage && !batch.sharedPrompt) throw inputError("自由生图图片样本集需要填写批次提示词");
-  const samples = new Map(set.samples.map((sample) => [sample.sampleId, sample]));
-  const sharedAssets = new Map();
-  const sharedImages = (images, label) => {
-    if (!images) return [];
-    if (!sharedAssets.has(images)) sharedAssets.set(images, singleSharedImages(images, label));
-    return sharedAssets.get(images);
-  };
-  for (const item of batch.items) {
-    const sample = samples.get(item.sampleId);
-    if (!sample) throw inputError("样本不属于所选样本集或尚未上传确认");
-    if (preserveInput && ((item.sourceRecordId && item.sourceRecordId !== sample.recordId)
-      || (item.sourceSetRecordId && item.sourceSetRecordId !== set.recordId))) throw inputError("原冻结样本关联已改变");
-    if (free && preserveInput && item.usesSampleImage !== undefined && item.usesSampleImage !== usesSampleImage) {
-      throw inputError("原冻结样本类型已改变");
-    }
-    if (free) item.usesSampleImage = usesSampleImage;
-    if (usesSampleImage) {
-      if (item.input.referenceImages?.length) throw inputError("图像样本请仅提交飞书样本 ID");
-      if (!sample.image || !REFERENCE_IMAGE_POLICY.accept.includes(sample.image.type)) throw inputError("飞书样本缺少有效原图");
-      if (Number(sample.image.size) > REFERENCE_IMAGE_POLICY.maxBytesPerImage) throw inputError("样本图不能超过 8MB");
-    } else {
-      const prompt = preserveInput ? item.input.prompt : sample.prompt;
-      if (typeof prompt !== "string" || !prompt.trim()) throw inputError("自由生图需要含有效提示词的样本");
-      if (!preserveInput && !batch.sharedPrompt) item.input.prompt = prompt.trim();
-      item.input.referenceImages = sharedImages(item.input.referenceImages, "共用源图");
-    }
-    if (!preserveInput || free || batch.featureMode === "sceneCast") {
-      item.caseId = sample.sampleId;
-      item.sourceRecordId = sample.recordId;
-      item.sourceSetRecordId = set.recordId;
-    }
-    if (preserveInput) continue;
-    item.input.styleReferenceImages = sharedImages(item.input.styleReferenceImages, "风格参考图");
-    if (batch.featureMode === "refinedModel") item.input.lightingReferenceImages = sharedImages(item.input.lightingReferenceImages, "光影参考图");
-    if (["emptyRoom", "roomRenovation"].includes(batch.featureMode)) {
-      const roomType = normalizeEmptyRoomType(item.input.roomType || sample.roomType);
-      const roomTypeDetail = roomType === "其他" ? normalizeEmptyRoomTypeDetail(item.input.roomTypeDetail || sample.roomTypeDetail) : "";
-      if (!roomType || (roomType === "其他" && (!roomTypeDetail || roomTypeDetail.length > EMPTY_ROOM_TYPE_DETAIL_MAX_LENGTH))) {
-        throw inputError("每个设计样本需要有效房间类型；其他类型需填写 1–40 字详情");
-      }
-      Object.assign(item.input, { roomType, roomTypeDetail });
-    }
-  }
-  return batch;
 }
 
 function normalizeBetaDesignInput(input, featureMode) {
@@ -361,6 +265,9 @@ function normalizeBatch(body = {}, { recovering = false } = {}) {
     }
     if (featureMode === "imageOutpaint") input = normalizeBetaOutpaintInput(input);
     if (featureMode === "imageMultiAngle") input = normalizeBetaMultiAngleInput(input, { recovering });
+    if (featureMode === "imageMaskFill") input = normalizeBetaMaskFillInput({ ...input,
+      maskImage: maskFillAsset(assets, item.maskImageAssetKey, input.maskImage, "样本遮罩"),
+      fillReferenceImage: maskFillAsset(assets, item.fillReferenceAssetKey, input.fillReferenceImage, "样本编辑参考图") });
     if (featureMode === "imageUpscale") input = normalizeBetaUpscaleInput(input,
       { recoveringLegacy: recovering });
     input = normalizeFluxPostUpscaleInput(input, { legacy: recovering });
@@ -394,6 +301,7 @@ export function createBetaRunnerService({
   getOutpaintConfig = null,
   getUpscaleConfig = null,
   getMultiAngleConfig = null,
+  getMaskFillConfig = null,
   prepareRefinedInput = prepareRefinedRenderInput,
   prepareRefinedLighting = prepareRefinedLightingInput,
   preparePanoramaLighting = preparePanoramaLightingInput,
@@ -405,13 +313,15 @@ export function createBetaRunnerService({
   if (!baseStore || !generationService) {
     throw new TypeError("批量跑图需要独立 Base Store 与生成服务");
   }
-  const imageTools = createBetaImageToolAdmission({ getOutpaintConfig, getUpscaleConfig, getMultiAngleConfig });
-  const needsFeatureSchema = featureMode => ["floorPlanCamera", "imageMultiAngle", "sceneCast", "furnitureShowcase"].includes(featureMode);
+  const imageTools = createBetaImageToolAdmission({ getOutpaintConfig, getUpscaleConfig, getMultiAngleConfig, getMaskFillConfig });
+  const needsFeatureSchema = featureMode => ["floorPlanCamera", "imageMultiAngle", "imageMaskFill", "sceneCast", "furnitureShowcase"].includes(featureMode);
   const afterSchemaVerification = (operation, featureMode) => baseStore.verifySchema
     ? Promise.resolve(baseStore.verifySchema(needsFeatureSchema(featureMode) ? { featureMode } : undefined)).then(operation)
     : operation();
 
   const batches = new Map();
+  const canRecoverArchive = typeof baseStore.recoverRun === "function";
+  const getJob = jobId => withBetaRetryWork(jobs.get?.(jobId), batches.get(jobId)?.states, canRecoverArchive);
   const requireRetrySource = (jobId) => {
     const job = jobs.get?.(jobId);
     if (!job) throw Object.assign(inputError("批量跑图任务不存在或已过期"), { statusCode: 404 });
@@ -445,6 +355,7 @@ export function createBetaRunnerService({
       retryable: isRetryableBetaError(state.error),
       ...(state.sceneCastUnconfirmed ? { sceneCastUnconfirmed: true } : {}),
       ...(state.furnitureUnconfirmed ? { furnitureUnconfirmed: true } : {}),
+      ...(state.maskFillUnconfirmed ? { maskFillUnconfirmed: true } : {}),
       runId: state.currentItem?.runId || state.item.runId,
       stage: state.stage,
     }));
@@ -454,6 +365,7 @@ export function createBetaRunnerService({
     const furnitureAssets = batch.featureMode === "furnitureShowcase" ? batch.furnitureAssets : undefined;
     const snapshot = () => ({ batchId: batch.batchId, results: publicResults(), warnings: warnings(),
       ...(batch.retryOfJobId ? { retryOfJobId: batch.retryOfJobId } : {}), ...(styleTemplate ? { styleTemplate } : {}),
+      ...(batch.retryScope && batch.retryScope !== "failed" ? { retryScope: batch.retryScope } : {}),
       ...(furnitureAssets ? { furnitureAssets } : {}) });
     const accepted = jobs.enqueue(batch.jobId, {
       featureMode: batch.featureMode,
@@ -467,32 +379,24 @@ export function createBetaRunnerService({
         async execute(item, index) {
           const state = states[index];
           if (state.synced) return { archive: state.archive, attempt: state.attempt };
+          if (!betaRetryIncludes(state, batch.retryScope, canRecoverArchive)) return null;
           let source = null;
-          if (state.recoverArchived && baseStore.recoverRun) {
-            state.stage = "sync";
+          if (state.recoverArchived || state.syncRecoveryRequired) {
             try {
-              const recovered = await baseStore.recoverRun({ batchId: batch.batchId,
-                featureMode: batch.featureMode, item, testTime: batch.testTime });
-              state.recoverArchived = false;
+              const recovered = await recoverBetaRetryArchive(state, batch, baseStore);
               if (recovered) {
-                state.archive = recovered;
-                state.attempt = recovered.attempt;
-                state.generated = true;
-                state.synced = true;
-                state.error = null;
-                state.publicResult = { attempt: state.attempt, caseId: item.caseId, index, label: item.label,
-                  modelLabel: item.modelLabel, originalRunId: item.runId, previewUrl: null,
-                  recordUrl: recovered.recordUrl, runId: recovered.runId };
                 updateStages(`复用已归档结果 · 已同步 ${count("synced")} / ${batch.items.length}`);
-                return { archive: recovered, attempt: state.attempt };
+                return recovered;
               }
+              if (batch.retryScope === "sync") return null;
             } catch (error) {
+              state.stage = "sync";
               state.error = error;
               updateStages(`${item.label} · 已有结果恢复失败：${betaErrorMessage(error)}`);
               throw error;
             }
           }
-          if ((state.sceneCastUnconfirmed || state.furnitureUnconfirmed) && !state.result) {
+          if ((state.sceneCastUnconfirmed || state.furnitureUnconfirmed || state.maskFillUnconfirmed) && !state.result) {
             state.error ||= inputError("上游任务可能已提交，请先核对结果");
             updateStages(`${item.label} · ${betaErrorMessage(state.error)}`);
             throw state.error;
@@ -543,7 +447,24 @@ export function createBetaRunnerService({
                   else if (housePlan) state.result = await housePlanService.execute(housePlan);
                   else if (sceneCast) state.result = await sceneCastService.execute(sceneCast, sceneCastClient);
                   else if (furniture) state.result = await furnitureShowcaseService.execute(currentItem, furniture, batch.furnitureFrozen);
-                  else state.result = await generationService.executeForMode(batch.featureMode === "roomRenovation" ? "emptyRoom" : batch.featureMode, singleRunGenerationInput(currentItem.input));
+                  else if (batch.featureMode === "imageMaskFill") {
+                    state.upstreamEditId = null;
+                    try {
+                      state.result = await generationService.executeForMode("imageMaskFill", singleRunGenerationInput(currentItem.input), {
+                        onProgress({ upstreamResponseId, promptId }) {
+                          if (upstreamResponseId || promptId) state.upstreamEditId = upstreamResponseId || promptId;
+                        },
+                      });
+                    } catch (error) {
+                      const terminal = ["async_failed", "async_cancelled", "async_incomplete"].includes(error.code);
+                      if (!terminal && (state.upstreamEditId || ["timeout", "network", "async_response_id", "output_download"].includes(error.code))) {
+                        state.maskFillUnconfirmed = true;
+                        throw Object.assign(new Error(`${betaErrorMessage(error)}。请先核对原二次编辑任务${state.upstreamEditId ? `（${state.upstreamEditId}）` : ""}`),
+                          { statusCode: 409, retryable: false, cause: error });
+                      }
+                      throw error;
+                    }
+                  } else state.result = await generationService.executeForMode(batch.featureMode === "roomRenovation" ? "emptyRoom" : batch.featureMode, singleRunGenerationInput(currentItem.input));
                   state.generated = true;
                   state.stage = "sync";
                   updateStages(`已生成 ${count("generated")} / ${batch.items.length} · 正在同步飞书`);
@@ -584,11 +505,15 @@ export function createBetaRunnerService({
       });
       const failed = outcomes.filter((outcome) => outcome.status === "rejected");
       if (failed.length) throw new Error(`${failed.length} 张结果失败；${failed[0]?.reason?.message || "未知错误"}`);
+      if (count("synced") !== batch.items.length) throw new Error("仍有其他阶段的失败项待处理");
       return { ...snapshot(), outcomes };
     });
     return { ...accepted, completed: count("synced"), result: snapshot() };
   };
   const admitBatch = (batch, previous = null) => afterSchemaVerification(() => {
+    if (batch.featureMode === "imageMaskFill" && (!getMaskFillConfig || !baseStore.getSampleSet || !baseStore.resolveSample)) {
+      throw inputError("当前服务未加载批量二次编辑");
+    }
     const bindAndEnqueue = () => baseStore.getSampleSet
       ? bindBatchSamples(batch, baseStore, { preserveInput: Boolean(previous) }).then(() => enqueueBatch(batch, previous)) : enqueueBatch(batch, previous);
     if (batch.featureMode === "sceneCast") return (async () => {
@@ -686,21 +611,31 @@ export function createBetaRunnerService({
     const capabilityBatch = batch.featureMode !== "imageOutpaint" && previous
       ? { ...batch, items: batch.items.filter((_item, index) => {
         const state = previous.states[index];
-        return !state.synced && !state.result && !state.recoverArchived && !state.multiAngleDispatched;
+        return !state.synced && !state.result && !state.recoverArchived && !state.multiAngleDispatched && !state.maskFillUnconfirmed;
       }) } : batch;
     return capabilityBatch.items.length ? imageTools.verify(capabilityBatch).then(bindAndEnqueue) : bindAndEnqueue();
   }, batch.featureMode);
+  const admitRetry = (batch, previous) => {
+    if (batch.retryScope !== "failed" && !previous.states.some(state => betaRetryIncludes(state, batch.retryScope, canRecoverArchive))) {
+      throw Object.assign(inputError("原批次没有可按当前范围重试的项目"), { statusCode: 409 });
+    }
+    // -------- 仅归档时跳过模型、模板与样本准入，直接使用原成片和记录 --------
+    return batch.retryScope === "sync"
+      ? afterSchemaVerification(() => enqueueBatch(batch, previous), batch.featureMode) : admitBatch(batch, previous);
+  };
 
   return {
     async config() {
       return {
         baseUrl: baseStore.config.baseUrl,
         freeSharedPrompt: true,
+        retryScopes: BETA_RETRY_SCOPES,
         features: BETA_FEATURE_MODES.filter(mode => mode !== "housePlanLayout" || housePlanService)
           .filter(mode => mode !== "floorPlanCamera" || floorPlanCameraService)
           .filter(mode => mode !== "sceneCast" || sceneCastService)
           .filter(mode => mode !== "furnitureShowcase" || furnitureShowcaseService)
-          .filter(mode => mode !== "imageMultiAngle" || getMultiAngleConfig),
+          .filter(mode => mode !== "imageMultiAngle" || getMultiAngleConfig)
+          .filter(mode => mode !== "imageMaskFill" || getMaskFillConfig),
         ...(sceneCastService ? { sceneCast: await sceneCastService.config() } : {}),
         ...(furnitureShowcaseService ? { furnitureShowcase: { configUrl: "/api/furniture-showcase/config" } } : {}),
         tableId: baseStore.config.tableId,
@@ -712,7 +647,7 @@ export function createBetaRunnerService({
       return floorPlanCameraService.config();
     },
     createSampleSet(body) {
-      const sampleSet = normalizeSampleSet(body);
+      const sampleSet = normalizeBetaSampleSet(body, BETA_FEATURE_MODES);
       if (sampleSet.featureMode === "furnitureShowcase" && !furnitureShowcaseService) throw inputError("当前服务未加载批量家具宣传图");
       return afterSchemaVerification(() => baseStore.createSampleSet(sampleSet), sampleSet.featureMode);
     },
@@ -720,7 +655,7 @@ export function createBetaRunnerService({
       return afterSchemaVerification(async () => {
         const set = await baseStore.getSampleSet(sampleSetId, { includeDraft: true });
         if (!set) throw Object.assign(inputError("样本集不存在或已归档"), { statusCode: 404 });
-        const add = () => baseStore.addSample(sampleSetId, normalizeSingleSample(body, set));
+        const add = () => baseStore.addSample(sampleSetId, normalizeSingleBetaSample(body, set, BETA_FEATURE_MODES));
         return needsFeatureSchema(set.featureMode) ? afterSchemaVerification(add, set.featureMode) : add();
       });
     },
@@ -734,6 +669,10 @@ export function createBetaRunnerService({
     getSampleImage(sampleSetId, sampleId) {
       return baseStore.getSampleImage(sampleSetId, sampleId);
     },
+    getSampleSource(sampleSetId, sampleId) {
+      if (!getMaskFillConfig || !baseStore.getSampleSource) throw Object.assign(inputError("当前服务未加载批量二次编辑"), { statusCode: 404 });
+      return baseStore.getSampleSource(sampleSetId, sampleId);
+    },
     async getSampleCameraAnnotation(sampleSetId, sampleId) {
       if (!floorPlanCameraService || !baseStore.resolveSample) throw inputError("当前服务未加载平面图机位样本");
       const sample = await baseStore.resolveSample(sampleSetId, sampleId, { targetFeatureMode: "floorPlanCamera" });
@@ -742,7 +681,7 @@ export function createBetaRunnerService({
     getSampleSet(sampleSetId) {
       return baseStore.getSampleSet(String(sampleSetId || "").trim());
     },
-    getJob: (jobId) => withBetaRetryWork(jobs.get?.(jobId), batches.get(jobId)?.states, Boolean(baseStore.recoverRun)),
+    getJob,
     hasActiveJobs() {
       return jobs.hasActiveJobs();
     },
@@ -751,12 +690,15 @@ export function createBetaRunnerService({
     },
     start(body) {
       if (body.retryOfJobId && !body.items) return this.retry(String(body.retryOfJobId), body);
+      const existingId = String(body.jobId || "").trim();
+      const existing = existingId !== body.retryOfJobId && getJob(existingId);
+      if (existing) return existing;
       const previousJob = body.retryOfJobId ? requireRetrySource(String(body.retryOfJobId)) : null;
       const batch = normalizeBatch(body, { recovering: Boolean(previousJob) });
       if (!body.retryOfJobId) return admitBatch(batch);
       const previous = batches.get(String(body.retryOfJobId));
       if (previous) {
-        return this.retry(String(body.retryOfJobId), { jobId: batch.jobId });
+        return this.retry(String(body.retryOfJobId), { jobId: batch.jobId, retryScope: body.retryScope });
       }
       if (previousJob.result?.batchId !== batch.batchId || previousJob.featureMode !== batch.featureMode) {
         throw inputError("重试批次与原任务不一致");
@@ -766,32 +708,21 @@ export function createBetaRunnerService({
       if (batch.featureMode === "furnitureShowcase") {
         batch.furnitureAssets = restoreBetaFurnitureAssets(batch.items, previousJob.result?.furnitureAssets);
       }
-      const successful = new Map((previousJob.result?.results || []).map((result) => [result.index, result]));
-      const unconfirmed = (previousJob.result?.warnings || []).filter(warning => warning.sceneCastUnconfirmed);
-      const furnitureUnconfirmed = (previousJob.result?.warnings || []).filter(warning => warning.furnitureUnconfirmed);
-      const states = batch.items.map((item, index) => {
-        const result = successful.get(index);
-        if (result && result.runId !== item.runId && !result.runId?.startsWith(`${item.runId}-A`)) {
-          throw inputError("重试 Run 与原成功记录不一致");
-        }
-        return { item, index, attempt: result?.attempt || Math.max(item.attempt - 1,
-          singleBetaImageToolAttempt(batch.featureMode, item.input) ? 1 : maxAttempts),
-          generated: Boolean(result), synced: Boolean(result), archive: null, result: null,
-          error: null, stage: "generation", publicResult: result, recoverArchived: !result,
-          sceneCastUnconfirmed: batch.featureMode === "sceneCast" && unconfirmed.some(({ runId }) => runId === item.runId || runId?.startsWith(`${item.runId}-A`)),
-          furnitureUnconfirmed: batch.featureMode === "furnitureShowcase" && furnitureUnconfirmed.some(({ runId }) => runId === item.runId || runId?.startsWith(`${item.runId}-A`)),
-          multiAngleDispatched: batch.featureMode === "imageMultiAngle" && !result };
-      });
       batch.retryOfJobId = String(body.retryOfJobId);
-      return admitBatch(batch, { states });
+      batch.retryScope = betaRetryScope(body);
+      const states = restoreBetaRetryStates(batch, previousJob,
+        item => singleBetaImageToolAttempt(batch.featureMode, item.input) ? 1 : maxAttempts);
+      return admitRetry(batch, { states });
     },
     retry(jobId, body = {}) {
+      const retryId = String(body.jobId || "").trim();
+      const existing = retryId !== jobId && getJob(retryId);
+      if (existing) return existing;
       requireRetrySource(jobId);
+      if (!/^beta-[A-Za-z0-9-]{12,80}$/.test(retryId) || retryId === jobId) throw inputError("请为重试创建新的 Beta任务 ID");
       const previous = batches.get(jobId);
       if (!previous) throw Object.assign(inputError("原批次执行上下文已过期；请使用原冻结批次恢复重试"), { statusCode: 409 });
-      const batch = { ...previous.batch, jobId: String(body.jobId || "").trim(), retryOfJobId: jobId };
-      if (!/^beta-[A-Za-z0-9-]{12,80}$/.test(batch.jobId) || batch.jobId === jobId) throw inputError("请为重试创建新的 Beta任务 ID");
-      return admitBatch(batch, previous);
+      return admitRetry({ ...previous.batch, jobId: retryId, retryOfJobId: jobId, retryScope: betaRetryScope(body) }, previous);
     },
   };
 }

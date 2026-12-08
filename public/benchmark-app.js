@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 benchmark.html DOM、benchmark-sample-ui.js 的分类来源与标签合并规则、workbench-utils.js 的通用浏览器基础设施、浏览器 location 与同源 /api/benchmark 接口
+ * [INPUT]: 依赖 Benchmark DOM、共享参数、上传、动作和提示、任务控制器及同源横评 API
  * [OUTPUT]: 对外提供左右样本工作区空态、可连续累加且缩略图稳定的样本待保存清单、已有空间分类保护/未分类 AI 识别、逐图五维 AI 打标、八类单变量实验计划生成、停止与继续出图、失败 Run 重试、评分断点继续、持久化横评跳转、评分分析、任务轮询及飞书视图分流
  * [POS]: public 的 Benchmark 页面状态控制器，以样本集为操作主对象，拦截 file 协议误用且所有破坏性外部调用都要求用户二次确认
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -7,21 +7,26 @@
 
 import { createExperimentDraftController, createExperimentId } from "./benchmark-experiment.js?v=10";
 import {
+  benchmarkJobFeedback,
   createJobRenderer,
   generationResumeInput,
   generationRetryInput,
   persistedGenerationJob,
-} from "./benchmark-job-ui.js?v=4";
-import { createReviewController, jobPanelFor } from "./benchmark-review-ui.js?v=3";
+} from "./benchmark-job-ui.js?v=5";
+import { createReviewController, jobPanelFor } from "./benchmark-review-ui.js?v=4";
+import { createBenchmarkTaskController } from "./benchmark-task-controller.js";
 import {
   AI_DIMENSION_FIELDS, SAMPLE_CATEGORIES, SAMPLE_COMPLEXITY_LEVELS, SAMPLE_EDGE_TYPES, SAMPLE_IMAGE_MAX_BYTES,
   SAMPLE_IMAGE_TYPES, SAMPLE_TYPES, applyAiSampleLabel, createSampleDraft, sampleDraftStatusCopy,
   sampleLabelScopeCopy, uniqueSampleFiles,
 } from "./benchmark-sample-ui.js?v=2";
 import { api, escapeHtml, formatRate, readFileAsInput } from "./workbench-utils.js";
+import { bindToast } from "./design-system/toast.js";
+import { enhanceOutputParameters } from "./design-system/parameter-section.js";
+import { bindActionButton } from "./design-system/action-button.js";
+import { bindFileDrop } from "./design-system/file-drop.js";
 
 const state = {
-  activeJobId: window.sessionStorage.getItem("benchmark.activeJobId") || "",
   apiConnected: false,
   sampleCategoryMode: window.sessionStorage.getItem("benchmark.sampleCategoryMode") || "fixed",
   datasetEditorMode: null,
@@ -29,7 +34,6 @@ const state = {
   labelingError: null,
   overview: null,
   plan: null,
-  pollTimer: null,
   runExperimentId: window.sessionStorage.getItem("benchmark.runExperimentId") || "",
   sampleDrafts: [],
   sampleFiles: [],
@@ -40,14 +44,60 @@ const state = {
   selectedDatasetId: window.sessionStorage.getItem("benchmark.datasetId") || "",
 };
 const byId = (id) => document.getElementById(id);
-const renderJob = createJobRenderer({ byId, jobPanelFor });
+const toast = bindToast(byId("toast"));
+enhanceOutputParameters(document);
 
-function toast(message) {
-  const element = byId("toast");
-  element.textContent = message;
-  element.classList.remove("hidden");
-  window.clearTimeout(toast.timer);
-  toast.timer = window.setTimeout(() => element.classList.add("hidden"), 3200);
+const reportActionError = action => async () => {
+  try {
+    await action();
+  } catch (error) {
+    toast(error.message);
+  }
+};
+const renderJob = createJobRenderer({
+  byId, jobPanelFor,
+  onCheck: reportActionError(() => tasks.check()),
+  onCancel: reportActionError(() => tasks.cancel()),
+  onResume: reportActionError(resumeGeneration),
+  onRetry: reportActionError(retryFailedImages),
+  onReviewResume: reportActionError(() => startReview({ resume: true })),
+});
+const runAction = bindActionButton(byId("runButton"), {
+  onActivate: reportActionError(() => startJob("generation", experimentInput())),
+});
+const reviewAction = bindActionButton(byId("reviewButton"), {
+  onActivate: reportActionError(() => startReview()),
+});
+const tasks = createBenchmarkTaskController({
+  api, storage: window.sessionStorage,
+  onUpdate(job, status) {
+    renderJob(job, status);
+    taskEntryState = { job, ...status };
+    syncTaskEntry();
+  },
+  async onTerminal(job) {
+    toast(benchmarkJobFeedback(job).title);
+    await reportActionError(loadOverview)();
+  },
+  onExpired() { renderPersistedExperiment(state.overview?.experiments || []); },
+  openPanel(job) { switchPanel(jobPanelFor(job)); },
+});
+let taskEntryState = {};
+let reviewEntry = { ready: false, text: "确认并开始 AI 评分" };
+
+function syncTaskEntry() {
+  const { job, tracked, operation, recovering } = taskEntryState;
+  const submitting = operation === "submitting";
+  const active = job?.status === "running" || job?.status === "cancelling";
+  const locked = operation || recovering || tracked && active;
+  const runReady = Boolean(state.plan && !state.plan.drift.blocked && state.plan.summary.imageRuns);
+  function update(action, kind, ready, text) {
+    const busy = job?.kind === kind && (submitting || tracked && active && !recovering);
+    action.update({ state: busy ? "running" : !locked && ready ? "ready" : "blocked",
+      text: submitting && busy ? "正在提交任务" : text });
+  }
+  update(runAction, "generation", runReady, "确认并开始");
+  update(reviewAction, "review", reviewEntry.ready, reviewEntry.text);
 }
 
 function switchPanel(name) {
@@ -75,7 +125,7 @@ function resetPlan() {
   for (const id of ["planCases", "planPrompts", "planRuns", "planSkipped"]) byId(id).textContent = "—";
   byId("driftNotice").textContent = "先在实验配置中生成实验计划。";
   byId("driftNotice").classList.add("neutral");
-  byId("runButton").disabled = true;
+  syncTaskEntry();
   byId("runBadge").textContent = "等待计划";
   byId("runBadge").classList.remove("ready");
   syncExperimentBaseButtons();
@@ -92,6 +142,7 @@ const reviewController = createReviewController({
   escapeHtml,
   selectedCaseIds: () => selectedDatasetCases().map((entry) => entry.caseId),
   storage: window.sessionStorage,
+  onActionChange(entry) { reviewEntry = entry; syncTaskEntry(); },
 });
 
 function experimentInput() {
@@ -167,7 +218,7 @@ function renderPlan(plan) {
   byId("planSkipped").textContent = summary.skippedImages;
   byId("driftNotice").textContent = plan.drift.message;
   byId("driftNotice").classList.toggle("neutral", !plan.drift.blocked);
-  byId("runButton").disabled = plan.drift.blocked || summary.imageRuns === 0;
+  syncTaskEntry();
   byId("runBadge").textContent = plan.drift.blocked ? "协议漂移" : "计划已生成";
   byId("runBadge").classList.toggle("ready", !plan.drift.blocked);
   syncExperimentBaseButtons();
@@ -572,17 +623,12 @@ async function planExperiment() {
   switchPanel("run");
 }
 
-async function startJob(path, input) {
-  if (path === "/api/benchmark/experiments/run") {
+async function startJob(kind, input) {
+  if (kind === "generation") {
     state.runExperimentId = input.experimentId;
     window.sessionStorage.setItem("benchmark.runExperimentId", state.runExperimentId);
   }
-  const body = await api(path, { body: JSON.stringify({ ...input, confirm: true }), method: "POST" });
-  state.activeJobId = body.job.jobId;
-  window.sessionStorage.setItem("benchmark.activeJobId", state.activeJobId);
-  renderJob(body.job);
-  switchPanel(jobPanelFor(body.job));
-  pollJob(state.activeJobId);
+  return tasks.submit(kind, input, { supportsClientJobIds: state.overview?.supportsClientJobIds === true });
 }
 
 function renderPersistedExperiment(experiments = []) {
@@ -603,57 +649,18 @@ function renderPersistedExperiment(experiments = []) {
 async function retryFailedImages() {
   const experiment = (state.overview?.experiments || [])
     .find((entry) => entry.experimentId === state.runExperimentId);
-  await startJob("/api/benchmark/experiments/run", generationRetryInput(experiment));
+  await startJob("generation", generationRetryInput(experiment));
 }
 
 async function resumeGeneration() {
   const experiment = (state.overview?.experiments || [])
     .find((entry) => entry.experimentId === state.runExperimentId);
-  await startJob("/api/benchmark/experiments/run", generationResumeInput(experiment));
+  await startJob("generation", generationResumeInput(experiment));
 }
 
-async function pollJob(jobId) {
-  window.clearTimeout(state.pollTimer);
-  const { job } = await api(`/api/benchmark/jobs/${encodeURIComponent(jobId)}`);
-  renderJob(job);
-  if (["cancelling", "running"].includes(job.status)) {
-    state.pollTimer = window.setTimeout(() => pollJob(jobId).catch((error) => toast(error.message)), 1800);
-    return job;
-  }
-  toast(job.status === "success"
-    ? "任务已完成"
-    : job.status === "cancelled"
-      ? "出图已停止，已完成结果已保留"
-      : job.error);
-  await loadOverview();
-  return job;
-}
-
-async function cancelActiveJob() {
-  if (!state.activeJobId) throw new Error("当前没有可停止的出图任务");
-  const { job } = await api(
-    `/api/benchmark/jobs/${encodeURIComponent(state.activeJobId)}/cancel`,
-    { body: "{}", method: "POST" },
-  );
-  renderJob(job);
-  if (["cancelling", "running"].includes(job.status)) {
-    pollJob(state.activeJobId).catch((error) => toast(error.message));
-  }
-}
-
-async function resumeJob() {
-  if (!state.activeJobId) {
-    renderPersistedExperiment(state.overview?.experiments || []);
-    return;
-  }
-  try {
-    const job = await pollJob(state.activeJobId);
-    switchPanel(jobPanelFor(job));
-  } catch (error) {
-    window.sessionStorage.removeItem("benchmark.activeJobId");
-    state.activeJobId = "";
-    if (!renderPersistedExperiment(state.overview?.experiments || [])) throw error;
-  }
+function resumeJob() {
+  if (tasks.hasJob()) return tasks.check({ restore: true });
+  renderPersistedExperiment(state.overview?.experiments || []);
 }
 
 function assignNewExperimentId({ announce = false } = {}) {
@@ -668,11 +675,12 @@ function defaultIds() {
   byId("reviewBatchInput").value = `REVIEW-${stamp}`;
 }
 
-function startReview() {
-  return startJob("/api/benchmark/reviews/run", {
+function startReview({ resume = false } = {}) {
+  const input = (resume && tasks.reviewInput()) || {
     caseIds: selectedDatasetCases().map((entry) => entry.caseId),
     ...reviewController.input(),
-  });
+  };
+  return startJob("review", resume ? { ...input, resume: true } : input);
 }
 
 async function refreshOverview() {
@@ -728,17 +736,10 @@ function bind() {
   byId("datasetEditor").addEventListener("submit", (event) => submitDataset(event).catch((error) => toast(error.message)));
   byId("newExperimentIdButton").addEventListener("click", () => assignNewExperimentId({ announce: true }));
   byId("jobNewExperimentButton").addEventListener("click", () => {
+    if (!tasks.clear()) return;
     assignNewExperimentId({ announce: true });
-    state.activeJobId = "";
-    window.sessionStorage.removeItem("benchmark.activeJobId");
     switchPanel("experiment");
   });
-  byId("jobRetryButton").addEventListener("click", () =>
-    retryFailedImages().catch((error) => toast(error.message)));
-  byId("jobResumeButton").addEventListener("click", () =>
-    resumeGeneration().catch((error) => toast(error.message)));
-  byId("jobCancelButton").addEventListener("click", () =>
-    cancelActiveJob().catch((error) => toast(error.message)));
   byId("maxCasesInput").addEventListener("input", resetPlan);
   byId("labelModelSelect").addEventListener("change", (event) => {
     state.selectedLabelModelKey = event.target.value;
@@ -746,10 +747,12 @@ function bind() {
   });
   byId("categoryModeInput").addEventListener("change", () => syncSampleCategoryMode({ updateDrafts: true }));
   byId("categoryInput").addEventListener("change", () => syncSampleCategoryMode({ updateDrafts: true }));
-  byId("caseImageInput").addEventListener("change", (event) => {
-    const files = [...event.currentTarget.files];
-    event.currentTarget.value = "";
-    prepareSampleDrafts(files).catch((error) => toast(error.message));
+  const sampleInput = byId("caseImageInput");
+  bindFileDrop({
+    input: sampleInput,
+    dropZone: sampleInput.closest(".ds-file-drop"),
+    isEnabled: () => !sampleInput.disabled,
+    onFiles: files => prepareSampleDrafts(Array.from(files)).catch(error => toast(error.message)),
   });
   byId("sampleDrafts").addEventListener("change", (event) => {
     const select = event.target.closest("select[data-draft-index]");
@@ -776,9 +779,6 @@ function bind() {
   });
   byId("caseForm").addEventListener("submit", (event) => submitCase(event).catch((error) => toast(error.message)));
   byId("planButton").addEventListener("click", () => planExperiment().catch((error) => toast(error.message)));
-  byId("runButton").addEventListener("click", () => startJob("/api/benchmark/experiments/run", experimentInput()).catch((error) => toast(error.message)));
-  byId("reviewButton").addEventListener("click", () => startReview().catch((error) => toast(error.message)));
-  byId("jobReviewResumeButton").addEventListener("click", () => startReview().catch((error) => toast(error.message)));
   byId("refreshButton").addEventListener("click", () => refreshOverview().catch((error) => toast(error.message)));
 }
 
@@ -787,7 +787,9 @@ bind();
 byId("categoryModeInput").value = state.sampleCategoryMode;
 byId("categoryModeInput").dispatchEvent(new Event("change", { bubbles: true }));
 if (!guardDirectFileOpen()) {
+  tasks.notify();
   loadOverview()
+    .catch((error) => toast(error.message))
     .then(() => resumeJob())
     .catch((error) => toast(error.message));
 }

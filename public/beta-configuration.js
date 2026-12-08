@@ -1,11 +1,11 @@
 /**
  * [INPUT]: 依赖持久化函数、Beta表单、光影控制器、扩图/超分/多角度/添加人物/宠物/风格转换快照及重渲染回调
- * [OUTPUT]: 读写任务草稿，恢复共同出图规格、家具场景与导演、光影及提示词版本，避免写入半完成草稿
+ * [OUTPUT]: 读写任务草稿，恢复共同出图规格、家具场景与导演、光影及提示词版本，跳过空房旧默认模式存下的隐式风格
  * [POS]: public 的 Beta跑图配置生命周期控制器，连接纯状态存储与 beta-app 页面编排，不持有图片或任务结果
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-import { readBetaPageState, readBetaTaskDraft, saveBetaPageState } from "./beta-page-state.js?v=18";
+import { readBetaPageState, readBetaTaskDraft, saveBetaPageState } from "./beta-page-state.js?v=19";
 
 function restoreTextValue(input, value) {
   if (typeof value === "string") input.value = value;
@@ -122,7 +122,8 @@ export function createBetaConfigurationPersistence({
     const switchingTask = Boolean(featureMode);
     const separateDesign = featureMode === "roomRenovation" || featureMode === "styleTransfer";
     const renderMode = controlsToRestore.renderMode || (separateDesign ? controlsToRestore[`${featureMode}RenderMode`] : "");
-    const styleCode = controlsToRestore.styleCode || (separateDesign ? controlsToRestore[`${featureMode}StyleCode`] : "");
+    const styleCode = featureMode === "emptyRoom" && !["style-dna", "style-reference"].includes(renderMode) ? ""
+      : controlsToRestore.styleCode || (separateDesign ? controlsToRestore[`${featureMode}StyleCode`] : "");
     const agentVersion = controlsToRestore.promptAgentVersion
       || (separateDesign ? controlsToRestore[`${featureMode}PromptAgentVersion`] : "");
     restoreTextValue(elements.commonPromptInput, controlsToRestore.commonPrompt);

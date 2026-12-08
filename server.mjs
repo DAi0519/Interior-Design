@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖http-response的统一响应写入；依赖floor-plan-camera-service的机位墙线分析、裁剪送模预览、渲染与任务张数计算；依赖house-plan-service的布局张数计算与beta-house-plan的主服务适配；依赖floor-plan-api的独立识图/任务、floor-plan-retired-route的旧入口拦截、ai-render-studio-api的生成/同步、scene-cast-api的模特任务与http-security的同源嵌入策略，以及独立精模光影基础目录、光影库同源预览/精模Flux双图与R5_4全景专用客户端、GPT打光Prompt/强制刷新与Flux/Qwen/Sunburst遮罩服务、ComfyUI/OneAPI目录、HTTP/静态文件、运行身份、更新/安装、本机设置、飞书Schema及日常/Beta/Benchmark工作流
- * [OUTPUT]: 提供飞书分析图模板和家具场景模板及同源封面、工作台任务恢复和逐图飞书归档、二次编辑标注识别、历史精模成片原图只读恢复、家具宣传图与同源 Three.js 模块、户型平面布局及平面图机位和送模预览。组合主工作台、AI 渲染台、人物宠物、支持家具宣传图的 Beta、评测、运行版本来源、更新、连接、额度与下载接口。
+ * [OUTPUT]: 提供工作台配置与任务、模型与工具入口及逐图飞书归档，批量二次编辑使用独立 Beta 归档。
  * [POS]: 项目根 HTTP 组合入口，隔离浏览器、本机凭据、OneAPI、ComfyUI 超分与生图、新旧飞书 Base 及三套工作台边界；为主工作台机位配置注入共享风格目录和 Qwen 生图
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -61,7 +61,7 @@ import {
 import { prepareGeneratedImageDownload } from "./src/image-download.mjs";
 import { imageProviderForModel, publicModelCatalog } from "./src/model-config.mjs";
 import { benchmarkBaseConfigFromEnv, createBenchmarkBaseStore } from "./src/benchmark-base.mjs";
-import { createBenchmarkJobRegistry } from "./src/benchmark-jobs.mjs";
+import { benchmarkJobId, createBenchmarkJobRegistry } from "./src/benchmark-jobs.mjs";
 import { createBenchmarkWorkbenchService } from "./src/benchmark-workbench.mjs";
 import { createBenchmarkWorkbenchStore } from "./src/benchmark-workbench-store.mjs";
 import { syncGenerationToLark, verifyLarkSyncSchema, workbenchArchiveScope } from "./src/lark-sync.mjs";
@@ -344,18 +344,21 @@ const handleFloorPlanCameraApi = createFloorPlanApiHandler({ ...floorPlanArchive
   analyzeAnnotation: analyzeFloorPlanCameraAnnotation, previewInput: previewFloorPlanCameraInput,
   prepareInput: (input, options) => prepareFloorPlanCameraInput(input, { ...options, qwenClient: floorPlanCameraQwenClient }),
   execute: (input, options) => executeFloorPlanCamera(input, { ...options, qwenClient: floorPlanCameraQwenClient }) });
+const betaBaseStore = createBetaBaseStore();
 const betaGenerationService = createGenerationService({ ...generationDependencies, archiveImageUpscale: true,
-  imageMultiAngleClient,
+  imageMultiAngleClient, imageMaskFillClient, qwenMaskFillClient,
+  verifyMaskFillSyncContract: () => betaBaseStore.verifySchema({ featureMode: "imageMaskFill" }),
   scheduleGenerationSync: captureBetaGenerationArchive,
 });
 const betaRunner = createBetaRunnerService({
-  baseStore: createBetaBaseStore(),
+  baseStore: betaBaseStore,
   generationService: betaGenerationService,
   housePlanService: createBetaHousePlanService(floorPlanRuntime),
   floorPlanCameraService: createBetaFloorPlanCameraService(floorPlanRuntime),
   sceneCastService: createBetaSceneCastService({ getClient: getSceneCastClient }),
   furnitureShowcaseService: createBetaFurnitureShowcaseService(furnitureShowcaseRuntime),
   getMultiAngleConfig: getImageMultiAngleConfig,
+  getMaskFillConfig: () => betaGenerationService.getImageMaskFillConfig(),
   getOutpaintConfig: getImageOutpaintConfig,
   getUpscaleConfig: () => readBetaUpscaleConfig(imageUpscaleClient),
 });
@@ -422,6 +425,7 @@ async function handleApi(request, response, pathname) {
         labelingError: modelAccess.error,
         ...(await getBenchmarkWorkbench().overview()),
         reviewModels: modelAccess.models,
+        supportsClientJobIds: true,
       });
     } catch (error) {
       if (/缺少环境变量 BENCHMARK_/.test(error.message)) {
@@ -491,7 +495,7 @@ async function handleApi(request, response, pathname) {
 
   if (request.method === "POST" && pathname === "/api/benchmark/experiments/run") {
     const body = await readJson(request);
-    const jobId = `generation-${randomUUID()}`;
+    const jobId = benchmarkJobId("generation", body.jobId);
     const service = getBenchmarkWorkbench();
     const apiKey = requireApiKey();
     const job = benchmarkJobs.enqueue(jobId, "generation", (update, { signal }) => {
@@ -505,17 +509,17 @@ async function handleApi(request, response, pathname) {
         signal,
         update,
       });
-    });
+    }, body);
     return sendJson(response, 202, { job });
   }
 
   if (request.method === "POST" && pathname === "/api/benchmark/reviews/run") {
     const body = await readJson(request);
-    const jobId = `review-${randomUUID()}`;
+    const jobId = benchmarkJobId("review", body.jobId);
     const service = getBenchmarkWorkbench();
     const client = createOneApiClient(requireApiKey());
     const job = benchmarkJobs.enqueue(jobId, "review", (update) =>
-      service.runReview(body, { client, update }),
+      service.runReview(body, { client, update }), body,
     );
     return sendJson(response, 202, { job });
   }

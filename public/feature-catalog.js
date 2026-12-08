@@ -1,9 +1,11 @@
 /**
- * [INPUT]: 依赖生图测试或批量侧栏的 #featureModeList、原生搜索与侧栏抽屉、首页对话入口及可选同源 iframe
+ * [INPUT]: 依赖生图测试或批量侧栏的 #featureModeList、共享浮层退出、原生搜索、首页对话入口及可选同源 iframe
  * [OUTPUT]: 提供分组展开及可选的当前项跟随、功能搜索、对话内选择、输入法与按键连发保护、弹窗关闭和焦点恢复
  * [POS]: public 的共享目录交互层，通过原入口切换功能、画布或批量配置
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+
+import { bindOverlayDismiss, restoreOverlayFocus } from "./design-system/overlay.js";
 
 const normalize = (text) => text.normalize("NFKC").toLowerCase();
 const openOverlaySelector = 'dialog[open], #connectionDialog[aria-hidden="false"]';
@@ -67,7 +69,6 @@ export function bindFeatureCatalog(root) {
   });
   let activeFeature;
   let returnFocus;
-  let backdropPress = false;
   let composing = false;
   let compositionEnd;
 
@@ -184,9 +185,9 @@ export function bindFeatureCatalog(root) {
     }
   });
   dialog.querySelector("[data-feature-catalog-close]").addEventListener("click", () => dialog.close());
+  bindOverlayDismiss(dialog, { canDismiss: reason => reason !== "escape" || !composing });
   dialog.addEventListener("close", () => {
     if (dialog.open || !returnFocus) return;
-    backdropPress = false;
     composing = false;
     root.defaultView.clearTimeout(compositionEnd);
     const { target, frames } = returnFocus;
@@ -196,21 +197,7 @@ export function bindFeatureCatalog(root) {
     const sourceVisible = activeFramePath(frames);
     const element = sourceVisible && target?.ownerDocument === source && target !== source.body && canFocus(target)
       ? target : sourceVisible && frame ? frame : Array.from(root.querySelectorAll(triggerSelector)).find(canFocus);
-    element?.focus({ preventScroll: true });
-  });
-  function onBackdrop(event) {
-    if (event.target !== dialog) return false;
-    const { left, right, top, bottom } = dialog.getBoundingClientRect();
-    return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
-  }
-  // -------- 从弹窗内拖出选择文字时，松手不能关闭弹窗 --------
-  dialog.addEventListener("pointerdown", (event) => {
-    if (event.isPrimary !== false && event.button === 0) backdropPress = !event.ctrlKey && onBackdrop(event);
-  });
-  dialog.addEventListener("pointercancel", () => { backdropPress = false; });
-  dialog.addEventListener("click", (event) => {
-    if (!event.defaultPrevented && backdropPress && onBackdrop(event)) dialog.close();
-    backdropPress = false;
+    restoreOverlayFocus([element]);
   });
   input.addEventListener("input", filter);
   input.addEventListener("compositionstart", () => {
@@ -220,9 +207,6 @@ export function bindFeatureCatalog(root) {
   input.addEventListener("compositionend", () => {
     // -------- WebKit 可能先结束组合，再派发对应的 Enter 或 Escape --------
     compositionEnd = root.defaultView.setTimeout(() => { composing = false; }, 5);
-  });
-  dialog.addEventListener("cancel", (event) => {
-    if (composing) event.preventDefault();
   });
 
   dialog.addEventListener("keydown", (event) => {

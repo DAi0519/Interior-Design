@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Beta 任务与样本服务及共享 HTTP 响应函数
- * [OUTPUT]: 提供批量跑图配置、样本、任务和重试的 HTTP 路由与提示词模型权限校验
+ * [OUTPUT]: 提供批量跑图配置、预览与编辑原件、同 ID 状态查询、指定范围重试与提示词模型权限校验
  * [POS]: src 的 Beta HTTP 边界，由主服务器组合
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -39,9 +39,12 @@ export function createBetaApiHandler({ getAgentModels, readJson, sendImage, send
       sendJson(response, 201, { sampleSet: await service.createSampleSet(body) });
       return true;
     }
-    const sampleImageRoute = pathname.match(/^\/api\/beta\/sample-sets\/([^/]+)\/samples\/([^/]+)\/image$/);
+    const sampleImageRoute = pathname.match(/^\/api\/beta\/sample-sets\/([^/]+)\/samples\/([^/]+)\/(image|source)$/);
     if (request.method === "GET" && sampleImageRoute) {
-      sendImage(response, await service.getSampleImage(decodeURIComponent(sampleImageRoute[1]), decodeURIComponent(sampleImageRoute[2])),
+      const set = decodeURIComponent(sampleImageRoute[1]);
+      const sample = decodeURIComponent(sampleImageRoute[2]);
+      const image = sampleImageRoute[3] === "source" ? await service.getSampleSource(set, sample) : await service.getSampleImage(set, sample);
+      sendImage(response, image,
         { ifNoneMatch: request.headers?.["if-none-match"] });
       return true;
     }
@@ -79,15 +82,22 @@ export function createBetaApiHandler({ getAgentModels, readJson, sendImage, send
       const jobId = decodeURIComponent(pathname.slice("/api/beta/jobs/".length));
       let job = service.getJob(jobId);
       if (job?.status === "running" && job.result && new URL(request.url || pathname, "http://localhost").searchParams.get("view") === "progress") {
-        const { batchId, retryOfJobId, warnings } = job.result;
-        job = { ...job, result: { batchId, retryOfJobId, warnings } };
+        const { batchId, retryOfJobId, retryScope, warnings } = job.result;
+        job = { ...job, result: { batchId, retryOfJobId, warnings, ...(retryScope ? { retryScope } : {}) } };
       }
       sendJson(response, job ? 200 : 404, job ? { job } : { error: "批量跑图任务不存在或已过期" });
       return true;
     }
     if (request.method === "POST" && pathname === "/api/beta/jobs") {
       const body = await readJson(request);
-      if (["whiteModel", "emptyRoom", "roomRenovation", "styleTransfer"].includes(body.featureMode)) {
+      const jobId = String(body.jobId || "").trim();
+      const existing = jobId && jobId !== body.retryOfJobId && service.getJob?.(jobId);
+      if (existing) {
+        sendJson(response, 202, { job: existing });
+        return true;
+      }
+      if (!(body.retryOfJobId && body.retryScope === "sync")
+        && ["whiteModel", "emptyRoom", "roomRenovation", "styleTransfer"].includes(body.featureMode)) {
         assertBetaPromptAgentAccess(body, await getAgentModels());
       }
       sendJson(response, 202, { job: await service.start(body) });

@@ -1,9 +1,11 @@
 /**
- * [INPUT]: 依赖 DOM、Popover、指针能力和选项目录，支持注入选项及触发器的展示规则
- * [OUTPUT]: bindChoiceSelect、filterChoiceCatalog、stabilizePointerFocus 和共享单选、多选浮层
+ * [INPUT]: 依赖 DOM、Popover、指针能力、选项目录和共享图标，支持注入选项及触发器的展示规则
+ * [OUTPUT]: bindChoiceSelect、filterChoiceCatalog、stabilizePointerFocus 和可按内容扩宽的共享选择浮层
  * [POS]: public/design-system 的下拉实现，由原生适配器和宿主消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+import { createIcon } from "./icons.js";
+
 const PANEL_MAX_HEIGHT = 330;
 const VIEWPORT_GUTTER = 12;
 const PANEL_GAP = 4;
@@ -11,6 +13,7 @@ const MIN_USABLE_HEIGHT = 220;
 const MOUSE_PICK_DISTANCE = 10;
 const TYPEAHEAD_TIMEOUT = 1000;
 const IME_END_GRACE = 5;
+const SEARCH_MENU_MIN_WIDTH = 160;
 const SIDE_MENU_WIDTH = 152;
 const SIDE_MENU_MIN_HEIGHT = 120;
 const HOVER_OPEN_DELAY = 120;
@@ -53,7 +56,8 @@ function toggleMatchingChoices(values, catalog, { query, presentOption }) {
 export function bindChoiceSelect({ container, onChange, onMessage = () => {},
   presentOption = option => ({ label: option.label, selectable: true }), multiple = false,
   label = "选择选项", placeholder = "请选择", searchPlaceholder = "搜索选项名称",
-  searchable = true, placement = "auto", toggleSelection = toggleChoice, toggleAll = toggleMatchingChoices,
+  searchable = true, placement = "auto", fitMenuContent = false,
+  toggleSelection = toggleChoice, toggleAll = toggleMatchingChoices,
   canClearSelection = true, emptyText = "没有找到匹配的选项",
   selectAllTitle = ({ allSelected }) => allSelected ? "取消全选" : "全选",
   sidePointerQuery = "(hover: hover) and (pointer: fine)",
@@ -99,17 +103,6 @@ export function bindChoiceSelect({ container, onChange, onMessage = () => {},
     return node;
   }
 
-  function icon(className, pathData) {
-    const svg = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
-    const path = doc.createElementNS("http://www.w3.org/2000/svg", "path");
-    svg.setAttribute("class", className);
-    svg.setAttribute("viewBox", "0 0 16 16");
-    svg.setAttribute("aria-hidden", "true");
-    path.setAttribute("d", pathData);
-    svg.append(path);
-    return svg;
-  }
-
   const trigger = element("button", "model-picker-trigger custom-select-trigger");
   trigger.type = "button";
   const primary = element("span", "model-picker-primary");
@@ -120,11 +113,12 @@ export function bindChoiceSelect({ container, onChange, onMessage = () => {},
     trigger.toggleAttribute("data-choice-side-pointer", desktopPointer.matches);
     trigger.append(element("span", "model-picker-field-label", label));
   }
-  trigger.append(primary, ...(extra ? [extra] : []), icon("model-picker-chevron", "m4 6 4 4 4-4"));
+  trigger.append(primary, ...(extra ? [extra] : []), createIcon(doc, "chevron-down", "model-picker-chevron"));
   trigger.setAttribute("aria-haspopup", menuIsDialog ? "dialog" : "listbox");
   if (!menuIsDialog) trigger.setAttribute("role", "combobox");
   trigger.setAttribute("aria-expanded", "false");
   const panel = element("div", "model-picker-popover");
+  if (fitMenuContent) panel.dataset.choiceFitContent = "";
   do { panel.id = `model-picker-${++pickerSequence}`; } while (doc.getElementById?.(panel.id));
   panel.setAttribute("popover", "auto");
   panel.setAttribute("role", menuIsDialog ? "dialog" : "listbox");
@@ -134,7 +128,8 @@ export function bindChoiceSelect({ container, onChange, onMessage = () => {},
   if (nativePopover) trigger.setAttribute("popovertarget", panel.id);
   if (!nativePopover) panel.hidden = true;
   const searchWrap = element("div", "model-picker-search-wrap");
-  const search = element("input", "model-picker-search");
+  const search = element("input", "model-picker-search form-input");
+  search.dataset.formComposite = "";
   search.type = "search";
   search.placeholder = searchPlaceholder;
   search.setAttribute("aria-label", multiple ? `搜索${label}` : searchPlaceholder);
@@ -173,11 +168,16 @@ export function bindChoiceSelect({ container, onChange, onMessage = () => {},
     const pinAbove = triggerStyle?.getPropertyValue("--model-picker-placement").trim() === "top";
     const onRight = desktopPointer?.matches && fitsOnRight(rect, sideWidth);
     if (hoverOpened && !onRight) { close(); return; }
-    const width = onRight ? sideWidth : Math.min(Math.max(rect.width, minimum), viewportWidth - VIEWPORT_GUTTER * 2);
+    const fitContent = fitMenuContent && !onRight;
+    const minWidth = Math.max(rect.width, minimum, fitContent && searchable ? SEARCH_MENU_MIN_WIDTH : 0);
+    const width = onRight ? sideWidth : Math.min(minWidth, viewportWidth - VIEWPORT_GUTTER * 2);
     if (sideChoice) panel.toggleAttribute("data-choice-right", onRight);
-    panel.style.width = `${width}px`;
+    panel.style.width = fitContent ? "max-content" : `${width}px`;
+    if (fitMenuContent) panel.style.minWidth = fitContent ? `${width}px` : "";
     panel.style.maxHeight = `${Math.min(PANEL_MAX_HEIGHT, viewportHeight - VIEWPORT_GUTTER * 2)}px`;
-    const desiredHeight = panel.getBoundingClientRect().height;
+    const panelBounds = panel.getBoundingClientRect();
+    const desiredHeight = panelBounds.height;
+    const menuWidth = fitContent ? panelBounds.width : width;
     if (onRight) {
       const minimumHeight = Math.min(desiredHeight, SIDE_MENU_MIN_HEIGHT);
       const top = Math.max(VIEWPORT_GUTTER,
@@ -202,7 +202,7 @@ export function bindChoiceSelect({ container, onChange, onMessage = () => {},
     const room = fullHeight ? viewportHeight - VIEWPORT_GUTTER * 2 : upward ? above : below;
     const maxHeight = Math.max(0, Math.min(PANEL_MAX_HEIGHT, room));
     panel.style.maxHeight = `${maxHeight}px`;
-    panel.style.left = `${Math.max(VIEWPORT_GUTTER, Math.min(rect.left, viewportWidth - width - VIEWPORT_GUTTER))}px`;
+    panel.style.left = `${Math.max(VIEWPORT_GUTTER, Math.min(rect.left, viewportWidth - menuWidth - VIEWPORT_GUTTER))}px`;
     const height = Math.min(panel.getBoundingClientRect().height, maxHeight);
     const top = fullHeight ? VIEWPORT_GUTTER : upward
       ? groupTop - PANEL_GAP - height : groupBottom + PANEL_GAP;
@@ -297,7 +297,7 @@ export function bindChoiceSelect({ container, onChange, onMessage = () => {},
     const label = element("span", "model-picker-option-label");
     const check = element("span", "model-picker-option-check");
     check.setAttribute("aria-hidden", "true");
-    const checkIcon = icon("", "m3.5 8.2 2.7 2.7 6.3-6.3");
+    const checkIcon = createIcon(doc, "check");
     check.append(checkIcon);
     const reason = element("span", "model-picker-option-reason");
     button.append(label, check, reason);

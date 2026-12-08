@@ -1,17 +1,24 @@
 /**
- * [INPUT]: 依赖 styles.css 的设计令牌、结果节点、共享生图反馈、对比叠层、图面下载及成片面板样式
- * [OUTPUT]: 提供自适应结果画廊、圆角成片面板、原图对比和大图样式；大图对比开启时用无独立描边的高对比底色表示选中
+ * [INPUT]: 依赖 styles.css 的设计令牌、结果节点、共享生图反馈、对比叠层、图面下载、弹层表面及成片面板样式
+ * [OUTPUT]: 提供右侧读图、任务反馈、自适应画廊、逐图归档、原图对比和大图样式
  * [POS]: public 的输出区样式模块，与 styles.css 的输入控制样式并列
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 @import url("./result-receipt.css?v=5");
+@import url("./result-image-viewer.css");
+@import url("./design-system/workspace-idle.css");
+@import url("./design-system/workspace-feedback.css");
 
 .result-panel {
   display: flex;
   flex-direction: column;
   min-width: 0;
   padding: 22px 24px;
+}
+
+html:not(.image-chat-home) .result-panel:has(> #resultStage:not(.hidden) > #emptyState[data-workspace-idle="reading-source"]:not(.hidden)) > .workspace-read-notice {
+  display: none;
 }
 
 .ghost-button,
@@ -51,49 +58,54 @@
   position: relative;
 }
 
-.empty-state,
-.error-state {
-  align-items: center;
-  display: flex;
+.result-stage:has(> .result-task-summary:not(.hidden)) {
+  align-items: stretch;
   flex-direction: column;
-  max-width: 360px;
-  text-align: center;
+  justify-content: flex-start;
 }
 
-.empty-icon {
+.result-task-summary {
   align-items: center;
-  background: rgb(255 255 255 / 78%);
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  color: var(--small-ink);
   display: flex;
-  height: 48px;
-  justify-content: center;
-  margin-bottom: 15px;
-  width: 48px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 6px 12px;
+  padding: 2px 4px 8px;
 }
 
-.empty-icon svg {
-  fill: none;
-  height: 22px;
-  stroke: #a9afa6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.5;
-  width: 22px;
+.result-task-summary p {
+  line-height: 1.5;
+  margin: 0;
 }
 
-.empty-state h3,
-.error-state h3 {
-  font-size: 16px;
-  letter-spacing: -0.02em;
-  margin-bottom: 8px;
+.result-task-summary > .secondary-button,
+.error-state > .secondary-button,
+.home-image-chat-active-task > .secondary-button {
+  min-block-size: 40px;
 }
 
-.empty-state > p,
-.error-state p {
-  color: var(--muted);
-  line-height: 1.6;
-  margin-bottom: 14px;
+@media (pointer: coarse) {
+  .result-task-summary > .secondary-button,
+  .error-state > .secondary-button,
+  .home-image-chat-active-task > .secondary-button { min-block-size: 44px; }
+}
+
+.empty-state:is([data-workspace-idle="awaiting-source"], [data-workspace-idle="reading-source"]) .empty-specs {
+  display: none;
+}
+
+.empty-state:has(> .workspace-idle-image:not([hidden])) {
+  inline-size: min(calc(100% - 2 * var(--ds-space-4)), 720px);
+  max-inline-size: none;
+}
+
+.workspace-idle-image {
+  border-radius: var(--ds-radius-md);
+  display: block;
+  max-block-size: min(52dvh, 480px);
+  max-inline-size: 100%;
+  object-fit: contain;
 }
 
 .empty-specs {
@@ -455,7 +467,7 @@
   text-underline-offset: 3px;
 }
 
-.result-card-sync:has(> button:not([hidden], .hidden)) [role="status"] {
+.result-card-sync[data-state="failed"] > [role="status"] {
   color: var(--danger);
 }
 
@@ -494,27 +506,6 @@
 .result-card-actions .result-compare-button[aria-pressed="true"]:not(:disabled) {
   background: var(--brand-key-active-bg);
   color: var(--brand-key-strong-ink);
-}
-
-.result-image-viewer > .result-image-viewer-compare[aria-pressed="true"]:enabled {
-  background: var(--brand-key-selected-bg, #000);
-  border-color: var(--brand-key-selected-bg, #000);
-  box-shadow: none;
-  color: var(--brand-key-selected-ink, #fff);
-}
-
-.result-image-viewer > .result-image-viewer-compare[aria-pressed="true"]:focus-visible {
-  outline: none;
-  -webkit-text-stroke: .5px currentColor;
-}
-
-@media (forced-colors: active) {
-  .result-image-viewer > .result-image-viewer-compare[aria-pressed="true"]:enabled {
-    background: Highlight;
-    border-color: Highlight;
-    color: HighlightText;
-    forced-color-adjust: none;
-  }
 }
 
 .result-download-button:disabled {
@@ -580,32 +571,27 @@
 }
 
 .result-card.failed {
+  align-self: start;
   align-items: center;
-  background: #fff7f5;
-  border: 1px solid #f0d3cd;
-  border-radius: 8px;
+  background: var(--panel);
+  border: var(--ds-border-width) solid var(--line);
+  border-radius: var(--ds-radius-md);
   flex-direction: row;
-  gap: 12px;
+  gap: var(--ds-space-3);
   justify-content: flex-start;
-  min-height: 180px;
-  padding: 18px;
+  padding: var(--ds-space-3);
 }
 
 .result-card.failed p {
-  color: var(--muted);
-  line-height: 1.5;
-  margin: 5px 0 0;
+  margin-block-start: var(--ds-space-1);
 }
 
 .result-card-error {
   align-items: center;
-  background: #fff0ed;
-  border-radius: 50%;
   color: var(--danger);
   display: flex;
-  flex: 0 0 34px;
-  font-weight: 700;
-  height: 34px;
+  flex: 0 0 var(--ds-control-compact);
+  block-size: var(--ds-control-compact);
   justify-content: center;
 }
 
@@ -613,149 +599,4 @@
   .result-gallery {
     --result-preview-max-height: 520px;
   }
-}
-
-.error-icon {
-  align-items: center;
-  background: #fff0ed;
-  border: 1px solid #ffd5ce;
-  border-radius: 50%;
-  color: var(--danger);
-  display: flex;
-  font-size: 18px;
-  font-weight: 700;
-  height: 48px;
-  justify-content: center;
-  margin-bottom: 16px;
-  width: 48px;
-}
-
-/* -------------------------------------------------------------------------- */
-/* 点击大图：复用工作台遮罩，保留图片原比例                                     */
-/* -------------------------------------------------------------------------- */
-
-.result-image-viewer {
-  background: var(--panel, #fcfcfd);
-  border: 1px solid var(--line-strong);
-  border-radius: 12px;
-  box-shadow: var(--brand-modal-shadow);
-  color: var(--text);
-  height: fit-content;
-  margin: auto;
-  max-height: calc(100dvh - 32px);
-  max-width: calc(100vw - 32px);
-  min-width: min(280px, calc(100vw - 32px));
-  outline: none;
-  overflow: hidden;
-  padding: 12px;
-  width: fit-content;
-}
-
-.result-image-viewer[open] {
-  display: block;
-}
-
-.result-image-viewer::backdrop {
-  background: var(--brand-modal-backdrop, rgb(20 20 24 / 60%));
-  backdrop-filter: var(--brand-modal-blur, blur(6px));
-  cursor: zoom-out;
-}
-
-.result-image-viewer-header {
-  align-items: center;
-  display: flex;
-  gap: 12px;
-  justify-content: space-between;
-  margin-block-end: 8px;
-}
-
-.result-image-viewer-caption {
-  contain: inline-size;
-  flex: 1;
-  font-size: 13px;
-  margin: 0;
-  min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.result-image-viewer-close {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  border-radius: 6px;
-  color: inherit;
-  cursor: pointer;
-  display: inline-flex;
-  flex: none;
-  justify-content: center;
-  min-block-size: 32px;
-  min-inline-size: 32px;
-  padding: 0;
-}
-
-.result-image-viewer-close svg { fill: none; inline-size: 20px; stroke: currentColor; stroke-linecap: round; stroke-width: 1.6; }
-.result-image-viewer-close:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
-.result-image-viewer-close:active { background: var(--surface-hover, #ececef); }
-@media (hover: hover) and (pointer: fine) {
-  .result-image-viewer-close:hover { background: var(--surface-hover, #ececef); }
-}
-@media (pointer: coarse) {
-  .result-image-viewer-close { min-block-size: 44px; min-inline-size: 44px; }
-}
-
-.result-image-viewer > .result-media {
-  background: var(--panel-soft);
-  margin-inline: auto;
-  width: fit-content;
-}
-
-.result-image-viewer img:not(.result-before-image) {
-  display: block;
-  height: auto;
-  margin: auto;
-  max-height: calc(100dvh - 112px);
-  max-width: min(1800px, calc(100vw - 58px));
-  min-height: 0;
-  object-fit: contain;
-  width: auto;
-}
-
-.result-image-viewer:has(> .result-image-viewer-action, > .result-image-viewer-compare) img:not(.result-before-image) {
-  max-height: max(24px, calc(100dvh - 160px));
-}
-
-.result-image-viewer .result-before-image {
-  background: var(--panel-soft);
-  width: 100%;
-}
-
-.result-image-viewer .result-output-image {
-  cursor: default;
-}
-
-.result-image-viewer > .result-image-viewer-compare {
-  --brand-key-shadow: none;
-  --brand-key-hover-shadow: none;
-  display: flex;
-  margin: 8px auto 0;
-}
-
-.result-image-viewer > .result-image-viewer-action {
-  display: block;
-  margin: 8px auto 0;
-  min-block-size: 44px;
-}
-
-.result-image-viewer-status {
-  background: var(--panel);
-  border-radius: 6px;
-  font-size: 12px;
-  left: 50%;
-  margin: 0;
-  padding: 10px 14px;
-  position: absolute;
-  top: 50%;
-  transform: translate(-50%, -50%);
 }

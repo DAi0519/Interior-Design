@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖共享弹窗、各功能原参数节点、选择器与工作台中性色令牌
- * [OUTPUT]: 提供全部参数的固定表头、可滚动正文、共用出图参数网格、组间分隔、上传缩略图及标题操作命中区
+ * [INPUT]: 依赖共享弹窗、弹层表面、各功能原参数节点、选择器与工作台中性色令牌
+ * [OUTPUT]: 提供全部参数的固定表头、共用出图参数网格、环境子分区显隐、缩略图和标题操作命中区
  * [POS]: public 的对话参数组件样式，普通生图、原生编辑工具与同源工作区共用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -10,11 +10,6 @@
   --parameter-group-space: 12px;
   --parameter-field-gap: 6px;
   --parameter-control-height: 40px;
-  background: var(--panel);
-  border: 1px solid var(--line-strong);
-  border-radius: 12px;
-  box-shadow: var(--brand-modal-shadow);
-  color: var(--text);
   inline-size: min(480px, calc(var(--home-chat-parameter-pane-width, 100vw) - 24px));
   inset: var(--home-chat-parameter-inset, 0);
   margin: auto;
@@ -30,7 +25,6 @@
 }
 
 .home-image-chat-parameter-dialog::backdrop {
-  background: var(--brand-modal-backdrop);
   inset: var(--home-chat-parameter-inset, 0);
 }
 
@@ -191,7 +185,7 @@
 
 .home-image-chat-feature-parameters :is(
   [data-home-chat-moved], [data-home-chat-primary-only],
-  .compact-config-note:not(.error, [data-selection-rule], [data-relight-context], [data-relight-history-parameters], [data-relight-legacy-template]),
+  .compact-config-note:not(.error, [data-relight-context], [data-relight-history-parameters], [data-relight-legacy-template]),
   .refined-prompt-source-link,
   [data-relight-prompt-link]
 ) {
@@ -217,6 +211,7 @@
 }
 
 .home-image-chat-feature-parameters > .home-image-chat-size-options:not(:has(
+  > [data-parameter-nested]:not([hidden], .hidden),
   .output-parameter-fields > #modelSection:not([hidden], .hidden, [data-home-chat-primary-only]),
   .output-parameter-fields > label:not([hidden], .hidden, [data-parameter-fixed]) > .model-picker:not([hidden], .hidden, [data-choice-fixed]) > .model-picker-trigger:enabled,
   .output-parameter-fields > label:not([hidden], .hidden, [data-parameter-fixed]) > select:enabled:not([hidden], .hidden, .custom-select-native)

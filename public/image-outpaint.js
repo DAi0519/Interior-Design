@@ -1,12 +1,13 @@
 /**
- * [INPUT]: 依赖共享固定 2K 输出合同及提交画布/缩放边界规划、构图预览、三引擎与 Flux 目录、原图及当前工具状态
- * [OUTPUT]: 对外提供三引擎/模型、固定2K连续构图与尺寸校验、仅异常可见的配置原因、可取消手势及冲刷后scale/位置请求；保留旧几何导出。从成片恢复扩图引擎、定位和比例。
+ * [INPUT]: 依赖共享固定 2K 输出、画布与缩放规划、构图预览、三引擎目录、原图和共享工具栏按钮
+ * [OUTPUT]: 提供三引擎构图、画布内尺寸错误与操作指引、连续缩放和定位、提交规划及成片参数恢复。
  * [POS]: public 的 AI扩图交互边界，与 image-upscale.js 并列并由主编排器配置和激活
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { OUTPAINT_RESOLUTION, outpaintCanvasPlan, outpaintScaleBounds } from "./image-outpaint-geometry.js?v=2";
 import { bindImageOutpaintTransform, createOutpaintFrameQueue, outpaintVisualPlan } from "./image-outpaint-transform.js?v=2";
+import { updateCanvasToolbarButton } from "./design-system/canvas-toolbar.js";
 
 const SIDES = ["left", "top", "right", "bottom"];
 const SIDE_LABELS = { left: "左边", top: "上边", right: "右边", bottom: "下边" };
@@ -135,17 +136,26 @@ export function outpaintExpansionValidation({ source, expansion, limits = {} }) 
 }
 
 export function bindImageOutpaint({ root, getSourceImage, emptyModel, emptySize, exactSize, onChange,
-  isActive = () => true, onSourceChange = () => {} }) {
+  isActive = () => true, onSourceChange = () => {}, onToolbarChange = () => {} }) {
   const byId = (id) => root.querySelector(`#imageOutpaint${id}`);
   const availability = byId("Availability");
   const note = byId("Note");
   const outputSize = byId("OutputSize");
+  const outputReadout = root.querySelector(".image-outpaint-output");
   const error = byId("Error");
   const canvas = byId("Canvas");
   const canvasHint = byId("CanvasHint");
   const sourceImage = byId("SourceImage");
   const previewEmpty = byId("PreviewEmpty");
   const positionReset = byId("PositionReset");
+  const positionToolbar = root.querySelector(".image-outpaint-position");
+  root.querySelector(".image-outpaint-preview")?.append(error);
+  error.classList.toggle("workspace-inline-error", true);
+  if (canvasHint) {
+    canvasHint.textContent = "拖动原图调整位置，拖动四角缩放。";
+    canvasHint.classList.toggle("sr-only", false);
+    canvasHint.classList.toggle("workspace-guidance", true);
+  }
   const modelField = byId("ModelField");
   const modelSelect = byId("ModelSelect");
   const modelStatus = byId("ModelStatus");
@@ -260,13 +270,13 @@ export function bindImageOutpaint({ root, getSourceImage, emptyModel, emptySize,
 
   function renderSummary() {
     const source = getSourceImage();
-    if (source !== lastSource) {
+    const sourceChanged = source !== lastSource;
+    if (sourceChanged) {
       position = { x: 0.5, y: 0.5 };
       scale = 2 / 3;
       lastSource = source;
       endDrag(false);
       transform?.reset();
-      onSourceChange(source);
     }
     const { plan, validation: result } = plannedCanvas(source);
     const text = plan ? `${plan.target.width} × ${plan.target.height}` : source ? "无法使用当前画布" : "上传图片后计算";
@@ -280,11 +290,16 @@ export function bindImageOutpaint({ root, getSourceImage, emptyModel, emptySize,
     error.textContent = source ? result.message || "" : "";
     error.classList.toggle("hidden", !error.textContent);
     const canPreview = Boolean(plan && source?.dataUrl);
+    const toolbarChanged = positionToolbar && positionToolbar.hidden === canPreview;
     canvas.classList.toggle("hidden", !canPreview);
-    if (canvasHint) canvasHint.classList.toggle("hidden", !canPreview);
-    if (positionReset) positionReset.disabled = !canPreview;
-    previewEmpty.classList.toggle("hidden", canPreview);
-    previewEmpty.textContent = source ? "无法预览，请检查原图" : "上传图片后预览扩展范围";
+    if (canvasHint) {
+      canvasHint.classList.toggle("hidden", false);
+      canvasHint.hidden = !canPreview;
+    }
+    if (outputReadout) outputReadout.hidden = !canPreview;
+    if (positionToolbar) positionToolbar.hidden = !canPreview;
+    if (positionReset) updateCanvasToolbarButton(positionReset, { disabled: !canPreview });
+    previewEmpty.classList.toggle("hidden", canPreview || Boolean(error.textContent));
     if (canPreview) {
       if (sourceImage.getAttribute("src") !== source.dataUrl) sourceImage.src = source.dataUrl;
       sourceImage.alt = source.name ? `原图：${source.name}` : "扩图原图";
@@ -298,6 +313,8 @@ export function bindImageOutpaint({ root, getSourceImage, emptyModel, emptySize,
       bounds: plan ? boundsFor(source) : { min: 1 / 3, max: 1 } });
     renderChoices(ratioButtons, "outpaintRatio", selectedRatio);
     renderModelState();
+    if (sourceChanged) onSourceChange(source);
+    else if (toolbarChanged) onToolbarChange();
   }
 
   function changed() {

@@ -1,0 +1,142 @@
+/**
+ * [INPUT]: 依赖上传标题、可选规格文字、原生文件输入及共享令牌
+ * [OUTPUT]: 提供文件选择框、键盘焦点、禁用、拖入反馈和替换预览样式
+ * [POS]: design-system 的文件上传外观，供完整上传区及紧凑附件入口复用
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+
+@import url("./tokens.css") layer(canvas-lab-foundation-fallback);
+@import url("./typography.css") layer(canvas-lab-foundation-fallback);
+
+:is(.ds-file-drop, .reference-drop-zone) {
+  align-content: center;
+  align-items: center;
+  background: var(--surface-control);
+  border: var(--ds-border-width) dashed var(--line-strong);
+  border-radius: var(--ds-radius-sm);
+  box-sizing: border-box;
+  color: var(--text);
+  cursor: pointer;
+  display: grid;
+  font: inherit;
+  gap: 1px var(--ds-space-2);
+  grid-template-columns: 24px minmax(0, 1fr);
+  inline-size: 100%;
+  min-block-size: 54px;
+  min-inline-size: 0;
+  padding: var(--ds-space-2) var(--ds-space-3);
+  position: relative;
+  text-align: start;
+}
+
+:is(.ds-file-drop, .reference-drop-zone) > :is(svg, .reference-upload-preview) {
+  color: var(--muted);
+  grid-column: 1;
+  grid-row: 1;
+}
+
+:is(.ds-file-drop, .reference-drop-zone) > svg {
+  block-size: var(--ds-icon-lg);
+  fill: none;
+  inline-size: var(--ds-icon-lg);
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: var(--ds-icon-stroke);
+}
+
+:is(.ds-file-drop, .reference-drop-zone) > :is(span, strong) {
+  color: var(--text);
+  font-size: var(--ds-type-label-size);
+  font-weight: var(--ds-type-label-weight);
+  line-height: var(--ds-leading-control);
+  grid-column: 2;
+  grid-row: 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+:is(.ds-file-drop, .reference-drop-zone) > small {
+  color: var(--small-ink);
+  font-size: var(--ds-type-help-size);
+  grid-column: 2;
+  grid-row: 2;
+  line-height: var(--ds-leading-control);
+  overflow-wrap: anywhere;
+}
+
+:is(.ds-file-drop, .reference-drop-zone) > small:empty { display: none; }
+
+:is(.ds-file-drop, .reference-drop-zone):has(> small:not(:empty, [hidden])) > :is(svg, .reference-upload-preview) {
+  grid-row: 1 / 3;
+}
+
+:is(.ds-file-drop, .reference-drop-zone):has(> .reference-upload-preview:not([hidden])) {
+  grid-template-columns: var(--ds-touch-target) minmax(0, 1fr);
+}
+
+.reference-upload-preview {
+  block-size: var(--ds-touch-target);
+  border-radius: var(--ds-radius-xs);
+  inline-size: var(--ds-touch-target);
+  object-fit: contain;
+}
+
+:is(.ds-file-drop, .reference-drop-zone):has(> .reference-upload-preview:not([hidden])) > .reference-upload-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:is(.ds-file-input, .reference-input) {
+  block-size: 100%;
+  cursor: pointer;
+  inline-size: 100%;
+  inset: 0;
+  opacity: 0;
+  position: absolute;
+  z-index: 1;
+}
+
+:is(.ds-file-drop, .reference-drop-zone):is(:focus-visible, :has(> :is(.ds-file-input, .reference-input):focus-visible)) {
+  outline: var(--ds-focus-width) solid var(--brand-key-focus);
+  outline-offset: var(--ds-focus-offset);
+}
+
+:is(.ds-file-drop, .reference-drop-zone):is(:disabled, [aria-disabled="true"], :has(> :is(.ds-file-input, .reference-input):disabled)) {
+  cursor: not-allowed;
+  opacity: var(--ds-disabled-opacity);
+}
+
+:is(.ds-file-input, .reference-input):disabled { cursor: not-allowed; }
+
+:is(.ds-file-drop, .reference-drop-zone):is([aria-invalid="true"], :has(> input[aria-invalid="true"])) {
+  border-color: var(--danger);
+}
+
+:is(.ds-file-drop, .reference-drop-zone).dragging,
+.ds-file-drop-target.dragging,
+.reference-list.dragging .reference-item {
+  background: var(--surface-hover);
+  border-color: var(--brand-key-focus);
+}
+
+.reference-list.replace-enabled .reference-item { cursor: copy; }
+
+@media (hover: hover) and (pointer: fine) {
+  :is(.ds-file-drop, .reference-drop-zone):hover:not(:disabled, [aria-disabled="true"], :has(> input:disabled)) {
+    background: var(--surface-hover);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.ds-file-drop, .reference-drop-zone),
+  .reference-list.replace-enabled .reference-item {
+    transition: background-color var(--ds-motion-fast) var(--ds-ease-out),
+      border-color var(--ds-motion-fast) var(--ds-ease-out);
+  }
+}
+
+@media (forced-colors: active) {
+  :is(.ds-file-drop, .reference-drop-zone):is(:focus-visible, :has(> input:focus-visible)) { outline-color: Highlight; }
+}

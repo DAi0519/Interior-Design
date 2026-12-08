@@ -150,7 +150,7 @@ test("Beta 批次入队及飞书同步期间保持忙碌，成功或失败终态
   assert.equal(service.hasActiveJobs(), false);
 });
 
-test("Beta跑图具有十七个模式，家具仅在服务已接入时公开", async () => {
+test("Beta跑图具有十八个模式，独立能力仅在服务已接入时公开", async () => {
   assert.deepEqual(BETA_FEATURE_MODES, [
     "housePlanLayout",
     "floorPlanCamera",
@@ -168,6 +168,7 @@ test("Beta跑图具有十七个模式，家具仅在服务已接入时公开", a
     "free",
     "imageOutpaint",
     "imageMultiAngle",
+    "imageMaskFill",
     "imageUpscale",
   ]);
   const services = { baseStore: { config: { baseUrl: "https://example.test", tableId: "runs" } }, generationService: {} };

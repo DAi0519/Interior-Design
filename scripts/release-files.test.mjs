@@ -29,7 +29,8 @@ const required = [
 ];
 
 test("发布白名单只接纳运行源码与必要根文件", () => {
-  for (const file of [...required, "public/app.js", "src/model-config.mjs", "public/design-system/inter-OFL-1.1.txt"]) {
+  for (const file of [...required, "public/app.js", "src/model-config.mjs", "public/design-system/inter-OFL-1.1.txt",
+    "public/design-system/icons.svg", "public/design-system/lucide-LICENSE.txt"]) {
     assert.equal(isReleaseFile(file), true, file);
   }
 });

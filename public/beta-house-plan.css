@@ -1,11 +1,15 @@
 /**
- * [INPUT]: 依赖 beta.css 的字段、按钮及尺寸令牌、beta.html 的户型标注与机位弹窗及共享浮动画布工具栏
+ * [INPUT]: 依赖共享表单字段、beta.css 的按钮和尺寸令牌、beta.html 的户型标注与机位弹窗及共享弹层表面和浮动画布工具栏
  * [OUTPUT]: 提供布局标注与机位弹窗的自适应画布、标题行保存与取消、共享工具栏留距、紧凑空间下拉、字段键盘焦点及户型模式的规格显隐
  * [POS]: public 的 Beta 户型布局和机位专用样式
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-.house-plan-beta-dialog { --house-plan-beta-inset: 20px; width: min(1000px, calc(100vw - 32px)); max-height: 92dvh; border: 1px solid var(--line); border-radius: 12px; padding: var(--house-plan-beta-inset) 0 0; color: var(--ink); background: var(--panel); }
-.house-plan-beta-dialog::backdrop { background: rgb(20 20 24 / 35%); }
+.house-plan-beta-dialog {
+  --house-plan-beta-inset: 20px;
+  width: min(1000px, calc(100vw - 32px));
+  max-height: 92dvh;
+  padding: var(--house-plan-beta-inset) 0 0;
+}
 .house-plan-beta-dialog[open] { display: flex; flex-direction: column; }
 .house-plan-beta-dialog > :not(.house-plan-beta-stage) { flex-shrink: 0; }
 .house-plan-beta-dialog > .section-heading { flex-wrap: nowrap; gap: 8px; padding-inline: var(--house-plan-beta-inset); }
@@ -17,10 +21,17 @@
 .house-plan-beta-space > label { color: var(--small-ink); font-size: 12px; white-space: nowrap; }
 .house-plan-beta-space label:has(input) { align-items: center; display: inline-flex; gap: var(--canvas-toolbar-gap); min-block-size: var(--canvas-toolbar-hit); }
 .house-plan-beta-space label:has(input:enabled) { cursor: pointer; }
-#housePlanCustomSpace { inline-size: min(116px, 100%); min-inline-size: 0; min-block-size: var(--canvas-toolbar-hit); padding: 0 8px; border: 1px solid var(--line); border-radius: var(--canvas-toolbar-key-radius); background: var(--panel); color: var(--ink); font: inherit; font-size: 12px; }
+#housePlanCustomSpace {
+  --form-field-surface: var(--panel);
+  --form-field-font-size: var(--ds-type-label-size);
+  --form-input-height: var(--canvas-toolbar-hit);
+  --form-input-inline-padding: var(--ds-space-2);
+  inline-size: min(116px, 100%);
+  border-radius: var(--canvas-toolbar-key-radius);
+}
 .beta-camera-tools .field { display: flex; align-items: center; gap: var(--canvas-toolbar-gap); margin: 0; white-space: nowrap; }
 .beta-camera-tools .field > input { inline-size: 62px; min-block-size: var(--canvas-toolbar-hit); }
-:is(#housePlanCustomSpace, .beta-camera-tools .field > input):focus-visible {
+.beta-camera-tools .field > input:focus-visible {
   outline: 2px solid var(--brand-key-focus, #6d6e75);
   outline-offset: -2px;
 }
@@ -29,7 +40,7 @@
   outline-offset: 2px;
 }
 @media (forced-colors: active) {
-  :is(#housePlanCustomSpace, .beta-camera-tools input):focus-visible {
+  .beta-camera-tools input:focus-visible {
     outline-color: Highlight;
   }
 }
@@ -37,7 +48,7 @@
   .house-plan-beta-dialog { --house-plan-beta-inset: 14px; }
 }
 @media (max-width: 900px), (any-pointer: coarse) {
-  #housePlanCustomSpace { font-size: 16px; }
+  #housePlanCustomSpace { --form-field-font-size: var(--ds-touch-type-size); }
 }
 #housePlanPromptLink { color: var(--muted); font-size: 12px; text-underline-offset: 3px; }
 

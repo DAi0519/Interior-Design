@@ -1,0 +1,43 @@
+/**
+ * [INPUT]: 依赖设计系统面板色、正文色、强边线及弹层阴影、遮罩令牌
+ * [OUTPUT]: 提供弹层表面、原生或自定义遮罩及高对比度和减少透明度适配
+ * [POS]: 设计系统的弹层表面样式，供更新、连接、参数、目录、图片与全景预览等界面组合
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+
+@import url("./tokens.css") layer(canvas-lab-foundation-fallback);
+
+.ds-modal-surface {
+  background: var(--panel, #fcfcfd);
+  border: var(--ds-modal-border-width, var(--ds-border-width, 1px)) solid var(--line-strong, #d1d1d5);
+  border-radius: var(--ds-modal-radius, var(--ds-radius-lg, 12px));
+  box-shadow: var(--brand-modal-shadow, 0 28px 100px rgb(25 26 28 / 24%));
+  color: var(--text, var(--ink, #202024));
+}
+
+.ds-modal-scrim:not(dialog),
+.ds-modal-scrim::backdrop {
+  background: var(--ds-scrim-bg, var(--brand-modal-backdrop, rgb(25 26 28 / 38%)));
+  -webkit-backdrop-filter: var(--ds-scrim-filter, var(--brand-modal-blur, blur(12px)));
+  backdrop-filter: var(--ds-scrim-filter, var(--brand-modal-blur, blur(12px)));
+}
+
+.ds-modal-scrim-flat:not(dialog),
+.ds-modal-scrim-flat::backdrop {
+  --ds-scrim-filter: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .ds-modal-scrim:not(dialog),
+  .ds-modal-scrim::backdrop {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .ds-modal-surface {
+    background: #fff;
+    border-color: #8f9097;
+  }
+}

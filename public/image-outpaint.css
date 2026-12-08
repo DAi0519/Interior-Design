@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖扩图控制器的浮点视觉几何和固定基准图片、transform 四角/倍率控件、workspace 主画布/结果切换、index.html 与共享令牌
- * [OUTPUT]: 提供固定 2K 构图、模型和画幅控件、视图键、棋盘格画布、图片变换与四角缩放、共享底部操作边距及无描边的倍率选中态
+ * [OUTPUT]: 提供 2K 构图、尺寸错误、共享底栏、棋盘画布与四角缩放
  * [POS]: public 的 AI扩图视觉层，沿用工作台银灰表面与纯黑选中按钮，独立适配桌面和窄屏
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -23,13 +23,6 @@
   line-height: 1.5;
   margin: 0;
   text-align: center;
-}
-
-.image-outpaint-canvas-hint {
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.65;
-  margin: 0;
 }
 
 #imageOutpaintAvailability {
@@ -196,11 +189,10 @@
 }
 
 .image-outpaint-error {
-  color: var(--danger);
-  font-size: 12px;
-  line-height: 1.6;
-  margin: 9px 0 0;
+  text-align: center;
 }
+
+.image-outpaint-output[hidden] { display: none; }
 
 /* ---- 主构图工作区 ---- */
 .result-panel.outpaint-workspace-active {
@@ -220,6 +212,10 @@
 
 :where(.image-tool-view-switch) .canvas-view-button {
   background: var(--panel);
+}
+
+.workspace-panel-layout > .result-panel:has(> .image-tool-view-dock:not(.hidden)) {
+  padding-block-end: 0;
 }
 
 .outpaint-workspace {
@@ -269,14 +265,14 @@
   outline: none;
 }
 
-.outpaint-workspace .image-outpaint-output {
+:is(.outpaint-workspace, .image-tool-view-dock) .image-outpaint-output {
   align-items: center;
   flex-direction: row;
   gap: 0;
   margin: 0;
 }
 
-.outpaint-workspace .image-outpaint-output output {
+:is(.outpaint-workspace, .image-tool-view-dock) .image-outpaint-output output {
   color: var(--muted);
   font-size: 13px;
   font-weight: 500;
@@ -392,10 +388,9 @@
 }
 .image-outpaint-scale-preset[aria-pressed="true"] { background: #000; border-color: #000; box-shadow: none; color: #fff; }
 .image-outpaint-scale-preset:disabled { box-shadow: none; color: var(--muted); }
-.image-outpaint-scale-preset:focus-visible:not([aria-pressed="true"]),
-.image-outpaint-scale-range:focus-visible { outline: 2px solid var(--brand-key-focus, #6d6e75); outline-offset: 2px; }
+.image-outpaint-scale-preset:focus-visible:not([aria-pressed="true"]) { outline: 2px solid var(--brand-key-focus, #6d6e75); outline-offset: 2px; }
 .image-outpaint-scale-preset[aria-pressed="true"]:focus-visible { outline: none; -webkit-text-stroke: .5px currentColor; }
-.image-outpaint-scale-range { accent-color: #17181c; cursor: pointer; display: block; margin: 0; min-height: 24px; padding: 0; width: 100%; }
+.image-outpaint-scale-range { --form-range-accent: #17181c; display: block; margin: 0; min-height: 24px; padding: 0; width: 100%; }
 .image-outpaint-scale-ends { color: var(--muted); display: flex; font-size: 11px; justify-content: space-between; margin-top: 4px; }
 
 @media (max-width: 1100px) {

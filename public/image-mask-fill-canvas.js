@@ -1,12 +1,13 @@
 /**
- * [INPUT]: 依赖原图解码尺寸、原生Canvas2D、指针捕获与缩放坐标/矩形/多边形规则、共享蓝色及点数上限，以及画笔/擦除/框选/圈选/清空/撤销控件
- * [OUTPUT]: 对外提供bindMaskFillCanvas、受模型能力约束的setTool、蓝色矩形/自由圈选入口及可选遮罩和圈选状态提示、归一化坐标、三份历史、触屏取消和原图等尺寸黑底白编辑区PNG。冻结与恢复可编辑的笔迹、矩形和圈选。
+ * [INPUT]: 依赖原图尺寸、Canvas2D、指针捕获与选区规则，接收当前笔径并更新共享工具状态
+ * [OUTPUT]: 对外提供 bindMaskFillCanvas、工具选择和当前工具查询、圈选状态提示、归一化坐标、三份历史和等尺寸遮罩。冻结与恢复可编辑的笔迹、矩形和圈选。
  * [POS]: public 的区域编辑画布层，当前工具决定遮罩或矩形/多边形，切换保留各自完成状态，不重新编码或发送原图
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { MASK_FILL_MAX_SELECTION_POINTS, MASK_FILL_SELECTION_COLOR,
   maskBoxRegion, maskCanvasPoint, maskFillImageIssue, maskLassoRegion } from "./image-mask-fill-geometry.js";
+import { updateCanvasToolbarButton } from "./design-system/canvas-toolbar.js";
 
 const EMPTY_COPY = "上传原图开始编辑";
 
@@ -100,30 +101,32 @@ export function bindMaskFillCanvas({ preview, toolbar, getBrushSize, onChange = 
 
   function renderControls() {
     const history = currentHistory();
-    undo.disabled = history.length === 0;
-    clear.disabled = history.length === 0;
+    updateCanvasToolbarButton(undo, { disabled: history.length === 0 });
+    updateCanvasToolbarButton(clear, { disabled: history.length === 0 });
     canvas.classList.toggle("box-selection", isSelection());
     canvas.setAttribute("aria-label", isLassoSelection() ? "按住画笔圈选需要编辑的物体，松开自动闭合，支持鼠标和触屏"
       : isBoxSelection() ? "拖动框选需要编辑的物体，支持鼠标和触屏" : "用画笔涂白需要编辑的区域，支持鼠标和触屏");
-    toolbar.querySelector(".mask-fill-brush").hidden = isSelection();
     let nextStatus = "";
     if (source && !history.length) {
       if (isLassoSelection()) nextStatus = maskOptional ? "松开后闭合选区，也可直接填写编辑指令。" : "松开后闭合选区。";
       else if (maskOptional) nextStatus = isBoxSelection() ? "也可直接填写编辑指令。" : "可不涂抹，直接填写编辑指令。";
     }
     if (status.textContent !== nextStatus) status.textContent = nextStatus;
+    status.hidden = !nextStatus;
     toolbar.querySelectorAll("[data-mask-tool]").forEach(button => {
-      if (["box", "lasso"].includes(button.dataset.maskTool)) {
-        button.hidden = false;
-        button.disabled = !boxSelectionAvailable;
-        const label = button.dataset.maskTool === "box" ? "框选" : "圈选";
+      const key = button.dataset.maskTool;
+      const pressed = key === tool;
+      button.classList.toggle("selected", pressed);
+      if (key === "box" || key === "lasso") {
+        const label = key === "box" ? "框选" : "圈选";
         const hint = boxSelectionAvailable ? `${label}需要编辑的物体，蓝色轮廓定位` : "请先选择 GPT Image 2.5 Sunburst";
-        button.title = hint;
-        button.setAttribute("aria-label", `${label}：${hint}`);
+        updateCanvasToolbarButton(button, {
+          pressed, hidden: false, disabled: !boxSelectionAvailable, label: `${label}：${hint}`,
+          title: boxSelectionAvailable ? "" : hint, hint: label,
+        });
+      } else {
+        updateCanvasToolbarButton(button, { pressed });
       }
-      const selected = button.dataset.maskTool === tool;
-      button.classList.toggle("selected", selected);
-      button.setAttribute("aria-pressed", String(selected));
     });
   }
 
@@ -242,7 +245,7 @@ export function bindMaskFillCanvas({ preview, toolbar, getBrushSize, onChange = 
       if (!boxSelectionAvailable && isSelection()) { finish(); tool = "brush"; repaint(); }
       renderControls();
     },
-    isBoxSelection, isLassoSelection, isSelection,
+    isBrush: () => tool === "brush", isBoxSelection, isLassoSelection, isSelection,
     editRegion() {
       if (isBoxSelection() && currentBox()) return { ...currentBox() };
       const region = isLassoSelection() && lassoHistory.at(-1);

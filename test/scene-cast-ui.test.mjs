@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖添加人物/宠物的真实页面、控制器、参数与模型目录、scene-cast-ui-document 的内存 DOM、共享画廊及任务 API 替身
- * [OUTPUT]: 验证角色、参考图、共享出图参数布局与默认值、多模型提交、逐图参数与实际生图词回执、单张成片复用及旧任务恢复
+ * [INPUT]: 依赖添加人物/宠物的真实页面、控制器、Beta 出图参数挂载与模型目录、scene-cast-ui-document 的内存 DOM、共享画廊及任务 API 替身
+ * [OUTPUT]: 验证角色、参考图、共享参数、多模型提交、逐图回执、成片复用与画布提示及旧任务恢复
  * [POS]: test 的添加人物/宠物前端交互回归，不访问网络或收费模型
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -11,6 +11,14 @@ import { setImmediate } from "node:timers/promises";
 import test from "node:test";
 import vm from "node:vm";
 import { createBetaRunId } from "../public/beta-run-id.js";
+import { createParameterField, enhanceOutputParameters, mountOutputParameters } from "../public/design-system/parameter-section.js";
+import { bindActionButton } from "../public/design-system/action-button.js";
+import { bindToast } from "../public/design-system/toast.js";
+import { bindFileDrop } from "../public/design-system/file-drop.js";
+import { bindWorkspaceReadNotice } from "../public/design-system/workspace-idle.js";
+import { setRefreshButtonBusy } from "../public/design-system/refresh-action.js";
+import { confirmTaskSnapshot } from "../public/design-system/task-monitor.js";
+import { taskFeedback } from "../public/design-system/task-feedback.js";
 import { generationResultParameters } from "../public/result-parameters.js";
 import { createImageResultCard, inlineResultFormat, resultOutputSpecs, showResultGallery, submittedImagePrompt } from "../public/result-receipt.js";
 import { renderResultSceneCastPayload } from "../public/scene-cast-handoff.js";
@@ -52,6 +60,7 @@ const pet = { ...source, name: "宠物.png", dataUrl: "data:image/png;base64,cGV
 
 async function fixture({ restoredResult, submittedResult, configuration = config } = {}) {
   const document = readSceneCastTestDocument(page);
+  document.defaultView = { clearTimeout() {}, setTimeout() {} };
   const node = id => document.querySelector(`#${id}`);
   const calls = [];
   const picker = {};
@@ -59,13 +68,14 @@ async function fixture({ restoredResult, submittedResult, configuration = config
   let uuid = 0;
   const storage = new Map(restoredResult ? [["canvas-lab:scene-cast:job:v1", "saved-scene-cast"]] : []);
   const context = vm.createContext({
-    ...presets, document, URL, window: {
+    ...presets, document, URL, bindActionButton, bindToast, bindFileDrop, bindWorkspaceReadNotice, setRefreshButtonBusy,
+    confirmTaskSnapshot, taskFeedback, window: {
       location: { href: "http://localhost/scene-cast.html", origin: "http://localhost" },
       addEventListener() {},
     },
     sessionStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) },
     crypto: { randomUUID: () => `scene-cast-fixture-${++uuid}` }, clearTimeout() {}, setTimeout() {},
-    mountWorkspaceControls: () => false,
+    mountWorkspaceControls(_dock, settings) { enhanceOutputParameters(settings); return false; },
     cancelGenerationReveal() {}, revealGenerationImage() {},
     formatBytes: bytes => `${bytes}B`,
     readFileAsInput: async file => file,
@@ -634,6 +644,10 @@ test("复用其中一张成片带回场景素材、角色编号参考和本张�
   assert.equal(gallery.outcomes[1].item.label, `${alternateModel.label} · 第 2 张`);
   assert.equal(gallery.canReuse(1), true);
   gallery.reuse(1);
+  const reuseNotice = f.node("castResultStatus");
+  assert.equal(reuseNotice.classList.contains("ds-toast"), true);
+  assert.equal(reuseNotice.parentElement, f.node("castResultPanel"));
+  assert.equal(reuseNotice.hidden, false);
   assert.equal(f.calls.filter(call => call.method === "POST").length, 1);
   assert.equal(f.node("castPeopleCount").value, "2");
   assert.equal(f.node("castAddPet").checked, true);
@@ -643,6 +657,7 @@ test("复用其中一张成片带回场景素材、角色编号参考和本张�
   assert.deepEqual(f.picker.keys, [alternateModel.key]);
   assert.equal(f.node("castRatio").value, settings.ratio);
   const next = await f.submit();
+  assert.equal(reuseNotice.hidden, true);
   assert.equal(next.modelKey, alternateModel.key);
   assert.equal(next.imageCount, 2);
   assert.ok(!Object.hasOwn(next, "modelKeys"));
@@ -681,10 +696,17 @@ test("刷新后只在场景原图和所需角色素材齐全时允许带回参�
 });
 
 test("Beta人宠场景按样本乘模型建档，编号参考图只进共享配置", async () => {
-  const [beta, controller] = await Promise.all(["beta.html", "beta-scene-cast.js"].map(file =>
+  const [beta, controller, app] = await Promise.all(["beta.html", "beta-scene-cast.js", "beta-app.js"].map(file =>
     readFile(new URL(`../public/${file}`, import.meta.url), "utf8")));
   const document = readSceneCastTestDocument(beta);
   const node = id => document.querySelector(`#${id}`);
+  const mount = app.match(/function mountBetaOutputParameters\(root\) \{[\s\S]*?\n\}/)?.[0];
+  assert.ok(mount);
+  const qualitySelect = node("qualitySelect");
+  vm.runInNewContext(`${mount}\nmountBetaOutputParameters(root);`, {
+    createParameterField, mountOutputParameters, root: node("betaOutputSettings"),
+  });
+  assert.equal(node("qualityField").querySelector("select"), qualitySelect);
   const elements = Object.fromEntries([
     "betaSceneCastFields", "betaSceneCastPeople", "betaSceneCastPet", "betaSceneCastRoles", "betaSceneCastRoleTemplate",
     "commonPromptInput", "qualityField", "qualityLabel", "qualitySelect", "ratioSelect", "resolutionSelect",

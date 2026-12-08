@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖效果图美化新增光影身份投影、node:test/assert、node:fs、工作台入口/状态编排器/连接中心飞书同步合同状态/生成输入映射器、模型目录与 generation-task-request.js 的加载文案/批任务请求组装
- * [OUTPUT]: 校验空房图形、彩色笔画逐笔粗细和文字的版本门禁、草稿恢复、任务隔离、单份共享与回执；保障美化六档/九卡混选×模型/每模板张数逐项投影与标签、空选及共享底图去重，全景多光影展开、飞书准入、默认模型/PNG、各功能参数隔离与精确总张数文案
+ * [OUTPUT]: 校验空房标注的版本门禁、草稿恢复、任务隔离、单份共享与回执，以及空房参考图的 v34 请求和显示名称；保障旧房和空房进度文案、美化与全景组合按场景投影、飞书准入、默认模型/PNG 和总张数文案
  * [POS]: test 的生成任务请求测试，不发送真实生图请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -50,6 +50,24 @@ test("只给空房设计提交一份图形、涂色和文字标注，原图仍�
   const receipt = Object.fromEntries(generationResultParameters(result, { emptyRoomAnnotations: [] }, "emptyRoom"));
   assert.equal(receipt["空房标注"], "多边形 · 备餐区 · 靠墙放餐边柜；蓝色涂色 · 2 笔 · 照明 · 放两盏落地灯；文字 · 保留窗前动线");
   assert.equal(receipt["标注用法"], "Prompt Agent 将标注转为位置描述");
+});
+
+test("空房风格参考图维持 v34 请求，回执按冻结的参考图显示风格来源", () => {
+  const source = { dataUrl: "data:image/png;base64,AA==", name: "room.png", type: "image/png", size: 1 };
+  const style = { ...source, name: "style.png" };
+  const input = buildGenerationInput({ featureMode: "emptyRoom", model: publicModelCatalog()[0],
+    referenceImages: [source], styleReferenceImages: [style], renderMode: { mode: "smart-default", agentVersion: 34 },
+    ratio: "4:3", resolution: "1K", prompt: { free: "" } });
+  assert.equal(input.renderMode, "smart-default");
+  assert.equal(input.emptyRoomSmartDefaultVersion, 34);
+  assert.deepEqual(input.styleReferenceImages, [style]);
+
+  const modeLabel = (result, snapshot, featureMode = "emptyRoom") =>
+    Object.fromEntries(generationResultParameters(result, snapshot, featureMode))["设计模式"];
+  assert.equal(modeLabel({}, input), "参考图风格");
+  assert.equal(modeLabel({ renderMode: "smart-default", request: { styleReferenceImages: [style] } }, {}), "参考图风格");
+  assert.equal(modeLabel({ renderMode: "smart-default", request: { referenceImages: [source, style] } }, {}), "智能默认");
+  assert.equal(modeLabel({ renderMode: "smart-default" }, input, "roomRenovation"), "智能默认");
 });
 
 test("空房旧涂色草稿按原形恢复，新色组保留所有笔画并按服务版本提交", async t => {
@@ -296,6 +314,15 @@ test("白模风格参考与精模自定义要求显示对应加载文案", () =>
     renderMode: "smart-default",
     styleReferenceCount: 0,
   }), /自定义要求/);
+});
+
+test("旧房按风格来源显示改造进度，空房保留自身进度", () => {
+  const shared = { designPromptRequest: true, emptyRoomRequest: true };
+  const oldRoom = { ...shared, featureMode: "roomRenovation" };
+  assert.match(generationLoadingCopy(oldRoom), /旧房结构与原视角/);
+  assert.match(generationLoadingCopy({ ...oldRoom, styleReferenceCount: 1 }), /旧房与风格参考图/);
+  assert.match(generationLoadingCopy({ ...oldRoom, renderMode: "style-dna" }), /平台风格.*旧房改造/);
+  assert.match(generationLoadingCopy({ ...shared, featureMode: "emptyRoom" }), /正在分析空房/);
 });
 
 test("效果图氛围转换显示天气时段专用加载文案", () => {

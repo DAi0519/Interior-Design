@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 image-artifact 的请求图片体积收敛、image-dimensions 的图片头识别、model-config 的思考强度准入、oneapi-image-async 的后台提交/轮询、undici Agent 与取消信号，接收公司 API Key 和可选的本机模型供应商路由
- * [OUTPUT]: 对外提供按额度/目录/提示词/出图/分析/评审/风格反推独立限时的 OneAPI 客户端、主动取消、Prompt Agent 单/双图及可选输出预算与完整性校验、空或截断回复的已知费用回执、请求侧图片压缩并公开实际改写后的尺寸和格式、内联回包实测宽高和格式、可选complexity图生图、透明PNG遮罩编辑、图片/PDF评审及阶段脱敏诊断
+ * [OUTPUT]: 对外提供按额度/目录/提示词/出图/分析/评审/风格反推独立限时的 OneAPI 客户端、主动取消、Prompt Agent 单/双图及可选原文输出、输出预算与完整性校验、空或截断回复的已知费用回执、请求侧图片压缩或保留经预检的送模字节、内联回包实测宽高和格式、可选complexity图生图、透明PNG遮罩编辑、图片/PDF评审及阶段脱敏诊断
  * [POS]: src 的外部服务边界，Claude 双图评分走 Chat Completions，分析/多模态及无mask异步编辑走 Responses，文生图与透明遮罩编辑走 Images generations/edits，并集中记录不含 Key/Prompt/图片正文的失败诊断
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -125,18 +125,20 @@ export function normalizeImages(body, outputFormat) {
   });
 }
 
-export function extractResponseText(body) {
+export function extractResponseText(body, { preserveWhitespace = false } = {}) {
+  const format = value => preserveWhitespace ? value : value.trim();
+  const separator = preserveWhitespace ? "" : "\n";
   if (typeof body?.output_text === "string" && body.output_text.trim()) {
-    return body.output_text.trim();
+    return format(body.output_text);
   }
 
   const chatContent = body?.choices?.[0]?.message?.content;
   if (typeof chatContent === "string" && chatContent.trim()) {
-    return chatContent.trim();
+    return format(chatContent);
   }
   if (Array.isArray(chatContent)) {
-    const chatText = chatContent.map((part) => part?.text).filter(Boolean).join("\n").trim();
-    if (chatText) return chatText;
+    const chatText = chatContent.map((part) => part?.text).filter(Boolean).join(separator);
+    if (chatText.trim()) return format(chatText);
   }
 
   const parts = Array.isArray(body?.output)
@@ -146,7 +148,7 @@ export function extractResponseText(body) {
           : [],
       )
     : [];
-  return parts.join("\n").trim();
+  return format(parts.join(separator));
 }
 
 export function extractUsageCost(body) {
@@ -605,7 +607,7 @@ export function createOneApiClient(
       };
     },
 
-    async generatePrompt({ imageUrl, imageUrls, maxOutputTokens, model, requireCompleteOutput = false, systemPrompt, userPrompt }) {
+    async generatePrompt({ imageUrl, imageUrls, maxOutputTokens, model, preserveWhitespace, requireCompleteOutput = false, systemPrompt, userPrompt }) {
       const body = await request("/responses", {
         body: JSON.stringify(buildPromptGenerationRequest({
           imageUrl,
@@ -618,8 +620,8 @@ export function createOneApiClient(
         method: "POST",
       }, { model, stage: "prompt" });
       const incomplete = requireCompleteOutput && (body?.status === "incomplete" || body?.choices?.[0]?.finish_reason === "length");
-      const text = incomplete ? "" : extractResponseText(body);
-      if (!text) {
+      const text = incomplete ? "" : extractResponseText(body, { preserveWhitespace });
+      if (!text.trim()) {
         throw Object.assign(new OneApiError(
           incomplete ? "Prompt Agent 未返回完整的提示词" : "Prompt Agent 已响应，但没有返回提示词",
           502,
@@ -662,11 +664,11 @@ export function createOneApiClient(
       return { ...responseUsage(body), created: body.created_at || body.created || null, text };
     },
 
-    async generateImage(generationRequest) {
+    async generateImage(generationRequest, { preserveInputImages = false } = {}) {
       const useResponses = Boolean(generationRequest.images?.length);
       let preparedRequest = generationRequest;
       let submittedReferenceImages = [];
-      if (useResponses) {
+      if (useResponses && !preserveInputImages) {
         const preparedImages = await prepareGenerationImages(generationRequest.images);
         submittedReferenceImages = preparedImages.submittedReferenceImages;
         preparedRequest = {

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖原图浏览器 URL、归一化标注草稿、共享标注颜色和绘制模块、工作区容器、Canvas2D 和首页 Dialog。
+ * [INPUT]: 依赖原图浏览器 URL、标注草稿、共享画布工具与反馈、工作区容器和 Canvas2D。
  * [OUTPUT]: 提供连续绘制、画笔指针采样、选色、区域说明、选中高亮、整体拖动、角上删除和撤销。
  * [POS]: public 的空房设计预处理画板，只绘制透明标注层，不读写上传原图的字节。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -10,7 +10,9 @@ import {
   EMPTY_ROOM_BRUSH_COLORS, EMPTY_ROOM_BRUSH_WIDTH, hitMark, moveAnnotation, polygonHasArea, sampleBrushPoints, samplePoints,
 } from "./empty-room-annotation-drawing.js?v=9";
 import { bindEmptyRoomTextAnnotations } from "./empty-room-annotation-text.js?v=7";
-import { bindEmptyRoomAnnotationPalette, emptyRoomAnnotationPaletteMarkup } from "./empty-room-annotation-brush.js?v=4";
+import { bindEmptyRoomAnnotationPalette, emptyRoomAnnotationPaletteMarkup } from "./empty-room-annotation-brush.js?v=5";
+import { canvasToolbarButtonMarkup, canvasToolbarGroupMarkup, updateCanvasToolbarButton } from "./design-system/canvas-toolbar.js";
+import { iconHref } from "./design-system/icons.js";
 
 export {
   emptyRoomAnnotationColor, EMPTY_ROOM_ANNOTATION_COLOR, EMPTY_ROOM_ANNOTATION_LIMITS, EMPTY_ROOM_ANNOTATION_STYLE,
@@ -20,15 +22,9 @@ const { maxAnnotations, maxPoints, maxStrokesPerColor, maxBrushPoints } = EMPTY_
 const TOOL_LABELS = Object.freeze({ select: "选择", polygon: "多边形", rectangle: "矩形", freehand: "涂色", line: "画线", text: "添加文字" });
 const COLOR_TOOLS = ["freehand", "line"];
 const paletteColor = id => EMPTY_ROOM_BRUSH_COLORS.find(color => color.id === id) ?? EMPTY_ROOM_BRUSH_COLORS[0];
-const CONTROL_ICONS = Object.freeze({
-  select: '<path d="m4 3 11 8-5 .8-2.5 4.5z"/>',
-  polygon: '<path d="m5 14 1.5-8 8-2.5 2 9-5.5 3.5z"/><path d="M5 14h.01M6.5 6h.01M14.5 3.5h.01M16.5 12.5h.01M11 16h.01" stroke-width="2.8"/>',
-  rectangle: '<rect x="4" y="4.5" width="12" height="11" rx="1.2"/>',
-  freehand: '<path d="m8.5 11 5.8-6.5a1.6 1.6 0 0 1 2.2 2.2L10 12.5M8.5 11l1.5 1.5c.4 1.6-.2 2.9-1.4 3.5-1.3.6-2.8 0-4.4.5.8-.8.6-2.1 1-3.2.5-1.6 1.8-2.3 3.3-2.3Z"/>',
-  line: '<path d="m5.5 14.5 9-9"/><circle cx="4.5" cy="15.5" r="1.4"/><circle cx="15.5" cy="4.5" r="1.4"/>',
-  undo: '<path d="m7 5-3.5 3.5L7 12m-3.5-3.5h8a3.5 3.5 0 0 1 0 7H10"/>',
-  remove: '<path d="M5 5l10 10m0-10L5 15"/>',
-  text: '<path d="M4.5 4.5h11M10 4.5v11m-2.5 0h5"/>',
+const TOOL_ICONS = Object.freeze({
+  select: "canvas-select", polygon: "pentagon", rectangle: "canvas-area",
+  freehand: "canvas-brush", line: "canvas-line", text: "type",
 });
 const MAX_DRAFT_POINTS = 1024;
 const MAX_UNDO_STEPS = 50;
@@ -36,17 +32,16 @@ const DEFAULT_TOOL = "polygon";
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 let nextBoardId = 0;
 
-function controlIcon(key) {
-  return `<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${CONTROL_ICONS[key]}</svg>`;
-}
-
 function renderTools(tools, id) {
   return tools.map(tool => {
     const label = TOOL_LABELS[tool];
     const color = COLOR_TOOLS.includes(tool);
-    const disclosure = color ? ` aria-expanded="false" aria-controls="${id}ColorPalette" aria-describedby="${id}-${tool}-color"` : "";
+    const disclosure = color ? { "aria-expanded": false, "aria-controls": `${id}ColorPalette`, "aria-describedby": `${id}-${tool}-color` } : {};
     const indicator = color ? '<span class="empty-room-annotation-brush-color" aria-hidden="true"></span>' : "";
-    return `<button type="button" class="canvas-toolbar-button canvas-toolbar-icon" data-annotation-tool="${tool}" aria-pressed="false" aria-label="${label}"${disclosure}>${controlIcon(tool)}${indicator}<span class="canvas-toolbar-label" aria-hidden="true">${label}</span></button>`;
+    return canvasToolbarButtonMarkup({
+      label, hint: label, pressed: false, attributes: { "data-annotation-tool": tool, ...disclosure },
+      iconHref: iconHref(TOOL_ICONS[tool]), content: indicator,
+    });
   }).join("");
 }
 
@@ -71,7 +66,7 @@ function createEditor(host, live) {
       <div class="empty-room-annotation-header-actions">
         ${actions}
         <button type="button" data-annotation-close aria-label="关闭画板" title="关闭画板">
-          <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M5 5l10 10m0-10L5 15"/></svg>
+          <svg class="ds-icon" aria-hidden="true"><use href="${iconHref("close")}"></use></svg>
         </button>
       </div>
     </header>`}
@@ -81,26 +76,25 @@ function createEditor(host, live) {
         <div class="empty-room-annotation-frame" hidden>
           <img alt="空房原图" draggable="false">
           <canvas tabindex="0" aria-label="空房标注画布" aria-describedby="${id}Hint ${id}KeyboardHint"></canvas>
-          <button class="canvas-toolbar-button empty-room-annotation-delete" type="button" data-annotation-remove aria-label="删除选中标注" aria-keyshortcuts="Delete Backspace" hidden>${controlIcon("remove")}</button>
+          <button class="canvas-toolbar-button empty-room-annotation-delete" type="button" data-annotation-remove aria-label="删除选中标注" aria-keyshortcuts="Delete Backspace" hidden><svg class="ds-icon" aria-hidden="true"><use href="${iconHref("canvas-delete")}"></use></svg></button>
         </div>
       </div>
     </div>
     ${inline ? actions : ""}
     <footer class="empty-room-annotation-footer canvas-toolbar-dock">
-      <p id="${id}Hint" data-annotation-hint aria-live="polite"></p>
+      <p id="${id}Hint" class="workspace-guidance" data-annotation-hint aria-live="polite" hidden></p>
       <button type="button" data-annotation-finish hidden>完成多边形</button>
       <p class="empty-room-annotation-sr-only" id="${id}KeyboardHint">方向键移动光标，Shift 加速。空格可选择标注、放置文字、拖绘或添加顶点。用 Tab 找到区域说明。Delete 删除选中标注，Enter 完成多边形，Escape 取消。</p>
       ${COLOR_TOOLS.map(tool => `<p class="empty-room-annotation-sr-only" id="${id}-${tool}-color" data-annotation-color-current="${tool}"></p>`).join("")}
       <div class="canvas-toolbar empty-room-annotation-toolbar">
-        <div class="canvas-toolbar-group" role="group" aria-label="绘制工具">
-          ${renderTools(["select", "polygon", "rectangle", "freehand"], id)}
-        </div>
+        ${canvasToolbarGroupMarkup("绘制工具", renderTools(["select", "polygon", "rectangle", "freehand"], id))}
         <div class="empty-room-annotation-placement-tools" role="group" aria-label="线条和文字">
           ${renderTools(["line", "text"], id)}
         </div>
-        <div class="canvas-toolbar-group" role="group" aria-label="管理标注">
-          <button type="button" class="canvas-toolbar-button canvas-toolbar-icon" data-annotation-undo aria-label="撤销" aria-keyshortcuts="Control+Z Meta+Z">${controlIcon("undo")}<span class="canvas-toolbar-label" aria-hidden="true">撤销</span></button>
-        </div>
+        ${canvasToolbarGroupMarkup("管理标注", canvasToolbarButtonMarkup({
+          label: "撤销", hint: "撤销", iconHref: iconHref("canvas-undo"),
+          attributes: { "data-annotation-undo": "", "aria-keyshortcuts": "Control+Z Meta+Z" },
+        }))}
       </div>
       ${emptyRoomAnnotationPaletteMarkup(id)}
     </footer>`;
@@ -179,11 +173,11 @@ export function createEmptyRoomAnnotationBoard({ host, onChange } = {}) {
     if (paletteTool === next) return;
     const previous = colorControls[paletteTool]?.button;
     paletteTool = next;
-    previous?.setAttribute("aria-expanded", "false");
+    if (previous) updateCanvasToolbarButton(previous, { expanded: false });
     palette.hidden = !next;
     if (next) {
       const { button, value } = colorControls[next];
-      button.setAttribute("aria-expanded", "true");
+      updateCanvasToolbarButton(button, { expanded: true });
       paletteSettings.show(next, paletteColor(value));
       positionPalette();
       paletteSettings.focusColor(value);
@@ -242,7 +236,7 @@ export function createEmptyRoomAnnotationBoard({ host, onChange } = {}) {
   }
 
   function updateControls() {
-    undo.disabled = !ready || !(history.length || draft?.kind === "polygon");
+    updateCanvasToolbarButton(undo, { disabled: !ready || !(history.length || draft?.kind === "polygon") });
     remove.hidden = !ready || tool !== "select" || !annotations[selected];
     finishPolygon.hidden = draft?.kind !== "polygon";
     finishPolygon.disabled = !draft || !polygonHasArea(draft.points);
@@ -250,10 +244,9 @@ export function createEmptyRoomAnnotationBoard({ host, onChange } = {}) {
     canvas.toggleAttribute("data-annotation-text-placement", tool === "text");
     text.update(annotations, { visible: ready, interactive: tool === "select" || tool === "text", selected: tool === "select" ? selected : -1 });
     if (apply) apply.disabled = !ready || draft?.kind === "polygon";
-    toolButtons.forEach(button => {
-      button.disabled = !ready;
-      button.setAttribute("aria-pressed", String(button.dataset.annotationTool === tool));
-    });
+    toolButtons.forEach(button => updateCanvasToolbarButton(button, {
+      disabled: !ready, pressed: button.dataset.annotationTool === tool,
+    }));
     if (!ready || paletteTool !== tool) setPaletteTool(null);
     for (const key of COLOR_TOOLS) {
       const { button, description, value } = colorControls[key];
@@ -262,11 +255,13 @@ export function createEmptyRoomAnnotationBoard({ host, onChange } = {}) {
       if (description.textContent === copy) continue;
       button.style.setProperty("--annotation-brush-color", color.hex);
       description.textContent = copy;
-      button.querySelector(".canvas-toolbar-label").textContent = `${TOOL_LABELS[key]} · ${color.label}`;
+      updateCanvasToolbarButton(button, { hint: `${TOOL_LABELS[key]} · ${color.label}` });
     }
-    const nextHint = !ready ? "" : drawingLimit()
-      || (tool === "polygon" && !draft ? "依次点击顶点，点回起点或双击完成。" : "");
+    const limit = ready && drawingLimit();
+    const nextHint = !ready ? "" : limit || (tool === "polygon" && !draft ? "点击顶点，点回起点或双击完成。" : "");
     if (hint.textContent !== nextHint) hint.textContent = nextHint;
+    hint.classList.toggle("workspace-inline-error", Boolean(limit));
+    hint.hidden = !nextHint;
   }
 
   function save(next, nextSelected) {

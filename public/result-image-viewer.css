@@ -1,0 +1,152 @@
+/**
+ * [INPUT]: 依赖共享图标、弹层表面、对比媒体及交互尺寸令牌
+ * [OUTPUT]: 提供二维大图布局、对比开关和二维及全景共用的关闭动作
+ * [POS]: public 的成片预览样式，由 result.css 载入
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+
+.result-image-viewer {
+  height: fit-content;
+  margin: auto;
+  max-height: calc(100dvh - 32px);
+  max-width: calc(100vw - 32px);
+  min-width: min(280px, calc(100vw - 32px));
+  outline: none;
+  overflow: hidden;
+  padding: 12px;
+  width: fit-content;
+}
+
+.result-image-viewer[open] {
+  display: block;
+}
+
+.result-image-viewer::backdrop {
+  cursor: zoom-out;
+}
+
+.result-image-viewer-header {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  margin-block-end: 8px;
+}
+
+.result-image-viewer-caption {
+  contain: inline-size;
+  flex: 1;
+  font-size: 13px;
+  margin: 0;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.result-image-viewer-close {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  min-block-size: var(--ds-control-parameter, 40px);
+  min-inline-size: var(--ds-control-parameter, 40px);
+  padding: 0;
+}
+
+.result-image-viewer-close .ds-icon { --ds-icon-size: 20px; }
+.result-image-viewer-close:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.result-image-viewer-close:active { background: var(--surface-hover, #ececef); }
+@media (hover: hover) and (pointer: fine) {
+  .result-image-viewer-close:hover { background: var(--surface-hover, #ececef); }
+}
+@media (pointer: coarse) {
+  .result-image-viewer-close { min-block-size: var(--ds-touch-target, 44px); min-inline-size: var(--ds-touch-target, 44px); }
+}
+
+.result-image-viewer > .result-media {
+  background: var(--panel-soft);
+  margin-inline: auto;
+  width: fit-content;
+}
+
+.result-image-viewer img:not(.result-before-image) {
+  display: block;
+  height: auto;
+  margin: auto;
+  max-height: calc(100dvh - 112px);
+  max-width: min(1800px, calc(100vw - 58px));
+  min-height: 0;
+  object-fit: contain;
+  width: auto;
+}
+
+.result-image-viewer:has(> .result-image-viewer-action, > .result-image-viewer-compare) img:not(.result-before-image) {
+  max-height: max(24px, calc(100dvh - 160px));
+}
+
+.result-image-viewer .result-before-image {
+  background: var(--panel-soft);
+  width: 100%;
+}
+
+.result-image-viewer .result-output-image {
+  cursor: default;
+}
+
+.result-image-viewer > .result-image-viewer-compare {
+  --brand-key-shadow: none;
+  --brand-key-hover-shadow: none;
+  display: flex;
+  gap: var(--ds-space-2, 8px);
+  margin: 8px auto 0;
+  min-block-size: var(--ds-control-parameter, 40px);
+}
+
+@media (pointer: coarse) {
+  .result-image-viewer > .result-image-viewer-compare { min-block-size: var(--ds-touch-target, 44px); }
+}
+
+.result-image-viewer > .result-image-viewer-compare[aria-pressed="true"]:enabled {
+  background: var(--brand-key-selected-bg, #000);
+  border-color: var(--brand-key-selected-bg, #000);
+  box-shadow: none;
+  color: var(--brand-key-selected-ink, #fff);
+}
+
+.result-image-viewer > .result-image-viewer-compare[aria-pressed="true"]:focus-visible {
+  outline: none;
+  -webkit-text-stroke: .5px currentColor;
+}
+
+@media (forced-colors: active) {
+  .result-image-viewer > .result-image-viewer-compare[aria-pressed="true"]:enabled {
+    background: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}
+
+.result-image-viewer > .result-image-viewer-action {
+  display: block;
+  margin: 8px auto 0;
+  min-block-size: 44px;
+}
+
+.result-image-viewer-status {
+  background: var(--panel);
+  border-radius: 6px;
+  font-size: 12px;
+  left: 50%;
+  margin: 0;
+  padding: 10px 14px;
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}

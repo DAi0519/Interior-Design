@@ -1,28 +1,45 @@
 /**
- * [INPUT]: 依赖 house-plan-annotation 共享标注绘制、共享 API、文件与下拉、归一化标注画布、共享成图卡片与画廊、大图预览、户型布局和归档状态接口
- * [OUTPUT]: 提供户型原图、可移除的空间标注标签、Agent 生图及含实测像素、请求规格与实际送模词的逐图卡片，支持参数复用、预览、下载和归档重试
+ * [INPUT]: 依赖共享标注、视图页签与工具栏按钮、上传、读图状态与执行、任务回执与轮询、成片动作及工作区 API
+ * [OUTPUT]: 提供户型原图、按素材与成片状态显示工具、空间标注删除、Agent 生图与逐图卡片
  * [POS]: public 的户型平面布局控制器，与实验室会话和收费任务隔离
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { drawHousePlanAnnotation } from './house-plan-annotation.js?v=1';
+import { bindCanvasViewSwitch } from './design-system/canvas-view-switch.js';
+import { updateCanvasToolbarButton } from './design-system/canvas-toolbar.js';
+import { createIcon } from './design-system/icons.js';
+import { enhanceOutputParameters } from './design-system/parameter-section.js';
+import { bindFileDrop } from './design-system/file-drop.js';
+import { bindWorkspaceReadNotice } from './design-system/workspace-idle.js';
+import { bindWorkspaceTaskNotice, workspaceTaskError } from './design-system/task-feedback.js';
+import { confirmTaskSnapshot, isTaskSubmissionRejected, watchTask } from './design-system/task-monitor.js';
+import { bindActionButton } from './design-system/action-button.js';
+import { createRefreshAction, setRefreshButtonBusy } from './design-system/refresh-action.js';
 import { api, readFileAsInput, fillSelect } from './workbench-utils.js';
-import { bindGenerationSync } from './generation-sync.js?v=1';
+import { bindGenerationSync } from './generation-sync.js?v=2';
 import { cancelGenerationReveal, revealGenerationImage } from './generation-feedback.js?v=4';
 import { inlineImageBlob } from './generation-results.js?v=27';
 import { bindResultImageViewer } from './result-image-viewer.js?v=4';
-import { createImageResultCard, resultOutputSpecs, showResultGallery } from './result-receipt.js?v=3';
+import {
+  createFailedResultCard, createImageResultCard, createResultReuseAction, createResultSyncActions,
+  mountResultDownload, resultOutputSpecs, showResultGallery,
+} from './result-receipt.js?v=4';
 
 // --- 缓存节点引用，嵌入时将参数和START交给主工作台原容器管理 ---
+enhanceOutputParameters(document);
 const nodes = new Map([...document.querySelectorAll('[id]')].map(node => [node.id, node]));
 const $ = id => nodes.get(id);
 const viewer = bindResultImageViewer();
+const workspace = document.querySelector('.house-plan-workspace');
+const readNotice = bindWorkspaceReadNotice(workspace);
+const taskNotice = bindWorkspaceTaskNotice(workspace);
 if (window.parent !== window) {
   try {
     const parentDoc = window.parent.document;
     const settings = parentDoc.getElementById('housePlanSettingsMount');
     const actions = parentDoc.getElementById('housePlanActionsMount');
     if (settings && actions) {
-      const stylesheet = '/house-plan.css?v=22';
+      const stylesheet = '/house-plan.css?v=24';
       if (!parentDoc.querySelector(`link[href="${stylesheet}"]`)) {
         const link = parentDoc.createElement('link'); link.rel = 'stylesheet'; link.href = stylesheet; parentDoc.head.append(link);
       }
@@ -43,6 +60,8 @@ let freshGenerationJob = null;
 let submittedDraft = null;
 let resultDraft = null;
 let resultCards = [];
+let refreshing = false;
+const refreshAction = createRefreshAction(task => task(), busy => { refreshing = busy; updateRefresh(); });
 const generating = () => state.busy && Boolean(state.pending);
 function status(text) {
   const feedback = $('generationFeedbackText');
@@ -60,40 +79,45 @@ const imageCounts = () => Array.isArray(state.config?.batch?.imageCounts) ? stat
 function update() {
   const locked = state.busy || Boolean(state.pending);
   const loading = generating();
+  const needsBedroom = !state.annotations.some(item => item.label === '主卧');
   const countAvailable = imageCounts().includes(state.imageCount);
+  readNotice({ reading: state.sourceReading, sourceCount: state.source ? 1 : 0, sourceLabel: '户型图', centered: !state.source && !state.batch && !loading });
   $('generationFeedback').hidden = !loading;
   const archiveReady = state.config?.archive?.required === true && state.config.archive.available === true;
   for (const id of ['upload','sourceInput','spaceType','spaceName','requirements','model','agentModel','promptVersion']) $(id).disabled = locked;
   $('housePlanRemoveSource').hidden = !state.source;
   $('housePlanRemoveSource').disabled = locked;
   $('housePlanImageCount').disabled = locked;
-  $('generate').disabled = locked || !countAvailable || state.sourceReading || !state.source || !state.annotations.some(item => item.label === '主卧') || !state.config?.available || !archiveReady || !selectedPrompt()
+  const blocked = locked || !countAvailable || state.sourceReading || !state.source || needsBedroom || !state.config?.available || !archiveReady || !selectedPrompt()
     || !state.config.layoutModels.some(model => model.key === state.model && model.available)
     || !state.config.agentModels.some(model => model.key === state.agent);
+  const generateName = state.imageCount === 1 ? '生成户型布局' : `生成 ${state.imageCount} 张户型布局`;
+  generateAction.update({
+    state: state.busy ? 'running' : blocked ? 'blocked' : 'ready',
+    text: state.busy ? '生成中…' : 'START',
+    accessibleName: state.pending && !state.busy ? '等待任务确认' : generateName,
+  });
   $('model').disabled ||= !state.config; $('agentModel').disabled ||= !state.config;
   $('showResult').disabled = !state.batch;
-  $('refresh').disabled = state.busy; $('refreshLabel').textContent = state.pending ? '检查任务' : '刷新';
-  $('generate').setAttribute('aria-busy', String(locked));
-  $('generate').setAttribute('aria-label', state.imageCount === 1 ? '生成户型布局' : `生成 ${state.imageCount} 张户型布局`);
-  $('generateLabel').textContent = state.busy ? '生成中…' : 'START';
+  updateRefresh();
   $('sourceView').hidden = loading || state.view !== 'source' || !state.source;
-  $('empty').hidden = loading || Boolean(state.source) || state.view === 'result';
+  $('housePlanNextStep').hidden = $('sourceView').hidden || locked || state.sourceReading || !needsBedroom;
+  $('empty').hidden = loading || state.sourceReading || Boolean(state.source) || state.view === 'result';
   const showResults = !loading && state.view === 'result' && Boolean(state.batch);
   $('resultView').hidden = !showResults;
-  $('showSource').setAttribute('aria-pressed', String(state.view === 'source'));
-  $('showResult').setAttribute('aria-pressed', String(state.view === 'result'));
-  $('viewActions').hidden = loading || !state.batch;
+  viewSwitch.render(state.view);
+  $('viewActions').hidden = loading || !state.source || !state.batch;
   for (const { archive, receipt, reuse } of resultCards) {
     archive.show(showResults ? receipt : null);
     if (reuse) reuse.disabled = locked || state.sourceReading || !supportsDraftPrompt(resultDraft);
   }
   $('drawingTools').hidden = loading || state.view !== 'source' || !state.source;
-  $('undo').disabled = locked || !state.history.length;
-  $('clear').disabled = locked || !state.annotations.length;
+  updateCanvasToolbarButton($('undo'), { disabled: locked || !state.history.length });
+  updateCanvasToolbarButton($('clear'), { disabled: locked || !state.annotations.length });
   $('spaceType').disabled = locked || !state.source;
   $('spaceName').disabled = locked || !state.source;
   $('sourceCount').textContent = state.source ? '1 / 1' : '0 / 1';
-  if (!locked && state.config?.available && !state.batch) status(!state.source ? '上传户型图开始' : state.annotations.some(item => item.label === '主卧') ? `已标注 ${state.annotations.length} 个空间，可以开始生成` : '请先在画布上框选主卧');
+  if (!locked && state.config?.available && !state.batch) status(!state.source ? '上传户型图开始' : needsBedroom ? '请先在画布上框选主卧' : `已标注 ${state.annotations.length} 个空间，可以开始生成`);
   $('status').hidden = loading || !locked;
   renderAnnotations();
 }
@@ -102,7 +126,7 @@ function renderAnnotations() {
     const li = document.createElement('li'), label = document.createElement('span'), remove = document.createElement('button');
     label.textContent = item.label;
     remove.type = 'button'; remove.disabled = state.busy || Boolean(state.pending);
-    remove.innerHTML = '<svg viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="m2 2 8 8m0-8-8 8"/></svg>';
+    remove.append(createIcon(remove.ownerDocument, 'close'));
     remove.setAttribute('aria-label', `删除${item.label}标注`);
     remove.addEventListener('click', () => { saveAnnotations(); state.annotations.splice(index, 1); update(); draw(); });
     li.append(label, remove); return li;
@@ -191,6 +215,15 @@ async function loadConfig() {
   populateSettings();
   status(state.config.available ? '上传户型图并框选主卧，即可生成' : state.config.reason); update();
 }
+function updateRefresh() {
+  const button = $('refresh');
+  setRefreshButtonBusy(button, refreshing, { unavailable: state.busy && !refreshing });
+  button.classList.toggle('config-refresh-button--icon', !state.pending);
+  $('promptAvailability').hidden = Boolean(state.pending);
+  $('refreshLabel').textContent = state.pending ? '检查现有任务' : '刷新';
+  button.title = state.pending ? '检查现有任务' : '刷新飞书提示词版本';
+  button.setAttribute('aria-label', button.title);
+}
 function cancelResultReveal() {
   for (const { image } of resultCards) cancelGenerationReveal(image);
 }
@@ -211,33 +244,33 @@ function layoutResultParameters(result, imageCount) {
 }
 
 function layoutResultCard({ index, status, result, error }, batch) {
+  const doc = $('housePlanResults').ownerDocument;
   const order = index ? `第 ${index} 张` : '';
   const label = order || '布局结果';
   if (status !== 'success' || !result?.image?.url) {
-    const card = $('housePlanResultError').content.firstElementChild.cloneNode(true);
-    card.querySelector('[data-result-title]').textContent = `${label} · 失败`;
-    card.querySelector('[data-result-reason]').textContent = error || '未返回完整图片';
-    return card;
+    return createFailedResultCard(doc, { title: `${label} · 失败`, message: error || '未返回完整图片' });
   }
   const title = [result.model?.label, order].filter(Boolean).join(' · ') || label;
   const duration = Number.isFinite(result.durationMs) ? `${(result.durationMs / 1000).toFixed(1)} 秒` : null;
-  const parts = $('housePlanResultCard').content.cloneNode(true);
-  const media = parts.querySelector('.result-media'), image = media.querySelector('img'), download = media.querySelector('.result-image-download');
+  const media = doc.createElement('div');
+  const image = doc.createElement('img');
+  media.className = 'result-media';
+  image.className = 'result-output-image';
   image.alt = index ? `第 ${index} 张户型布局图` : 'AI生成的户型平面布局图';
   image.decoding = 'async'; image.src = result.image.url;
+  media.append(image);
   viewer.bind(media, image);
-  download.title = index ? `下载第 ${index} 张布局图` : '下载户型布局图';
-  download.setAttribute('aria-label', download.title);
-  download.href = result.image.url;
-  download.download = index ? `户型平面布局-${index}.png` : '户型平面布局.png';
-  const controls = parts.querySelector('[data-result-archive]');
-  const archive = bindGenerationSync({ api, container: controls, status: controls.querySelector('[data-result-sync-status]'),
-    link: controls.querySelector('a'), retry: controls.querySelector('button') });
-  const actions = controls.parentElement;
-  const reuse = actions.querySelector('[data-result-reuse]');
+  mountResultDownload(media, { title: index ? `下载第 ${index} 张布局图` : '下载户型布局图', href: result.image.url,
+    fileName: index ? `户型平面布局-${index}.png` : '户型平面布局.png' });
+  const sync = createResultSyncActions(doc);
+  sync.container.hidden = true;
+  const archive = bindGenerationSync({ api, ...sync });
+  const actions = doc.createElement('div');
+  actions.className = 'result-card-actions';
+  const reuse = createResultReuseAction(doc, { onReuse: action(reuseResult) });
   reuse.hidden = !resultDraft;
-  reuse.addEventListener('click', action(reuseResult));
-  const card = createImageResultCard($('housePlanResults').ownerDocument, { media, title, modelLabel: result.model?.label, duration, actions,
+  actions.append(sync.container, reuse);
+  const card = createImageResultCard(doc, { media, title, modelLabel: result.model?.label, duration, actions,
     prompt: result.compiledPrompt ?? batch.compiledPrompt, specs: resultOutputSpecs(result), measureImage: image,
     parameters: layoutResultParameters(result, batch.imageCount) });
   resultCards.push({ image, archive, receipt: result.sync, reuse });
@@ -263,23 +296,33 @@ function showResult(result, id) {
 }
 async function poll() {
   if (!state.pending || state.busy) return;
+  const jobId = state.pending;
+  taskNotice();
   state.busy = true; status('正在读取图片任务状态…'); update();
   try {
-    for (;;) {
-      const { job } = await api(`/api/house-plan/jobs/${encodeURIComponent(state.pending)}`);
-      if (job.status === 'success') { showResult(job.result, state.pending); state.pending = null; remember(); return; }
-      if (job.status === 'failed') { state.pending = null; submittedDraft = null; remember(); throw new Error(job.error || '生成失败，未自动重试'); }
-      status(job.total > 1 && job.completed > 0 ? `已处理 ${job.completed} / ${job.total} 张` : job.message || '正在生成…');
-      await new Promise(resolve => setTimeout(resolve, 1400));
-    }
+    const job = await watchTask({
+      async read() {
+        const { job } = await api(`/api/house-plan/jobs/${encodeURIComponent(jobId)}`);
+        return confirmTaskSnapshot(job, jobId);
+      },
+      onSnapshot(job) {
+        if (job.status === 'running') status(job.total > 1 && job.completed > 0
+          ? `已处理 ${job.completed} / ${job.total} 张` : job.message || '正在生成…');
+      },
+      wait: () => new Promise(resolve => setTimeout(resolve, 1400)),
+    });
+    if (job.status === 'success') { showResult(job.result, jobId); state.pending = null; remember(); return; }
+    state.pending = null; submittedDraft = null; remember();
+    throw new Error(job.error || '生成失败，未自动重试');
   } catch (error) {
-    if (error.statusCode === 404) { state.pending = null; submittedDraft = null; remember(); status('原任务已过期或服务已重启，未重新提交'); }
-    else if (state.pending) status('任务状态尚未确认，请点击“检查现有任务”');
-    throw error;
+    if (error.statusCode === 404) { state.pending = null; submittedDraft = null; remember(); }
+    taskNotice(workspaceTaskError(error, { pending: state.pending }));
+    status('');
   } finally { state.busy = false; update(); }
 }
 async function generate() {
-  if ($('generate').disabled) return;
+  if (state.busy || state.pending || $('generate').disabled) return;
+  taskNotice();
   const prompt = selectedPrompt();
   state.pending = freshGenerationJob = crypto.randomUUID(); state.busy = true;
   submittedDraft = { jobId: state.pending, action: 'layout', referenceImage: state.source,
@@ -290,15 +333,18 @@ async function generate() {
   try {
     await api('/api/house-plan/jobs', { method: 'POST', body: JSON.stringify(submittedDraft) });
   } catch (error) {
-    if ([400,401,403,404,409,413,415,422,429].includes(error.statusCode)) { state.pending = null; submittedDraft = null; remember(); }
+    if (isTaskSubmissionRejected(error, [404, 409, 429])) { state.pending = null; submittedDraft = null; remember(); }
     state.busy = false;
-    status(state.pending ? '提交状态未知，请检查现有任务；不会重复提交' : '请求未接受，请检查输入或刷新配置'); update(); throw error;
+    taskNotice(workspaceTaskError(error, { pending: state.pending, submitted: false }));
+    update();
+    return;
   }
   state.busy = false;
   await poll();
 }
 $('upload').addEventListener('click', () => $('sourceInput').click());
 function setSource(source, bitmap) {
+  taskNotice();
   if (state.bitmap !== bitmap) state.bitmap?.close();
   state.bitmap = bitmap; state.source = source;
   state.annotations = []; state.history = []; state.drag = null; state.mode = '主卧';
@@ -323,6 +369,7 @@ async function reuseResult() {
   const draft = resultDraft;
   if (!draft || state.view !== 'result' || state.busy || state.pending || state.sourceReading || !supportsDraftPrompt(draft)) return;
   const revision = ++sourceRevision;
+  taskNotice();
   state.sourceReading = true; update();
   let decoded;
   try {
@@ -350,6 +397,7 @@ async function selectSource(file) {
   if (!file || state.busy || state.pending) return;
   if (!['image/png','image/jpeg','image/webp'].includes(file.type) || file.size > 8 * 1024 * 1024) throw new Error('请上传8MB以内PNG、JPEG或WebP');
   const revision = ++sourceRevision;
+  taskNotice();
   state.sourceReading = true; update();
   let bitmap;
   try {
@@ -374,17 +422,24 @@ $('housePlanRemoveSource').addEventListener('click', () => {
   if (!state.source || state.busy || state.pending) return;
   const focused = $('housePlanRemoveSource').ownerDocument.activeElement === $('housePlanRemoveSource');
   sourceRevision += 1; state.sourceReading = false;
-  $('sourceInput').value = ''; $('error').hidden = true;
+  $('sourceInput').value = ''; $('housePlanSourceError').hidden = true;
   setSource(null, null);
   if (focused) $('upload').focus({ preventScroll: true });
 });
-$('sourceInput').addEventListener('change', action(async () => { const file = $('sourceInput').files[0]; $('sourceInput').value = ''; await selectSource(file); }));
-// --- 上传与画布均接受拖入图片，复用同一准入和换图清理 ---
-for (const target of [$('upload'), $('empty')]) {
-  for (const type of ['dragenter','dragover']) target.addEventListener(type, event => { event.preventDefault(); $('upload').classList.add('is-dragging'); });
-  target.addEventListener('dragleave', () => $('upload').classList.remove('is-dragging'));
-  target.addEventListener('drop', event => { event.preventDefault(); $('upload').classList.remove('is-dragging'); action(() => selectSource(event.dataTransfer.files[0]))(); });
-}
+bindFileDrop({
+  input: $('sourceInput'), dropZone: $('upload'), additionalDropZones: [$('empty')],
+  dropIndicator: $('upload'), isEnabled: () => !state.busy && !state.pending,
+  async onFiles(files) {
+    const feedback = $('housePlanSourceError');
+    feedback.hidden = true;
+    feedback.textContent = '';
+    try { await selectSource(files[0]); }
+    catch (value) {
+      feedback.textContent = value instanceof DOMException ? '无法读取这张户型图，请更换图片重试。' : value.message;
+      feedback.hidden = false;
+    }
+  },
+});
 $('spaceType').addEventListener('change', () => {
   state.drag = null; const custom = $('spaceType').value === 'custom'; $('spaceName').hidden = !custom;
   state.mode = custom ? $('spaceName').value.trim() : $('spaceType').value;
@@ -403,10 +458,20 @@ $('housePlanImageCount').addEventListener('change', () => {
   $('housePlanImageCountField').hidden = imageCounts().length === 1;
   remember(); update();
 });
-$('showSource').addEventListener('click', () => { cancelResultReveal(); state.view = 'source'; update(); draw(); });
-$('showResult').addEventListener('click', () => { state.view = 'result'; update(); });
-$('generate').addEventListener('click', action(generate));
-$('refresh').addEventListener('click', action(() => state.pending ? poll() : loadConfig()));
+const viewSwitch = bindCanvasViewSwitch($('viewActions'), {
+  choices: [
+    { key: 'source', button: $('showSource'), label: '标注户型', icon: 'layout', controls: 'sourceView' },
+    { key: 'result', button: $('showResult'), label: '布局结果', icon: 'result', controls: 'resultView' },
+  ],
+  onSelect(view) {
+    if (view === 'source') cancelResultReveal();
+    state.view = view;
+    update();
+    if (view === 'source') draw();
+  },
+});
+const generateAction = bindActionButton($('generate'), { label: $('generateLabel'), onActivate: action(generate) });
+$('refresh').addEventListener('click', action(() => { if (!state.busy) return refreshAction(state.pending ? poll : loadConfig); }));
 async function start() {
   let saved; try { saved = JSON.parse(sessionStorage.getItem(SESSION) || 'null'); } catch { /* 损坏草稿不恢复。 */ }
   if (saved && typeof saved === 'object') {
@@ -423,7 +488,7 @@ async function start() {
       } catch { /* 原任务过期不创建新任务。 */ }
     }
   }
-  update(); try { await loadConfig(); } catch (value) { error(value); }
+  update(); try { await refreshAction(loadConfig); } catch (value) { error(value); }
   if (state.pending) await poll();
 }
 update(); action(start)();

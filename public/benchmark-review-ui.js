@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 AI 评分 DOM、当前样本集 Case ID、服务端 seven_evaluate_v3.1 正式/旧协议评分投影、可评分实验目录与评分模型目录
- * [OUTPUT]: 对外提供当前样本集可评分实验筛选、单次评测三维与加权分最新评分选择/汇总/渲染、旧协议提示、任务归属面板、默认最近完成实验/GPT 评分模型、评分表单状态与提交输入
+ * [OUTPUT]: 提供实验筛选、逐 Run 评分与汇总、任务归属面板、评分动作准入及提交输入
  * [POS]: public 的 Benchmark AI 评分控制器，与实验草稿控制器和通用页面编排分责
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -83,7 +83,7 @@ export function summarizeReviewResults(reviews = []) {
   };
 }
 
-export function createReviewController({ byId, escapeHtml, selectedCaseIds, storage }) {
+export function createReviewController({ byId, escapeHtml, selectedCaseIds, storage, onActionChange }) {
   let sourceExperiments = [];
   let sourceReviews = [];
   let experiments = [];
@@ -163,8 +163,7 @@ export function createReviewController({ byId, escapeHtml, selectedCaseIds, stor
   function syncButton() {
     const selected = experiments.find((item) => item.experimentId === byId("reviewExperimentSelect").value);
     const ready = Boolean(apiConnected && selected && byId("reviewModelSelect").value);
-    byId("reviewButton").disabled = !ready;
-    byId("reviewButton").textContent = reviewAction(selected).label;
+    onActionChange({ ready, text: reviewAction(selected).label });
   }
 
   function syncMeta() {

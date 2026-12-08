@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖已解码主图、遮罩/选区/编号标注与参考用途、模型真源、sharp、产物读取与注入的OneAPI编辑客户端
- * [OUTPUT]: Sunburst/Flare原生PNG编辑、实际送模词与标记图；标注后台双图请求、保留实际交付尺寸及原始请求尺寸
- * [POS]: src 的二次编辑三方适配器，无mask走Responses后台任务、透明mask保留Images edits；返回后不裁切或回贴原图
+ * [OUTPUT]: GPT编辑与Banana/Seedream双图标注的实际送模词、标记图、原生结果及尺寸
+ * [POS]: src 的二次编辑OneAPI适配器，分流普通Responses、GPT后台Responses与Images edits
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { createHash } from "node:crypto";
@@ -9,24 +9,30 @@ import sharp from "sharp";
 import { MODEL_CONFIGS } from "./model-config.mjs";
 import { loadImageBytes } from "./image-artifact.mjs";
 import { MARK_EDIT_MODE, MARK_EDIT_VERSION, buildMarkEditPrompt, renderMarkGuide } from "./image-mark-edit.mjs";
-import { MASK_FILL_GPT_OUTPUT_LIMITS, MASK_FILL_SELECTION_COLOR, maskFillGptOutputSize, maskFillReferencePurpose,
+import { MASK_FILL_GPT_OUTPUT_LIMITS, MASK_FILL_SELECTION_COLOR, maskFillGptOutputSize, maskFillGuideOutputSize, maskFillModel, maskFillReferencePurpose,
   normalizeMaskFillOperation, MASK_FILL_REMOVAL_PROMPT_VERSION } from "../public/image-mask-fill-geometry.js";
 
 export const MASK_FILL_ONEAPI_VERSION = "2026-10-29.sunburst.16";
 export const MASK_FILL_ONEAPI_MODEL = MODEL_CONFIGS.gptImage25Sunburst;
 export const MASK_FILL_ONEAPI_LIMITS = Object.freeze({ ...MASK_FILL_GPT_OUTPUT_LIMITS, maxImageUrlCharacters: 20_971_520 });
+const GUIDE_EDIT_MAX_OUTPUT_PIXELS = 32 * 1024 * 1024;
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const bytesOf = image => Buffer.from(image.imageUrl.split(",")[1], "base64");
 const pngUrl = bytes => `data:image/png;base64,${bytes.toString("base64")}`;
 
 export function sunburstMaskOutputSize(source, resolution = "1K", modelKey = "gptImage25Sunburst") {
-  try { return maskFillGptOutputSize(source, resolution, MODEL_CONFIGS[modelKey].sizes); }
+  const model = MODEL_CONFIGS[modelKey];
+  try { return maskFillModel(modelKey).annotationOnly
+    ? maskFillGuideOutputSize(source, resolution, model)
+    : maskFillGptOutputSize(source, resolution, model.sizes); }
   catch (error) { throw fail(error.message); }
 }
-export function sunburstMaskQuality(value = MASK_FILL_ONEAPI_MODEL.defaultQuality) {
-  if (!MASK_FILL_ONEAPI_MODEL.qualityOptions.includes(value)) throw fail(`GPT质量请选择${MASK_FILL_ONEAPI_MODEL.qualityOptions.join("、")}`);
-  return value;
+export function sunburstMaskQuality(value, modelKey = "gptImage25Sunburst") {
+  const { defaultQuality, qualityOptions } = MODEL_CONFIGS[modelKey];
+  const quality = value === undefined ? defaultQuality : value;
+  if (!qualityOptions.includes(quality)) throw fail(`GPT质量请选择${qualityOptions.join("、")}`);
+  return quality;
 }
 
 export function sunburstMaskPrompt({ prompt, mode, mask, editRegion, fillReferencePurpose, maskFillOperation, annotations }) {
@@ -55,8 +61,11 @@ export function sunburstMaskPrompt({ prompt, mode, mask, editRegion, fillReferen
 
 export async function prepareSunburstMaskInput(validated) {
   const { source, mask, reference, maskExpand, editRegion, annotations } = validated;
-  const target = sunburstMaskOutputSize(source, validated.outputResolution, validated.modelKey);
-  const quality = sunburstMaskQuality(validated.quality);
+  const model = maskFillModel(validated.modelKey || "gptImage25Sunburst");
+  const target = sunburstMaskOutputSize(source, validated.outputResolution, model.key);
+  const outputOptions = model.annotationOnly
+    ? { response_format: "url" }
+    : { quality: sunburstMaskQuality(validated.quality, model.key), response_format: "b64_json" };
   // -------- 源与mask同尺寸、同PNG；不把输出3840上限误用于输入 --------
   let sourceBytes = await sharp(bytesOf(source)).png().toBuffer();
   let editRegionPixels = null, regionAnnotation = null;
@@ -109,32 +118,37 @@ export async function prepareSunburstMaskInput(validated) {
     throw fail("转换PNG后超过编辑接口单图20MiB的image_url字符限制，请减小图片文件");
   }
   return { sourceBytes, maskBytes, editMask, referenceBytes, guideBytes, target, editRegionPixels, regionAnnotation,
-    request: { model: MODEL_CONFIGS[validated.modelKey || "gptImage25Sunburst"].id, images, ...(maskUrl ? { mask: { image_url: maskUrl } } : {}),
-      prompt: sunburstMaskPrompt(validated), size: `${target.width}x${target.height}`, quality,
-      n: 1, output_format: "png", response_format: "b64_json" } };
+    request: { model: MODEL_CONFIGS[model.key].id, images, ...(maskUrl ? { mask: { image_url: maskUrl } } : {}),
+      prompt: sunburstMaskPrompt(validated), size: `${target.width}x${target.height}`, ...outputOptions,
+      n: 1, output_format: "png" } };
 }
 
 export async function executeSunburstMaskFill(validated, { imageClient, onProgress = () => {} }) {
   const fillReferencePurpose = maskFillReferencePurpose(validated.fillReferencePurpose, "gptImage25Sunburst", validated.mode);
   const maskFillOperation = normalizeMaskFillOperation(validated.maskFillOperation, validated.mode);
   const removalFields = maskFillOperation ? { maskFillOperation, removalPromptVersion: MASK_FILL_REMOVAL_PROMPT_VERSION } : {};
-  const method = validated.mask ? "editImage" : "editImageAsync";
-  if (typeof imageClient?.[method] !== "function") throw fail("Sunburst编辑客户端尚未配置", 409);
+  const { label, annotationOnly } = maskFillModel(validated.modelKey || "gptImage25Sunburst");
+  const method = annotationOnly ? "generateImage" : validated.mask ? "editImage" : "editImageAsync";
+  if (typeof imageClient?.[method] !== "function") throw fail(`${label}编辑客户端尚未配置`, 409);
   const prepared = await prepareSunburstMaskInput(validated);
   const version = prepared.guideBytes ? MARK_EDIT_VERSION : MASK_FILL_ONEAPI_VERSION;
   const annotationFields = prepared.guideBytes ? { annotations: validated.annotations, annotationCount: validated.annotations.length } : {};
   const startedAt = Date.now();
-  onProgress({ phase: "executing", message: `${MODEL_CONFIGS[validated.modelKey || "gptImage25Sunburst"].label} 正在${prepared.guideBytes ? "编辑标注目标" : validated.editRegion ? "编辑圈选物体" : validated.mask ? "编辑遮罩区域" : "按指令编辑图片"}` });
+  onProgress({ phase: "executing", message: `${label} 正在${prepared.guideBytes ? "编辑标注目标" : validated.editRegion ? "编辑圈选物体" : validated.mask ? "编辑遮罩区域" : "按指令编辑图片"}` });
   const generated = await imageClient[method](prepared.request, {
+    ...(annotationOnly ? { preserveInputImages: true } : {}),
     onSubmitted({ id, status }) {
       onProgress({ phase: "executing", message: "GPT 编辑任务已提交，正在后台生成", upstreamResponseId: id, upstreamStatus: status });
     },
   });
-  if (generated.images?.length !== 1) throw fail("Sunburst没有返回唯一结果图片", 502);
+  if (generated.images?.length !== 1) throw fail(`${label}没有返回唯一结果图片`, 502);
   const nativeBytes = await loadImageBytes(generated.images[0].url);
-  const nativeImage = sharp(nativeBytes, { limitInputPixels: MASK_FILL_ONEAPI_LIMITS.maxOutputPixels });
+  const nativeImage = sharp(nativeBytes, { limitInputPixels: annotationOnly ? GUIDE_EDIT_MAX_OUTPUT_PIXELS : MASK_FILL_ONEAPI_LIMITS.maxOutputPixels });
   const native = await nativeImage.metadata();
-  if (native.format !== "png" || (native.pages || 1) !== 1) throw fail("Sunburst实际返回不是请求的单帧PNG图片", 502);
+  const allowedFormats = annotationOnly ? ["png", "jpeg"] : ["png"];
+  if (!allowedFormats.includes(native.format) || (native.pages || 1) !== 1) {
+    throw fail(`${label}实际返回不是有效的单帧${allowedFormats.join("或").toUpperCase()}图片`, 502);
+  }
   const isMarkEdit = validated.mode === MARK_EDIT_MODE.key && Boolean(prepared.guideBytes);
   const outputSizeMismatch = native.width !== prepared.target.width || native.height !== prepared.target.height;
   if (outputSizeMismatch && !isMarkEdit) {
@@ -142,7 +156,7 @@ export async function executeSunburstMaskFill(validated, { imageClient, onProgre
   }
   if (isMarkEdit) {
     try { await nativeImage.stats(); }
-    catch { throw fail("Sunburst标注改图返回的PNG无法完整解码", 502); }
+    catch { throw fail(`${label}标注改图返回的${native.format.toUpperCase()}无法完整解码`, 502); }
   }
   const { source } = validated;
   const delivery = { width: native.width, height: native.height };
@@ -170,18 +184,19 @@ export async function executeSunburstMaskFill(validated, { imageClient, onProgre
     nativeOutputSha256: outputSha256, outputWidth: delivery.width, outputHeight: delivery.height,
     actualOutputWidth: delivery.width, actualOutputHeight: delivery.height, outputSha256,
     outputResized: false, protectedAreaComposited: false, postUpscaled: false, maskExpand: validated.maskExpand,
-    requestId: generated.requestId || null, upstreamAsync: !validated.mask, usageCost: generated.usageCost || null };
-  return { durationMs: Date.now() - startedAt, finalPrompt: prepared.request.prompt, images: [{ url: pngUrl(nativeBytes), ...(isMarkEdit ? delivery : {}) }],
-    request: { model: MODEL_CONFIGS[validated.modelKey || "gptImage25Sunburst"].id, provider: "oneapi", quality: prepared.request.quality, outputFormat: "png",
+    requestId: generated.requestId || null, upstreamAsync: method === "editImageAsync", usageCost: generated.usageCost || null };
+  const outputUrl = `data:image/${native.format};base64,${nativeBytes.toString("base64")}`;
+  return { durationMs: Date.now() - startedAt, finalPrompt: prepared.request.prompt, images: [{ url: outputUrl, ...(isMarkEdit ? delivery : {}) }],
+    request: { model: prepared.request.model, provider: "oneapi", quality: prepared.request.quality, outputFormat: native.format,
       outputResolution: validated.outputResolution, resolution: validated.outputResolution, ...removalFields, ...annotationFields,
       referenceImageCount: prepared.request.images.length, hasMask: Boolean(validated.mask), editRegion: validated.editRegion || null, maskFillMode: validated.mode, inferenceTier: validated.inferenceTier,
       ...(fillReferencePurpose ? { fillReferencePurpose } : {}),
       maskExpand: validated.maskExpand, requestedSize: prepared.request.size, size: `${delivery.width}x${delivery.height}`,
       ...(isMarkEdit ? { outputSizeMismatch } : {}), syncMode: "local-only" },
     sync: { generationId: null, status: "skipped" },
-    upstream: { created: generated.created, outputFormat: "png", transport: generated.transport, metadata,
+    upstream: { created: generated.created, outputFormat: native.format, transport: generated.transport, metadata,
       requestId: generated.requestId, usageCost: generated.usageCost || null },
-    workflow: { key: "sunburst-mask-fill", label: MODEL_CONFIGS[validated.modelKey || "gptImage25Sunburst"].label, version, mode: validated.mode, ...removalFields,
+    workflow: { key: annotationOnly ? "oneapi-guide-edit" : "sunburst-mask-fill", label, version, mode: validated.mode, ...removalFields,
       ...(fillReferencePurpose ? { fillReferencePurpose } : {}) },
     archiveMaskImage: prepared.maskBytes ? { imageUrl: pngUrl(prepared.maskBytes), mimeType: "image/png", fileName: "submitted-alpha-mask.png", size: prepared.maskBytes.length } : null,
     archiveBoxedSourceImage: prepared.guideBytes ? { imageUrl: prepared.request.images[1].image_url, mimeType: "image/png",

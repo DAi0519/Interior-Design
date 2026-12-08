@@ -1,10 +1,12 @@
 /**
- * [INPUT]: 依赖文件读取、图片像素解码、共享格式识别、浏览器上传 DOM 和调用方图片策略
- * [OUTPUT]: 提供按功能保留的上传、预览与替换、对话附件角标挂接点，以及由上传策略生成的格式和容量提示。按当前功能恢复已验证的任务原图和原有编号。
+ * [INPUT]: 依赖共享文件拖放和附件卡、文件读取、图片像素解码、格式识别及图片策略
+ * [OUTPUT]: 提供分功能的原图读取状态、上传与替换、对话附件角标、文件要求，以及已验证任务原图恢复
  * [POS]: public 的参考图上传交互层，供独立上传位与首页同一主参考图数据复用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
+import { bindFileDrop, focusAfterFileRemoval } from "./design-system/file-drop.js";
+import { createMediaAttachment } from "./design-system/media-attachment.js";
 import { loadImage } from "./image-ratio.js";
 import { referenceImageMime } from "./reference-image-format.js";
 import { formatBytes, readFileAsDataUrl } from "./workbench-utils.js";
@@ -53,39 +55,6 @@ async function readReferenceFile(file, normalizeFormats) {
   return { dataUrl, width, height, id: crypto.randomUUID(), name: file.name, size, type };
 }
 
-function createReferenceItem(image, onRemove, { replaceEnabled = false } = {}) {
-  const item = document.createElement("article");
-  item.className = "reference-item";
-  item.setAttribute("data-chat-attachment", "");
-  const preview = document.createElement("img");
-  preview.src = image.dataUrl;
-  preview.alt = "";
-  const copy = document.createElement("div");
-  const name = document.createElement("strong");
-  const size = document.createElement("span");
-  name.textContent = image.name;
-  size.textContent = [
-    formatBytes(image.size),
-    image.width && image.height ? `${image.width} × ${image.height}` : null,
-  ].filter(Boolean).join(" · ");
-  copy.append(name, size);
-  if (replaceEnabled) {
-    const replaceHint = document.createElement("span");
-    replaceHint.className = "reference-replace-hint";
-    replaceHint.textContent = "拖入新图可直接替换";
-    copy.append(replaceHint);
-  }
-  const remove = document.createElement("button");
-  remove.type = "button";
-  remove.className = "reference-remove";
-  remove.setAttribute("data-chat-attachment-remove", "");
-  remove.ariaLabel = `移除 ${image.name}`;
-  remove.textContent = "×";
-  remove.addEventListener("click", onRemove);
-  item.append(preview, copy, remove);
-  return item;
-}
-
 export function bindReferenceUpload({
   count,
   dropZone,
@@ -97,12 +66,13 @@ export function bindReferenceUpload({
   getScope = () => null,
   isEnabled = () => true,
   onChange = () => {},
+  onReadState = () => {},
   showToast,
 }) {
   list.setAttribute("data-chat-attachment-list", "");
   const drafts = new Map();
   function draftFor(scope) {
-    if (!drafts.has(scope)) drafts.set(scope, { images: [], epoch: 0 });
+    if (!drafts.has(scope)) drafts.set(scope, { images: [], epoch: 0, reads: new Set() });
     return drafts.get(scope);
   }
 
@@ -123,13 +93,20 @@ export function bindReferenceUpload({
     dropZone.classList.toggle("hidden", images.length >= limit);
     list.classList.toggle("replace-enabled", replaceEnabled);
     if (!replaceEnabled) list.classList.remove("dragging");
-    list.replaceChildren(
-      ...images.map((image, index) => createReferenceItem(image, () => {
-        remove(image.id);
-        const neighbor = list.children[index] ?? list.lastElementChild;
-        (neighbor?.querySelector(".reference-remove") ?? input).focus({ preventScroll: true });
-      }, { replaceEnabled })),
-    );
+    list.replaceChildren(...images.map((image, index) => {
+      const card = createMediaAttachment(list.ownerDocument ?? document, {
+        src: image.dataUrl, name: image.name,
+        metadata: [formatBytes(image.size), image.width && image.height && `${image.width} × ${image.height}`],
+        hint: replaceEnabled ? "拖入新图可直接替换" : "",
+        onRemove() {
+          remove(image.id);
+          focusAfterFileRemoval(list, index, input);
+        },
+      });
+      card.item.setAttribute("data-chat-attachment", "");
+      card.remove.setAttribute("data-chat-attachment-remove", "");
+      return card.item;
+    }));
   }
 
   function remove(id) {
@@ -183,77 +160,47 @@ export function bindReferenceUpload({
 
     // --- 单图仅在同步校验通过后取消旧读取，非法文件与取消不影响在途有效图片 ---
     const readEpoch = limit === 1 ? ++draft.epoch : draft.epoch;
-    let nextImages;
+    const read = { epoch: readEpoch };
+    draft.reads.add(read);
+    onReadState();
     try {
-      nextImages = await Promise.all(accepted.map(file => readReferenceFile(file, policy.normalizeFormats)));
-    } catch (error) {
-      if (scope === getScope() && readEpoch === draft.epoch && isEnabled()) showToast(error.message);
-      return;
+      let nextImages;
+      try {
+        nextImages = await Promise.all(accepted.map(file => readReferenceFile(file, policy.normalizeFormats)));
+      } catch (error) {
+        if (scope === getScope() && readEpoch === draft.epoch && isEnabled()) showToast(error.message);
+        return;
+      }
+      // --- 清图或重选使旧读取失效。有效替换在此处一次提交。 ---
+      const current = scope === getScope();
+      if (readEpoch !== draft.epoch || (current && !isEnabled())) return;
+      const next = replace ? nextImages : [...draft.images, ...nextImages];
+      if (next.length > limit) {
+        if (current) showToast(`最多添加 ${limit} 张${subject}`);
+        return;
+      }
+      if (next.reduce((total, image) => total + image.size, 0) > policy.maxTotalBytes) {
+        if (current) showToast(`${subject}合计不能超过 ${Math.floor(policy.maxTotalBytes / 1024 / 1024)}MB`);
+        return;
+      }
+      const previousImages = draft.images;
+      draft.images = next;
+      if (!current) return;
+      draft.reads.delete(read);
+      render();
+      onChange({ images: next.slice(), previousImages });
+    } finally {
+      draft.reads.delete(read);
+      if (scope === getScope()) onReadState();
     }
-    // --- 来源已清除或切为互斥选项时，丢弃尚未完成的文件读取 ---
-    const current = scope === getScope();
-    if (readEpoch !== draft.epoch || (current && !isEnabled())) return;
-    const next = replace ? nextImages : [...draft.images, ...nextImages];
-    if (next.length > limit) {
-      if (current) showToast(`最多添加 ${limit} 张${subject}`);
-      return;
-    }
-    if (next.reduce((total, image) => total + image.size, 0) > policy.maxTotalBytes) {
-      if (current) showToast(`${subject}合计不能超过 ${Math.floor(policy.maxTotalBytes / 1024 / 1024)}MB`);
-      return;
-    }
-    const previousImages = draft.images;
-    draft.images = next;
-    if (!current) return;
-    render();
-    onChange({ images: next.slice(), previousImages });
   }
-
-  input.addEventListener("change", (event) => {
-    const files = Array.from(event.target.files);
-    event.target.value = "";
-    return addFiles(files, { replace: canReplaceImage() });
-  });
-  for (const eventName of ["dragenter", "dragover"]) {
-    dropZone.addEventListener(eventName, (event) => {
-      event.preventDefault();
-      if (!isEnabled()) return;
-      dropZone.classList.add("dragging");
-    });
-  }
-  for (const eventName of ["dragleave", "drop"]) {
-    dropZone.addEventListener(eventName, (event) => {
-      event.preventDefault();
-      dropZone.classList.remove("dragging");
-    });
-  }
-  dropZone.addEventListener("drop", async (event) => {
-    await addFiles(event.dataTransfer.files);
-  });
 
   function canReplaceImage() {
     return isEnabled() && getLimit() === 1 && draftFor(getScope()).images.length === 1;
   }
 
-  for (const eventName of ["dragenter", "dragover"]) {
-    list.addEventListener(eventName, (event) => {
-      if (!isEnabled()) { event.preventDefault(); return; }
-      if (!canReplaceImage()) return;
-      event.preventDefault();
-      event.dataTransfer.dropEffect = "copy";
-      list.classList.add("dragging");
-    });
-  }
-  list.addEventListener("dragleave", (event) => {
-    if (!list.contains(event.relatedTarget)) list.classList.remove("dragging");
-  });
-  list.addEventListener("drop", async (event) => {
-    if (!isEnabled()) { event.preventDefault(); list.classList.remove("dragging"); return; }
-    if (!canReplaceImage()) return;
-    event.preventDefault();
-    list.classList.remove("dragging");
-    await addFiles(event.dataTransfer.files, { replace: true });
-  });
+  bindFileDrop({ input, dropZone, list, canReplace: canReplaceImage,
+    isEnabled, replaceOnPick: canReplaceImage, onFiles: addFiles });
 
   function clear({ notify = true } = {}) {
     const draft = draftFor(getScope());
@@ -262,6 +209,7 @@ export function bindReferenceUpload({
     draft.images = [];
     input.value = "";
     render();
+    onReadState();
     if (notify) onChange({ images: [], previousImages });
   }
 
@@ -273,7 +221,12 @@ export function bindReferenceUpload({
     draft.images = [...images];
     input.value = "";
     render();
+    onReadState();
     if (notify) onChange({ images: [...images], previousImages });
   }
-  return { images: () => imagesForScope(getScope()), imagesForScope, addFiles, remove, render, clear, restore };
+  function isReading() {
+    const draft = draftFor(getScope());
+    return isEnabled() && Array.from(draft.reads).some(read => read.epoch === draft.epoch);
+  }
+  return { images: () => imagesForScope(getScope()), imagesForScope, isReading, addFiles, remove, render, clear, restore };
 }

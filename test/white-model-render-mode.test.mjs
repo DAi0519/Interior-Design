@@ -48,7 +48,7 @@ test("智能默认始终是首个风格选择", () => {
   assert.equal(options.length, 2);
 });
 
-test("空房设计可以替换智能默认说明而不复制风格路由", () => {
+test("沿用智能默认的设计场景可以替换说明并保留风格路由", () => {
   const [smartDefault] = whiteModelRenderModeOptions(styles, {
     smartDefaultAvailable: true,
     smartDefaultDescription: "自动完成布局、家具、材质与光线",
@@ -105,7 +105,7 @@ test("失效或下架的固定风格选择回退到智能默认", () => {
   assert.equal(choice.style, null);
 });
 
-test("空房上传风格参考图后保留平台风格展示但禁选并回退智能默认", () => {
+test("沿用智能默认的设计场景可禁选平台风格并回退智能默认", () => {
   const options = whiteModelRenderModeOptions(styles, {
     platformStylesAvailable: false,
     platformStylesReason: "已上传风格参考图，固定使用智能默认",

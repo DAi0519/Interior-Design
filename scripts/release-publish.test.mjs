@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、本机 Git、临时仓库与 release-publish 的发布校验、分支收尾函数
- * [OUTPUT]: 验证重复版本、候选 ZIP 验收回执、版本亮点、附件一致性及临时发布分支回收
+ * [OUTPUT]: 验证远端主线准入、重复版本、候选 ZIP 验收回执、版本亮点、附件一致性及临时发布分支回收
  * [POS]: scripts 的 GitHub 发布规则测试，只操作临时本地仓库，不调用 GitHub
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -13,6 +13,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import {
+  assertPublishCommitOnMain,
   assertVerifiedArchive,
   assertVersionAvailable,
   buildReleaseNotes,
@@ -177,6 +178,23 @@ async function makeReleaseRepository(t, {
   await writeFile(join(worktree, "dist", "worktree-evidence"), "kept");
   return { base, branch, commit, git, origin, run, tag, worktree };
 }
+
+test("发布前以实际远端 main 为准，提交只在远端发布分支时拒绝", async (t) => {
+  const { base, branch, commit, git, run } = await makeReleaseRepository(t, { merged: false });
+  assert.equal(git("ls-remote", "origin", `refs/heads/${branch}`), `${commit}\trefs/heads/${branch}`);
+  git("switch", "--detach", commit);
+  git("update-ref", "refs/remotes/origin/main", commit);
+  await assert.rejects(assertPublishCommitOnMain(commit, run), /尚未合入远端 main/);
+
+  git("push", "origin", `${commit}:refs/heads/main`);
+  git("update-ref", "refs/remotes/origin/main", base);
+  await assert.doesNotReject(assertPublishCommitOnMain(commit, run));
+
+  git("commit", "--allow-empty", "-m", "Advance main");
+  git("push", "origin", "HEAD:refs/heads/main");
+  git("switch", "--detach", commit);
+  await assert.doesNotReject(assertPublishCommitOnMain(commit, run));
+});
 
 test("正式标签已合入时回收同版本分支，工作树和标签保留", async (t) => {
   const { branch, commit, git, run, tag } = await makeReleaseRepository(t);

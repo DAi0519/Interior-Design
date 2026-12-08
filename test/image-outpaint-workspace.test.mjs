@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert 与 image-outpaint-workspace.js，使用可重挂载节点和键盘事件的内存 DOM
- * [OUTPUT]: 对外验证标注画板只在预览可见时挂载、无标题栏的构图节点重挂、条件显示的图标页签、任务阶段/选择、新图与旧任务隔离、键盘访问、设置收起及跨功能结果恢复
+ * [OUTPUT]: 验证共享空态、底栏页签与键盘、对话中的独立结果视图及跨功能恢复
  * [POS]: test 的 AI扩图主画布交互测试，与几何/请求测试互补，不访问浏览器、网络或 GPU
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -37,6 +37,12 @@ class Element {
       this.children.push(node);
     }
   }
+  replaceChildren(...nodes) {
+    for (const child of this.children) child.parentElement = null;
+    this.children = [];
+    this.append(...nodes);
+  }
+  contains(node) { return this === node || this.children.some(child => child.contains(node)); }
   before(...nodes) {
     const parent = this.parentElement;
     for (const node of nodes) {
@@ -44,6 +50,12 @@ class Element {
       node.parentElement = parent;
       parent.children.splice(parent.children.indexOf(this), 0, node);
     }
+  }
+  after(node) {
+    const parent = this.parentElement;
+    node.remove();
+    node.parentElement = parent;
+    parent.children.splice(parent.children.indexOf(this) + 1, 0, node);
   }
   remove() {
     if (!this.parentElement) return;
@@ -71,7 +83,7 @@ class Element {
   focus() { this.ownerDocument.activeElement = this; }
 }
 
-function fixture({ resultRole = null, resultLabel = null, onShow, onHide, now } = {}) {
+function fixture({ resultRole = null, resultLabel = null, onShow, onHide, now, viewToolbarSelector, sharedEmpty } = {}) {
   const document = new Element(null, "document");
   document.createElement = (tag) => new Element(document, tag);
   document.createElementNS = (_namespace, tag) => document.createElement(tag);
@@ -110,7 +122,7 @@ function fixture({ resultRole = null, resultLabel = null, onShow, onHide, now } 
   let resets = 0;
   canvas.addEventListener("keydown", () => { moves += 1; });
   reset.addEventListener("click", () => { resets += 1; });
-  const binding = bindImageOutpaintWorkspace({ root, onShow, onHide, now });
+  const binding = bindImageOutpaintWorkspace({ root, onShow, onHide, now, viewToolbarSelector, sharedEmpty });
   return {
     binding, document, root, figure, canvas, image, position, reset, output, size, panel, resultStage, gallery, recordLink,
     workspace: document.querySelector("#imageOutpaintWorkspace"),
@@ -126,6 +138,29 @@ const selected = (node) => node.getAttribute("aria-selected") === "true";
 const accessibleName = (node) => node.getAttribute("aria-label");
 const source = (id) => ({ id, dataUrl: `data:image/png;base64,${id}`, width: 1080, height: 810 });
 const task = (id, createdAt) => ({ jobId: `generation-${id}`, createdAt });
+
+test("原图空态复用结果区，清图保留既有任务并收起无效画布入口", () => {
+  const ui = fixture({ sharedEmpty: true, resultRole: "region" });
+  ui.binding.setActive(true);
+  assert.equal(hidden(ui.workspace), true);
+  assert.equal(hidden(ui.resultStage), false);
+  assert.equal(ui.resultStage.getAttribute("role"), "region");
+  assert.equal(hidden(ui.tabs), true);
+
+  ui.binding.setSource(source("original"));
+  assert.equal(hidden(ui.workspace), false);
+  assert.equal(hidden(ui.resultStage), true);
+
+  ui.binding.setStage("loading", task("active", Date.now()), { submitting: true });
+  assert.equal(hidden(ui.tabs), false);
+  assert.equal(hidden(ui.resultStage), false);
+
+  ui.binding.setSource(null);
+  assert.equal(hidden(ui.workspace), true);
+  assert.equal(hidden(ui.tabs), true);
+  assert.equal(hidden(ui.resultStage), false);
+  assert.equal(ui.resultStage.getAttribute("role"), "region");
+});
 
 test("标注工作区只在预览可见后挂载画板，返回结果时隐藏画板", () => {
   const views = [];
@@ -177,7 +212,7 @@ test("空任务直接显示构图画布，图标切换区仅在存在任务时�
     assert.equal(tab.title, name);
     assert.equal(accessibleName(tab), name);
     assert.equal(tab.querySelector("svg").getAttribute("aria-hidden"), "true");
-    assert.equal(tab.querySelector("use").getAttribute("href"), `/icons/workbench.svg#${icon}`);
+    assert.equal(tab.querySelector("use").getAttribute("href"), new URL(`../public/design-system/icons.svg#${icon}`, import.meta.url).href);
   }
 });
 
@@ -208,6 +243,40 @@ test("任务开始和完成切到状态/结果，重复渲染不抢走用户构�
   ui.binding.setStage("loading");
   assert.equal(selected(ui.resultTab), true);
   assert.equal(hidden(ui.resultStage), false);
+});
+
+test("底部页签切到结果后仍可返回预览并保留键盘焦点", () => {
+  const ui = fixture({ viewToolbarSelector: ".image-outpaint-position" });
+  const dock = ui.document.querySelector("#imageOutpaintToolbar");
+  const resultToolbar = dock.querySelector(".canvas-toolbar");
+  const tabs = ui.document.querySelector(".image-tool-toolbar-tabs");
+  assert.deepEqual(ui.panel.children, [ui.workspace, ui.resultStage, dock]);
+  ui.binding.setActive(true);
+  assert.equal(tabs.parentElement, ui.position);
+  assert.equal(hidden(tabs), true);
+  ui.binding.setStage("results");
+  assert.equal(tabs.parentElement, resultToolbar);
+  assert.equal(hidden(ui.position), true);
+  assert.equal(hidden(dock), false);
+  ui.resultTab.dispatch("keydown", { key: "ArrowLeft" });
+  assert.equal(tabs.parentElement, ui.position);
+  assert.equal(hidden(ui.position), false);
+  assert.equal(ui.document.activeElement, ui.previewTab);
+  assert.equal(hidden(ui.resultStage), true);
+});
+
+test("画布与对话结果分开挂载时各自可见，不提供跨区切换键", () => {
+  const ui = fixture({ viewToolbarSelector: ".image-outpaint-position", sharedEmpty: true });
+  const conversation = ui.document.createElement("section");
+  ui.document.append(conversation);
+  conversation.append(ui.resultStage);
+  ui.binding.setActive(true);
+  ui.binding.setSource(source("photo"));
+  ui.binding.setStage("results", task("finished", Date.now() + 1));
+  assert.equal(hidden(ui.workspace), false);
+  assert.equal(hidden(ui.resultStage), false);
+  assert.equal(hidden(ui.document.querySelector(".image-tool-toolbar-tabs")), true);
+  assert.equal(hidden(ui.position), false);
 });
 
 test("失败默认保留错误状态，用户可返回构图且相同错误重绘保持选择", () => {
@@ -367,6 +436,37 @@ test("旧任务进行中换图保持新构图，下一次 START 的新任务正�
   assert.equal(selected(ui.resultTab), true, "新任务完成正常自动显示生成结果");
 });
 
+test("本次提交立即展示任务页，后续提交状态刷新尊重手动切回画布", () => {
+  const ui = fixture({ now: () => 200, viewToolbarSelector: ".image-outpaint-position" });
+  ui.binding.setActive(true);
+  ui.binding.setSource(source("draft"));
+  const submission = task("fresh", 100);
+  assert.equal(ui.binding.setStage("loading", submission, { submitting: true }), true);
+  assert.equal(hidden(ui.resultStage), false);
+  assert.equal(accessibleName(ui.resultTab), "任务状态");
+  ui.previewTab.dispatch("click");
+  assert.equal(ui.binding.setStage("loading", submission, { submitting: true }), false);
+  assert.equal(ui.binding.setStage("loading", submission), false);
+  assert.equal(hidden(ui.workspace), false);
+});
+
+test("恢复的旧任务待确认时展示一次，也可从画布主动查看同一任务", () => {
+  const ui = fixture({ now: () => 200 });
+  ui.binding.setActive(true);
+  ui.binding.setSource(source("draft"));
+  const previous = task("previous", 100);
+  ui.binding.setStage("loading", previous);
+  assert.equal(hidden(ui.workspace), false);
+  assert.equal(ui.binding.setStage("error", previous, { needsCheck: true }), true);
+  assert.equal(hidden(ui.resultStage), false);
+  ui.previewTab.dispatch("click");
+  assert.equal(ui.binding.setStage("error", previous, { needsCheck: true }), false);
+  assert.equal(hidden(ui.workspace), false);
+  assert.equal(ui.binding.showTask(), true);
+  assert.equal(hidden(ui.resultStage), false);
+  assert.equal(ui.workspace.querySelector("#imageOutpaintSourceImage"), ui.image);
+});
+
 test("非扩图页面与无效图片不强制切页，进入扩图时的新源打开构图且旧任务不盖回", () => {
   const ui = fixture({ now: () => 200 });
   const completed = task("completed", 100);
@@ -404,9 +504,8 @@ test("同毫秒开始的旧任务仍属旧图，删除后重新放入图片重�
   ui.binding.setSource(image);
   ui.binding.setStage("results", previous);
   assert.equal(selected(ui.previewTab), true);
-  ui.resultTab.dispatch("click");
   ui.binding.setSource(null);
-  assert.equal(selected(ui.resultTab), true);
+  assert.equal(selected(ui.resultTab), true, "清除原图后回到仍可用的任务结果");
   ui.binding.setSource(image);
   assert.equal(selected(ui.previewTab), true);
   ui.binding.setStage("loading", task("next", 200));

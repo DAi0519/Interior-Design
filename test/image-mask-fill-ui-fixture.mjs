@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖二次编辑控制器、原生交互API形状及固定主图/参考图/遮罩数据
+ * [INPUT]: 依赖二次编辑控制器、Popover 和 Canvas 接口、附件 DOM 及固定图像数据
  * [OUTPUT]: 提供 fixture、image、reference、mask，复用编辑方式按钮、DOM/Canvas/上传替身和原图切换与绘制助手
  * [POS]: test 的二次编辑UI共享夹具，被原功能与局部消除合同测试消费，不访问网络或GPU
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -13,17 +13,27 @@ export const mask = { dataUrl: "data:image/png;base64,bWFzaw==", name: "mask.png
 
 export function fixture({ prefillInstruction = true } = {}) {
   const nodes = new Map(), draws = [], exports = [];
+  const eventTarget = { addEventListener() {}, removeEventListener() {} };
+  const document = { ...eventTarget, createElement: () => make(), createElementNS: () => make(),
+    defaultView: { ...eventTarget, innerWidth: 640, innerHeight: 480,
+    ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } } };
   const make = () => {
-    const listeners = new Map(), classes = new Set(), attributes = new Map();
-    return { value: "", hidden: false, disabled: false, title: "", dataset: {}, textContent: "", attributes,
-      style: { setProperty() {} },
-      classList: { toggle(name, enabled) { enabled ? classes.add(name) : classes.delete(name); }, contains: name => classes.has(name) },
+    const listeners = new Map(), classes = new Set(), attributes = new Map(), styles = new Map();
+    const emit = event => {
+      let result;
+      for (const listen of listeners.get(event.type) || []) result = listen(event);
+      return result;
+    };
+    return { ownerDocument: document, value: "", hidden: false, disabled: false, title: "", dataset: {}, textContent: "", attributes,
+      style: { setProperty: (name, value) => styles.set(name, value), getPropertyValue: name => styles.get(name) },
+      classList: { add: name => classes.add(name), toggle(name, enabled) { enabled ? classes.add(name) : classes.delete(name); }, contains: name => classes.has(name) },
+      getAttribute: name => attributes.get(name) ?? null,
       setAttribute: (name, value) => attributes.set(name, value), removeAttribute: name => attributes.delete(name),
-      addEventListener(name, callback) { listeners.set(name, callback); },
-      dispatchEvent(event) { listeners.get(event.type)?.(event); return true; },
-      fire(name, event = {}) { return listeners.get(name)?.({ preventDefault() {}, ...event }); },
+      addEventListener(name, callback) { listeners.set(name, [...(listeners.get(name) || []), callback]); },
+      dispatchEvent(event) { emit(event); return true; },
+      fire(name, event = {}) { return emit({ type: name, preventDefault() {}, ...event }); },
       querySelector: selector => node(selector), querySelectorAll: selector => selector === "[data-mask-tool]" ? tools : [],
-      append() {}, replaceChildren() {}, contains() { return false; }, focus() {},
+      append() {}, replaceChildren() {}, contains() { return false; }, focus() { document.activeElement = this; },
     };
   };
   const node = selector => { if (!nodes.has(selector)) nodes.set(selector, make()); return nodes.get(selector); };
@@ -31,7 +41,11 @@ export function fixture({ prefillInstruction = true } = {}) {
     const element = make(); element.dataset.maskMode = mode; return element;
   });
   const purposes = ["object", "material"].map(key => { const element = make(); element.dataset.maskReferencePurpose = key; return element; });
-  const tools = ["brush", "erase", "box", "lasso"].map(tool => { const element = make(); element.dataset.maskTool = tool; return element; });
+  const tools = ["brush", "erase", "box", "lasso"].map(tool => {
+    const element = node(`[data-mask-tool="${tool}"]`);
+    element.dataset.maskTool = tool;
+    return element;
+  });
   const canvas = node("[data-mask-canvas]");
   let painted = false;
   const context = { globalCompositeOperation: "source-over", clearRect() { painted = false; },
@@ -55,7 +69,19 @@ export function fixture({ prefillInstruction = true } = {}) {
     toDataURL: () => mask.dataUrl };
     exports.push(result); return result;
   } };
-  node("[data-mask-brush]").value = "32";
+  const brush = node("[data-mask-brush]");
+  brush.value = "32";
+  const brushTrigger = node('[data-mask-tool="brush"]');
+  brushTrigger.getBoundingClientRect = () => ({ left: 100, width: 40, top: 380, bottom: 420 });
+  const brushPanel = node("[data-mask-brush-panel]");
+  brushPanel.getBoundingClientRect = () => ({ height: 60 });
+  brushPanel.querySelectorAll = () => [brush];
+  brush.getClientRects = () => [brushPanel.getBoundingClientRect()];
+  brush.matches = () => false;
+  let brushOpen = false;
+  brushPanel.matches = selector => selector === ":popover-open" && brushOpen;
+  brushPanel.showPopover = () => { brushOpen = true; brushPanel.fire("toggle", { newState: "open" }); };
+  brushPanel.hidePopover = () => { brushOpen = false; brushPanel.fire("toggle", { newState: "closed" }); };
   node("[data-mask-expand]").value = "10";
   node("[data-mask-inference]").value = "2k";
   const root = { innerHTML: "", querySelector: node, querySelectorAll: selector => selector === "[data-mask-reference-purpose]" ? purposes : modes };

@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖空房图标注和分析图参数控制器、生成尺寸控制器的后置KS输入/旧进程门禁、共享全景模型准入、效果图美化六氛围/新增纯词光影控制器、ai-render-studio-host保活宿主、白模光影、质感Prompt、精模光影、图片工具、任务/飞书状态、首页对话及设计/模型/上传/结果与连接中心
  * [OUTPUT]: 编排右侧空房原图标注、任务视图切换和运行校验；接管 AI设计分析图入口、飞书模板刷新和独立生图任务，恢复任务原图和冻结的逐图全部参数。绑定当前功能布局并切换首帧隔离与错误态；提供首页自由生图、同对话完整历史卡片、已选功能原表单、内嵌画布与独立原图/模型/尺寸/张数草稿、共享任务；提供AI渲染人物宠物独立功能导航；异步普通模型刷新不覆盖图片工具尺寸与参数；提供效果图美化六档/九卡混合多选×模型×每模板张数、逐项标签与旧进程门禁；提供AI渲染台正式目录分流与保活宿主，隔离旧START且保留输入任务；白模默认自动/单卡纯词光影、能力门禁及Prompt复用指纹隔离；AI渲染光影转换卡片双图迁移/独立补充要求与规则冻结；运行进程不支持新功能时阻止START/重试；全景R5_4多光影×模型独立对比/逐卡标签与旧进程多选门禁、自定义要求； 对外提供质感增强飞书固定Prompt版本冻结/可用性门禁及单图入口、GPT点线面打光/逐灯两模式、二次编辑标注提交与重试、URL功能直达、按功能任务恢复与飞书记录、生图/二次编辑与三引擎扩图的飞书同步合同阻断、超分保留本机路径；旧房独立Prompt配置/版本记忆与共享单流程、分析图默认 GPT Image 2.6 Sunburst、精模默认Banana2.1、普通功能默认Flux2 Klein、多角度生成与飞书同步、连接/换Key后的权限刷新、任务恢复与图片工具画布/进度/准入、效果图/全景美化、房型家具、精模预设/上传参考及Flux双图尺寸切换、白模/空房/旧房/风格转换设计配置、双参考图、旧房独立Flux负向草稿、模型×精模模式展开/单模型每模式多张与独立飞书反馈，多模型时显示当前参数来源。成功成片与首页历史可复用冻结的素材和参数，图片工具可按运行配置选张数。
- * [POS]: public 的生成状态编排器，不接触 OneAPI Key、ComfyUI 地址、Prompt 正文或 SeedVR2 工作流正文
+ * [POS]: public 的生成状态编排器，将环境子分区装配到共享出图参数，按功能选择进度详情并通过原任务入口恢复
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { isEmptyRoomDesign } from "./room-renovation.js";
@@ -9,12 +9,15 @@ import { bindAnalysisDiagramControls } from "./analysis-diagram-controls.js?v=7"
 import { bindAiRenderStudioHost } from "./ai-render-studio-host.js?v=18";
 import { SCENE_CAST_MODE } from "./scene-cast-handoff.js";
 import { FURNITURE_SHOWCASE_MODE } from "./furniture-showcase-config.js";
-import { bindConfigRefresh, effectEnhancementPromptStatus } from "./config-refresh.js";
+import { bindConfigRefresh, effectEnhancementPromptStatus } from "./config-refresh.js?v=3";
+import { mountOutputParameters } from "./design-system/parameter-section.js";
+import { bindToast } from "./design-system/toast.js";
+import { mountEnvironmentEffect } from "./environment-effect.js";
 import { bindConnectionCenter } from "./connection-center.js?v=11";
-import { createAppElements } from "./app-elements.js?v=6";
-import { bindFeatureDrafts, designPromptConfiguration, designSourceValidation, loadWorkbenchStartup, platformStyleAvailability, renderConnectionAvailability, renderModelParameterNote, renderPromptAgentContext as renderAgentContext, renderPromptAgentModels as renderAgentControls, renderQualityControl, updateReferenceRequirements as renderReferenceControls } from "./app-config-controls.js?v=9";
+import { createAppElements } from "./app-elements.js?v=7";
+import { bindFeatureDrafts, bindWorkbenchIdle, designPromptConfiguration, designSourceValidation, loadWorkbenchStartup, platformStyleAvailability, renderConnectionAvailability, renderModelParameterNote, renderPromptAgentContext as renderAgentContext, renderPromptAgentModels as renderAgentControls, renderQualityControl, updateReferenceRequirements as renderReferenceControls } from "./app-config-controls.js?v=12";
 import { bindDesignInputs } from "./design-inputs.js?v=6";
-import { bindEmptyRoomAnnotationControl } from "./empty-room-annotation-control.js?v=20";
+import { bindEmptyRoomAnnotationControl } from "./empty-room-annotation-control.js?v=24";
 import { bindPanoramaLightingControls } from "./panorama-lighting-controls.js";
 import { bindLightingTransferControls } from "./lighting-transfer-controls.js";
 import { bindEffectBeautificationControls } from "./effect-beautification-controls.js";
@@ -22,20 +25,20 @@ import { bindFluxNegativePrompt } from "./flux-negative-prompt.js";
 import { bindGenerationCount } from "./generation-count.js";
 import { bindGenerationSizeControls, SOURCE_ASPECT_OPTION } from "./generation-size-controls.js?v=5";
 import { bindWorkbenchGenerationDraft, workbenchGenerationInput, workbenchPromptIdentity } from "./workbench-generation-draft.js?v=6";
-import { bindGenerationActions } from "./generation-actions.js?v=5";
-import { bindGenerationResults } from "./generation-results.js?v=29";
-import { bindGenerationTaskController } from "./generation-task-controller.js?v=6";
-import { bindHomeComposerFeatures, bindHomeImageChat } from "./home-image-chat.js?v=68";
-import { bindImageTools } from "./image-tools.js?v=17";
-import { beautificationItemsForSelection, buildGenerationJobRequest, generationItemsForSelection, generationLoadingCopy, panoramaItemsForSelection } from "./generation-task-request.js?v=1";
-import { createGenerationTask } from "./generation-task-state.js?v=2";
+import { bindGenerationActions } from "./generation-actions.js?v=6";
+import { bindGenerationResults } from "./generation-results.js?v=33";
+import { bindGenerationTaskController } from "./generation-task-controller.js?v=7";
+import { bindHomeComposerFeatures, bindHomeImageChat } from "./home-image-chat.js?v=80";
+import { bindImageTools } from "./image-tools.js?v=28";
+import { beautificationItemsForSelection, buildGenerationJobRequest, generationItemsForSelection, generationLoadingCopy, panoramaItemsForSelection } from "./generation-task-request.js?v=2";
+import { createGenerationTask } from "./generation-task-state.js?v=3";
 import { describeFinalModelOption, finalModelCatalogStatus } from "./final-model-availability.js";
 import { bindModelMultiSelect } from "./model-multi-select.js?v=7";
 import { bindPromptAgentVersionSelect } from "./prompt-agent-version-select.js?v=2";
-import { bindReferenceUpload } from "./reference-upload.js?v=7";
+import { bindReferenceUpload } from "./reference-upload.js?v=8";
 import { bindRefinedModelControls, createRefinedModelSelection } from "./refined-model-controls.js";
-import { bindStyleDnaChat } from "./style-dna-chat.js?v=4";
-import { bindWhiteModelRenderMode } from "./white-model-render-mode.js";
+import { bindStyleDnaChat } from "./style-dna-chat.js?v=8";
+import { bindWhiteModelRenderMode } from "./white-model-render-mode.js?v=2";
 import { bindWhiteModelLighting } from "./white-model-lighting.js";
 import { analysisReferenceValidation, generationFeatureUnavailableReason, panoramaModelSelectable, referenceCapability, referenceSubject, singleReferenceValidation } from "./model-capabilities.js?v=6";
 import { api } from "./workbench-utils.js";
@@ -65,7 +68,16 @@ const state = {
 const refinedModelSelection = createRefinedModelSelection();
 let referenceUpload;
 let styleReferenceUpload;
-const elements = createAppElements();
+const outputSection = document.getElementById("parameterSection");
+const environmentEffect = mountEnvironmentEffect(document.getElementById("effectEnhancementSection"), { headingTag: "h3" });
+mountOutputParameters(outputSection, {
+  titleId: "parameterTitle",
+  fields: [...outputSection.children].filter(node => node !== environmentEffect.root),
+  content: [environmentEffect.root],
+});
+const elements = createAppElements(document, { environmentEffect });
+const showToast = bindToast(elements.toast, { duration: 2400,
+  host: () => document.querySelector(".workspace > :is(.result-panel, #aiRenderStudioHost):not([hidden])") });
 const analysisDiagram = bindAnalysisDiagramControls({ root: elements.analysisDiagramSection,
   onRefresh: ({ forceRefresh }) => forceRefresh ? api("/api/analysis-diagram/config/refresh", { method: "POST" }) : api("/api/analysis-diagram/config"),
   onChange() { if (state.featureMode === "analysisDiagram") { updateReferenceRequirements(); referenceUpload.render(); generationActions.refresh(); } },
@@ -77,7 +89,9 @@ const emptyRoomAnnotation = bindEmptyRoomAnnotationControl({ getMode: () => stat
   getAnnotationVersion: () => state.generationFeatureCapabilities?.emptyRoom?.annotationVersion,
   onChange: () => generationActions.clearReusable() });
 const homeChat = bindHomeImageChat({
+  environmentEffect,
   send: prompt => void generate({ homePrompt: prompt }),
+  checkTask: () => void generationTasks.check(),
   decorateReferencePreview: emptyRoomAnnotation.decoratePreview,
   deactivateNativeCanvas: () => imageTools.setFeatureMode(null),
   renderHistory: (...args) => generationResults.showArchive(...args),
@@ -135,7 +149,7 @@ const generationSize = bindGenerationSizeControls({ elements, getContext: () => 
   model: selectedModel(), sourceImage: selectedSourceImage(), ratioMode: state.ratioMode,
 }) });
 const imageTools = bindImageTools({ api, elements, getSourceImage: mode => referenceUpload?.imagesForScope(mode)[0],
-  onChange: () => generationActions.refresh(), onMarkSend: annotationDraft => generate({ annotationDraft }), showToast });
+  onChange: () => generationActions.refresh(), showToast });
 const { upscale: imageUpscale, outpaint: imageOutpaint } = imageTools;
 function selectedModels() { return state.modelKeys.map((key) =>
   state.catalog.find((model) => model.key === key)).filter(Boolean); }
@@ -179,6 +193,7 @@ function updateReferenceRequirements() {
     analysisReferenceCount: analysisDiagram.referenceCount(),
   });
   homeChat.setReferenceLabel(`添加${elements.referenceTitleCopy.textContent}`);
+  updateWorkspaceIdle();
 }
 function selectFeatureMode(featureMode, { navigation = false, home = homeChat.active() && !navigation } = {}) {
   if (navigation && !home) homeChat.leave();
@@ -321,21 +336,17 @@ function setApiConnectionState(connected) {
   renderConnectionAvailability(elements, connected, state.catalog);
   generationTasks.render();
 }
-function showToast(message) {
-  elements.toast.textContent = message;
-  elements.toast.classList.remove("hidden");
-  window.clearTimeout(showToast.timeout);
-  showToast.timeout = window.setTimeout(() => {
-    elements.toast.classList.add("hidden");
-  }, 2400);
-}
+const updateWorkspaceIdle = bindWorkbenchIdle({ elements, state, selectedModel, referenceImages,
+  isReading: () => referenceUpload?.isReading() ?? false, imageTool: imageTools.forMode, analysisReferenceCount: analysisDiagram.referenceCount });
+
 const generationDraft = bindWorkbenchGenerationDraft(draftContext);
 const generationResults = bindGenerationResults({ api, showToast, omitFailedCards: homeChat.active,
   canReuse: generationDraft.canReuse, onReuse: generationDraft.reuse,
-  resultInput: generationDraft.savedInput,
+  resultInput: generationDraft.savedInput, onCheckTask: () => void generationTasks.check(),
+  onEmpty: updateWorkspaceIdle,
 });
 const generationTasks = bindGenerationTaskController({
-  generationResults,
+  api, generationResults,
   getFeatureMode: () => state.featureMode,
   canPresent: () => !aiRenderStudioHost.isActive(),
   canShowTask: task => !homeChat.active() || homeChat.nativeActive() || homeChat.owns(task),
@@ -345,9 +356,9 @@ const generationTasks = bindGenerationTaskController({
     const { recovery } = await api(`/api/generation-jobs/${encodeURIComponent(task.jobId)}/recovery`);
     return recovery ? generationDraft.restoreArchive(task, recovery, job) : null;
   },
-  onBusy(busy, { view, task, running }) {
+  onBusy(busy, { view, task, running, submitting }) {
     generationActions.setBusy(busy);
-    imageTools.setStage(view.stage, task);
+    imageTools.setStage(view.stage, task, { submitting, needsCheck: view.feedback?.kind === "unconfirmed" });
     emptyRoomAnnotation.setStage(view.stage, task);
     if (homeChat.active()) homeChat.task(view, task, running);
   },
@@ -403,17 +414,19 @@ function resetModelAvailability() {
   if (homeChat.active()) configurePrimaryModel();
   else renderModelSelect();
 }
-async function generate({ forcePromptRegeneration = false, homePrompt, annotationDraft } = {}) {
+async function generate({ forcePromptRegeneration = false, homePrompt } = {}) {
   if (aiRenderStudioHost.isActive()) return;
   const featureMode = state.featureMode;
+  if (generationTasks.view(featureMode).blocksStart) {
+    if (featureMode === "imageMaskFill") imageTools.showMaskTask();
+    return;
+  }
   const freePrompt = homePrompt ?? (homeChat.active() && featureMode === "free" ? homeChat.lastPrompt() : elements.promptInput.value.trim());
   const unavailableReason = generationUnavailableReason();
   if (unavailableReason) { showToast(unavailableReason); return; }
   const imageTool = imageTools.forMode(featureMode);
-  if (annotationDraft && !imageTool?.isMarkEdit?.()) return;
-  const markDraft = annotationDraft ?? imageTool?.markDraft?.();
+  const markDraft = imageTool?.markDraft?.();
   const localImageRequest = Boolean(imageTool);
-  if (generationTasks.view(featureMode).stage === "loading") return;
   if (!state.larkReady && featureMode !== "imageUpscale") {
     connectionCenter.open();
     showToast("飞书同步合同未通过，已阻止生成");
@@ -527,6 +540,7 @@ async function generate({ forcePromptRegeneration = false, homePrompt, annotatio
     emptyRoomRequest,
     styleTransferRequest,
     effectEnhancementRequest,
+    featureMode,
     effectBeautificationRequest,
     effectBeautificationSelections: effectBeautification.selections(),
     textureEnhancementRequest,
@@ -549,10 +563,11 @@ async function generate({ forcePromptRegeneration = false, homePrompt, annotatio
     : generationItemsForSelection(models, generationCount.value(), refinedModelRequest ? refinedModel.selections() : null);
   const sourceImage = selectedSourceImage();
   const task = createGenerationTask({ featureMode, loadingLabel: loadingCopy, models: generationItems });
+  let request;
   try {
     const baseInput = localImageRequest ? null : workbenchGenerationInput(draftContext(), freePrompt);
     const batchId = generationItems.length > 1 ? crypto.randomUUID().replaceAll("-", "") : null;
-    const request = localImageRequest ? imageTool.jobRequest({ image: sourceImage, jobId: task.jobId, annotationDraft: markDraft })
+    request = localImageRequest ? imageTool.jobRequest({ image: sourceImage, jobId: task.jobId, annotationDraft: markDraft })
       : buildGenerationJobRequest({ baseInput, batchId, featureMode,
         forcePromptRegeneration: designPromptRequest && forcePromptRegeneration, jobId: task.jobId, models: generationItems, sourceImage });
     if (localImageRequest && generationItems.length > 1) Object.assign(request, { imageCount: generationItems.length, batchId });
@@ -562,37 +577,15 @@ async function generate({ forcePromptRegeneration = false, homePrompt, annotatio
       homeChat.start(task.jobId, imageTool?.chatMessage?.(markDraft) || (homePrompt ?? (featureMode === "free" ? freePrompt : homeChat.promptText())),
         generationTasks.view(featureMode), homePrompt !== undefined || Boolean(markDraft), markDraft);
     }
-    generationTasks.start(task, { comparisonImage });
+    if (!generationTasks.start(task, { comparisonImage })) return;
     await savedDraft;
-    const body = await api("/api/generation-jobs", {
-      body: JSON.stringify(request),
-      method: "POST",
-    });
-    generationTasks.setJob(task.jobId, body.job);
-    const job = await generationTasks.follow(task);
-    if (job.status === "failed" || job.status === "missing") {
-      throw new Error(generationTasks.view(featureMode).message);
-    }
-    const outcomes = job.result?.outcomes || [];
-    const completed = outcomes.filter((outcome) => outcome.status === "fulfilled").length;
-    if (designPromptRequest && completed > 0) {
-      generationActions.markReusable(promptIdentity);
-    }
-    showToast(completed === generationItems.length
-      ? localImageRequest
-        ? `${completed} 张图片${featureMode === "imageRelight" ? "打光" : featureMode === "imageMaskFill" ? "二次编辑" : featureMode === "imageMultiAngle" ? "多角度编辑" : featureMode === "imageOutpaint" ? "扩图" : "超分"}已完成${["imageMaskFill", "imageRelight"].includes(featureMode) ? "，正在同步飞书" : ""}`
-        : `${completed} 张图已完成，正在分别同步飞书`
-      : homeChat.active() ? `已生成 ${completed} / ${generationItems.length} 张`
-        : `完成 ${completed} / ${generationItems.length} 张；失败项可查看原因`);
   } catch (error) {
-    generationTasks.setJob(task.jobId, {
-      error: error.message,
-      jobId: task.jobId,
-      status: "failed",
-    });
-  } finally {
-    if (state.featureMode === featureMode) generationTasks.render();
+    if (generationTasks.task(featureMode)?.jobId === task.jobId) generationTasks.showUnsubmittedError(task, error.message);
+    else showToast(error.message);
+    return;
   }
+  const job = await generationTasks.submit(task, request);
+  if (designPromptRequest && job?.result?.outcomes?.some(outcome => outcome.status === "fulfilled")) generationActions.markReusable(promptIdentity);
 }
 function generationUnavailableReason() {
   if (state.featureMode === "imageUpscale") return imageUpscale.availabilityReason();
@@ -604,8 +597,8 @@ function generationUnavailableReason() {
       || (selectedModels().some(model => model.maxReferenceImages < required) ? "请选择支持两张参考图的出图模型" : null);
     if (error) return error;
   }
-  const annotationReason = state.featureMode === "emptyRoom" ? emptyRoomAnnotation.validation() : null;
-  return annotationReason || generationSize.unavailableReason(selectedModels())
+  const emptyRoomReason = state.featureMode === "emptyRoom" ? emptyRoomAnnotation.validation() || whiteModelRenderMode.unavailableReason() : null;
+  return emptyRoomReason || generationSize.unavailableReason(selectedModels())
     || generationFeatureUnavailableReason(state.featureMode, state.generationFeatureModes, selectedModels())
     || (state.featureMode === "lightingTransfer" ? lightingTransfer.validation() : state.featureMode === "refinedModel" ? refinedModel.validation()
       : state.featureMode === "whiteModel" ? whiteModelLighting.validation()
@@ -617,7 +610,8 @@ function generationUnavailableReason() {
       : state.featureMode === "textureEnhancement" && !effectEnhancementPromptStatus(state.textureEnhancementPrompt).ready ? state.textureEnhancementPrompt.reason || "未读取到质感增强的上架 Prompt，请刷新飞书配置"
       : state.featureMode === "panoramaEnhancement" ? panoramaLighting.validation() : null);
 }
-const generationActions = bindGenerationActions({ getUnavailableReason: generationUnavailableReason,
+const generationActions = bindGenerationActions({
+  getUnavailableReason: () => generationTasks.view().feedback?.actionLabel ? "请先检查现有任务" : generationUnavailableReason(),
   onStateChange: homeChat.refreshAction,
   getPromptIdentity: () => workbenchPromptIdentity(draftContext()),
   onGenerate: () => void generate(),
@@ -695,7 +689,7 @@ elements.promptAgentModelSelect.addEventListener("change", (event) => {
   generationActions.refresh();
 });
 const loadConfiguration = bindConfigRefresh({
-  api,
+  api, environmentEffect,
   onRefinedLighting(config) { refinedModel.setLightingConfig(config); lightingTransfer.setLightingConfig(config); panoramaLighting.configure(config); whiteModelLighting.setLightingConfig(config); effectBeautification.setLightingConfig(config); generationActions.refresh(); },
   onLightingTransferPrompt(config) { lightingTransfer.setPromptConfig(config); },
   onEffectBeautificationPrompt(config) { state.effectBeautificationPrompt = config; },
@@ -748,12 +742,14 @@ referenceUpload = bindReferenceUpload({
   getSubject: () => referenceSubject(state.featureMode), getScope: () => state.featureMode,
   input: elements.referenceInput,
   list: elements.referenceList,
+  onReadState: updateWorkspaceIdle,
   onChange({ images, previousImages }) {
     homeChat.refs(images);
     emptyRoomAnnotation.syncWorkspace({ reveal: images[0]?.id !== previousImages[0]?.id });
+    updateWorkspaceIdle();
     generationActions.refresh();
     if (imageTools.forMode(state.featureMode)) imageTools.forMode(state.featureMode).renderSummary();
-    else {
+    else if (selectedModel()) {
       generationSize.configure({ preserveResolution: true });
       generationSize.renderSummary();
     }
@@ -774,7 +770,11 @@ styleReferenceUpload = bindReferenceUpload({
   },
   showToast,
 });
-elements.retryButton.addEventListener("click", () => void generationDraft.retry(generationTasks.task, generate));
+elements.retryButton.addEventListener("click", () => {
+  const view = generationTasks.view();
+  if (view.feedback?.actionLabel) void generationTasks.check();
+  else if (view.retry) void generationDraft.retry(generationTasks.task, generate);
+});
 elements.promptInput.addEventListener("input", () => {
   updatePromptCount();
   generationActions.refresh();

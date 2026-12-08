@@ -1,13 +1,13 @@
 /**
- * [INPUT]: 依赖工作台提供的 document 和 connection-center.css
+ * [INPUT]: 依赖工作台提供的 document、共享弹层与字段样式和 connection-center.css
  * [OUTPUT]: 幂等挂载共享连接中心，提供 OneAPI 与飞书设置及额度显示的语义结构
  * [POS]: public 的共享连接弹层模板，由 connection-center.js 在生图测试和批量跑图上挂载
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 const connectionCenterMarkup = `
-<div id="connectionDialog" class="dialog-backdrop hidden" aria-hidden="true">
-  <section class="dialog connection-dialog" role="dialog" aria-modal="true" tabindex="-1"
+<div id="connectionDialog" class="ds-modal-scrim hidden" aria-hidden="true">
+  <section class="connection-dialog ds-modal-surface" role="dialog" aria-modal="true" tabindex="-1"
     aria-labelledby="connectionDialogTitle" aria-describedby="connectionDialogDescription">
     <div class="dialog-header connection-dialog-header">
       <div class="connection-heading">
@@ -19,7 +19,7 @@ const connectionCenterMarkup = `
       </div>
       <button id="closeDialogButton" class="icon-button" type="button" aria-label="关闭">
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="m6 6 12 12M18 6 6 18" />
+          <use href="/design-system/icons.svg#close"></use>
         </svg>
       </button>
     </div>
@@ -37,9 +37,9 @@ const connectionCenterMarkup = `
           <span>剩余额度</span>
           <strong id="connectionQuotaValue">—</strong>
         </div>
-        <label class="field api-key-field">
-          <span>OneAPI Key</span>
-          <input id="apiKeyInput" type="password" autocomplete="off" spellcheck="false"
+        <label class="form-input-label api-key-field">
+          <span class="form-field-caption">OneAPI Key</span>
+          <input id="apiKeyInput" class="form-input" type="password" autocomplete="off" spellcheck="false"
             placeholder="sk-..." aria-describedby="apiConnectionNote" />
         </label>
         <label class="remember-control">
@@ -49,7 +49,7 @@ const connectionCenterMarkup = `
         <p id="apiConnectionNote" class="connection-note">
           Key 只发送到本机服务；是否跨重启保存由你决定。
         </p>
-        <p id="connectionError" class="inline-error hidden" role="alert"></p>
+        <p id="connectionError" class="inline-error ds-status-text hidden" data-tone="error" role="alert"></p>
         <div class="connection-section-actions">
           <button
             id="disconnectButton"
@@ -106,7 +106,7 @@ const connectionCenterMarkup = `
             复制命令
           </button>
         </p>
-        <p id="larkSetupError" class="inline-error hidden" role="alert"></p>
+        <p id="larkSetupError" class="inline-error ds-status-text hidden" data-tone="error" role="alert"></p>
         <div id="larkAuthPanel" class="lark-auth-panel hidden">
           <img id="larkQrCode" alt="飞书授权二维码" />
           <div class="lark-auth-copy">

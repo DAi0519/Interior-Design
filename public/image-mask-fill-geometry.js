@@ -1,9 +1,10 @@
 /**
  * [INPUT]: 依赖浏览器解码后的主图/参考图尺寸、指针与画布边界、遮罩PNG/归一化矩形或圈选轮廓和用户编辑参数
- * [OUTPUT]: 二次编辑模型、遮罩形状和尺寸规则，局部消除及标注改图独立请求，GPT参考用途与可选指令规则
+ * [OUTPUT]: 二次编辑模型、遮罩形状和尺寸规则，局部消除及双图标注改图请求，GPT参考用途规则
  * [POS]: public 的二次编辑纯规则层，由画布与功能控制器共同消费，不访问DOM或网络
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+import { nearestSupportedRatio } from "./image-ratio.js";
 
 export const MASK_FILL_SELECTION_COLOR = "#3b82f6";
 export const MASK_FILL_REMOVAL_PROMPT_VERSION = "2026-10-29.removal.1";
@@ -28,8 +29,14 @@ export const MASK_FILL_MODES = Object.freeze({
 export const MASK_FILL_MODELS = Object.freeze([
   Object.freeze({ key: "flux2Klein", label: "Flux2 Klein 9B", provider: "comfyui" }),
   Object.freeze({ key: "gptImage25Sunburst", label: "GPT Image 2.5 Sunburst", provider: "oneapi" }),
+  Object.freeze({ key: "gptImage25Flare", label: "GPT Image 2.5 Flare", provider: "oneapi" }),
   ...["Sunburst", "Flare"].map(variant => Object.freeze({ key: `gptImage26${variant}`, label: `GPT Image 2.6 ${variant}`, provider: "oneapi" })),
+  Object.freeze({ key: "gptImage2", label: "GPT Image 2", provider: "oneapi" }),
   Object.freeze({ key: "qwenImageEdit2511", label: "Qwen Image Edit 2511", provider: "comfyui" }),
+  ...[
+    ["banana2", "Banana 2"], ["banana21", "Banana 2.1"], ["bananaPro", "Banana Pro"],
+    ["seedream5", "Seedream 5.0 Lite"], ["seedream5Pro", "Seedream 5.0 Pro"], ["seedream55", "Seedream 5.5"],
+  ].map(([key, label]) => Object.freeze({ key, label, provider: "oneapi", annotationOnly: true })),
 ]);
 export function maskFillModel(key = "flux2Klein") {
   const model = MASK_FILL_MODELS.find(entry => entry.key === key);
@@ -53,11 +60,26 @@ export function maskFillGptResolution(value, legacyTier) {
   return resolution;
 }
 
+export function maskFillGuideResolution(value, legacyTier, defaultResolution = "2K") {
+  const legacy = legacyTier?.toUpperCase();
+  const resolution = value ?? legacy ?? defaultResolution;
+  if (!["512", "1K", "2K", "3K", "4K"].includes(resolution)) throw new TypeError("标注改图输出档位无效");
+  if (legacy !== undefined && legacy !== resolution) throw new TypeError("标注改图输出档位与旧推理参数冲突");
+  return resolution;
+}
+
+export function maskFillGuideOutputSize(source, resolution, { sizes, defaultRatio }) {
+  const ratio = nearestSupportedRatio({ sizes, defaultRatio }, source);
+  const [width, height] = String(sizes[ratio]?.[resolution]).split("x").map(Number);
+  if (!width || !height) throw new TypeError("所选模型不支持此输出档位");
+  return { width, height };
+}
+
 export function maskFillGptOutputSize({ width, height }, resolution = "1K", sizes) {
   maskFillGptResolution(resolution);
   if (!(Number.isSafeInteger(width) && width > 0 && Number.isSafeInteger(height) && height > 0)) throw new TypeError("无法读取GPT原图尺寸");
   const aspect = width / height;
-  if (Math.max(aspect, 1 / aspect) > MASK_FILL_GPT_OUTPUT_LIMITS.maxAspect) throw new TypeError("Sunburst局部重绘仅支持1:3至3:1的原图比例");
+  if (Math.max(aspect, 1 / aspect) > MASK_FILL_GPT_OUTPUT_LIMITS.maxAspect) throw new TypeError("GPT二次编辑仅支持1:3至3:1的原图比例");
   const candidates = Object.entries(sizes || {});
   if (!candidates.length) throw new TypeError("GPT尺寸目录未更新，请重启当前工作台");
   const ratioOf = key => { const [w, h] = key.split(":").map(Number); return w / h; };
@@ -79,8 +101,9 @@ export function maskFillGptOutputSize({ width, height }, resolution = "1K", size
 }
 export const QWEN_MASK_FILL_INFERENCE_TIERS = Object.freeze([Object.freeze({ key: "1mp", label: "约1MP · 4步", maxEdge: null })]);
 export function maskFillInferenceTier(value, modelKey = "flux2Klein") {
-  if (maskFillModel(modelKey).provider === "oneapi") {
-    const resolution = maskFillGptResolution(undefined, value);
+  const model = maskFillModel(modelKey);
+  if (model.provider === "oneapi") {
+    const resolution = model.annotationOnly ? maskFillGuideResolution(undefined, value) : maskFillGptResolution(undefined, value);
     return { key: resolution.toLowerCase(), label: resolution, maxEdge: null };
   }
   if (modelKey === "qwenImageEdit2511") {
@@ -198,16 +221,20 @@ export function buildMaskFillJobRequest({ image, maskImage, editRegion, fillRefe
   if (mode === MASK_FILL_ANNOTATION_MODE) {
     const issue = maskFillImageIssue(image);
     if (issue) throw new Error(issue);
-    if (model.provider !== "oneapi") throw new Error("请选择支持标注改图的 GPT 模型");
+    if (model.provider !== "oneapi") throw new Error("请选择支持标注改图的模型");
     if (!Array.isArray(annotations) || !annotations.length || annotations.length > MASK_FILL_ANNOTATION_LIMIT) {
       throw new Error(`请提交 1–${MASK_FILL_ANNOTATION_LIMIT} 处标注`);
     }
+    const output = model.annotationOnly
+      ? outputResolution === undefined && inferenceTier === undefined ? {} : { outputResolution: maskFillGuideResolution(outputResolution, inferenceTier) }
+      : { outputResolution: maskFillGptResolution(outputResolution, inferenceTier), quality };
     return { jobId, featureMode: "imageMaskFill", batchId: null, sharedInput: { referenceImages: [descriptor(image)] },
       items: [{ key: `${model.key}-${mode}`, label: `${model.label} · 标注改图`, provider: model.provider,
         input: { maskFillModel: model.key, maskFillMode: mode, prompt: prompt?.trim() ?? "", annotations: structuredClone(annotations),
-          outputResolution: maskFillGptResolution(outputResolution, inferenceTier), quality } }],
+          ...output } }],
     };
   }
+  if (model.annotationOnly) throw new Error("所选模型仅支持标注编辑");
   if (model.provider === "oneapi") outputResolution = maskFillGptResolution(outputResolution, inferenceTier);
   else inferenceTier = maskFillInferenceTier(inferenceTier, model.key).key;
   const selectedMode = maskFillMode(mode);

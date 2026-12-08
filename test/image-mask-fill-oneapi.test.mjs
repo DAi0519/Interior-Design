@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖node:test、sharp真实像素、遮罩与标注服务、图片工具路由和归档投影
- * [OUTPUT]: 复核GPT编辑的模型与模式、原生PNG/归档、标注实际尺寸交付、合并编号图、模式准入和可取消识别合同
+ * [OUTPUT]: 复核GPT编辑与Banana/Seedream标注的模型、出图参数、两图传输、原生字节、归档和权限
  * [POS]: test 的Sunburst局部重绘合同测试，全部上游/同步替身，不调用CLI、网络或付费模型
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -10,6 +10,7 @@ import sharp from "sharp";
 import { createHash, randomBytes } from "node:crypto";
 import { createGenerationJobApiHandler } from "../src/generation-job-api.mjs";
 import { createGenerationService } from "../src/generation-service.mjs";
+import { MODEL_CONFIGS } from "../src/model-config.mjs";
 import { executeImageMaskFill, validateMaskFillInput, readImageMaskFillConfig } from "../src/image-mask-fill-service.mjs";
 import { executeSunburstMaskFill, prepareSunburstMaskInput, sunburstMaskOutputSize, sunburstMaskPrompt, MASK_FILL_ONEAPI_MODEL } from "../src/image-mask-fill-oneapi.mjs";
 import { maskFillRecordFields, buildImageMaskFillArchive } from "../src/image-mask-fill-archive.mjs";
@@ -680,6 +681,96 @@ test("Flux节点不可用不阻断已授权Sunburst，目录不暴露密钥或Pr
   for (const model of config.models.filter(model => model.provider !== "oneapi")) assert.equal(model.referencePurposes, undefined);
   const disconnected = await readImageMaskFillConfig(null);
   assert.equal(disconnected.models[1].available, false);
+});
+
+test("二次编辑目录与送模保留 GPT Image 2 和 2.5 Flare 的模型、模式与质量档", async () => {
+  const additions = [
+    { key: "gptImage2", id: "gpt-image-2", label: "GPT Image 2", quality: "auto", invalid: "max" },
+    { key: "gptImage25Flare", id: "gpt-image-2.5-flare", label: "GPT Image 2.5 Flare", quality: "max", invalid: "auto" },
+  ];
+  let catalogReads = 0;
+  async function getOneApiModels() {
+    catalogReads += 1;
+    return additions.map(({ id }) => ({ id }));
+  }
+  const config = await readImageMaskFillConfig(null, { getOneApiModels });
+  assert.equal(catalogReads, 1);
+  for (const { key, id, label, quality, invalid } of additions) {
+    const entry = config.models.find(model => model.key === key);
+    assert.deepEqual(entry.modes.map(mode => [mode.key, mode.available]), [["prompt", true], ["reference", true], ["annotations", true]]);
+    assert.ok(entry.qualityOptions.includes(quality));
+    assert.ok(!entry.qualityOptions.includes(invalid));
+
+    const input = await fixture(96, 64, { maskFillModel: key, quality });
+    const client = clientFixture();
+    const options = { imageClient: client, getOneApiModels };
+    await assert.rejects(executeImageMaskFill({ ...input, quality: invalid }, options), /GPT质量请选择/);
+    const masked = await executeImageMaskFill(input, options);
+    assert.equal(masked.request.model, id);
+    assert.equal(client.syncRequests[0].model, id);
+    assert.equal(client.syncRequests[0].quality, quality);
+
+    const image = { ...input.referenceImages[0], width: 96, height: 64 };
+    const annotations = [{ number: 1, label: "墙面", description: "换浅木饰面", selection: { type: "point", x: .3, y: .4 } }];
+    const job = buildMaskFillJobRequest({ image, mode: "annotations", maskFillModel: key, quality, annotations });
+    const [item] = job.items;
+    let archive;
+    await executeImageMaskFill({ ...job.sharedInput, ...item.input }, { ...options, verifySyncContract: async () => {},
+      scheduleSync(value) { archive = value; return { status: "pending" }; } });
+    assert.equal(client.asyncRequests[0].model, id);
+    assert.equal(client.asyncRequests[0].quality, quality);
+    assert.equal(client.asyncRequests[0].images.length, 2);
+    assert.equal(archive.modelLabel, label);
+    assert.deepEqual(archive.workflow.annotations, annotations);
+  }
+});
+
+test("Banana 和 Seedream 标注使用各自原生档位与同步双图链路，归档实际送模引导图", async () => {
+  const cases = [
+    ["banana2", "512", "632x424"], ["banana21", "1K", "1264x848"], ["bananaPro", "1K", "1264x848"],
+    ["seedream5", "3K", "3744x2496"], ["seedream5Pro", "1K", "1248x832"], ["seedream55", "1K", "1248x832"],
+  ];
+  const getOneApiModels = async () => cases.map(([key]) => ({ id: MODEL_CONFIGS[key].id }));
+  const config = await readImageMaskFillConfig(null, { getOneApiModels });
+  const source = descriptor(await picture(96, 64, "#204060"));
+  const native = await sharp(await picture(96, 64, "#643922")).jpeg().toBuffer();
+  const outputUrl = descriptor(native).dataUrl.replace("image/png", "image/jpeg");
+  const image = { ...source, width: 96, height: 64 };
+  const annotations = [{ number: 1, label: "墙面", description: "改成白色", selection: { type: "point", x: .3, y: .4 } }];
+  for (const [key, outputResolution, size] of cases) {
+    const model = MODEL_CONFIGS[key];
+    const entry = config.models.find(({ key: value }) => value === key);
+    assert.deepEqual(entry.modes.map(mode => [mode.key, mode.available]), [["annotations", true]]);
+    assert.ok(entry.outputResolutions.includes(outputResolution));
+    const job = buildMaskFillJobRequest({ image, mode: "annotations", maskFillModel: key, annotations, outputResolution });
+    const input = { ...job.sharedInput, ...job.items[0].input };
+    assert.equal(Object.hasOwn(input, "quality"), false);
+    await assert.rejects(validateMaskFillInput({ ...input, quality: "medium" }), /不提供独立质量档/);
+    await assert.rejects(validateMaskFillInput({ ...input, maskFillMode: "prompt" }), /仅支持标注编辑/);
+    let guide, archive;
+    const result = await executeImageMaskFill(input, {
+      getOneApiModels, verifySyncContract: async () => {},
+      scheduleSync(value) { archive = value; return { status: "pending" }; },
+      imageClient: { async generateImage(request, options) {
+        assert.equal(request.model, model.id);
+        assert.equal(request.size, size);
+        assert.equal(request.images.length, 2);
+        assert.equal(request.images[0].image_url, source.dataUrl);
+        assert.equal(options.preserveInputImages, true);
+        assert.equal(Object.hasOwn(request, "mask") || Object.hasOwn(request, "quality"), false);
+        guide = request.images[1].image_url;
+        return { images: [{ url: outputUrl }], transport: "responses" };
+      } },
+    });
+    assert.equal(result.images[0].url, outputUrl);
+    assert.equal(result.request.outputFormat, "jpeg");
+    assert.equal(result.request.size, "96x64");
+    assert.equal(result.request.requestedSize, size);
+    assert.equal(archive.modelLabel, model.label);
+    assert.equal(archive.boxedSourceImage.imageUrl, guide);
+    assert.equal(archive.workflow.upstreamAsync, false);
+    assert.equal(archive.workflow.promptSource, "submitted Responses prompt");
+  }
 });
 
 test("后台入口冻结Sunburst真实身份，异步上游ID/状态进入可查询任务快照且复核权限", async () => {

@@ -1,7 +1,7 @@
 <!--
   [INPUT]: 依赖工作台 CSS 提供的当前文字颜色和线条样式
   [OUTPUT]: 提供工作台导航、连接、画布视图、底部编辑工具、逐图下载与成片参数复用的线框符号
-  [POS]: public/icons 的侧栏和画布操作图标
+  [POS]: public/icons 的旧链接兼容资源，现行图标在设计系统 icons.svg
   [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
 <svg xmlns="http://www.w3.org/2000/svg">

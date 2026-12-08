@@ -1,22 +1,25 @@
 /**
- * [INPUT]: 依赖共享多角度俯仰范围、包含原图数据与尺寸的上传结果
- * [OUTPUT]: cameraSphereMarkup 提供可分开挂载的镜头标题、摄像机球、可访问操作提示和镜头控件；setCameraSpherePhoto 更新球心原图及比例
+ * [INPUT]: 依赖共享语义图标、多角度俯仰范围及包含原图数据与尺寸的上传结果
+ * [OUTPUT]: cameraSphereMarkup 提供共用图标、方位组合、俯仰与景别操作；setCameraSpherePhoto 更新球心原图及比例
  * [POS]: public 的摄影机球界面模板，由多角度图片取景使用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { MULTI_ANGLE_ELEVATION_RANGE } from "./image-multi-angle-geometry.js";
+import { iconHref } from "./design-system/icons.js";
 
 const [minElevation, maxElevation] = MULTI_ANGLE_ELEVATION_RANGE;
 const icon = body => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
-const arrow = rotation => icon(`<path d="M12 18V6m-5 5 5-5 5 5" transform="rotate(${rotation} 12 12)"/>`);
-const cameraIcon = icon('<rect x="5" y="6" width="14" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>');
+const sharedIcon = (name, rotation = 0) => {
+  const transform = rotation ? ` transform="rotate(${rotation} 12 12)"` : "";
+  return icon(`<use href="${iconHref(name)}"${transform}></use>`);
+};
 const positionButtons = [
   ["315,45", "左上", 135], [`0,${maxElevation}`, "正俯视", 180], ["45,45", "右上", 225],
   ["270,0", "左侧", 90], ["0,0", "正面", null], ["90,0", "右侧", 270],
   [`315,${minElevation}`, "左下", 45], [`0,${minElevation}`, "下方", 0], [`45,${minElevation}`, "右下", 315],
 ].map(([pose, label, rotation]) => `
   <button type="button" data-preset="${pose}" aria-pressed="false">
-    ${rotation === null ? cameraIcon : arrow(rotation)}<span>${label}</span>
+    ${rotation === null ? sharedIcon("camera") : sharedIcon("arrow-up", rotation)}<span>${label}</span>
   </button>`
 ).join("");
 const frameIcon = size => {
@@ -30,11 +33,11 @@ const STAGE = `
     <canvas data-scene role="img" aria-label="立体摄影机围绕球心原图移动，镜头始终指向原图"></canvas>
     <canvas class="cs-camera-front" aria-hidden="true"></canvas>
     <button class="cs-camera-handle" type="button" aria-label="拖动摄影机，或使用方向键调整机位" hidden></button>
-    <button class="cs-photo" type="button" data-photo aria-label="选择或更换原图"><span>${icon('<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 4 4 3-3 6 6"/>')}<span>选择原图</span></span></button>
-    <button class="cs-nudge cs-up" type="button" data-nudge="up" aria-label="提高机位">${icon('<path d="m8 14 4-4 4 4"/>')}</button>
-    <button class="cs-nudge cs-down" type="button" data-nudge="down" aria-label="降低机位">${icon('<path d="m8 10 4 4 4-4"/>')}</button>
-    <button class="cs-nudge cs-left" type="button" data-nudge="left" aria-label="向左旋转摄影机">${icon('<path d="m14 8-4 4 4 4"/>')}</button>
-    <button class="cs-nudge cs-right" type="button" data-nudge="right" aria-label="向右旋转摄影机">${icon('<path d="m10 8 4 4-4 4"/>')}</button>
+    <button class="cs-photo" type="button" data-photo aria-label="选择或更换原图"><span>${sharedIcon("image")}<span>选择原图</span></span></button>
+    <button class="cs-nudge cs-up" type="button" data-nudge="up" aria-label="提高机位">${sharedIcon("chevron-up")}</button>
+    <button class="cs-nudge cs-down" type="button" data-nudge="down" aria-label="降低机位">${sharedIcon("chevron-down")}</button>
+    <button class="cs-nudge cs-left" type="button" data-nudge="left" aria-label="向左旋转摄影机">${sharedIcon("chevron-left")}</button>
+    <button class="cs-nudge cs-right" type="button" data-nudge="right" aria-label="向右旋转摄影机">${sharedIcon("chevron-right")}</button>
   </div>
 `;
 
@@ -49,7 +52,7 @@ export function cameraSphereMarkup(prefix = "") {
   <div class="section-heading">
     <h2 id="${titleId}">镜头设置</h2>
     <button type="button" class="cs-reset" data-reset title="回到正面、平视和标准景别">
-      ${icon('<path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/>')}<span>重置</span>
+      ${sharedIcon("reset")}<span>重置</span>
     </button>
   </div>`,
     controls: `

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖家具宣传图 HTTP 离线夹具、场景库读取器、OneAPI 和飞书替身
- * [OUTPUT]: 验证场景和模型组合、规格拒绝、场景词原文与归档摘要、GLB 取景及逐图回执
+ * [OUTPUT]: 验证场景和模型组合、照片容量与规格拒绝、补充要求置顶与送模归档一致、GLB 取景及逐图回执
  * [POS]: test 的家具宣传图离线验收，隔离真实计费请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -10,6 +10,7 @@ import { setTimeout } from "node:timers/promises";
 import test from "node:test";
 import sharp from "sharp";
 import { getFurnitureSceneTemplates } from "../src/furniture-showcase-scene-library.mjs";
+import { FURNITURE_SHOWCASE_DIRECT_PROMPT_CODE } from "../src/furniture-showcase-prompt.mjs";
 import { MODEL_CONFIGS } from "../src/model-config.mjs";
 import { ALL_RATIOS, BANANA, GEMINI, GPT, OUTPUT_RESOLUTIONS, SEEDREAM_PRO, captureBytes, completed,
   harness, hash, input, png, pngUrl, sourceImage } from "./furniture-showcase-api-fixture.mjs";
@@ -21,6 +22,11 @@ test("能力目录公布三个拍摄场景、可选分辨率和兼容的 2K 默�
   assert.equal(value.resolution, "2K");
   assert.equal(value.defaultResolution, "2K");
   assert.deepEqual(value.resolutions, OUTPUT_RESOLUTIONS);
+  assert.deepEqual(value.imagePolicy, {
+    accept: ["image/png", "image/jpeg", "image/webp"], maxBytesPerImage: null,
+    maxTotalBytes: 20 * 1024 * 1024, maxCaptureBytes: 8 * 1024 * 1024,
+    maxDimension: 4096, maxPixels: 4096 ** 2,
+  });
   assert.equal(value.supportsFreeView, true);
   assert.equal(value.supportsPerspectiveGeometry, true);
   assert.equal(value.supportsImageCameraPose, false);
@@ -134,6 +140,36 @@ test("飞书场景模板只公开卡片信息，逐场景发送单列提示词�
   await assert.rejects(request("POST", "/generate", { jobId: "template-library-02", input: submit }), { statusCode: 409 });
   published = [{ ...templates[0], prompt: "\n \t" }];
   await assert.rejects(getFurnitureSceneTemplates({ run }), /缺少场景提示词/);
+});
+
+test("工作台回执和飞书归档使用补充要求置顶的实际送模提示词", async () => {
+  const output = pngUrl(await png(2048, 2048));
+  const requirements = "保持参考图视角不变";
+  const directorText = "柔和侧光落在沙发上。";
+  const expected = `${requirements}\n\n${directorText}`;
+  const motherPrompt = "直接输出中文摄影描述。";
+  const archives = [];
+  const { request } = harness({ models: [BANANA, GEMINI],
+    getDirectorPrompt: async () => ({ code: FURNITURE_SHOWCASE_DIRECT_PROMPT_CODE,
+      version: 6, prompt: motherPrompt, sha256: hash(motherPrompt) }),
+    async generatePrompt() { return { text: directorText }; },
+    async generateImage({ prompt }) {
+      assert.equal(prompt, expected);
+      return { images: [{ url: output }] };
+    },
+    scheduleGenerationSync(archive) { archives.push(archive); return { status: "pending" }; },
+  });
+  const jobId = "requirements-first-01";
+  await request("POST", "/generate", { jobId, input: {
+    sourceImage, sourceKind: "image", scene: "minimal_studio", ratio: "1:1", requirements, modelKey: "banana21",
+  } });
+  const job = await completed(request, jobId);
+  assert.equal(job.status, "success", job.error);
+  assert.equal(job.result.upstream.metadata.prompt, expected);
+  assert.equal(archives.length, 1);
+  assert.equal(archives[0].sourcePrompt, requirements);
+  assert.equal(archives[0].finalPrompt, expected);
+  assert.equal(archives[0].workflow.submittedPromptSha256, hash(expected));
 });
 
 test("省略场景固定走极简影棚，显式旧自动场景仍保留真实回执", async () => {
@@ -307,9 +343,10 @@ test("非法张数在读取模型前拒绝，全失败批次不会重复发送",
   assert.equal(calls, 2);
 });
 
-test("多模型共用一次摄影推理，按真实送图、模型和原序号记录部分成功", { timeout: 5000 }, async () => {
-  const width = 1200, height = 1200, channels = 3;
+test("超过 8 MiB 的照片可跨模型生图并归档原件，GLB 取景仍有独立容量限制", { timeout: 5000 }, async () => {
+  const width = 1800, height = 1800, channels = 3;
   const original = await sharp(randomBytes(width * height * channels), { raw: { width, height, channels } }).png().toBuffer();
+  assert.ok(original.length > 8 * 1024 * 1024);
   const photo = { dataUrl: pngUrl(original), name: "商品图.png", type: "image/png", size: original.length };
   const directorPrompt = "摄影导演母提示词";
   const asset = { code: "furniture-showcase-director", version: 7, prompt: directorPrompt, sha256: hash(directorPrompt) };
@@ -387,6 +424,22 @@ test("多模型共用一次摄影推理，按真实送图、模型和原序号�
   assert.equal(directorCalls, 1);
   assert.equal(calls.length, 3);
   assert.equal(archives.length, 3);
+  await assert.rejects(request("POST", "/generate", {
+    jobId: "furniture-large-model-capture", input: { ...input, sourceImage: photo, ratio: "1:1" },
+  }), /参考图不能超过 8MB/);
+});
+
+test("商品照片沿用 20 MiB 合计限制与最长边校验", async () => {
+  const { request } = harness({ generateImage() { assert.fail("超限图片不得提交给模型"); } });
+  const tooLarge = await sharp({ create: { width: 2700, height: 2700, channels: 3, background: "#395955" } })
+    .png({ compressionLevel: 0 }).toBuffer();
+  assert.ok(tooLarge.length > 20 * 1024 * 1024);
+  const tooWide = await png(4097, 40);
+  const submit = (jobId, bytes) => request("POST", "/generate", {
+    jobId, input: { sourceKind: "image", sourceImage: { dataUrl: pngUrl(bytes), name: "商品图.png", type: "image/png", size: bytes.length } },
+  });
+  await assert.rejects(submit("furniture-photo-over-byte-limit", tooLarge), /参考图合计不能超过 20MB/);
+  await assert.rejects(submit("furniture-photo-over-dimension", tooWide), /最长边不超过 4096 px/);
 });
 
 test("多模型任务拒绝重复、总数超限和任一模型不支持的规格", async () => {

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖逐图任务回执、同任务冻结的提交设置和空房画板色板
- * [OUTPUT]: 展示二次编辑标注、来自冻结快照的原图和请求尺寸、档位、格式、质量、空房标注的文字、颜色、笔数和实际送模方式、分析图模板和变量
+ * [OUTPUT]: 展示来自冻结快照的生成参数、空房参考图风格与标注的实际送模方式、二次编辑标注、分析图模板和变量
  * [POS]: public 的主工作台结果参数映射层，供当前和历史成片共用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -56,7 +56,9 @@ export function generationResultParameters(result, input = {}, featureMode) {
   const beauty = request.effectBeautification || input.effectBeautification;
   const beautyLighting = request.effectBeautificationLighting || input.effectBeautificationLighting;
   const whiteLighting = result.whiteModelLighting || input.whiteModelLighting;
-  const mode = result.renderMode || (DESIGN_FEATURES.has(featureMode) ? input.renderMode : undefined);
+  const selectedMode = result.renderMode || (DESIGN_FEATURES.has(featureMode) ? input.renderMode : undefined);
+  const hasStyleReference = [input.styleReferenceImages, request.styleReferenceImages].some(images => Array.isArray(images) && images.length > 0);
+  const mode = featureMode === "emptyRoom" && selectedMode === "smart-default" && hasStyleReference ? "style-reference" : selectedMode;
   const furniture = result.furnitureSelection || input.furnitureSelection;
   const roomAnnotations = result.emptyRoomAnnotations || input.emptyRoomAnnotations;
   const annotationGuide = request.emptyRoomAnnotationGuide;

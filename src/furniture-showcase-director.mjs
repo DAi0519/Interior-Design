@@ -1,11 +1,12 @@
 /**
- * [INPUT]: 依赖视觉 Agent 目录、飞书摄影母提示词与带小节或自然段的场景提示词、商品参考图、GLB 取景数值和文字要求
- * [OUTPUT]: 提供摄影导演能力、飞书母词配置的首句、v4 英文与历史结构化摄影方案、实际系统词摘要
+ * [INPUT]: 依赖视觉 Agent 目录、飞书摄影直出母词编码、场景提示词、商品参考图、GLB 取景和文字要求
+ * [OUTPUT]: 原样提供摄影导演直出的中文最终提示词和实际系统词摘要，兼容旧母词的摄影方案回执
  * [POS]: src 的家具宣传图摄影导演边界，由家具宣传图服务编排实际生图
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { createHash } from "node:crypto";
 import { agentModelOrThrow, checkAgentModelAvailability } from "./agent-model-config.mjs";
+import { FURNITURE_SHOWCASE_DIRECT_PROMPT_CODE } from "./furniture-showcase-prompt.mjs";
 
 const FEATURE = "furnitureShowcase";
 const DEFAULT_DIRECTOR_MODEL_KEY = "gemini3pro";
@@ -70,10 +71,11 @@ async function readAsset(getDirectorPrompt, forceRefresh) {
       || typeof asset.prompt !== "string" || !asset.prompt.trim() || sha256(asset.prompt) !== asset.sha256) {
       throw new Error("furniture director asset identity invalid");
     }
-    const configuredOpening = IMAGE_PROMPT_OPENING.exec(asset.prompt)?.[1].trim().split(/\r?\n/u, 1)[0];
-    const englishOutput = Number(asset.version) === ENGLISH_DIRECTOR_VERSION;
+    const directOutput = asset.code === FURNITURE_SHOWCASE_DIRECT_PROMPT_CODE;
+    const configuredOpening = directOutput ? undefined : IMAGE_PROMPT_OPENING.exec(asset.prompt)?.[1].trim().split(/\r?\n/u, 1)[0];
+    const englishOutput = !directOutput && Number(asset.version) === ENGLISH_DIRECTOR_VERSION;
     const openingLine = englishOutput && !isEnglishText(configuredOpening) ? ENGLISH_REFERENCE_VIEW : configuredOpening;
-    return Object.freeze({ ...promptIdentity(asset), prompt: asset.prompt, openingLine, englishOutput });
+    return Object.freeze({ ...promptIdentity(asset), prompt: asset.prompt, openingLine, englishOutput, directOutput });
   } catch {
     throw fail(ASSET_UNAVAILABLE, 409);
   }
@@ -195,14 +197,16 @@ function framingBrief(plan) {
 export async function executeFurnitureDirector({ director, source, scene, plan, geometry, lightingOverride, client }) {
   if (typeof client?.generatePrompt !== "function") throw fail("当前连接不支持摄影导演识图", 409);
   const { model, asset } = director;
-  const structuredOutput = STRUCTURED_DIRECTOR_VERSIONS.has(Number(asset.version));
-  const basePrompt = Number(asset.version) === 7 ? `${asset.prompt}\n\n${V7_COMPOSITION_BRIEF}` : asset.prompt;
-  const systemPrompt = scene.template ? basePrompt.replace(EMBEDDED_SCENE_GUIDE, SCENE_TEMPLATE_GUIDE) : basePrompt;
+  const { directOutput } = asset;
+  const structuredOutput = !directOutput && STRUCTURED_DIRECTOR_VERSIONS.has(Number(asset.version));
+  const basePrompt = !directOutput && Number(asset.version) === 7 ? `${asset.prompt}\n\n${V7_COMPOSITION_BRIEF}` : asset.prompt;
+  const systemPrompt = !directOutput && scene.template ? basePrompt.replace(EMBEDDED_SCENE_GUIDE, SCENE_TEMPLATE_GUIDE) : basePrompt;
   const modelSource = plan.sourceKind === "model";
   let response;
   try {
     response = await client.generatePrompt({ model: model.id, imageUrl: source.submittedUrl,
       maxOutputTokens: MAX_OUTPUT_TOKENS, requireCompleteOutput: true, systemPrompt,
+      ...(directOutput ? { preserveWhitespace: true } : {}),
       userPrompt: JSON.stringify({
         image_role: "输入图提供商品的可见形态、色彩、饰面和观察视角。环境与家具沿用同一透视。",
         product: { source_kind: plan.sourceKind },
@@ -214,7 +218,7 @@ export async function executeFurnitureDirector({ director, source, scene, plan, 
         scene: scene.template ? { name: scene.label, category: scene.group, template: scene.prompt } : { direction: scene.direction },
         composition: plan.composition, framing: framingBrief(plan), detail_target: plan.detailTarget || null,
         explicit_lighting: lightingOverride ?? null, user_requirements: plan.requirements || null,
-        output_format: asset.englishOutput
+        output_format: directOutput ? undefined : asset.englishOutput
           ? "Return one JSON object. Use the exact keys 布景, 光影, 摄影风格, 摄影器材 with nonempty English strings. Preserve the scene template's visual intent. When explicit_lighting is supplied, apply it in 光影. When detail_target or user_requirements is supplied, translate it completely into English under 细节目标 or 补充要求, respectively. Omit absent optional fields. All values must be English. Use Latin spellings for names and model numbers."
           : structuredOutput
             ? "只输出一个简体中文 JSON 对象。按顺序填写布景、光影、摄影风格、摄影器材四个非空字符串，再按输入填写细节目标、补充要求。省略空的可选字段。布景聚焦可见空间和家具陈设。"
@@ -226,7 +230,16 @@ export async function executeFurnitureDirector({ director, source, scene, plan, 
       : "摄影导演未完成分析，请检查模型权限或连接后重试";
     throw fail(message, 502);
   }
-  const { prompt, direction } = structuredOutput ? parseStructuredDirection(response?.text, plan, asset.englishOutput) : parseDirection(response?.text);
+  const text = response?.text;
+  if (directOutput) {
+    const content = typeof text === "string" ? text.trimStart() : "";
+    if (!/\p{Script=Han}/u.test(content) || /^(?:```|\{\s*"|\[\s*(?:"|\{))/u.test(content)) {
+      throw fail("摄影导演未返回有效的中文提示词，请检查飞书母词或重试", 502);
+    }
+  }
+  const { prompt, direction } = directOutput ? { prompt: text }
+    : structuredOutput ? parseStructuredDirection(text, plan, asset.englishOutput) : parseDirection(text);
   return Object.freeze({ model, asset: promptIdentity(asset), requestId: response.requestId ?? null,
-    usageCost: response.usageCost ?? null, systemPromptSha256: sha256(systemPrompt), prompt, promptSha256: sha256(prompt), direction });
+    usageCost: response.usageCost ?? null, systemPromptSha256: sha256(systemPrompt), prompt, promptSha256: sha256(prompt),
+    ...(direction ? { direction } : {}) });
 }

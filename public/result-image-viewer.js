@@ -1,12 +1,14 @@
 /**
- * [INPUT]: 依赖结果图片与媒体容器、可选的共享对比渲染器、浏览器原生 dialog 和 result.css 的共享预览样式
+ * [INPUT]: 依赖结果图片、共享关闭图标、对比渲染器、浮层关闭与归焦及预览样式
  * [OUTPUT]: 提供可交互的大图与滑动对比、可选原图操作，以及明确的关闭按钮、背景点击和归焦
  * [POS]: public 的二维结果大图交互层，由 generation-results 挂接，不新增卡片按钮
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
+import { bindOverlayDismiss, restoreOverlayFocus } from "./design-system/overlay.js";
+import { createIcon } from "./design-system/icons.js";
+
 const DRAG_THRESHOLD = 6;
-const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 
 export function bindResultImageViewer({ action } = {}) {
   let dialog;
@@ -30,7 +32,7 @@ export function bindResultImageViewer({ action } = {}) {
 
   function createDialog(document) {
     dialog = document.createElement("dialog");
-    dialog.className = "result-image-viewer";
+    dialog.className = "result-image-viewer ds-modal-surface ds-modal-scrim";
     dialog.tabIndex = -1;
     preview = document.createElement("img");
     preview.draggable = false;
@@ -45,13 +47,7 @@ export function bindResultImageViewer({ action } = {}) {
     close.type = "button";
     close.className = "result-image-viewer-close";
     close.setAttribute("aria-label", "关闭大图预览");
-    const icon = document.createElementNS(SVG_NAMESPACE, "svg");
-    icon.setAttribute("viewBox", "0 0 20 20");
-    icon.setAttribute("aria-hidden", "true");
-    const path = document.createElementNS(SVG_NAMESPACE, "path");
-    path.setAttribute("d", "m6 6 8 8m0-8-8 8");
-    icon.append(path);
-    close.append(icon);
+    close.append(createIcon(document, "close"));
     close.addEventListener("click", () => dialog.close());
     header.append(caption, close);
     dialog.append(header, preview, status);
@@ -76,29 +72,12 @@ export function bindResultImageViewer({ action } = {}) {
       status.hidden = false;
       status.textContent = "图片加载失败，请关闭后重试";
     });
-    function onBackdrop(event) {
-      if (event.target !== dialog) return false;
-      const { left, right, top, bottom } = dialog.getBoundingClientRect();
-      return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
-    }
-    let backdropPress = false;
-    dialog.addEventListener("pointerdown", (event) => {
-      if (event.isPrimary !== false && event.button === 0) backdropPress = !event.ctrlKey && onBackdrop(event);
-    });
-    dialog.addEventListener("pointercancel", () => { backdropPress = false; });
-    dialog.addEventListener("click", (event) => {
-      if (!event.defaultPrevented && backdropPress && onBackdrop(event)) dialog.close();
-      backdropPress = false;
-    });
+    bindOverlayDismiss(dialog);
     dialog.addEventListener("close", event => {
       if (event.currentTarget !== dialog || dialog.open) return;
-      backdropPress = false;
       clearComparison();
       preview.removeAttribute("src");
-      const active = document.activeElement;
-      if (trigger?.isConnected && (active === focusBeforeOpen || active === document.body || dialog.contains(active))) {
-        trigger.focus({ preventScroll: true });
-      }
+      restoreOverlayFocus([trigger], { overlay: dialog, previous: focusBeforeOpen });
       trigger = null;
       focusBeforeOpen = null;
     });

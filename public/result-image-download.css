@@ -1,6 +1,6 @@
 /*
- * [INPUT]: 依赖结果图的独立预览与下载控件，以及 workbench.svg 的下载图标
- * [OUTPUT]: 对外提供生成图右上角的小型下载键、独立触屏命中区以及悬停与键盘焦点
+ * [INPUT]: 依赖结果图的独立预览与下载控件，以及 design-system/icons.svg 的下载图标
+ * [OUTPUT]: 对外提供生成图右上角小型下载键、桌面及触屏命中区以及悬停与键盘焦点
  * [POS]: public 的共用逐图下载样式，由结果画廊及各专用画布使用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -80,7 +80,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .result-image-download-surface > .result-image-download {
-    --download-hit-size: 24px;
+    --download-hit-size: var(--ds-control-parameter, 40px);
     opacity: 0;
     pointer-events: none;
   }

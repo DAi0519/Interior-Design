@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 design-system 的下拉组件、出图模型短名和现有工作台浮层
- * [OUTPUT]: 保留 bindChoiceSelect、filterChoiceCatalog 和 stabilizePointerFocus 的工作台入口
+ * [OUTPUT]: 保留工作台下拉入口，为出图模型提供收起短名与按内容扩宽的菜单
  * [POS]: public 的下拉兼容层，为通用组件注入模型文案和宿主行为
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -43,7 +43,7 @@ export function bindChoiceSelect({
     emptyText: `没有找到匹配的${emptySubject}`, selectAllTitle,
     sidePointerQuery: "(min-width: 901px) and (hover: hover) and (pointer: fine)",
     menuHost: source => source.closest?.('dialog[open], [role="dialog"][aria-modal="true"], .parameter-popover'),
-    ...(outputModel ? { bindTriggerLabel: bindModelTriggerLabel } : {}),
+    ...(outputModel ? { bindTriggerLabel: bindModelTriggerLabel, fitMenuContent: true } : {}),
     ...options,
   });
 }

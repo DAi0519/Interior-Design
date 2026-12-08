@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖对话嵌入的原工作区表单、共享下拉组件与光影区定位控制器
+ * [INPUT]: 依赖嵌入工作区表单、共用下拉与展开图标、光影区定位控制器
  * [OUTPUT]: 对话底栏同步原表单及其出图模型短名、扩图 Flux 型号、家具场景与模型多选、GLB 视角及出图规格
  * [POS]: public 的对话参数快捷条，独立工作区参数由自身表单管理
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -149,7 +149,7 @@ function bindWorkspaceLighting(container, section, label) {
   const trigger = doc.createElement("button");
   trigger.className = "workspace-quick-trigger";
   trigger.type = "button";
-  trigger.innerHTML = `<span></span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg>`;
+  trigger.innerHTML = `<span></span><svg aria-hidden="true"><use href="/design-system/icons.svg#chevron-down"></use></svg>`;
   section.before(anchor);
   container.append(trigger, section);
   const optionSelector = ".refined-lighting-card, [data-lighting-automatic]";

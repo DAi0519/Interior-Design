@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 connection-center-markup.js 的共享弹层、sidebar-quota.js 的共用读数、同源 Setup/Session API、飞书授权解释器、连接深链和工作台状态回调
+ * [INPUT]: 依赖共享浮层退出、焦点控制和状态文字、连接界面、额度和同源 Setup/Session API
  * [OUTPUT]: 提供侧栏与弹层共用的当前 Key 额度、侧栏手动刷新与焦点保留、OneAPI 本机记忆及飞书授权状态
  * [POS]: public 的运营首次运行控制器，统一连接状态与焦点秩序并与 app.js 生成状态分责
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -8,6 +8,8 @@
 import { describeMissingLarkScopes } from "./lark-permission-labels.js";
 import { mountConnectionCenterMarkup } from "./connection-center-markup.js";
 import { bindSidebarQuota } from "./sidebar-quota.js?v=3";
+import { bindModalKeyboard, bindOverlayDismiss, restoreOverlayFocus } from "./design-system/overlay.js";
+import { renderStatusText } from "./design-system/status-text.js";
 
 function emptySetup(error = null) {
   return {
@@ -82,19 +84,6 @@ export function bindConnectionCenter({
     return !elements.connectionDialog.classList.contains("hidden");
   }
 
-  function focusableElements() {
-    const selector = [
-      "a[href]:not([tabindex='-1'])",
-      "button:not([disabled]):not([tabindex='-1'])",
-      "input:not([disabled]):not([type='hidden'])",
-      "[tabindex]:not([tabindex='-1'])",
-    ].join(",");
-
-    return [...elements.connectionDialog.querySelectorAll(selector)].filter(
-      (element) => element.getClientRects().length > 0,
-    );
-  }
-
   function open({ focusApi = false } = {}) {
     const wasOpen = isOpen();
     if (!wasOpen) {
@@ -121,11 +110,9 @@ export function bindConnectionCenter({
     elements.connectionDialog.setAttribute("aria-hidden", "true");
     const previous = lastFocusedElement;
     lastFocusedElement = null;
-    window.requestAnimationFrame(() => {
-      const focusTarget = [previous, elements.connectionButton, document.getElementById("productSidebarOpen")]
-        .find((element) => element?.isConnected && element.getClientRects().length > 0);
-      focusTarget?.focus({ preventScroll: true });
-    });
+    window.requestAnimationFrame(() => restoreOverlayFocus([
+      previous, elements.connectionButton, document.getElementById("productSidebarOpen"),
+    ], { overlay: elements.connectionDialog, previous }));
   }
 
   function renderOverall() {
@@ -148,7 +135,7 @@ export function bindConnectionCenter({
       persisted: Boolean(nextSession?.persisted),
       source: nextSession?.source || "none",
     };
-    elements.apiStatus.textContent = session.connected ? "已连接" : "未连接";
+    renderStatusText(elements.apiStatus, session.connected ? "已连接" : "未连接", { tone: session.connected ? "ready" : "neutral" });
     elements.apiStatus.classList.toggle("ready", session.connected);
     elements.rememberApiKey.checked = session.persisted;
     elements.disconnectButton.classList.toggle("hidden", !session.connected);
@@ -167,7 +154,7 @@ export function bindConnectionCenter({
     setup = nextSetup || emptySetup("飞书状态不可用");
     onLarkStateChange(setup);
     const { base, cli, user } = setup;
-    elements.larkStatus.textContent = setup.ready ? "已就绪" : "待完善";
+    renderStatusText(elements.larkStatus, setup.ready ? "已就绪" : "待完善", { tone: setup.ready ? "ready" : "warning" });
     elements.larkStatus.classList.toggle("ready", setup.ready);
     elements.larkCliState.textContent = cli.installed
       ? `已安装 · v${cli.version || "未知"}`
@@ -201,9 +188,12 @@ export function bindConnectionCenter({
         ? `需要补充授权：${missingPermissions.join("、")}`
         : null,
     ].filter(Boolean);
-    elements.larkError.textContent = errors.join("；");
-    elements.larkError.classList.toggle("hidden", errors.length === 0);
+    showInlineError(elements.larkError, errors.join("；"));
     renderOverall();
+  }
+
+  function showInlineError(element, text = "") {
+    renderStatusText(element, text, { tone: "error", hidden: !text });
   }
 
   function larkLoginLabel() {
@@ -263,7 +253,7 @@ export function bindConnectionCenter({
   async function connectApi() {
     if (updatingApiSession || elements.saveConnectionButton.disabled) return;
     const apiKey = elements.apiKeyInput.value.trim();
-    elements.connectionError.classList.add("hidden");
+    showInlineError(elements.connectionError);
     pendingButton(
       elements.saveConnectionButton,
       true,
@@ -284,8 +274,7 @@ export function bindConnectionCenter({
       await onApiConnected();
       if (setup.ready) close();
     } catch (error) {
-      elements.connectionError.textContent = error.message;
-      elements.connectionError.classList.remove("hidden");
+      showInlineError(elements.connectionError, error.message);
     } finally {
       pendingButton(
         elements.saveConnectionButton,
@@ -298,19 +287,18 @@ export function bindConnectionCenter({
 
   async function disconnectApi() {
     if (updatingApiSession) return;
-    elements.connectionError.classList.add("hidden");
+    showInlineError(elements.connectionError);
     try {
       const body = await updateApiSession({ method: "DELETE" });
       onApiDisconnected();
       showToast(body.warning || "已断开 API 连接");
     } catch (error) {
-      elements.connectionError.textContent = error.message;
-      elements.connectionError.classList.remove("hidden");
+      showInlineError(elements.connectionError, error.message);
     }
   }
 
   async function startLarkLogin() {
-    elements.larkError.classList.add("hidden");
+    showInlineError(elements.larkError);
     pendingButton(
       elements.larkLoginButton,
       true,
@@ -325,8 +313,7 @@ export function bindConnectionCenter({
       elements.larkQrCode.src = body.qrCodeDataUrl;
       elements.larkAuthPanel.classList.remove("hidden");
     } catch (error) {
-      elements.larkError.textContent = error.message;
-      elements.larkError.classList.remove("hidden");
+      showInlineError(elements.larkError, error.message);
     } finally {
       elements.larkLoginButton.disabled =
         !setup.cli.installed || !setup.cli.configured;
@@ -354,8 +341,7 @@ export function bindConnectionCenter({
       await onLarkReady();
       if (session.connected && body.ready) close();
     } catch (error) {
-      elements.larkError.textContent = error.message;
-      elements.larkError.classList.remove("hidden");
+      showInlineError(elements.larkError, error.message);
     } finally {
       pendingButton(
         elements.larkCompleteButton,
@@ -405,40 +391,13 @@ export function bindConnectionCenter({
   elements.apiKeyInput.addEventListener("keydown", (event) => {
     if (event.key === "Enter") connectApi();
   });
-  elements.connectionDialog.addEventListener("click", (event) => {
-    if (event.target === elements.connectionDialog) close();
+  bindOverlayDismiss(elements.connectionDialog, {
+    dismiss: close,
+    isBackdrop: event => event.target === elements.connectionDialog,
   });
-  document.addEventListener("keydown", (event) => {
-    if (event.defaultPrevented || !isOpen() || document.querySelector("dialog[open]")) return;
-    if (event.key === "Escape") {
-      event.preventDefault();
-      close();
-      return;
-    }
-    if (event.key !== "Tab") return;
-
-    const focusable = focusableElements();
-    if (focusable.length === 0) {
-      event.preventDefault();
-      elements.connectionDialog.focus();
-      return;
-    }
-
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    const focusIsOutside = !elements.connectionDialog.contains(
-      document.activeElement,
-    );
-    if (event.shiftKey && (document.activeElement === first || focusIsOutside)) {
-      event.preventDefault();
-      last.focus();
-    } else if (
-      !event.shiftKey &&
-      (document.activeElement === last || focusIsOutside)
-    ) {
-      event.preventDefault();
-      first.focus();
-    }
+  bindModalKeyboard(document.querySelector("#connectionDialog [role=dialog]"), {
+    isActive: () => isOpen() && !document.querySelector("dialog[open]"),
+    dismiss: close,
   });
 
   return {

@@ -1,9 +1,11 @@
 /**
- * [INPUT]: 依赖服务端家具目录、房型选择、家具容器与输入变更回调
+ * [INPUT]: 依赖服务端家具目录、房型选择及共享多选网格与条件字段
  * [OUTPUT]: 对外提供线上同名同序选项、按功能与房型记忆家具、“其他”条件输入、目录更新清理、搭配说明及请求字段。恢复已提交的家具和其他要求。
  * [POS]: public 的空房家具选择控制器，复用房型按钮视觉，不自行维护推荐目录
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+
+import { bindChoiceGrid, bindConditionalField } from "./design-system/form-controls.js";
 
 export function bindEmptyRoomFurniture({ root, onChange }) {
   let catalog = {};
@@ -13,7 +15,22 @@ export function bindEmptyRoomFurniture({ root, onChange }) {
   const list = root.querySelector("[data-furniture-list]");
   const other = root.querySelector("[data-furniture-other]");
   const otherField = other.closest("label");
+  const showOther = bindConditionalField(otherField, other);
   const note = root.querySelector("[data-furniture-note]");
+  const choices = bindChoiceGrid(list, {
+    multiple: true, optionClass: "room-type-option", keyAttribute: "data-furniture",
+    onSelect(item) {
+      const value = current();
+      const custom = item === catalog[roomType].customOption;
+      if (custom) value.custom = !value.custom;
+      else value.items = value.items.includes(item)
+        ? value.items.filter((entry) => entry !== item) : [...value.items, item];
+      render();
+      if (custom && value.custom) other.focus();
+      else choices.focus(item);
+      onChange();
+    },
+  });
   function current() {
     if (!drafts.has(featureMode)) drafts.set(featureMode, new Map());
     const selections = drafts.get(featureMode);
@@ -33,34 +50,12 @@ export function bindEmptyRoomFurniture({ root, onChange }) {
     root.classList.toggle("hidden", !roomType);
     const value = current();
     other.value = value.other;
-    otherField.classList.toggle("hidden", !value.custom);
-    list.replaceChildren(...(catalog[roomType]?.options || []).map((item) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "room-type-option";
-      button.dataset.furniture = item;
-      button.textContent = item;
-      button.setAttribute("role", "checkbox");
-      const selected = item === catalog[roomType].customOption ? value.custom : value.items.includes(item);
-      button.setAttribute("aria-checked", String(selected));
-      button.classList.toggle("selected", selected);
-      return button;
-    }));
+    showOther(value.custom);
+    const room = catalog[roomType];
+    const selected = value.custom ? [...value.items, room?.customOption] : value.items;
+    choices.render((room?.options || []).map(value => ({ value, label: value })), selected);
     updateNote();
   }
-  list.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-furniture]");
-    if (!button || !list.contains(button)) return;
-    const item = button.dataset.furniture;
-    const value = current();
-    if (item === catalog[roomType].customOption) value.custom = !value.custom;
-    else value.items = value.items.includes(item)
-      ? value.items.filter((entry) => entry !== item) : [...value.items, item];
-    render();
-    [...list.children].find((entry) => entry.dataset.furniture === item)?.focus();
-    if (item === catalog[roomType].customOption && value.custom) other.focus();
-    onChange();
-  });
   other.addEventListener("input", () => {
     current().other = other.value;
     updateNote();

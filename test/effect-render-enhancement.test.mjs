@@ -11,7 +11,9 @@ import test from "node:test";
 import sharp from "sharp";
 
 import { effectEnhancementPromptStatus } from "../public/config-refresh.js";
+import { mountEnvironmentEffect } from "../public/environment-effect.js";
 import { buildGenerationInput } from "../public/generation-input.js";
+import { FixtureElement } from "./choice-element-fixture.mjs";
 import {
   composeEffectEnhancementPrompt,
   composePanoramaEnhancementPrompt,
@@ -71,19 +73,26 @@ test("全景图美化默认配置指向独立飞书表", () => {
   assert.equal(PANORAMA_ENHANCEMENT_PROMPT_CONFIG.tableId, "tblNVM20GiWeVEiT");
 });
 
-test("工作台提供效果图氛围转换与完整天气时段选项", async () => {
-  const [html, app] = await Promise.all([
+test("工作台在出图参数内提供效果图氛围转换和完整天气时段选项", async () => {
+  const [html, app, draft] = await Promise.all([
     readFile(new URL("../public/index.html", import.meta.url), "utf8"),
+    readFile(new URL("../public/app.js", import.meta.url), "utf8"),
     readFile(new URL("../public/workbench-generation-draft.js", import.meta.url), "utf8"),
   ]);
   assert.match(html, /data-feature-mode="effectEnhancement"[^>]*>[\s\S]*?效果图氛围转换/);
-  assert.match(html, /id="effectPromptAvailability"[^>]*>读取中/);
-  assert.match(html, /id="refreshEffectPromptButton"[\s\S]*?刷新效果图氛围转换 Prompt 版本/);
-  assert.match(html, /id="effectPromptNote"/);
-  assert.match(html, /id="effectTimeSelect"[\s\S]*?value="preserve"[\s\S]*?value="daytime"[\s\S]*?value="dusk"[\s\S]*?value="night"/);
-  assert.match(html, /id="effectWeatherSelect"[\s\S]*?value="preserve"[\s\S]*?value="clear"[\s\S]*?value="overcast"[\s\S]*?value="rainy"[\s\S]*?value="foggy"/);
-  assert.match(app, /effectTime:\s*elements\.effectTimeSelect\.value/);
-  assert.match(app, /effectWeather:\s*elements\.effectWeatherSelect\.value/);
+  assert.match(html, /id="parameterSection"[^>]*>(?:(?!<\/section>)[\s\S])*?<section id="effectEnhancementSection" class="hidden" data-parameter-nested><\/section>\s*<\/section>/);
+  assert.doesNotMatch(html, /id="effect(?:TimeSelect|WeatherSelect|PromptAvailability|PromptNote)"/);
+  assert.match(app, /mountEnvironmentEffect\(document\.getElementById\("effectEnhancementSection"\)[\s\S]*?createAppElements\(document, \{ environmentEffect \}\)/);
+  const doc = { createElement: tag => new FixtureElement(tag, doc), createTextNode: text => ({ textContent: text }),
+    createElementNS: (_namespace, tag) => new FixtureElement(tag, doc) };
+  const effect = mountEnvironmentEffect(doc.createElement("section"));
+  assert.equal(effect.root.attributes.get("aria-labelledby"), "effectEnhancementTitle");
+  assert.equal(effect.refresh.attributes.get("aria-label"), "刷新效果图氛围转换 Prompt 版本");
+  assert.deepEqual(effect.time.children.map(option => option.value), ["preserve", "daytime", "dusk", "night"]);
+  assert.deepEqual(effect.weather.children.map(option => option.value), ["preserve", "clear", "overcast", "rainy", "foggy"]);
+  assert.ok(effect.root.children.every(child => child.id !== "effectSelectionRule"));
+  assert.match(draft, /effectTime:\s*elements\.effectTimeSelect\.value/);
+  assert.match(draft, /effectWeather:\s*elements\.effectWeatherSelect\.value/);
 });
 
 test("工作台提供独立全景图美化入口且不暴露环境覆盖控件", async () => {

@@ -1,41 +1,47 @@
 /**
- * [INPUT]: 依赖 node:test/assert、node:fs、node:vm 与三页 HTML、共享侧栏 CSS/JS、工作区首帧交接及 server.mjs、package.json 的字体与动效契约
+ * [INPUT]: 依赖 node:test/assert、node:fs、node:vm 与三页 HTML、共享侧栏 CSS/JS、设计系统排版和字形、工作区首帧交接及字体兼容路由
  * [OUTPUT]: 验证三页导航首帧、首页及全部功能深链的首帧识别、同源 Inter 字形、横排双入口、当前态与键盘焦点以及移动抽屉
  * [POS]: test 的跨工作台品牌字体护栏，不启动服务或访问外部网络
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import assert from "node:assert/strict";
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 
-const fontHref = "/vendor/inter-variable-latin.woff2";
+const fontHref = "/design-system/inter-latin-wght-normal.woff2";
 
-test("三页使用项目内嵌的 Raycast Inter Variable 品牌字体", async () => {
-  const [indexHtml, betaHtml, benchmarkHtml, navigationCss, staticSource, packageSource, fontStat] =
+test("三页预加载同一设计系统字形，侧栏品牌与工作台共用字族", async () => {
+  const [indexHtml, betaHtml, benchmarkHtml, navigationCss, typographyCss, staticSource, font, legacyFont] =
     await Promise.all([
       readFile(new URL("../public/index.html", import.meta.url), "utf8"),
       readFile(new URL("../public/beta.html", import.meta.url), "utf8"),
       readFile(new URL("../public/benchmark.html", import.meta.url), "utf8"),
       readFile(new URL("../public/product-navigation.css", import.meta.url), "utf8"),
+      readFile(new URL("../public/design-system/typography.css", import.meta.url), "utf8"),
       readFile(new URL("../src/serve-static.mjs", import.meta.url), "utf8"),
-      readFile(new URL("../package.json", import.meta.url), "utf8"),
-      stat(new URL("../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2", import.meta.url)),
+      readFile(new URL(`../public${fontHref}`, import.meta.url)),
+      readFile(new URL("../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2", import.meta.url)),
     ]);
 
   for (const html of [indexHtml, betaHtml, benchmarkHtml]) {
-    assert.match(html, new RegExp(`<link rel="preload" href="${fontHref.replace(".", "\\.")}" as="font" type="font/woff2" crossorigin />`));
+    assert.ok(html.includes(`<link rel="preload" href="${fontHref}" as="font" type="font/woff2" crossorigin />`));
+    assert.doesNotMatch(html, /\/vendor\/inter-variable-latin\.woff2/);
   }
 
-  assert.match(navigationCss, /font-family: "Inter Raycast"/);
+  assert.match(navigationCss, /\.product-sidebar-head \.brand-title\s*{[^}]*font-family: var\(--ds-font-sans\)/s);
+  assert.doesNotMatch(navigationCss, /@font-face/);
   assert.match(navigationCss, /font-feature-settings: "calt", "kern", "liga", "ss03"/);
+  assert.match(navigationCss, /font-optical-sizing: auto/);
   assert.match(navigationCss, /font-weight: 600/);
   assert.match(navigationCss, /\.product-sidebar-head\s*{[^}]*align-items: center;[^}]*flex: 0 0 var\(--workbench-header-height\);/s);
   assert.match(navigationCss, /\.product-sidebar-head \.brand-title\s*{[^}]*font-size: 16px/s);
-  assert.match(staticSource, /"\/vendor\/inter-variable-latin\.woff2"/);
-  assert.equal(JSON.parse(packageSource).dependencies["@fontsource-variable/inter"], "5.3.0");
-  assert.ok(fontStat.size > 40_000);
+  assert.match(typographyCss, /--ds-font-sans: "Inter Variable"/);
+  assert.match(typographyCss, /src: url\("\.\/inter-latin-wght-normal\.woff2"\) format\("woff2"\)/);
+  assert.match(staticSource, /"\/vendor\/inter-variable-latin\.woff2": "@fontsource-variable\/inter\/files\/inter-latin-wght-normal\.woff2"/);
+  assert.equal(font.subarray(0, 4).toString(), "wOF2");
+  assert.deepEqual(font, legacyFont);
 });
 
 test("三页侧栏只提供生图测试和批量跑图，两页首帧标出当前入口", async () => {
@@ -81,7 +87,7 @@ test("三页侧栏只提供生图测试和批量跑图，两页首帧标出当�
   assert.doesNotMatch(selectionRules, /border|box-shadow|outline/);
   assert.match(css, /\.product-switch-option:focus-visible:where\(:not\(\[aria-current="page"\]\)\),\s*\.product-sidebar-footer > \.sidebar-version:focus-visible\s*\{[^}]*background:/s);
   assert.match(css, /\.product-switch-option\[aria-current="page"\]:focus-visible\s*\{[^}]*-webkit-text-stroke: 0\.5px currentColor;/);
-  assert.match(css, /\.product-switch-option\[aria-current="page"\]:focus-visible svg\s*\{[^}]*stroke-width: 2\.25;/);
+  assert.match(css, /\.product-switch-option\[aria-current="page"\]:focus-visible svg\s*\{[^}]*stroke-width: var\(--ds-icon-focus-stroke\);/);
   assert.doesNotMatch(css, /\.product-switch-option[^\s,{]*:focus-visible::(?:before|after)/);
   assert.match(css, /@media \(max-width: 900px\)\s*{[\s\S]*grid-template-areas: "topbar" "content";/);
   assert.match(source, /window\.localStorage\.getItem\(storageKey\)[\s\S]*DOMContentLoaded/);

@@ -330,6 +330,16 @@ test("Responses 与 Chat Completions 文本都能提取", () => {
   );
 });
 
+test("保留原文选项逐字提取导演正文，分片之间不插入字符", () => {
+  const first = "\n从家具右侧拍摄。\r\n";
+  const second = "\r\n窗光掠过木纹。  \n";
+  const parts = [{ text: first }, { text: second }];
+  const options = { preserveWhitespace: true };
+  assert.equal(extractResponseText({ output_text: first + second }, options), first + second);
+  assert.equal(extractResponseText({ choices: [{ message: { content: parts } }] }, options), first + second);
+  assert.equal(extractResponseText({ output: [{ content: parts }] }, options), first + second);
+});
+
 test("参考图生成构造 Responses input_image 与 image_generation 工具", () => {
   const request = buildResponseImageRequest({
     images: [{ image_url: "data:image/jpeg;base64,aA==" }],

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖家具机位目录、GLB 取景表单和共享历史机位摘要
- * [OUTPUT]: 提供 GLB 预设与自定义机位读写，并格式化历史照片相对机位
+ * [INPUT]: 依赖家具机位目录、GLB 视角选择器和历史机位参数
+ * [OUTPUT]: 提供 GLB 预设与自定义机位读写，保留复用任务的机位参数并格式化历史机位
  * [POS]: public 的家具宣传图 GLB 取景适配层，由控制器和成片回执共用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -25,9 +25,7 @@ export function furniturePhotoTargetLabel(pose) {
   return pose && !isOriginalPose(pose) ? `目标机位 · ${cameraSpherePoseLabel(pose)}` : "";
 }
 
-export function bindFurnitureShowcaseCamera({ view, height, front }) {
-  fillSelect(height, toOptions(FURNITURE_VIEW_HEIGHTS), DEFAULT_FURNITURE_HEIGHT);
-
+export function bindFurnitureShowcaseCamera({ view }) {
   function selectModelView(asset, selected) {
     const options = toOptions(FURNITURE_VIEW_ANGLES.filter(({ id }) => id !== "source"));
     if (asset?.freeView) options.push({ value: FURNITURE_CUSTOM_VIEW, label: CUSTOM_VIEW_LABEL });
@@ -37,19 +35,18 @@ export function bindFurnitureShowcaseCamera({ view, height, front }) {
   function restore(asset, values) {
     if (asset?.kind !== "model") return;
     asset.freeView = values?.freeView;
+    asset.viewHeight = values?.viewHeight ?? DEFAULT_FURNITURE_HEIGHT;
+    asset.front = values?.front ?? 0;
     selectModelView(asset, values?.view || DEFAULT_FURNITURE_VIEW);
-    height.value = values?.viewHeight || DEFAULT_FURNITURE_HEIGHT;
-    front.value = String(values?.front ?? 0);
-    for (const select of [height, front]) select.dispatchEvent(new Event("change"));
   }
 
   function value(asset) {
     if (asset?.kind !== "model") return {};
     const modelView = view.value;
-    const frontOffset = Number(front.value);
+    const front = asset.front ?? 0;
     return modelView === FURNITURE_CUSTOM_VIEW
-      ? { view: modelView, viewHeight: null, front: frontOffset, freeView: asset.freeView }
-      : { view: modelView, viewHeight: height.value, front: frontOffset };
+      ? { view: modelView, viewHeight: null, front, freeView: asset.freeView }
+      : { view: modelView, viewHeight: asset.viewHeight ?? DEFAULT_FURNITURE_HEIGHT, front };
   }
 
   return { value, restore, selectModelView };

@@ -1,25 +1,35 @@
 /**
- * [INPUT]: 依赖同源参数挂载、共享上传DOM/文件/下拉、机位风格模板适配、墙线分析与机位几何、批次合同、结果卡、大图预览、生成动效及逐图同步
- * [OUTPUT]: 提供共享参数与START、原图和机位、按需画布状态与无障碍操作说明、直出及带可选风格模板的推理、有序结果画廊、原任务全部参数、逐图下载、归档及受当前取景深度限制的参数复用
+ * [INPUT]: 依赖同源参数挂载、上传及下拉、共享读图状态、执行与工具栏按钮、任务回执、视图页签、墙线几何和结果卡
+ * [OUTPUT]: 提供原图与按机位状态显示的工具、直出及推理、真实送模预览、成片画廊与原任务逐图回执
  * [POS]: public 的平面图相机工作区控制器；编辑草稿与已生成机位独立，不自动重新收费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { api, readFileAsInput, fillSelect } from './workbench-utils.js';
+import { bindActionButton } from './design-system/action-button.js';
+import { bindCanvasViewSwitch } from './design-system/canvas-view-switch.js';
+import { updateCanvasToolbarButton } from './design-system/canvas-toolbar.js';
+import { confirmTaskSnapshot, isTaskSubmissionRejected, watchTask } from './design-system/task-monitor.js';
 import { clamp, normalizeHeading, imagePoint, headingToPoint, cameraGuide, cameraGuideDepthAt, cameraToolAt, limitEditableCameraDepth, CAMERA_FOV_LIMITS } from './floor-plan-camera-geometry.js?v=14';
 import { cameraVisibility } from './floor-plan-camera-visibility.js?v=3';
 import { drawCameraAnnotation, drawCameraDepthHandle } from './floor-plan-camera-annotation.js?v=16';
 import { bindModelMultiSelect } from './model-multi-select.js';
 import { bindFloorPlanCameraStyle } from './floor-plan-camera-style.js';
-import { bindGenerationSync } from './generation-sync.js?v=1';
+import { bindGenerationSync } from './generation-sync.js?v=2';
 import { cancelGenerationReveal, revealGenerationImage } from './generation-feedback.js?v=4';
 import { bindResultImageViewer } from './result-image-viewer.js?v=4';
 import { mountWorkspaceControls } from './ai-render-studio-host.js?v=4';
+import { bindFileDrop } from './design-system/file-drop.js';
+import { bindWorkspaceReadNotice } from './design-system/workspace-idle.js';
+import { bindWorkspaceTaskNotice, workspaceTaskError } from './design-system/task-feedback.js';
 import { bindCameraInputs, CAMERA_COMPLEXITY_LABELS as COMPLEXITY_LABELS, hasCameraResultImage, presentCameraSource, renderCameraResultCards,
-  showCameraVisibility, updateCameraPresentation } from './floor-plan-camera-presentation.js?v=13';
+  presentCameraSourceError, showCameraVisibility, updateCameraPresentation } from './floor-plan-camera-presentation.js?v=15';
 
 // --- 挂载后参数在父文档，机位画布继续保活在本页 ---
 const nodes = new Map([...document.querySelectorAll('[id]')].map(node => [node.id, node]));
 const $ = id => nodes.get(`camera-${id}`) || nodes.get(id);
+const workspace = document.querySelector('.plan-camera-workspace');
+const readNotice = bindWorkspaceReadNotice(workspace);
+const taskNotice = bindWorkspaceTaskNotice(workspace);
 if (mountWorkspaceControls('floorPlanCamera', $('settings'), $('actions'))) {
   $('sidebar').remove();
   document.body.classList.add('plan-camera-integrated');
@@ -147,7 +157,7 @@ function cameraGuideRequest() {
 }
 // --- 仅按需读取实际送模图；离开预览或改变机位后丢弃过时响应 ---
 async function previewInput() {
-  if ($('showInputPreview').disabled) return;
+  if ($('showInputPreview').disabled || state.previewBusy) return;
   const request = ++previewRequest, body = cameraGuideRequest(), cameraKey = JSON.stringify(body.camera);
   const promptVersion = directMode() ? null : state.config.prompt?.version;
   if (Number.isSafeInteger(promptVersion)) body.promptVersion = promptVersion;
@@ -175,6 +185,7 @@ async function previewInput() {
 }
 function update() {
   validateCameraInputs();
+  readNotice({ reading: state.uploading, sourceCount: state.source ? 1 : 0, sourceLabel: '平面图', centered: !state.source && !state.resultStatus && !state.pending });
   const loading = generating();
   $('generationFeedback').hidden = !loading;
   $('status').hidden = loading || !$('status').textContent;
@@ -195,7 +206,7 @@ function update() {
   $('canvas').setAttribute('data-dragging', String(editing));
   $('cameraTools').hidden = loading || !state.source || state.view !== 'source';
   $('cameraTools').setAttribute('data-camera-placed', String(Boolean(state.camera)));
-  $('placeCenter').disabled = locked() || editing || !state.source;
+  updateCanvasToolbarButton($('placeCenter'), { disabled: locked() || editing || !state.source });
   for (const id of ['heading','fov']) $(id).disabled = locked() || editing || !state.camera;
   $('showFrame').checked = state.showFrame;
   $('showFrame').disabled = locked() || editing || !supportsFrameToggle();
@@ -209,28 +220,28 @@ function update() {
   $('batchTotal').textContent = state.models?.length > 1 || total > limit
     ? `${state.models.length} 个模型 × ${state.imageCount} 张，共 ${total} 张${total > limit ? `（每批最多 ${limit} 张）` : ''}`
     : '';
-  $('generate').disabled = Boolean(updateCameraPresentation($('settings'), state, {
+  const blocked = updateCameraPresentation($('settings'), state, {
     cameraValid: validCamera(), modeIssue, selectionIssue, directPromptMissing: direct && !$('directPrompt').value.trim(),
-  }));
+  });
   $('generationActions').classList.toggle('is-busy', state.busy);
-  $('generateLabel').textContent = state.busy ? 'RUNNING…' : 'START';
-  $('generate').setAttribute('aria-busy', String(state.busy));
-  $('generate').setAttribute('aria-label', state.busy ? '正在生成室内效果图'
-    : state.pending ? '等待任务确认' : total > 1 ? `生成 ${total} 张室内效果图` : '生成室内效果图');
+  generateAction.update({ state: state.busy ? 'running' : blocked ? 'blocked' : 'ready',
+    text: state.busy ? 'RUNNING…' : 'START', accessibleName: state.busy ? '正在生成室内效果图'
+      : state.pending ? '等待任务确认' : total > 1 ? `生成 ${total} 张室内效果图` : '生成室内效果图' });
   for (const control of complexityControls.values()) control.disabled = locked();
   $('refresh').disabled = state.busy || state.uploading || state.restoring;
   $('refreshLabel').textContent = state.pending ? '检查现有任务' : '刷新配置';
   $('refresh').setAttribute('aria-label', state.pending ? '检查现有任务' : '刷新机位渲染配置');
-  $('showResult').disabled = !state.resultStatus;
+  $('showResult').hidden = $('showResult').disabled = !state.resultStatus;
+  $('showInputPreview').hidden = !state.camera || !supportsViewCrop();
   $('showInputPreview').disabled = locked() || editing || !state.source || !validCamera() || Boolean(state.cameraError)
-    || !supportsViewCrop() || (state.previewBusy && state.view === 'preview');
-  if (!editing) $('viewActions').hidden = loading || ($('showResult').disabled && $('showInputPreview').disabled && state.view !== 'preview');
+    || !supportsViewCrop();
+  if (!editing) $('viewActions').hidden = loading || !state.source || ($('showResult').hidden && $('showInputPreview').hidden);
   const showSourceView = !loading && Boolean(state.source) && state.view === 'source';
   $('sourceView').hidden = !showSourceView;
   $('canvasFooter').hidden = !showSourceView;
   $('inputPreviewView').hidden = loading || state.view !== 'preview';
   $('inputPreviewView').setAttribute('aria-busy', String(state.previewBusy));
-  $('empty').hidden = loading || Boolean(state.source) || state.view === 'result';
+  $('empty').hidden = loading || state.uploading || Boolean(state.source) || state.view === 'result';
   $('resultView').hidden = loading || !state.resultStatus || state.view !== 'result';
   for (const { image, archive, receipt, reuse } of resultCards) {
     if (image && $('resultView').hidden) cancelGenerationReveal(image);
@@ -241,13 +252,10 @@ function update() {
   $('visibilityLegend').hidden = !showVisibilityLegend;
   $('frameKey').hidden = !state.showFrame;
   $('canvas').setAttribute('aria-describedby', showVisibilityLegend ? 'drawingHint visibilityLegend' : 'drawingHint');
-  $('showSource').setAttribute('aria-selected', String(state.view === 'source'));
-  $('showResult').setAttribute('aria-selected', String(state.view === 'result'));
-  $('showInputPreview').setAttribute('aria-selected', String(state.view === 'preview'));
+  viewSwitch.render(state.view);
   const lockHint = locked() ? '正在处理当前任务，机位已锁定' : '';
-  const visibleStatus = !showSourceView ? '' : lockHint || (state.camera ? '' : '请在图上放置相机');
-  $('drawingStatus').hidden = !visibleStatus;
-  if ($('drawingStatus').textContent !== visibleStatus) $('drawingStatus').textContent = visibleStatus;
+  $('placementGuide').hidden = !showSourceView || state.uploading || locked() || Boolean(state.camera);
+  $('drawingStatus').hidden = !showSourceView || state.uploading || !lockHint;
   const depthHint = state.showFrame ? '可拖取景框远边或短柄调远近' : '可拖三角远边的短柄调远近';
   $('drawingHint').textContent = lockHint || (!state.camera ? '点击图面放置相机，按住拖动可同时设定朝向，也可使用相机居中按钮。'
     : `拖动蓝点移动相机，白色圆柄调节朝向和开角，菱形柄调整开角。方向键移动，Shift 加方向键转向，加减键调整开角。${supportsGuideDepth() ? `${depthHint}，也可用 Page Up 和 Page Down 调整。` : ''}`);
@@ -291,7 +299,9 @@ function draw() {
 }
 async function selectSource(file) {
   if (!file || locked()) return;
+  state.operationError = ''; renderError(); presentCameraSourceError($);
   if (!['image/png','image/jpeg','image/webp'].includes(file.type) || file.size > 8 * 1024 * 1024) throw new Error('请上传 8MB 以内的 PNG、JPEG 或 WebP 图片');
+  taskNotice();
   state.uploading = true; update(); let bitmap;
   try {
     bitmap = await createImageBitmap(file);
@@ -303,11 +313,12 @@ async function selectSource(file) {
   } finally { bitmap?.close(); state.uploading = false; update(); draw(); }
 }
 function setSource({ source = null, sourceFile = null, bitmap = null, walls = null } = {}) {
+  taskNotice();
   const pointerId = state.drag?.pointerId;
   state.bitmap?.close();
   Object.assign(state, { source, sourceFile, bitmap, walls, camera: null, drag: null, previewBusy: false });
   if (pointerId != null && canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
-  if (source || state.view === 'preview') state.view = 'source';
+  state.view = !source && state.resultStatus ? 'result' : 'source';
   ++previewRequest;
   $('inputPreview').hidden = true; $('inputPreview').removeAttribute('src'); $('previewMeta').textContent = '';
   const ratio = bitmap ? Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height)) : 0;
@@ -402,6 +413,7 @@ function renderGenerationModes() {
   for (const option of $('generationMode').options) option.disabled = option.value === 'direct' && !directAvailable;
 }
 async function loadConfig() {
+  taskNotice();
   let loaded = false;
   try {
     state.config = await api(`${API}/config?refresh=1`); loaded = true;
@@ -494,33 +506,36 @@ function acceptResult(result, jobId) {
 }
 async function poll() {
   if (!state.pending || state.busy) return;
+  const jobId = state.pending;
+  taskNotice();
   state.busy = true; status('正在读取图片任务状态…'); update();
   try {
-    for (;;) {
-      const { job } = await api(`${API}/jobs/${encodeURIComponent(state.pending)}`);
-      if (job.status === 'success') { acceptResult(job.result, state.pending); state.pending = null; remember(); return; }
-      if (job.status === 'failed') {
-        state.pending = null;
-        remember();
-        const code = job.result?.diagnostic?.code;
-        if (code === 'camera_agent_output_invalid') {
-          status('取景说明不完整');
-          throw new Error('本次未开始生图。可重试或更换推理模型。');
-        }
-        if (code === 'camera_view_unresolved') {
-          status('该机位的可见范围未确认');
-          throw new Error('请调整机位或补充空间说明后再生成。');
-        }
-        status('生成任务未完成');
-        throw new Error(job.error || '生成失败，未自动重试');
-      }
-      status(job.completed > 0 && job.total > 1 ? `已处理 ${job.completed}/${job.total} 张` : job.message || '正在生成室内效果图…');
-      await new Promise(resolve => setTimeout(resolve, 1400));
+    const job = await watchTask({
+      async read() {
+        const { job } = await api(`${API}/jobs/${encodeURIComponent(jobId)}`);
+        return confirmTaskSnapshot(job, jobId);
+      },
+      onSnapshot(job) {
+        if (job.status === 'running') status(job.completed > 0 && job.total > 1
+          ? `已处理 ${job.completed}/${job.total} 张` : job.message || '正在生成室内效果图…');
+      },
+      wait: () => new Promise(resolve => setTimeout(resolve, 1400)),
+    });
+    if (job.status === 'success') { acceptResult(job.result, jobId); state.pending = null; remember(); return; }
+    state.pending = null;
+    remember();
+    const code = job.result?.diagnostic?.code;
+    if (code === 'camera_agent_output_invalid') {
+      taskNotice({ title: '取景说明不完整', detail: '本次未开始生图。可重试或更换推理模型。' }); status(''); return;
     }
+    if (code === 'camera_view_unresolved') {
+      taskNotice({ title: '该机位的可见范围未确认', detail: '请调整机位或补充空间说明后再生成。' }); status(''); return;
+    }
+    throw new Error(job.error || '生成失败，未自动重试');
   } catch (error) {
-    if (error.statusCode === 404) { state.pending = null; remember(); status('原任务已过期或服务已重启，未重新提交'); }
-    else if (state.pending) status('任务状态尚未确认，请点击“检查现有任务”');
-    throw error;
+    if (error.statusCode === 404) { state.pending = null; remember(); }
+    taskNotice(workspaceTaskError(error, { pending: state.pending }));
+    status('');
   } finally {
     if (!state.pending) pendingDraft = null;
     state.busy = false; update();
@@ -528,6 +543,7 @@ async function poll() {
 }
 async function generate() {
   if ($('generate').disabled) return;
+  taskNotice();
   if (!state.resolution || !state.aspectRatio) throw new Error('请选择分辨率和画幅');
   const mode = directMode() ? { generationMode: 'direct' } : {
     agentModelKey: state.agentModel, promptVersion: state.config.prompt.version, promptSha256: state.config.prompt.sha256,
@@ -545,9 +561,11 @@ async function generate() {
   try {
     await api(`${API}/jobs`, { method: 'POST', body: JSON.stringify(request) });
   } catch (error) {
-    if ([400,401,403,404,409,413,415,422,429].includes(error.statusCode)) { state.pending = pendingDraft = null; remember(); }
+    if (isTaskSubmissionRejected(error, [404, 409, 429])) { state.pending = pendingDraft = null; remember(); }
     state.busy = false;
-    status(state.pending ? '提交状态未知，请检查现有任务；不会重复提交' : '请求未接受，请检查输入或刷新配置'); update(); throw error;
+    taskNotice(workspaceTaskError(error, { pending: state.pending, submitted: false }));
+    status(''); update();
+    return;
   }
   state.busy = false;
   await poll();
@@ -717,23 +735,36 @@ $('directPrompt').addEventListener('input', () => {
   remember(); update(); cameraStatus();
 });
 $('emptyUpload').addEventListener('click', () => $('sourceInput').click());
-$('sourceInput').addEventListener('change', action(async () => { const file = $('sourceInput').files[0]; $('sourceInput').value = ''; await selectSource(file); }));
+bindFileDrop({
+  input: $('sourceInput'), dropZone: $('upload'), additionalDropZones: [$('empty'), $('sourceView')],
+  dropIndicator: $('upload'), isEnabled: () => !locked(),
+  onFiles: files => selectSource(files[0]).catch(error => presentCameraSourceError($, error)),
+});
 $('removeSource').addEventListener('click', () => {
   if (!state.source || locked()) return;
   state.operationError = '';
   $('sourceInput').value = '';
-  setSource(); update();
+  setSource(); presentCameraSourceError($); update();
   $('sourceInput').focus({ preventScroll: true });
 });
-for (const target of [$('upload'), $('empty'), $('sourceView')]) {
-  for (const type of ['dragenter','dragover']) target.addEventListener(type, event => { event.preventDefault(); if (!locked()) $('upload').classList.add('dragging'); });
-  target.addEventListener('dragleave', () => $('upload').classList.remove('dragging'));
-  target.addEventListener('drop', event => { event.preventDefault(); $('upload').classList.remove('dragging'); action(() => selectSource(event.dataTransfer.files[0]))(); });
-}
-$('showSource').addEventListener('click', () => { ++previewRequest; state.previewBusy = false; state.view = 'source'; update(); draw(); });
-$('showResult').addEventListener('click', () => { if (!state.resultStatus) return; ++previewRequest; state.previewBusy = false; state.view = 'result'; update(); });
-$('showInputPreview').addEventListener('click', action(previewInput));
-$('generate').addEventListener('click', action(generate));
+const openInputPreview = action(previewInput);
+const viewSwitch = bindCanvasViewSwitch($('viewActions'), {
+  activation: 'manual',
+  choices: [
+    { key: 'source', button: $('showSource'), label: '摆放相机', icon: 'camera', controls: 'sourceView' },
+    { key: 'preview', button: $('showInputPreview'), label: '送模预览', icon: 'frame', controls: 'inputPreviewView' },
+    { key: 'result', button: $('showResult'), label: '室内效果', icon: 'result', controls: 'resultView' },
+  ],
+  onSelect(view) {
+    if (view === 'preview') { openInputPreview(); return; }
+    ++previewRequest;
+    state.previewBusy = false;
+    state.view = view;
+    update();
+    if (view === 'source') draw();
+  },
+});
+const generateAction = bindActionButton($('generate'), { label: $('generateLabel'), onActivate: action(generate) });
 $('refresh').addEventListener('click', action(() => state.pending ? poll() : loadConfig()));
 new ResizeObserver(draw).observe(canvas);
 async function start() {

@@ -1,9 +1,11 @@
 /**
- * [INPUT]: 依赖 icons/refresh.svg 的共享刷新符号；依赖飞书配置刷新按钮、API、精模光影库脱敏目录、质感/美化/氛围转换独立Prompt状态及设计Agent目录与Toast回调
- * [OUTPUT]: 对外提供光影转换独立Prompt分派、质感固定Prompt版本与标题刷新、Prompt脱敏状态/共享刷新及配置分派，普通说明清空、真实错误可见；保留互斥刷新反馈
+ * [INPUT]: 依赖共享刷新符号、环境效果组件、飞书配置 API、精模与设计目录和提示回调
+ * [OUTPUT]: 提供独立 Prompt 配置分派和共享刷新，把氛围转换配置及错误回传给环境效果组件
  * [POS]: public 的配置刷新交互控制器，与 app.js 的生图状态和上传流程隔离
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+
+import { createRefreshAction, setRefreshButtonBusy } from "./design-system/refresh-action.js";
 
 export function effectEnhancementPromptStatus(config = {}) {
   if (config.available && Number.isInteger(config.version) && config.version > 0) {
@@ -28,6 +30,7 @@ export function effectBeautificationPromptStatus(config = {}) {
 
 export function bindConfigRefresh({
   api,
+  environmentEffect,
   onEffectEnhancementPrompt = () => {},
   onEffectBeautificationPrompt = () => {},
   onTextureEnhancementPrompt = () => {},
@@ -48,7 +51,7 @@ export function bindConfigRefresh({
       <div class="config-heading-label">
         <h2>固定提示词</h2>
         <button class="config-refresh-button config-refresh-button--icon" data-config-refresh type="button" aria-label="刷新质感增强 Prompt 版本" title="读取飞书中当前上架的质感增强 Prompt">
-          <svg class="refresh-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons/refresh.svg#refresh"></use></svg>
+          <svg class="refresh-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/design-system/icons.svg#refresh"></use></svg>
           <span data-refresh-label>刷新</span>
         </button>
       </div>
@@ -57,13 +60,11 @@ export function bindConfigRefresh({
   const buttons = Array.from(document.querySelectorAll("[data-config-refresh]"));
   const styleAvailability = document.querySelector("#styleAvailability");
   const styleNote = document.querySelector("#styleNote");
-  const effectPromptAvailability = document.querySelector("#effectPromptAvailability");
-  const effectPromptNote = document.querySelector("#effectPromptNote");
   const beautificationAvailability = document.querySelector("#effectBeautificationPromptAvailability");
   const beautificationNote = document.querySelector("#effectBeautificationPromptNote");
   const textureAvailability = document.querySelector("#texturePromptAvailability");
   const textureNote = document.querySelector("#texturePromptNote");
-  let pending = false;
+  let effectStatus = { availability: "读取中", note: "", ready: false };
   const unavailableEmptyRoom = (reason) => ({
     promptAgent: { defaultVersion: null, reason, versions: [] },
     smartDefault: { available: false, reason, version: null },
@@ -76,12 +77,8 @@ export function bindConfigRefresh({
 
   function renderEffectPrompt(config) {
     onEffectEnhancementPrompt(config);
-    const status = effectEnhancementPromptStatus(config);
-    effectPromptAvailability.textContent = status.availability;
-    effectPromptAvailability.classList.toggle("ready", status.ready);
-    effectPromptNote.textContent = status.note;
-    effectPromptNote.classList.toggle("error", !status.ready);
-    effectPromptNote.hidden = status.ready;
+    effectStatus = effectEnhancementPromptStatus(config);
+    environmentEffect?.setPromptStatus(effectStatus);
   }
 
   function apply(body) {
@@ -164,40 +161,41 @@ export function bindConfigRefresh({
   }
 
   function setPending(value) {
+    environmentEffect?.setRefreshing(value);
     for (const button of buttons) {
-      button.disabled = value;
-      if (value) button.setAttribute("aria-busy", "true");
-      else button.removeAttribute("aria-busy");
+      if (button === environmentEffect?.refresh) continue;
+      setRefreshButtonBusy(button, value);
       button.querySelector("[data-refresh-label]").textContent = value
         ? "刷新中"
         : "刷新";
     }
   }
 
-  async function refresh() {
-    if (pending) return;
-    pending = true;
-    setPending(true);
+  const refresh = createRefreshAction(async (event) => {
+    const fromEnvironment = environmentEffect && event?.currentTarget === environmentEffect.refresh;
 
     try {
       const body = await api("/api/config/refresh", { method: "POST" });
       apply(body);
       const emptyRoom = body.emptyRoom || unavailableEmptyRoom("不可用");
+      const emptyRoomReference = emptyRoom.smartDefault;
+      const emptyRoomReferenceCopy = emptyRoomReference.available
+        ? `${emptyRoomReference.name || "空房参考图"} v${emptyRoomReference.version}` : "空房参考图不可用";
       const renovation = body.roomRenovation || unavailableEmptyRoom("不可用");
       const styleTransfer = body.styleTransfer || unavailableStyleTransfer("不可用");
       const effectPrompt = body.effectEnhancementPrompt || unavailableEffectPrompt("不可用");
       const beautyPrompt = body.effectBeautificationPrompt || unavailableEffectPrompt("不可用");
       const texturePrompt = body.textureEnhancementPrompt || unavailableEffectPrompt("不可用");
       showToast(
-        `配置已更新 · 质感增强 Prompt ${texturePrompt.available ? `v${texturePrompt.version}` : "不可用"} · 美化 Prompt ${beautyPrompt.available ? `v${beautyPrompt.version}` : "不可用"} · 氛围转换 Prompt ${effectPrompt.available ? `v${effectPrompt.version}` : "不可用"} · 白模 ${body.smartDefault.available ? `v${body.smartDefault.version}` : "不可用"} · 空房智能默认 ${emptyRoom.smartDefault.available ? `v${emptyRoom.smartDefault.version}` : "不可用"} · 空房融合 ${emptyRoom.promptAgent.versions.length} 个版本 · 旧房智能默认 ${renovation.smartDefault.available ? `v${renovation.smartDefault.version}` : "不可用"} / 融合 ${renovation.promptAgent.versions.length} 个版本 · 风格转换参考图 ${styleTransfer.reference.available ? `v${styleTransfer.reference.version}` : "不可用"} / 融合 ${styleTransfer.promptAgent.versions.length} 个版本 · Style DNA ${body.styles.length} 条 · 白模融合 ${body.promptAgent.versions.length} 个版本 · 精模 Prompt ${body.refinedPrompt.versions.length} 个版本`,
+        `配置已更新 · 质感增强 Prompt ${texturePrompt.available ? `v${texturePrompt.version}` : "不可用"} · 美化 Prompt ${beautyPrompt.available ? `v${beautyPrompt.version}` : "不可用"} · 氛围转换 Prompt ${effectPrompt.available ? `v${effectPrompt.version}` : "不可用"} · 白模 ${body.smartDefault.available ? `v${body.smartDefault.version}` : "不可用"} · ${emptyRoomReferenceCopy} · 空房融合 ${emptyRoom.promptAgent.versions.length} 个版本 · 旧房智能默认 ${renovation.smartDefault.available ? `v${renovation.smartDefault.version}` : "不可用"} / 融合 ${renovation.promptAgent.versions.length} 个版本 · 风格转换参考图 ${styleTransfer.reference.available ? `v${styleTransfer.reference.version}` : "不可用"} / 融合 ${styleTransfer.promptAgent.versions.length} 个版本 · Style DNA ${body.styles.length} 条 · 白模融合 ${body.promptAgent.versions.length} 个版本 · 精模 Prompt ${body.refinedPrompt.versions.length} 个版本`,
       );
     } catch (error) {
+      if (fromEnvironment) {
+        environmentEffect.setPromptStatus({ ...effectStatus, note: `配置刷新失败：${error.message}` });
+      }
       showToast(`配置刷新失败：${error.message}`);
-    } finally {
-      pending = false;
-      setPending(false);
     }
-  }
+  }, setPending);
 
   for (const button of buttons) {
     button.addEventListener("click", refresh);

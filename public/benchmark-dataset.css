@@ -1,9 +1,8 @@
 /**
- * [INPUT]: 依赖 benchmark.html 的样本集工具栏/编辑器/空间类型来源控件、benchmark.css 的 Light Command Center 令牌与 benchmark-app.js 的 hidden/disabled 状态
+ * [INPUT]: 依赖 benchmark.html 的样本集工具栏/编辑器/空间类型来源控件、benchmark.css 的 Light Command Center 令牌与 benchmark-app.js 的 hidden/disabled 状态，等宽文字使用 design-system/typography.css
  * [OUTPUT]: 对外提供样本集管理与录入、右侧样本列表、按表单列实际宽度重排的管理按钮及逐图空间和五维标签审核样式
  * [POS]: public 的 Benchmark 样本集专用视觉层，与通用评测布局样式分离
- * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
- */
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md */
 
 .dataset-toolbar {
   align-items: flex-end;
@@ -156,7 +155,7 @@
 
 .sample-draft-status {
   color: var(--small-ink);
-  font: 600 9px/1.4 ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+  font: 600 9px/1.4 var(--ds-font-mono);
 }
 
 .sample-draft-status.ai {

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert/fs、Beta 设计配置与轻量状态、样本库/批次资产、旧房共用判定及 Flux 负向控制器
- * [OUTPUT]: 验证旧房独立 Agent/版本与设计选择恢复、缺失下架阻断、每样本房型补选、样本×模型单流程映射和共享参考图、普通/旧房负向草稿隔离
+ * [OUTPUT]: 验证旧房独立 Agent/版本、空房平台与参考图两路、切换和草稿恢复、各自版本准入、样本映射与负向草稿隔离
  * [POS]: test 的 Beta 旧房改造浏览器行为回归，使用内存 DOM/配置/API，不调用真实模型或飞书
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -51,7 +51,7 @@ class Element {
 
 function fixture(restoredPageState = { featureMode: "roomRenovation", controls: {} }) {
   const elements = Object.fromEntries(["renderModeSelect", "styleSelect", "promptAgentVersionSelect",
-    "styleField", "promptAgentVersionField", "styleReferenceField", "configStatus", "promptAgentModelSelect"]
+    "styleField", "promptAgentVersionField", "styleReferenceField", "styleReferenceTitle", "configStatus", "promptAgentModelSelect"]
     .map(key => [key, new Element()]));
   elements.promptAgentModelSelect.value = "gemini3pro";
   const state = {
@@ -138,7 +138,11 @@ test("旧房与空房白模切换保留独立选择，轻量快照在刷新后�
   elements.promptAgentVersionSelect.value = "3";
   state.featureMode = "emptyRoom";
   controller.render();
+  assert.throws(() => controller.settings(), /请选择平台风格/);
+  state.styleReference = reference;
+  controller.referenceChanged();
   assert.equal(controller.settings().emptyRoomSmartDefaultVersion, 34);
+  state.styleReference = null;
   state.featureMode = "whiteModel";
   controller.render();
   assert.equal(controller.settings().smartDefaultAgentVersion, 6);
@@ -167,6 +171,46 @@ test("旧房与空房白模切换保留独立选择，轻量快照在刷新后�
   next.controller.render();
   assert.equal(next.controller.settings().roomRenovationPromptAgentVersion, 3, "刷新仍保留有效的显式旧房版本");
   assert.equal(next.state.stylesConfig.emptyRoom.smartDefault.version, 34);
+});
+
+test("Beta 空房跳过旧默认隐式风格，上传后按 v34 冻结，删图后恢复明确所选平台", () => {
+  const { controller, state, elements } = fixture({ featureMode: "emptyRoom",
+    controls: { renderMode: "smart-default", styleCode: style.code } });
+  controller.render();
+  assert.equal(elements.styleSelect.value, "");
+  assert.equal(elements.styleSelect.options[0].label, "请选择平台风格");
+  assert.ok(elements.renderModeSelect.options.every(option => option.value !== "smart-default"));
+  assert.equal(elements.styleReferenceTitle.textContent, "风格参考图");
+  assert.match(controller.unavailableReason(), /请选择平台风格/);
+
+  state.styleReference = reference;
+  controller.referenceChanged();
+  assert.equal(elements.styleReferenceTitle.textContent, "参考图风格");
+  assert.equal(elements.styleSelect.disabled, true);
+  assert.deepEqual(controller.settings(), { renderMode: "smart-default", promptAgentModelKey: "gemini3pro",
+    styleReferenceImages: [reference], emptyRoomSmartDefaultVersion: 34 });
+  state.styleReference = null;
+  controller.referenceChanged();
+  assert.equal(elements.styleSelect.disabled, false);
+  assert.equal(elements.styleSelect.value, "");
+  assert.equal(controller.ready(), false);
+
+  elements.styleSelect.value = style.code;
+  controller.render();
+  assert.deepEqual(controller.settings(), { renderMode: "style-dna", promptAgentModelKey: "gemini3pro", styleCode: style.code,
+    styleReferenceImages: [], emptyRoomPromptAgentVersion: 34 });
+  state.styleReference = reference;
+  controller.referenceChanged();
+  state.stylesConfig.emptyRoom.smartDefault.version = null;
+  assert.throws(() => controller.settings(), /参考图风格配置不可用/);
+  state.styleReference = null;
+  controller.referenceChanged();
+  assert.equal(elements.styleSelect.value, style.code);
+  assert.equal(controller.settings().renderMode, "style-dna");
+  state.stylesConfig.styles[0].published = false;
+  assert.throws(() => controller.settings(), /已下架或不可用/);
+  controller.render();
+  assert.equal(elements.styleSelect.value, "");
 });
 
 test("旧房配置缺失或下架、非法智能版本及权限失效均阻断，不借用空房配置", () => {
@@ -236,7 +280,8 @@ test("旧房实际构建按样本×模型展开为 emptyRoom 单流程，房型�
 
 test("旧房复用其他功能样本时逐图补房型，详情只作用本次且无原图重读或写回", async context => {
   const previousDocument = globalThis.document;
-  globalThis.document = { createElement: () => new Element() };
+  const createElement = () => new Element();
+  globalThis.document = { createElement, createElementNS: createElement };
   context.after(() => { globalThis.document = previousDocument; });
   const elements = Object.fromEntries(["sampleSetSyncStatus", "sampleSetSelect", "sampleCount", "sampleList", "freePromptList",
     "roomTypeSelect", "sampleSetLibraryPanel", "sampleSetCreatePanel", "sourceFilesField", "freePromptsField",

@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖共享 bindSearchableChoice 单选下拉、白模/空房/风格转换设计方式容器、飞书 Style DNA 脱敏目录、独立 Agent 可用性、平台风格临时锁定状态与模式变更回调
  * [OUTPUT]: 提供白模/空房/旧房/风格转换搜索单选、按功能保留风格、互斥和无目标阻断。按成片恢复设计模式与平台风格。
- * [POS]: public 的设计风格选择层，复用模型选择器的同宽搜索浮层，风格转换保持无自动风格
+ * [POS]: public 的设计风格选择层，空房和风格转换要求显式选择风格来源
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
@@ -72,14 +72,17 @@ export function normalizeWhiteModelRenderModeSelection(
   return requested || choices[0];
 }
 
-export function styleTransferRenderModeOptions(styles, { reference = {}, referenceCount = 0 } = {}) {
+function explicitStyleChoices(styles, {
+  reference = {}, referenceCount = 0, referenceMode = STYLE_REFERENCE_RENDER_MODE,
+  unavailableReason = "风格转换参考图 Agent 暂不可用",
+} = {}) {
   return [
     ...(referenceCount > 0 ? [{
       agentVersion: reference.version,
       available: reference.available === true,
       description: reference.description || "提取参考图的材质、色彩与软装风格，保留空间结构与原视角。",
-      label: "参考图风格", mode: STYLE_REFERENCE_RENDER_MODE,
-      reason: reference.reason || (reference.available ? "" : "风格转换参考图 Agent 暂不可用"), style: null, styleCode: null,
+      label: "参考图风格", mode: referenceMode,
+      reason: reference.reason || (reference.available ? "" : unavailableReason), style: null, styleCode: null,
     }] : []),
     ...selectableStyles(styles).map((style) => ({
       available: referenceCount === 0,
@@ -91,14 +94,21 @@ export function styleTransferRenderModeOptions(styles, { reference = {}, referen
   ];
 }
 
-export function normalizeStyleTransferSelection(selection, styles, options = {}) {
-  const choices = styleTransferRenderModeOptions(styles, options);
-  const reference = choices.find((choice) => choice.mode === STYLE_REFERENCE_RENDER_MODE);
+export function styleTransferRenderModeOptions(styles, { reference, referenceCount } = {}) {
+  return explicitStyleChoices(styles, { reference, referenceCount });
+}
+
+function resolveExplicitStyle(selection, choices) {
+  const reference = choices.find((choice) => choice.mode !== STYLE_DNA_RENDER_MODE);
   return reference || choices.find((choice) => choice.available && selection?.mode === STYLE_DNA_RENDER_MODE
     && choice.styleCode === selection?.styleCode) || {
     available: false, description: "请选择一个平台风格，或上传风格参考图。",
     mode: null, reason: "请选择平台风格，或上传风格参考图", style: null, styleCode: null,
   };
+}
+
+export function normalizeStyleTransferSelection(selection, styles, options = {}) {
+  return resolveExplicitStyle(selection, styleTransferRenderModeOptions(styles, options));
 }
 
 function choiceKey(choice) {
@@ -124,7 +134,7 @@ export function bindWhiteModelRenderMode({
     styleCode: null,
   };
   let platformStyles = { available: true, reason: "" };
-  let transfer = { enabled: false, reference: {}, referenceCount: 0 };
+  let styleReference = { reference: {}, referenceCount: 0 };
   let activeFeature = "whiteModel";
   let choices = [];
   const selections = new Map();
@@ -142,6 +152,7 @@ export function bindWhiteModelRenderMode({
     onChange(keys) {
       const choice = choices.find((option) => choiceKey(option) === keys[0]);
       if (!choice?.available) return;
+      if (activeFeature === "emptyRoom" && styleReference.referenceCount) return;
       selection = { mode: choice.mode, styleCode: choice.styleCode };
       render();
       onChange(current());
@@ -159,14 +170,34 @@ export function bindWhiteModelRenderMode({
     };
   }
 
+  function explicitStyle() {
+    return activeFeature === "emptyRoom" || activeFeature === "styleTransfer";
+  }
+
+  function choicesForFeature() {
+    if (activeFeature === "emptyRoom") {
+      return explicitStyleChoices(styles, {
+        referenceCount: styleReference.referenceCount,
+        reference: { ...smartDefault, description: "使用参考图的材质、色彩和光线" },
+        referenceMode: SMART_DEFAULT_RENDER_MODE,
+        unavailableReason: "空房参考图 Agent 暂不可用",
+      });
+    }
+    if (activeFeature === "styleTransfer") return styleTransferRenderModeOptions(styles, styleReference);
+    return whiteModelRenderModeOptions(styles, options());
+  }
+
   function current() {
-    return transfer.enabled ? normalizeStyleTransferSelection(selection, styles, transfer)
+    return explicitStyle() ? resolveExplicitStyle(selection, choicesForFeature())
       : normalizeWhiteModelRenderModeSelection(selection, styles, options());
   }
 
+  function reconcileSelection() {
+    if (activeFeature !== "emptyRoom" || !styleReference.referenceCount) selection = current();
+  }
+
   function render() {
-    choices = transfer.enabled ? styleTransferRenderModeOptions(styles, transfer)
-      : whiteModelRenderModeOptions(styles, options());
+    choices = choicesForFeature();
     const active = current();
     picker.render(choices.map((choice) => ({
       ...choice,
@@ -187,26 +218,29 @@ export function bindWhiteModelRenderMode({
   render();
   return {
     current,
+    unavailableReason() {
+      const active = current();
+      return active.available ? null : active.reason || "设计风格暂不可用";
+    },
     restore({ mode, styleCode }) {
       selection = { mode, styleCode };
       render();
       onChange(current());
     },
     setDesignContext({ featureMode, platformStyles: nextPlatform, reference = {}, referenceCount = 0 }) {
-      const enabled = featureMode === "styleTransfer";
       if (featureMode !== activeFeature) {
         selections.set(activeFeature, selection);
         activeFeature = featureMode;
-        selection = selections.get(featureMode) || { mode: enabled ? null : SMART_DEFAULT_RENDER_MODE, styleCode: null };
+        selection = selections.get(featureMode) || { mode: explicitStyle() ? null : SMART_DEFAULT_RENDER_MODE, styleCode: null };
       }
-      transfer = { enabled, reference, referenceCount };
+      styleReference = { reference, referenceCount };
       platformStyles = nextPlatform || { available: true, reason: "" };
-      selection = current();
+      reconcileSelection();
       render();
     },
     setStyles(nextStyles) {
       styles = nextStyles || [];
-      selection = current();
+      reconcileSelection();
       render();
     },
     setSmartDefault(config) {
@@ -224,7 +258,7 @@ export function bindWhiteModelRenderMode({
         available: available === true,
         reason: available ? "" : String(reason || "").trim(),
       };
-      selection = current();
+      reconcileSelection();
       render();
     },
   };

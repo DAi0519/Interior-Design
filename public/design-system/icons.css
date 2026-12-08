@@ -1,0 +1,22 @@
+/**
+ * [INPUT]: 依赖令牌的图标尺寸和线宽，以及图标所在控件的文字颜色
+ * [OUTPUT]: 提供 .ds-icon 的线框样式，让同一符号随上下文使用不同尺寸
+ * [POS]: public/design-system 的共享图标样式，与 icons.svg 的路径定义互补
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+
+@import url("./tokens.css") layer(canvas-lab-foundation-fallback);
+
+@layer canvas-lab-icon-defaults {
+  .ds-icon {
+    block-size: var(--ds-icon-size, var(--ds-icon-md));
+    display: block;
+    fill: none;
+    flex: none;
+    inline-size: var(--ds-icon-size, var(--ds-icon-md));
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: var(--ds-icon-stroke);
+  }
+}

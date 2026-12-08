@@ -1,11 +1,12 @@
 /**
- * [INPUT]: 依赖共享参数分区与刷新符号、脱敏光照模板及 Prompt 版本、原灯和标注规则、原图、画布及任务摘要
+ * [INPUT]: 依赖共享参数分区、表单字段、刷新符号及工具栏原子、脱敏光照模板及 Prompt 版本、原灯和标注规则、原图、画布及任务摘要
  * [OUTPUT]: 提供生成设置、光照模板、底部光源标注工具栏及画布键盘说明；支持模板直接生成、自定义整体调灯和局部精修、草稿/换图/历史恢复及Prompt身份冻结；可注入AI渲染台资产编码及仅材质渲染准入
  * [POS]: public 的AI编辑打光控制器，复用既有主图与后台任务，不持有服务地址、模型密钥或Prompt正文
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-import { bindRelightCanvas } from "./image-relight-canvas.js?v=3";
+import { bindRelightCanvas } from "./image-relight-canvas.js?v=4";
+import { canvasToolbarButtonMarkup, canvasToolbarGroupMarkup } from "./design-system/canvas-toolbar.js";
 import { RELIGHT_MODEL_KEY, RELIGHT_IMAGE_POLICY, RELIGHT_TYPES, RELIGHT_MODES, RELIGHT_LIMITS, RELIGHT_ACTIONS, RELIGHT_ORIGINAL_LIGHT_ACTIONS,
   RELIGHT_RESOLUTIONS, normalizeRelightLights, normalizeRelightOriginalLights, relightImageIssue, relightOutputSize } from "./image-relight-geometry.js";
 import { RELIGHT_TEMPLATES, RELIGHT_BLEND_MODES, RELIGHT_LEGACY_TEMPLATES, RELIGHT_DEFAULT_TEMPLATE_KEY, relightTemplateDefinition, normalizeRelightSettings } from "./image-relight-presets.js";
@@ -15,15 +16,16 @@ const ACTION_LABEL = { brighten: "新增光源", darken: "减弱原灯", turnOff
 const EDIT_ACTIONS = RELIGHT_ACTIONS.filter(item => item.key !== "preserve");
 const ORIGINAL_ACTIONS = EDIT_ACTIONS.filter(item => item.key !== "brighten");
 const actionKey = light => light.action || "brighten";
-const canvasButton = (attributes, label, icon, title = label) => `<button type="button" class="canvas-toolbar-button canvas-toolbar-icon" ${attributes}
-  aria-label="${label}" title="${title}"><svg aria-hidden="true"><use href="/icons/workbench.svg?v=4#canvas-${icon}"></use></svg><span class="sr-only" data-relight-tool-label>${label}</span></button>`;
+const toolbarButton = (label, icon, { title, ...options }) => canvasToolbarButtonMarkup({
+  label, title, hint: title ? undefined : label, iconHref: `/design-system/icons.svg#canvas-${icon}`, ...options,
+});
 const relightModelField = `<label class="field" data-output-parameter="model"><span>模型</span><select data-relight-model aria-label="打光生成模型"></select></label>`;
 const template = (compact) => `
   <div class="relight-settings${compact ? "" : " panel-section-group"}">
     <section class="relight-generation" aria-labelledby="imageRelightTitle">
       <div class="section-heading"><div class="config-heading-label"><h2 id="imageRelightTitle">打光设置</h2>
       <button type="button" data-relight-prompt-refresh class="config-refresh-button config-refresh-button--icon" aria-label="刷新打光Prompt当前版本" title="读取飞书中当前上架的打光Prompt">
-        <svg class="refresh-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons/refresh.svg#refresh"></use></svg>
+        <svg class="refresh-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/design-system/icons.svg#refresh"></use></svg>
         <span data-relight-refresh-label data-refresh-label>刷新</span>
       </button>
       </div><div class="section-heading-actions relight-prompt-actions">
@@ -53,7 +55,7 @@ const template = (compact) => `
       <div class="relight-modes" role="radiogroup" aria-labelledby="relightOriginalLightsLabel">
         ${RELIGHT_ORIGINAL_LIGHT_ACTIONS.map(item => `<button type="button" data-relight-original-lights-action="${item.key}" role="radio" aria-checked="${item.key === "keep"}" tabindex="${item.key === "keep" ? 0 : -1}">${item.label}</button>`).join("")}
       </div>
-      <label data-relight-original-lights-amount-field class="relight-intensity" hidden><span>整体减弱幅度 <output data-relight-original-lights-amount-value>50%</output></span><input data-relight-original-lights-amount type="range" aria-label="原有灯光整体减弱幅度" min="${RELIGHT_LIMITS.minDarkenAmount * 100}" max="${RELIGHT_LIMITS.maxDarkenAmount * 100}" step="10" value="50" /></label>
+      <label data-relight-original-lights-amount-field class="relight-intensity" hidden><span>整体减弱幅度 <output data-relight-original-lights-amount-value>50%</output></span><input class="form-range" data-relight-original-lights-amount type="range" aria-label="原有灯光整体减弱幅度" min="${RELIGHT_LIMITS.minDarkenAmount * 100}" max="${RELIGHT_LIMITS.maxDarkenAmount * 100}" step="10" value="50" /></label>
     </div>
     <div class="relight-mode-field"><span class="relight-field-label">可选编辑</span><div class="relight-modes" role="radiogroup" aria-label="光源编辑方式">
       <button type="button" data-relight-edit-mode="new" role="radio" aria-checked="true" tabindex="0">新增光源</button>
@@ -67,44 +69,47 @@ const template = (compact) => `
     <fieldset data-relight-properties class="relight-properties" disabled>
       <legend data-relight-property-title>选择标注后调整参数</legend>
       <p data-relight-action-note class="compact-config-note"></p>
-      <label class="relight-intensity" data-relight-darken-field hidden><span>原灯减弱幅度 <output data-relight-amount-value>50%</output></span><input data-relight-amount type="range" aria-label="当前原灯减弱幅度" min="10" max="90" step="10" value="50" /></label>
+      <label class="relight-intensity" data-relight-darken-field hidden><span>原灯减弱幅度 <output data-relight-amount-value>50%</output></span><input class="form-range" data-relight-amount type="range" aria-label="当前原灯减弱幅度" min="10" max="90" step="10" value="50" /></label>
       <div data-relight-brighten-fields class="relight-brighten-fields">
       <div class="relight-mode-field"><span class="relight-field-label">灯具是否出现</span><div class="relight-modes" role="radiogroup" aria-label="当前光源生成方式">${RELIGHT_MODES.map((mode, index) => `<button type="button" data-relight-mode="${mode.key}" role="radio" aria-checked="${index === 0}" tabindex="${index === 0 ? 0 : -1}">${mode.label}</button>`).join("")}</div></div>
       <div class="relight-temperature"><label class="field"><span>色温 K</span><input data-relight-kelvin aria-label="当前光源色温K" type="number" min="${RELIGHT_LIMITS.minKelvin}" max="${RELIGHT_LIMITS.maxKelvin}" step="1" value="3000" /></label>
         <div class="relight-presets" role="group" aria-label="常用色温">${[2700, 3000, 4000, 6500].map(k => `<button type="button" data-relight-temperature="${k}">${k}K</button>`).join("")}</div>
       </div>
-      <label class="relight-intensity"><span>相对亮度 <output data-relight-intensity-value>1.0×</output></span><input data-relight-intensity type="range" aria-label="当前光源相对亮度" min="${RELIGHT_LIMITS.minIntensity}" max="${RELIGHT_LIMITS.maxIntensity}" step="0.1" value="1" /></label>
+      <label class="relight-intensity"><span>相对亮度 <output data-relight-intensity-value>1.0×</output></span><input class="form-range" data-relight-intensity type="range" aria-label="当前光源相对亮度" min="${RELIGHT_LIMITS.minIntensity}" max="${RELIGHT_LIMITS.maxIntensity}" step="0.1" value="1" /></label>
       <label class="field"><span>光照软硬</span><select data-relight-softness aria-label="当前光源光照软硬"><option value="soft">柔和</option><option value="hard">硬朗</option></select></label>
-      <label class="field relight-fixture" data-relight-fixture-field hidden><span>灯具描述（可选）</span><textarea data-relight-fixture rows="2" maxlength="${RELIGHT_LIMITS.maxFixtureLength}" aria-label="当前光源新增灯具描述" placeholder="例如：嵌入式黑色射灯、隐藏式灯带"></textarea></label>
+      <label class="field relight-fixture" data-relight-fixture-field hidden><span>灯具描述（可选）</span><textarea class="form-textarea" data-relight-fixture rows="2" maxlength="${RELIGHT_LIMITS.maxFixtureLength}" aria-label="当前光源新增灯具描述" placeholder="例如：嵌入式黑色射灯、隐藏式灯带"></textarea></label>
       <p class="compact-config-note">拖动箭头末端指定受光目标；可单独选择是否添加灯具。</p>
       </div>
     </fieldset>
     </section>
   </div>
   <div class="relight-preview" aria-label="光照标注区">
-    <p class="relight-empty" data-relight-empty>上传原图，选择光照模板，或选择“自定义”编辑光源。</p>
+    <p class="relight-empty workspace-guidance" data-relight-empty>上传原图后调整光照</p>
     <!-- impeccable-disable-next-line broken-image: 原图上传后设置src，无图时整个frame隐藏 -->
     <div class="relight-frame" data-relight-frame hidden><img data-relight-source alt="打光原图" draggable="false" /><canvas data-relight-canvas tabindex="0" aria-describedby="relightKeyboardHint" aria-label="光照标注画布"></canvas></div>
   </div>
   <div class="relight-toolbar" aria-label="光照标注工具">
-    <p data-relight-drawing-status class="compact-config-note" aria-live="polite"></p>
+    <p data-relight-drawing-status class="workspace-guidance" aria-live="polite" hidden></p>
     <p id="relightKeyboardHint" class="sr-only">方向键移动标注。新增光源可用 Shift 加方向键调整照射目标。Delete 删除当前标注。</p>
     <div class="relight-drawing-actions canvas-toolbar" role="group" aria-label="光照标注工具">
-      <div class="canvas-toolbar-group" role="group" aria-label="标注形状">
-        ${canvasButton('data-relight-tool="select" aria-pressed="false"', "选择", "select")}
-        ${RELIGHT_TYPES.map(type => canvasButton(`data-relight-tool="${type.key}" aria-pressed="${type.key === "point"}"`, type.label, type.key)).join("")}
-      </div>
-      <div class="canvas-toolbar-group" role="group" aria-label="修改光照标注">
-        ${canvasButton("data-relight-add", "添加", "add", "在画面中央添加当前类型的标注，再用方向键移至光源位置")}
-        ${canvasButton("data-relight-delete disabled", "删除标注", "delete", "仅移除此处标注；关闭单个原灯请使用单灯精修")}
-        ${canvasButton("data-relight-undo disabled", "撤销", "undo")}
-        ${canvasButton("data-relight-clear disabled", "清空", "clear")}
-      </div>
+      ${canvasToolbarGroupMarkup("标注形状", `
+        ${toolbarButton("选择", "select", { attributes: { "data-relight-tool": "select" }, pressed: false })}
+        ${RELIGHT_TYPES.map(({ key, label }) => toolbarButton(label, key, {
+          attributes: { "data-relight-tool": key }, pressed: key === "point",
+        })).join("")}
+      `)}
+      ${canvasToolbarGroupMarkup("修改光照标注", `
+        ${toolbarButton("添加", "add", { attributes: { "data-relight-add": "" }, title: "在画面中央添加当前类型的标注，再用方向键移至光源位置" })}
+        ${toolbarButton("删除标注", "delete", { attributes: { "data-relight-delete": "" }, disabled: true,
+          title: "仅移除此处标注；关闭单个原灯请使用单灯精修" })}
+        ${toolbarButton("撤销", "undo", { attributes: { "data-relight-undo": "" }, disabled: true })}
+        ${toolbarButton("清空", "clear", { attributes: { "data-relight-clear": "" }, disabled: true })}
+      `)}
     </div>
   </div>
 `;
 
-export function bindImageRelight({ root, getSourceImage, onChange = () => {}, onSourceChange = () => {},
+export function bindImageRelight({ root, getSourceImage, onChange = () => {}, onSourceChange = () => {}, onToolbarChange = () => {},
   showToast = () => {}, onRefresh = null, emptyModel, emptySize, exactSize,
   allowMaterialRender = false, promptCode = "image-relight", isActive = () => true }) {
   root.innerHTML = template(allowMaterialRender);
@@ -119,6 +124,7 @@ export function bindImageRelight({ root, getSourceImage, onChange = () => {}, on
   const originalAction = by("[data-relight-original-action]"), amount = by("[data-relight-amount]");
   const editor = by("[data-relight-editor]"), toolbar = root.querySelector(".relight-toolbar");
   const preview = root.querySelector(".relight-preview");
+  const previewStatus = preview.querySelector("[data-relight-empty]");
   let config = { available: false, reason: "读取打光模型中…" }, fieldIssue = "", selectedLightId = null;
   let templateKey = RELIGHT_DEFAULT_TEMPLATE_KEY, blendMode = "balanced", outputResolution = "1K", quality = "medium";
   let drawing, manualDraft = [], restoredTemplateEdits = false, draftSourceKey = null, refreshPending = false;
@@ -295,6 +301,7 @@ export function bindImageRelight({ root, getSourceImage, onChange = () => {}, on
     editor.hidden = !visible; toolbar.hidden = !visible;
     drawing?.setEditing(visible);
     renderOriginalLights();
+    onToolbarChange();
   }
 
   function renderContext() {
@@ -350,8 +357,7 @@ export function bindImageRelight({ root, getSourceImage, onChange = () => {}, on
     const refresh = by("[data-relight-prompt-refresh]"), pending = refreshPending || config.loading === true;
     refresh.disabled = pending || !onRefresh; refresh.setAttribute("aria-busy", String(pending));
     by("[data-relight-refresh-label]").textContent = pending ? "刷新中" : "刷新";
-    const source = getSourceImage();
-    const issue = !available() ? unavailableReason() : source && relightImageIssue(source, config.imagePolicy || RELIGHT_IMAGE_POLICY) || fieldIssue || planIssue() || "";
+    const issue = !available() ? unavailableReason() : fieldIssue || planIssue() || "";
     status.textContent = issue; status.hidden = !issue; status.classList.toggle("error", Boolean(issue));
   }
 
@@ -416,7 +422,8 @@ export function bindImageRelight({ root, getSourceImage, onChange = () => {}, on
     if (draftSourceKey !== nextSourceKey) { manualDraft = []; originalLights = { action: "keep" }; restoredTemplateEdits = false; draftSourceKey = nextSourceKey; }
     drawing.setSource(issue ? null : source); onSourceChange(source);
     renderEditing(); renderContext();
-    if (source && issue) preview.querySelector("[data-relight-empty]").textContent = issue;
+    previewStatus.textContent = issue || "上传原图后调整光照";
+    previewStatus.classList.toggle("workspace-inline-error", Boolean(issue));
     if (isActive()) {
       let size = null;
       if (source && !issue) try { size = relightOutputSize(source, outputResolution, modelConfig().sizes || config.sizes); } catch {}

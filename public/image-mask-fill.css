@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖二次编辑语义控件、共享画布工作区和工具栏间距及工作台银灰令牌
- * [OUTPUT]: 提供自适应栏宽的编辑方式与已选文字焦点、可换行的底部画布工具和笔刷尺寸、指令区域及标注模式工具栏
+ * [INPUT]: 依赖二次编辑语义控件、共享画布工作区、工具栏间距、表单字段和工作台银灰令牌
+ * [OUTPUT]: 提供自适应编辑方式、可换行的工具条、无外框的画笔滑杆及键盘反馈、指令区域和标注工具栏
  * [POS]: public 的二次编辑视觉层，复用共享控件和黑白选中态
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -44,8 +44,6 @@
   }
 }
 .mask-fill-instruction { display: grid; gap: var(--parameter-section-heading-gap, 12px); font-size: var(--parameter-section-heading-size, 13px); font-weight: 600; }
-.mask-fill-instruction textarea { font-weight: 400; min-height: 128px; }
-.mask-fill-parameters input { width: 100%; min-height: 38px; }
 .mask-fill-preview { align-items: center; container-type: size; display: grid; flex: 1; height: 100%; justify-items: center; min-height: 0; width: 100%; }
 .mask-fill-empty { color: var(--muted); font-size: 13px; line-height: 1.7; max-width: 28ch; text-align: center; }
 .mask-fill-frame {
@@ -53,18 +51,40 @@
   width: min(100cqw, calc(100cqh * var(--mask-ratio, 1)));
 }
 .mask-fill-frame[hidden], .mask-fill-empty[hidden], [data-mask-reference-section][hidden] { display: none; }
-#homeImageChat .home-image-chat-tools > [data-mask-reference-section] [data-mask-reference-drop] svg { display: none; }
+.mask-reference-compact-icon,
+#homeImageChat .home-image-chat-tools > [data-mask-reference-section] [data-mask-reference-drop] svg:not(.mask-reference-compact-icon) { display: none; }
 .mask-fill-frame img { display: block; height: 100%; object-fit: fill; pointer-events: none; width: 100%; }
 .mask-fill-frame canvas { cursor: crosshair; height: 100%; left: 0; opacity: .66; position: absolute; top: 0; touch-action: none; user-select: none; width: 100%; }
 .mask-fill-frame canvas.box-selection { opacity: 1; }
 .mask-fill-toolbar [hidden] { display: none; }
 .mask-fill-toolbar { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--canvas-toolbar-above); justify-items: center; min-width: 0; width: 100%; }
-.mask-fill-toolbar .mask-fill-brush:not([hidden]) { display: grid; align-self: center; gap: 3px; inline-size: 124px; font-size: 12px; }
-.mask-fill-brush > span { display: flex; justify-content: space-between; }
-.mask-fill-brush output { color: var(--muted); font-variant-numeric: tabular-nums; }
-.mask-fill-brush input { accent-color: #000; cursor: pointer; inline-size: 100%; min-inline-size: 0; margin-inline: 0; }
-.mask-fill-toolbar > p { margin: 0; text-align: center; text-wrap: balance; }
-.mask-fill-toolbar > p:empty { position: absolute; }
+.mask-fill-brush-panel.parameter-popover:popover-open { padding: 12px 16px 8px; }
+.mask-fill-brush-panel label { display: grid; gap: 4px; font-size: 12px; }
+.mask-fill-brush-panel label > span { display: flex; justify-content: space-between; gap: 8px; }
+.mask-fill-brush-panel output { color: var(--muted); font-variant-numeric: tabular-nums; }
+.mask-fill-brush-panel input {
+  block-size: 32px;
+  cursor: pointer;
+  inline-size: 100%;
+  min-inline-size: 0;
+  margin: 0;
+}
+.mask-fill-brush-panel input,
+.mask-fill-brush-panel input:focus {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  outline: none;
+}
+@media (forced-colors: active) {
+  .mask-fill-brush-panel label:has(input:focus-visible) output {
+    color: CanvasText;
+    font-weight: 700;
+  }
+}
+@media (any-pointer: coarse) {
+  .mask-fill-brush-panel input { block-size: 44px; }
+}
 .mask-fill-preview:has(.mask-fill-frame:not([hidden])) .mask-fill-empty { display: none; }
 .mask-fill-preview[data-mark-edit="true"] > :is(.mask-fill-frame, .mask-fill-empty),
 .mask-fill-toolbar[data-mark-edit="true"] > :is(.mask-fill-drawing-actions, [data-mask-drawing-status]),

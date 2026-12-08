@@ -1,12 +1,47 @@
 /**
- * [INPUT]: 依赖 design-system/tokens.css 的共享颜色与状态语义令牌
- * [OUTPUT]: 为三工作台和嵌入工具加载共享主题，并提供工作台表头高度
+ * [INPUT]: 依赖设计系统的色彩、排版、图标基础，以及尺度、焦点及动效令牌
+ * [OUTPUT]: 为工作台和嵌入工具加载共享基础，投影下拉键面和工作台表头高度
  * [POS]: public 的工作台主题兼容入口
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-@import url("./design-system/tokens.css?v=1");
+@import url("./design-system/tokens.css");
+@import url("./design-system/typography.css");
+@import url("./design-system/icons.css");
 
 :root {
   --workbench-header-height: 52px;
+  --key-shadow: var(--ds-workbench-key-shadow);
+  --control-shadow: var(--ds-workbench-control-shadow);
+  --ease-out: var(--ds-ease-emphasized);
+  --choice-control-bg: rgb(240 240 242 / 88%);
+  --choice-control-border: rgb(226 226 229 / 92%);
+  --choice-control-radius: var(--ds-radius-sm);
+  --choice-control-height: var(--ds-control-height);
+  --choice-control-padding: var(--ds-space-3);
+  --choice-control-gap: var(--ds-space-2);
+  --choice-control-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 74%),
+    0 1px 2px rgb(20 20 24 / 4%);
+  color-scheme: light;
+  font-family: var(--ds-font-sans);
+  font-optical-sizing: auto;
+  font-synthesis: none;
+  letter-spacing: 0;
 }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+
+body {
+  font-size: var(--ds-type-body-size);
+  font-weight: var(--ds-type-body-weight);
+  line-height: var(--ds-leading-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+:where(button, input, select, textarea) { color: inherit; font: inherit; }
+:where(button, a) { -webkit-tap-highlight-color: transparent; }
+:where(button) { cursor: pointer; }
+
+::selection { background: var(--ds-selection-bg); color: var(--text); }

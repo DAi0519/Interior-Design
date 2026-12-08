@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 node:test/assert、node:fs 与浏览器生成动作模块、入口 HTML及版本化主题引用、动作/主题 CSS 和内嵌 Smiley Sans 字体资产
  * [OUTPUT]: 对外提供白模/空房首次单按钮、提示词复用双按钮、输入失效、自由生图隔离、START/RUNNING… 视觉文案、中文 aria-label/aria-busy、静态运行态、无图标展示字体、精密键帽反馈、含伸缩标题栏的桌面内嵌目录/独立滚动区与不遮挡配置的底部动作栏、窄屏自然流布局回归保障
- * [POS]: test 的生成动作状态、分析图与空房的拦截提示、保焦与静态视觉合同测试，使用最小 DOM 替身
+ * [POS]: test 的生成动作状态、统一拦截提示、保焦与静态视觉合同测试，使用最小 DOM 替身
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
@@ -66,7 +66,7 @@ test("生成期间主按钮显示 RUNNING 并保留中文忙碌语义", () => {
   });
 });
 
-test("生成动作在运行中保焦并拦截重复触发，分析图和空房配置拦截就地提示并可恢复", (context) => {
+test("生成动作在运行中保焦并拦截重复触发，各功能的配置拦截就地提示并可恢复", (context) => {
   function element() {
     const attributes = new Map();
     return Object.assign(new EventTarget(), {
@@ -112,8 +112,10 @@ test("生成动作在运行中保焦并拦截重复触发，分析图和空房�
   assert.equal(primary.getAttribute("aria-describedby"), reason.id);
   assert.equal(reason.textContent, unavailable);
   assert.equal(reason.hidden, false);
+  unavailable = "请先检查现有任务";
   actions.setFeatureMode("free");
-  assert.equal(reason.hidden, true);
+  assert.equal(reason.hidden, false);
+  assert.equal(reason.textContent, unavailable);
   unavailable = null;
   actions.setFeatureMode("analysisDiagram");
   assert.equal(primary.disabled, false);

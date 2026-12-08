@@ -1,19 +1,23 @@
 /**
- * [INPUT]: 依赖首页首帧、共享功能目录、当前功能的原图与参数、原生画布停用及同源工作区输入挂载和任务
- * [OUTPUT]: 共享画布、出图参数底栏与弹窗字段迁移、生成记录与原生输入提交；当前与归档消息保留编号引用
+ * [INPUT]: 依赖首页首帧、共享目录、参数、文件上传、编号引用、移除图标、状态文字、原生画布及任务
+ * [OUTPUT]: 共享画布与原生输入提交、同任务恢复提示、生成记录及结果区原位恢复，保留标注编号引用
  * [POS]: public 的首页生图视图，由 app.js 注入同一套自由生图能力
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { fillSelect } from "./workbench-utils.js";
-import { bindHomeChatParameters } from "./home-image-chat-parameters.js?v=23";
-import { bindHomeNativeTools } from "./home-image-chat-native-tools.js?v=16";
-import { bindHomeImageCamera } from "./home-image-chat-camera.js?v=8";
+import { bindFileDrop } from "./design-system/file-drop.js";
+import { createIndexedChip, renderIndexedChip } from "./design-system/indexed-chip.js";
+import { createIcon } from "./design-system/icons.js";
+import { renderStatusText } from "./design-system/status-text.js";
+import { bindHomeChatParameters } from "./home-image-chat-parameters.js?v=25";
+import { bindHomeNativeTools } from "./home-image-chat-native-tools.js?v=18";
+import { bindHomeImageCamera } from "./home-image-chat-camera.js?v=9";
 import { bindHomeCanvasPanel } from "./home-image-chat-canvas-panel.js";
-import { bindHomeWorkspaceInputs } from "./home-image-chat-workspace-inputs.js?v=13";
+import { bindHomeWorkspaceInputs } from "./home-image-chat-workspace-inputs.js?v=14";
 import { bindEmbeddedWorkspaceQuickParameters } from "./workspace-quick-parameters.js?v=22";
 import { bindResultImageViewer } from "./result-image-viewer.js?v=4";
 import { bindHomeChatToolbar } from "./home-image-chat-toolbar.js?v=3";
-import { MARK_REFERENCE_TOKEN } from "./image-mark-edit.js?v=4";
+import { MARK_REFERENCE_TOKEN } from "./image-mark-edit.js?v=12";
 
 const DEFAULT_TEXT_MODEL = "banana2";
 const canvasLabels = {
@@ -34,17 +38,10 @@ export function renderHomeImageChatMessage(node, message, markDraft) {
   const content = doc.createDocumentFragment();
   function appendMark(mark, { inline = false, followingText = "" } = {}) {
     const number = String(mark.number);
-    const chip = doc.createElement("span");
-    chip.className = "image-mark-edit-chip";
+    const chip = createIndexedChip(doc);
+    chip.classList.add("image-mark-edit-chip");
     chip.dataset.chatMarkReference = number;
-    const body = doc.createElement("span");
-    body.dataset.locate = "";
-    const badge = doc.createElement("span");
-    badge.textContent = number;
-    const label = doc.createElement("span");
-    label.textContent = mark.label || `目标 ${number}`;
-    body.append(badge, " ", label);
-    chip.append(body);
+    renderIndexedChip(chip, { index: number, label: mark.label || `目标 ${number}` });
     content.append(chip);
     const description = mark.description?.trim();
     if (!rendered.has(number) && description && !followingText.trimStart().startsWith(description)) {
@@ -92,12 +89,12 @@ export function bindHomeComposerFeatures({ homeChat, host, state, view, render, 
   return open;
 }
 
-export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages, removeImage, openHome, openFeature,
-  renderHistory, deactivateNativeCanvas, decorateReferencePreview = preview => preview }) {
+export function bindHomeImageChat({ send, checkTask, getBlockReason, selectModel, addImages, removeImage, openHome, openFeature,
+  renderHistory, deactivateNativeCanvas, environmentEffect, decorateReferencePreview = preview => preview }) {
   const stage = document.querySelector("#resultStage");
-  const panel = stage.parentElement;
   const root = document.querySelector("#homeImageChat");
   const doc = root.ownerDocument;
+  const stageAnchor = doc.createComment("工作台结果区原位置");
   const points = Array.from({ length: 30 }, () => doc.createElement("span"));
   points.forEach((point, index) => {
     point.style.setProperty("--home-chat-beam-index", String(index));
@@ -108,13 +105,16 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
   const thread = root.querySelector(".home-image-chat-thread");
   const current = root.querySelector(".home-image-chat-current");
   const activeTask = root.querySelector(".home-image-chat-active-task");
+  const activeTaskStatus = activeTask.querySelector("[role=status]");
+  const activeTaskCheck = activeTask.querySelector("button");
+  const activeTaskLink = activeTask.querySelector("a");
   const history = root.querySelector(".home-image-chat-history");
   const prompt = current.querySelector(".home-image-chat-prompt");
   const composer = root.querySelector("form");
   const input = root.querySelector("#homeImageChatInput");
   const picker = root.querySelector(".home-image-chat-feature-picker");
   const clear = root.querySelector(".home-image-chat-feature-clear");
-  const parameters = bindHomeChatParameters(root);
+  const parameters = bindHomeChatParameters(root, { environmentEffect });
   const threadTool = root.querySelector(".home-image-chat-tool");
   const toolSlots = {
     mount: root.querySelector(".home-image-chat-canvas-panel .home-image-chat-tool-canvas"),
@@ -190,6 +190,8 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
   let uploading = false;
   let busy = false;
   let running = false;
+  let unconfirmed = null;
+  let recoveringJobId = null;
   let ready = false;
   let followThread = true;
   let lastReferences = [];
@@ -197,6 +199,14 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
   let lastTurn = "";
   let homeJobId = null;
   let composerMode = "free";
+
+  activeTaskCheck.addEventListener("click", () => {
+    if (!unconfirmed || unconfirmed.checking) return;
+    const restoreFocus = doc.activeElement === activeTaskCheck;
+    homeJobId = recoveringJobId;
+    checkTask();
+    if (restoreFocus) stage.querySelector("#retryButton:not([hidden]), #resultTaskSummary button:not([hidden])")?.focus({ preventScroll: true });
+  });
 
   function revealTaskCanvas() {
     if (composerMode !== "imageRelight" && composerMode !== "aiRenderStudio") canvasPanel.reveal();
@@ -305,11 +315,12 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
     validation.hidden = !note;
     if (camera.active()) camera.syncControls(attach, submit);
     else {
-      submit.disabled = workspaceInputs.active() ? !workspaceSend || workspaceSend.disabled
-        : !ready || busy || uploading || hasStandaloneActions || Boolean(issue?.message)
+      submit.disabled = workspaceInputs.active() ? !workspaceSend || workspaceSend.disabled || workspaceSend.getAttribute("aria-disabled") === "true"
+        : !ready || busy || Boolean(unconfirmed) || uploading || hasStandaloneActions || Boolean(issue?.message)
           || (composerMode === "free" && !text);
       const workspaceBusy = workspaceSend?.getAttribute("aria-busy") === "true";
-      submit.setAttribute("aria-label", busy || workspaceBusy ? "正在生成图片" : "发送并生成图片");
+      submit.setAttribute("aria-label", !hasStandaloneActions && unconfirmed ? "请先检查现有任务"
+        : busy || workspaceBusy ? "正在生成图片" : "发送并生成图片");
       if (workspaceBusy) submit.setAttribute("aria-busy", "true");
       else submit.removeAttribute("aria-busy");
       if (note) submit.setAttribute("aria-describedby", validation.id);
@@ -336,7 +347,7 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
     const hasTurn = visible || history.childElementCount > 0;
     root.dataset.hasTurn = String(hasTurn);
     current.hidden = !visible;
-    activeTask.hidden = visible || !running;
+    activeTask.hidden = visible || !(running || unconfirmed);
     syncComposer();
   }
 
@@ -412,25 +423,17 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
     const files = Array.from(event.clipboardData?.files || []).filter(file => file.type.startsWith("image/"));
     if (files.length) { event.preventDefault(); void upload(files); }
   });
-  fileInput.addEventListener("change", () => {
-    const files = Array.from(fileInput.files);
-    fileInput.value = "";
-    void upload(files);
+  bindFileDrop({
+    input: fileInput,
+    dropZone: composer,
+    isEnabled: () => root.dataset.tool !== "style" && (root.dataset.tool !== "workspace" || camera.active() || workspaceInputs.active()),
+    onFiles: files => upload(Array.from(files)),
   });
   attach.addEventListener("click", () => {
     if (camera.active()) camera.attach();
     else if (workspaceInputs.active()) workspaceInputs.attach();
     else fileInput.click();
   });
-  function dropFile(event) {
-    if (event.defaultPrevented || root.dataset.tool === "style" ||
-      (root.dataset.tool === "workspace" && !camera.active() && !workspaceInputs.active()) ||
-      !event.dataTransfer?.types.includes("Files")) return;
-    event.preventDefault();
-    if (event.type === "drop") void upload(Array.from(event.dataTransfer.files));
-  }
-  composer.addEventListener("dragover", dropFile);
-  composer.addEventListener("drop", dropFile);
   picker.addEventListener("canvas-lab:composer-feature", event => {
     if (!picker.disabled) openFeature(event.detail);
   });
@@ -508,7 +511,8 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
       clear.hidden = !label;
       input.hidden = mode !== "free";
       freeModelField.hidden = model.hidden = mode !== "free";
-      activeTask.querySelector("a").href = `/?feature=${mode}`;
+      activeTaskLink.href = `/?feature=${mode}`;
+      if (workspace || mode === "styleDna") { unconfirmed = null; running = false; activeTask.hidden = true; }
       for (const { field } of generationFields) field.hidden = (mode === "imageUpscale" && field.id === "ratioField") || (mode === "free" && model.disabled);
       parameters.setFeature(mode, label);
       if (workspace || nativeTools.supports(mode)) {
@@ -545,6 +549,7 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
       active = true;
       doc.documentElement.classList.add("image-chat-home");
       doc.querySelector("#workspacePanelDialog[open]")?.close();
+      stage.before(stageAnchor);
       current.append(stage);
       parameters.setFeature("free");
       placeOutputFields();
@@ -561,7 +566,7 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
       active = false;
       root.hidden = true;
       doc.documentElement.classList.remove("image-chat-home");
-      panel.insertBefore(stage, root);
+      stageAnchor.replaceWith(stage);
       for (const entry of generationFields) {
         const { field, anchor } = entry;
         field.hidden = false;
@@ -600,6 +605,7 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
         remove.type = "button";
         remove.dataset.chatAttachmentRemove = "";
         remove.setAttribute("aria-label", `移除 ${image.name}`);
+        remove.append(createIcon(doc, "close"));
         remove.addEventListener("click", () => {
           removeImage(image.id);
           const neighbor = references.children[index] ?? references.lastElementChild;
@@ -616,6 +622,15 @@ export function bindHomeImageChat({ send, getBlockReason, selectModel, addImages
       }
       busy = view.stage === "loading";
       running = isRunning;
+      unconfirmed = view.feedback?.actionLabel ? view : null;
+      recoveringJobId = unconfirmed ? task?.jobId : null;
+      const taskCopy = unconfirmed ? view.feedback.title : "仍有图片生成任务在运行";
+      renderStatusText(activeTaskStatus, taskCopy);
+      const actionCopy = unconfirmed?.feedback.actionLabel || "";
+      if (activeTaskCheck.textContent !== actionCopy) activeTaskCheck.textContent = actionCopy;
+      activeTaskCheck.hidden = !unconfirmed;
+      activeTaskCheck.setAttribute("aria-disabled", String(Boolean(unconfirmed?.checking)));
+      activeTaskLink.hidden = Boolean(unconfirmed);
       showConversation(owns(task) && view.stage !== "empty");
     },
     showStartupError() {

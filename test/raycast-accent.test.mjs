@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 node:test/assert、node:fs 与三页 HTML、共享令牌与按钮、raycast-accent.css 的工作台样式及 connection-center.css 的动作按钮和密钥输入焦点实现
+ * [INPUT]: 依赖 node:test/assert、node:fs 与三页 HTML、共享令牌、按钮按压底座、raycast-accent.css 和连接中心控件样式
  * [OUTPUT]: 验证侧栏额度与刷新、连接弹层读数、共享中性色和 START 的实线边框、弱高光与状态反馈
  * [POS]: test 的跨工作台 Raycast 重点色护栏，不启动服务或访问外部网络
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -26,18 +26,19 @@ test("三页最后加载同一份 Raycast 统一按钮层", async () => {
 });
 
 test("按钮以纯黑白字表达选中并统一用 #f37021 标记关键执行与小面积状态", async () => {
-  const [css, themeCss, tokensCss, buttonsCss, colorEntry, indexHtml, betaHtml, benchmarkHtml] = await Promise.all([
+  const [css, themeCss, tokensCss, buttonsCss, pressableCss, colorEntry, indexHtml, betaHtml, benchmarkHtml] = await Promise.all([
     readFile(new URL("../public/raycast-accent.css", import.meta.url), "utf8"),
     readFile(new URL("../public/theme.css", import.meta.url), "utf8"),
     readFile(new URL("../public/design-system/tokens.css", import.meta.url), "utf8"),
     readFile(new URL("../public/design-system/buttons.css", import.meta.url), "utf8"),
+    readFile(new URL("../public/design-system/pressable.css", import.meta.url), "utf8"),
     readFile(new URL("../public/workbench-colors.css", import.meta.url), "utf8"),
     readFile(new URL("../public/index.html", import.meta.url), "utf8"),
     readFile(new URL("../public/beta.html", import.meta.url), "utf8"),
     readFile(new URL("../public/benchmark.html", import.meta.url), "utf8"),
   ]);
 
-  assert.match(colorEntry, /@import url\("\.\/design-system\/tokens\.css\?v=\d+"\);/);
+  assert.match(colorEntry, /@import url\("\.\/design-system\/tokens\.css"\);/);
   assert.match(css, /@import url\("\.\/design-system\/buttons\.css\?v=\d+"\);/);
   assert.doesNotMatch(buttonsCss, /\.generation-actions|\.job-progress-actions|\.result-download-button/);
   assert.doesNotMatch(tokensCss, /#ff6363|#c9364d|#ffe9ec|255 99 99|201 54 77|brand-accent/);
@@ -45,11 +46,12 @@ test("按钮以纯黑白字表达选中并统一用 #f37021 标记关键执行�
   assert.match(tokensCss, /--brand-nav-bg-bottom: rgb\(245 245 247 \/ 90%\)/);
   assert.match(tokensCss, /--brand-nav-border: #d9dadd/);
   assert.match(tokensCss, /--functional-action-bg: #f37021/);
-  assert.match(tokensCss, /--functional-action-border: #f37021/);
-  assert.match(tokensCss, /--functional-action-hover-bg: #f37021/);
-  assert.match(tokensCss, /--functional-action-hover-border: #f37021/);
-  assert.match(tokensCss, /--functional-action-active-bg: #f37021/);
-  assert.match(tokensCss, /--functional-action-active-border: #f37021/);
+  for (const token of ["border", "hover-bg", "active-bg"]) {
+    assert.ok(tokensCss.includes(`--functional-action-${token}: var(--functional-action-bg);`));
+  }
+  for (const token of ["hover-border", "active-border"]) {
+    assert.ok(tokensCss.includes(`--functional-action-${token}: var(--functional-action-border);`));
+  }
   assert.match(tokensCss, /--functional-action-ink: #202024/);
   assert.doesNotMatch(tokensCss, /#de742f/);
   assert.match(tokensCss, /--functional-action-highlight: rgb\(255 255 255 \/ 10%\)/);
@@ -58,7 +60,8 @@ test("按钮以纯黑白字表达选中并统一用 #f37021 标记关键执行�
   assert.match(tokensCss, /--functional-action-active-shadow:[^;]*inset 0 2px 4px rgb\(25 26 28 \/ 18%\)[^;]*0 3px 8px rgb\(25 26 28 \/ 11%\)/s);
   assert.match(tokensCss, /--functional-action-busy-shadow:\s*inset 0 1px 0 var\(--functional-action-highlight\)[^;]*0 4px 12px rgb\(25 26 28 \/ 13%\)/s);
   assert.doesNotMatch(tokensCss, /functional-accent-(?:mark|soft|on-dark)|#ffad73|#9a4318|#f5dfd0|#c9682b|#e9823d|#d57632|#cf6d32|#b95b26/);
-  assert.match(tokensCss, /--brand-control-radius: 6px/);
+  assert.match(tokensCss, /--ds-radius-sm: 6px/);
+  assert.match(tokensCss, /--brand-control-radius: var\(--ds-radius-sm\)/);
   assert.match(tokensCss, /--brand-key-bg: #fff/);
   assert.match(tokensCss, /--brand-key-selected-bg: #000/);
   assert.match(tokensCss, /--brand-key-selected-active-bg: #000/);
@@ -94,10 +97,10 @@ test("按钮以纯黑白字表达选中并统一用 #f37021 标记关键执行�
   assert.match(css, /\.topbar \.connection-button\.connected \.status-dot,[^{]*\.topbar \.status-pill\.ready::before\s*\{[^}]*background: var\(--brand-check-bg\)[^}]*box-shadow: none[^}]*height: 6px[^}]*width: 6px/s);
   assert.match(css, /\.topbar \.connection-button:hover\s*{[^}]*background: var\(--brand-key-hover-bg\)[^}]*border-color: var\(--brand-key-hover-border\)[^}]*color: var\(--brand-key-strong-ink\)/s);
   assert.match(css, /\.feature-mode-option,[^{]*\.quiet-button,[^{]*\.result-download-button\s*\{[^}]*var\(--brand-key-bg\)[^}]*var\(--brand-key-border\)[^}]*var\(--brand-key-shadow\)[^}]*var\(--brand-key-ink\)/s);
-  assert.match(css, /\.result-download-button\s*\{[^}]*font-size: 11px[^}]*font-weight: 600[^}]*height: 30px[^}]*min-width: 48px[^}]*padding: 0 12px/s);
+  assert.match(css, /\.result-download-button\s*\{[^}]*font-size: var\(--ds-type-compact-size\)[^}]*font-weight: var\(--ds-type-heading-weight\)[^}]*height: 30px[^}]*min-width: 48px[^}]*padding: 0 var\(--ds-space-3\)[^}]*transition: var\(--ds-pressable-transition\)/s);
   assert.match(css, /\.result-download-button:disabled\s*\{[^}]*background: var\(--brand-key-disabled-bg\)[^}]*border-color: var\(--brand-key-disabled-border\)[^}]*box-shadow: none[^}]*color: var\(--brand-key-muted-ink\)[^}]*opacity: 1/s);
   assert.match(css, /\.feature-mode-option:hover:not\(\.selected\):not\(:disabled\),[^{]*\.result-download-button:hover:not\(:disabled\),[^}]*\.step:hover:not\(\.active\)\s*\{[^}]*background: var\(--brand-key-hover-bg\)[^}]*border-color: var\(--brand-key-hover-border\)[^}]*var\(--brand-key-hover-shadow\)[^}]*translateY\(-1px\)/s);
-  assert.match(css, /\.feature-mode-option:active:not\(:disabled\),[^{]*\.result-download-button:active:not\(:disabled\),[^}]*\.step:active:not\(:disabled\)\s*\{[^}]*scale\(0\.985\)/s);
+  assert.match(css, /\.feature-mode-option:active:not\(:disabled\),[^{]*\.result-download-button:active:not\(:disabled\),[^}]*\.step:active:not\(:disabled\)\s*\{[^}]*scale\(var\(--ds-press-scale\)\)/s);
   assert.match(css, /\.feature-mode-option\.selected,[^{]*\.room-type-option\.selected\s*{[^}]*background: var\(--brand-key-selected-bg\)[^}]*border-color: var\(--brand-key-selected-border\)[^}]*var\(--brand-selected-shadow\)[^}]*var\(--brand-key-selected-ink\)/s);
   assert.match(css, /\.model-option-toggle\.selected i\s*\{[^}]*background: var\(--functional-action-bg\)[^}]*color: var\(--functional-action-ink\)/s);
   assert.match(css, /\.config-option:has\(input:checked\)\s*\{[^}]*background: var\(--brand-key-selected-bg\)[^}]*border-color: var\(--brand-key-selected-border\)[^}]*var\(--brand-selected-shadow\)[^}]*var\(--brand-key-selected-ink\)/s);
@@ -139,13 +142,14 @@ test("按钮以纯黑白字表达选中并统一用 #f37021 标记关键执行�
   assert.match(functionalBlock, /box-shadow: var\(--functional-button-shadow\)/);
   assert.match(css, /\.generation-actions \.generate-button\.functional-accent-button\s*\{[^}]*box-shadow: var\(--functional-button-shadow\)/s);
   assert.match(functionalBlock, /color: var\(--functional-action-ink\)/);
-  assert.match(functionalBlock, /box-shadow 160ms ease/);
-  assert.match(functionalBlock, /transform 140ms var\(--ease-out, ease-out\)/);
+  assert.match(buttonsCss, /@import url\("\.\/pressable\.css"\);/);
+  assert.match(pressableCss, /box-shadow var\(--ds-motion-fast\) var\(--ds-ease-out\)/);
+  assert.match(pressableCss, /transform var\(--ds-motion-press\) var\(--ds-ease-out\)/);
   assert.match(buttonsCss, /\.functional-accent-button:hover:not\(:disabled, \[aria-disabled="true"\]\)\s*\{[^}]*var\(--functional-action-hover-shadow\)[^}]*var\(--functional-action-hover-bg\)[^}]*var\(--functional-action-hover-border\)[^}]*var\(--functional-action-ink\)[^}]*translateY\(-1px\)/s);
-  assert.match(buttonsCss, /\.functional-accent-button:active:not\(:disabled, \[aria-disabled="true"\]\)\s*\{[^}]*var\(--functional-action-active-shadow\)[^}]*var\(--functional-action-active-bg\)[^}]*var\(--functional-action-active-border\)[^}]*var\(--functional-action-ink\)[^}]*translateY\(1px\) scale\(0\.985\)/s);
-  assert.match(buttonsCss, /\.functional-accent-button:disabled\s*\{[^}]*--functional-button-shadow: none[^}]*var\(--brand-key-disabled-bg\)[^}]*var\(--brand-key-disabled-border\)[^}]*var\(--brand-key-muted-ink\)[^}]*opacity: 1/s);
+  assert.match(buttonsCss, /\.functional-accent-button:active:not\(:disabled, \[aria-disabled="true"\]\)\s*\{[^}]*var\(--functional-action-active-shadow\)[^}]*var\(--functional-action-active-bg\)[^}]*var\(--functional-action-active-border\)[^}]*var\(--functional-action-ink\)[^}]*translateY\(1px\) scale\(var\(--ds-press-scale\)\)/s);
+  assert.match(buttonsCss, /\.functional-accent-button:is\(:disabled, \[aria-disabled="true"\]\)\s*\{[^}]*--functional-button-shadow: none[^}]*var\(--brand-key-disabled-bg\)[^}]*var\(--brand-key-disabled-border\)[^}]*var\(--brand-key-muted-ink\)[^}]*opacity: 1/s);
   assert.match(buttonsCss, /\.functional-accent-button\[aria-busy="true"\]:is\(:disabled, \[aria-disabled="true"\]\)\s*\{[^}]*--functional-button-shadow: var\(--functional-action-busy-shadow\)[^}]*background: var\(--functional-action-bg\)[^}]*color: var\(--functional-action-ink\)[^}]*cursor: progress/s);
-  assert.match(buttonsCss, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*:is\(:hover, :active\)\s*\{\s*transform: none !important;/);
+  assert.match(pressableCss, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*:is\(:hover, :active\)\s*\{\s*transform: none !important;/);
   assert.match(css, /\.step\s*\{[^}]*var\(--brand-key-bg\)[^}]*border: 1px solid var\(--brand-key-border\)[^}]*var\(--brand-key-shadow\)[^}]*var\(--brand-key-ink\)/s);
   assert.match(css, /\.feature-mode-option\.selected:active:not\(:disabled\),[^{]*\.room-type-option\.selected:active:not\(:disabled\)\s*\{[^}]*var\(--brand-key-selected-active-bg\)[^}]*var\(--brand-key-selected-active-border\)[^}]*var\(--brand-key-selected-ink\)/s);
   assert.match(css, /\.step\.active,[^{]*\.step\.active:hover\s*\{[^}]*var\(--brand-key-selected-bg\)[^}]*border-color: var\(--brand-key-selected-border\)[^}]*var\(--brand-selected-shadow\)[^}]*var\(--brand-key-selected-ink\)/s);
@@ -178,12 +182,13 @@ test("按钮以纯黑白字表达选中并统一用 #f37021 标记关键执行�
   assert.doesNotMatch(css, /(?:\.feature-mode-option\.selected|\.model-option-toggle\.selected)[^{]*{[^}]*var\(--accent, var\(--mist\)\)/s);
 });
 
-test("连接中心矩形动作由最终颜色层统一为中性浅色", async () => {
-  const [html, dialog, baseCss, accentCss] = await Promise.all([
+test("连接中心共享输入焦点和中性色动作", async () => {
+  const [html, dialog, baseCss, accentCss, formCss] = await Promise.all([
     readFile(new URL("../public/index.html", import.meta.url), "utf8"),
     readFile(new URL("../public/connection-center-markup.js", import.meta.url), "utf8"),
     readFile(new URL("../public/connection-center.css", import.meta.url), "utf8"),
     readFile(new URL("../public/raycast-accent.css", import.meta.url), "utf8"),
+    readFile(new URL("../public/design-system/form-controls.css", import.meta.url), "utf8"),
   ]);
 
   assert.match(html, /\/connection-center\.css\?v=20/);
@@ -196,14 +201,13 @@ test("连接中心矩形动作由最终颜色层统一为中性浅色", async ()
   assert.doesNotMatch(footer, /class="status-dot"/);
   assert.equal((footer.match(/id="connectionButton"/g) || []).length, 1);
   assert.doesNotMatch(topbar, /connectionButton|apiQuota|data-app-update/);
-  assert.match(dialog, /id="apiKeyInput"/);
+  assert.match(dialog, /id="apiKeyInput" class="form-input" type="password"/);
   assert.match(dialog, /id="connectionQuotaRow"[^>]*hidden>[\s\S]*?id="connectionQuotaValue"/);
   assert.doesNotMatch(dialog, /id="apiQuota(?:Value|Refresh|Detail)"/);
-  const keyFocusBlock = baseCss.match(/\.api-key-field input:focus\s*\{([^}]*)\}/)?.[1] || "";
-  assert.match(keyFocusBlock, /background: var\(--surface-control\);\s*border-color: var\(--line\);/);
-  assert.doesNotMatch(keyFocusBlock, /border-bottom/);
-  assert.match(keyFocusBlock, /box-shadow: none;/);
-  assert.match(keyFocusBlock, /outline: none;/);
+  const fieldFocus = formCss.match(/&:focus-visible\s*\{([^}]*)\}/)?.[1] || "";
+  assert.match(fieldFocus, /border-color: var\(--brand-key-focus\);/);
+  assert.match(fieldFocus, /box-shadow: 0 0 0 3px var\(--brand-key-focus-ring\);/);
+  assert.doesNotMatch(baseCss, /\.api-key-field input:focus/);
   for (const id of [
     "disconnectButton",
     "saveConnectionButton",

@@ -1,18 +1,20 @@
 /**
- * [INPUT]: 依赖二次编辑模型目录、共享质量档文案、主图和参考图、遮罩画布、标注编辑器、请求规则及任务摘要
- * [OUTPUT]: 提供四种二次编辑方式、共享出图参数分区与各自显隐的分辨率/质量字段、共用遮罩与标注工具栏，以及编辑草稿冻结和恢复
+ * [INPUT]: 依赖二次编辑模型目录、共享质量档、参数浮层及工具栏原子、主图与参考图、遮罩画布、标注编辑器及请求规则
+ * [OUTPUT]: 提供四种二次编辑方式、按模式和模型加载出图选项、遮罩/标注工具栏、编辑草稿冻结和恢复
  * [POS]: public 的区域编辑控制器，不持有上游地址或工作流正文；换模型保留三类独立历史，当前工具决定请求，权限失效及旧服务缺少对应选区能力时阻断原选择
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { bindReferenceUpload } from "./reference-upload.js?v=2";
-import { bindMaskFillCanvas } from "./image-mask-fill-canvas.js";
-import { bindImageMarkEdit, markEditChatMessage } from "./image-mark-edit.js?v=4";
+import { bindMaskFillCanvas } from "./image-mask-fill-canvas.js?v=2";
+import { bindImageMarkEdit, markEditChatMessage } from "./image-mark-edit.js?v=12";
+import { bindParameterPopover } from "./parameter-popover.js";
+import { canvasToolbarButtonMarkup, canvasToolbarGroupMarkup } from "./design-system/canvas-toolbar.js";
 import { QUALITY_LABELS } from "./model-capabilities.js";
 import { buildMaskFillJobRequest, MASK_FILL_IMAGE_POLICY,
   MASK_FILL_ANNOTATION_MODE, MASK_FILL_MODES, MASK_FILL_MODELS, maskFillModel, MASK_FILL_INFERENCE_TIERS, MASK_FILL_GPT_RESOLUTIONS,
-  maskFillGptOutputSize, maskFillOutputSize, maskFillImageIssue, maskFillMode, maskFillPromptOptional,
-  MASK_FILL_REFERENCE_PURPOSES, MASK_FILL_REMOVAL_PROMPT_VERSION } from "./image-mask-fill-geometry.js";
+  maskFillGptOutputSize, maskFillGuideOutputSize, maskFillOutputSize, maskFillImageIssue, maskFillMode, maskFillPromptOptional,
+  MASK_FILL_REFERENCE_PURPOSES, MASK_FILL_REMOVAL_PROMPT_VERSION } from "./image-mask-fill-geometry.js?v=2";
 
 const PROMPT_EXAMPLES = {
   prompt: "推荐写法：移除图1中的吊灯，补全其后的窗户和背景。保持原机位、房间布局、其他物体和光线。",
@@ -26,8 +28,15 @@ const REMOVAL_PROMPTS = {
   selection: "去除框选区域的物品，其余保持不变，最后去掉蓝色框。",
   mask: "去除涂抹区域的物品，其余保持不变。",
 };
-const canvasButton = (attributes, label, icon) => `<button type="button" class="canvas-toolbar-button canvas-toolbar-icon" ${attributes}
-  aria-label="${label}" title="${label}"><svg aria-hidden="true"><use href="/icons/workbench.svg?v=4#canvas-${icon}"></use></svg></button>`;
+const drawingTools = [
+  ["brush", "画笔", "brush"],
+  ["erase", "擦除", "eraser"],
+  ["box", "框选", "area"],
+  ["lasso", "圈选", "lasso"],
+];
+const toolbarButton = (label, icon, options) => canvasToolbarButtonMarkup({
+  label, hint: label, iconHref: `/design-system/icons.svg#canvas-${icon}`, ...options,
+});
 const CONTROLS = `
   <div class="mask-fill-settings panel-section-group">
   <section class="mask-fill-setup" aria-labelledby="imageMaskFillTitle">
@@ -48,20 +57,21 @@ const CONTROLS = `
     <div class="section-heading"><h2 id="maskFillReferenceTitle">编辑参考图 <span class="optional">必填 · 1张</span></h2><span data-mask-reference-count class="micro-status">0 / 1</span></div>
     <label data-mask-reference-drop class="reference-drop-zone">
       <input class="reference-input" data-mask-reference-input type="file" accept="image/png,image/jpeg,image/webp" aria-label="添加编辑参考图" />
-      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="/reference-upload-icons.svg#upload"></use></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="/design-system/icons.svg#upload"></use></svg>
+      <svg class="ds-icon mask-reference-compact-icon" aria-hidden="true"><use href="/design-system/icons.svg#plus"></use></svg>
       <span>添加或拖入编辑参考图</span><small>PNG / JPEG / WebP · 单张6MB · 单边4096px</small>
     </label>
     <div data-mask-reference-list class="reference-list" role="group" aria-label="编辑参考图"></div>
   </section>
   <section class="mask-fill-prompt-block" aria-labelledby="maskFillInstructionTitle">
-    <label class="mask-fill-instruction"><span id="maskFillInstructionTitle" data-mask-prompt-label>编辑指令</span><textarea data-mask-prompt maxlength="8000" aria-label="二次编辑指令" rows="5"></textarea></label>
+    <label class="mask-fill-instruction"><span id="maskFillInstructionTitle" data-mask-prompt-label>编辑指令</span><textarea class="form-textarea" data-mask-prompt maxlength="8000" aria-label="二次编辑指令" rows="5"></textarea></label>
     <div data-mask-mark-composer hidden></div>
   </section>
   <section class="output-parameters" aria-labelledby="maskFillOutputTitle">
     <div class="section-heading"><h2 id="maskFillOutputTitle">出图参数</h2></div>
     <div class="output-parameter-fields">
-      <label class="field" data-output-parameter="model"><span>模型</span><select data-mask-model aria-label="二次编辑模型">${MASK_FILL_MODELS.map(model => `<option value="${model.key}">${model.label}</option>`).join("")}</select></label>
-      <label class="field" data-mask-resolution-field data-output-parameter="resolution" hidden><span>分辨率</span><select data-mask-output aria-label="GPT二次编辑输出档位">${MASK_FILL_GPT_RESOLUTIONS.map(value => `<option value="${value}">${value}</option>`).join("")}</select></label>
+      <label class="field" data-output-parameter="model"><span>模型</span><select data-mask-model aria-label="二次编辑模型">${MASK_FILL_MODELS.map(model => `<option value="${model.key}"${model.annotationOnly ? " hidden" : ""}>${model.label}</option>`).join("")}</select></label>
+      <label class="field" data-mask-resolution-field data-output-parameter="resolution" hidden><span>分辨率</span><select data-mask-output aria-label="二次编辑输出档位">${MASK_FILL_GPT_RESOLUTIONS.map(value => `<option value="${value}">${value}</option>`).join("")}</select></label>
       <label class="field" data-mask-quality-field data-output-parameter="quality" hidden><span>质量档</span><select data-mask-quality aria-label="GPT二次编辑生成质量"><option value="medium">${QUALITY_LABELS.medium}</option></select></label>
     </div>
   </section>
@@ -79,26 +89,26 @@ const CONTROLS = `
     <div data-mask-mark-editor hidden></div>
   </div>
   <div class="mask-fill-toolbar" aria-label="二次编辑工具">
-    <p data-mask-drawing-status class="compact-config-note" aria-live="polite"></p>
+    <p data-mask-drawing-status class="workspace-guidance" aria-live="polite" hidden></p>
     <div class="mask-fill-drawing-actions canvas-toolbar" role="group" aria-label="遮罩绘制工具">
-      <div class="canvas-toolbar-group" role="group" aria-label="选择绘制方式">
-        ${canvasButton('data-mask-tool="brush" aria-pressed="true"', "画笔", "brush")}
-        ${canvasButton('data-mask-tool="erase" aria-pressed="false"', "擦除", "eraser")}
-        ${canvasButton('data-mask-tool="box" aria-pressed="false" hidden', "框选", "area")}
-        ${canvasButton('data-mask-tool="lasso" aria-pressed="false" hidden', "圈选", "lasso")}
-      </div>
-      <div class="canvas-toolbar-group" role="group" aria-label="修改遮罩">
-        ${canvasButton("data-mask-undo disabled", "撤销", "undo")}
-        ${canvasButton("data-mask-clear disabled", "清空", "clear")}
-      </div>
-      <label class="mask-fill-brush canvas-toolbar-field"><span>画笔大小 <output data-mask-brush-size>32px</output></span><input data-mask-brush type="range" min="4" max="128" step="1" value="32" aria-label="画笔大小" /></label>
+      ${canvasToolbarGroupMarkup("选择绘制方式", drawingTools.map(([key, label, icon]) => toolbarButton(label, icon, {
+        attributes: { "data-mask-tool": key }, pressed: key === "brush", hidden: key === "box" || key === "lasso",
+        hint: key === "brush" ? "画笔 · 调节大小" : label,
+      })).join(""))}
+      ${canvasToolbarGroupMarkup("修改遮罩", `
+        ${toolbarButton("撤销", "undo", { attributes: { "data-mask-undo": "" }, disabled: true })}
+        ${toolbarButton("清空", "clear", { attributes: { "data-mask-clear": "" }, disabled: true })}
+      `)}
+    </div>
+    <div class="mask-fill-brush-panel" data-mask-brush-panel>
+      <label><span>画笔大小 <output data-mask-brush-size aria-hidden="true">32 px</output></span><input class="form-range" data-mask-brush type="range" min="4" max="128" step="1" value="32" aria-label="画笔大小" /></label>
     </div>
     <div data-mask-mark-toolbar hidden></div>
   </div>
 `;
 
 export function bindImageMaskFill({ root, getSourceImage, onChange, onSourceChange = () => {},
-  showToast = () => {}, emptyModel, emptySize, exactSize, isActive = () => true, recognize, onMarkSend, revealComposer, onMarkModeChange = () => {} }) {
+  showToast = () => {}, emptyModel, emptySize, exactSize, isActive = () => true, recognize, revealComposer, onMarkModeChange = () => {} }) {
   root.innerHTML = CONTROLS;
   const by = selector => root.querySelector(selector);
   const modeButtons = [...root.querySelectorAll("[data-mask-mode]")];
@@ -118,6 +128,7 @@ export function bindImageMaskFill({ root, getSourceImage, onChange, onSourceChan
   const status = by("[data-mask-status]");
   const brush = by("[data-mask-brush]");
   const brushSize = by("[data-mask-brush-size]");
+  const brushTrigger = by('[data-mask-tool="brush"]');
   const preview = by(".mask-fill-preview");
   const toolbar = by(".mask-fill-toolbar");
   const markToolbar = by("[data-mask-mark-toolbar]");
@@ -133,8 +144,9 @@ export function bindImageMaskFill({ root, getSourceImage, onChange, onSourceChan
   prompt.placeholder = PROMPT_EXAMPLES.prompt;
   const drawing = bindMaskFillCanvas({ preview, toolbar,
     getBrushSize: () => brush.value, onChange: () => { renderMaskControls(); renderStatus(); onChange(); } });
-  const markEditor = onMarkSend && bindImageMarkEdit({ root: by("[data-mask-mark-editor]"), toolbarHost: markToolbar,
-    composerHost: markComposer, revealComposer, recognize, onSend: onMarkSend, onChange, showToast });
+  const brushPopover = bindParameterPopover({ trigger: brushTrigger, content: by("[data-mask-brush-panel]"), minWidth: 208, align: "center" });
+  const markEditor = recognize && bindImageMarkEdit({ root: by("[data-mask-mark-editor]"), toolbarHost: markToolbar,
+    composerHost: markComposer, revealComposer, recognize, onChange, showToast });
   const referenceUpload = bindReferenceUpload({ count: by("[data-mask-reference-count]"),
     dropZone: by("[data-mask-reference-drop]"), input: by("[data-mask-reference-input]"),
     list: by("[data-mask-reference-list]"), getLimit: () => 1,
@@ -145,20 +157,19 @@ export function bindImageMaskFill({ root, getSourceImage, onChange, onSourceChan
   const selectedModelConfig = () => config.models?.find(entry => entry.key === modelSelect.value);
   const selectedConfig = () => (selectedModelConfig()?.modes
     || (selectedModel().key === "flux2Klein" ? config.modes : []))?.find(entry => entry.key === mode);
-  const gptConfig = () => config.models?.find(entry => entry.key === selectedModel().key);
   const missingModelConfig = () => Boolean(config.version) && config.available === true && !config.reason
     && selectedModel().key !== "flux2Klein" && !selectedModelConfig();
-  const staleGpt = () => selectedModel().provider === "oneapi" && selectedConfig()?.available
-    && (!gptConfig()?.sizes || !gptConfig()?.outputResolutions || !gptConfig()?.qualityOptions);
+  const staleOneApi = () => selectedModel().provider === "oneapi" && selectedConfig()?.available
+    && (!selectedModelConfig()?.sizes || !selectedModelConfig()?.outputResolutions || !selectedModelConfig()?.qualityOptions);
   const staleBoxSelection = () => !markMode() && selectedModel().provider === "oneapi" && drawing.isBoxSelection()
     && selectedConfig()?.available && selectedModelConfig()?.supportsBoxSelection !== true;
   const staleLassoSelection = () => !markMode() && selectedModel().provider === "oneapi" && drawing.isLassoSelection()
     && selectedConfig()?.available && selectedModelConfig()?.supportsLassoSelection !== true;
   const staleRemovalPrompt = () => selectedMode === "remove" && selectedConfig()?.available
     && config.removalPromptVersion !== MASK_FILL_REMOVAL_PROMPT_VERSION;
-  const available = () => Boolean(selectedConfig()?.available) && !staleGpt() && !staleBoxSelection() && !staleLassoSelection() && !staleRemovalPrompt();
+  const available = () => Boolean(selectedConfig()?.available) && !staleOneApi() && !staleBoxSelection() && !staleLassoSelection() && !staleRemovalPrompt();
   const unavailableReason = () => missingModelConfig() ? "二次编辑模型配置未更新，请重启当前工作台后刷新页面"
-    : staleGpt() ? "GPT输出档位配置未更新，请重启当前工作台"
+    : staleOneApi() ? selectedModel().annotationOnly ? "标注改图输出档位配置未更新，请重启当前工作台" : "GPT输出档位配置未更新，请重启当前工作台"
     : selectedConfig()?.reason || config.reason
       || (staleLassoSelection() ? "圈选配置未更新，请重启当前工作台"
         : staleBoxSelection() ? "框选配置未更新，请重启当前工作台"
@@ -169,8 +180,9 @@ export function bindImageMaskFill({ root, getSourceImage, onChange, onSourceChan
     : { key: `${modelSelect.value}-${mode}`, label: `${selectedModel().label} · ${selectedMode === "remove" ? "局部消除" : mode === "prompt" ? "提示词编辑" : "参考图编辑"}`, provider: selectedModel().provider };
   const modelIssue = () => {
     const source = getSourceImage();
-    return source && selectedModel().provider === "oneapi" && Math.max(source.width, source.height) / Math.min(source.width, source.height) > 3
-      ? "Sunburst局部重绘仅支持1:3至3:1的原图比例" : "";
+    return source && selectedModel().provider === "oneapi" && !selectedModel().annotationOnly
+      && Math.max(source.width, source.height) / Math.min(source.width, source.height) > 3
+      ? "GPT二次编辑仅支持1:3至3:1的原图比例" : "";
   };
 
   function renderStatus() {
@@ -183,6 +195,7 @@ export function bindImageMaskFill({ root, getSourceImage, onChange, onSourceChan
     status.textContent = issue;
     status.hidden = !issue;
     status.classList.toggle("error", Boolean(issue));
+    status.classList.toggle("workspace-inline-error", Boolean(issue));
   }
 
   function selectMode(next) {
@@ -192,13 +205,13 @@ export function bindImageMaskFill({ root, getSourceImage, onChange, onSourceChan
         showToast("标注改图配置未就绪，请刷新二次编辑配置");
         return;
       }
+      previousModel = modelSelect.value;
       if (selectedModel().provider !== "oneapi") {
-        previousModel = modelSelect.value;
         modelSelect.value = config.models?.find(entry => entry.modes?.some(item => item.key === next && item.available))?.key
           || "gptImage25Sunburst";
       }
     } else if (markMode() && previousModel) {
-      modelSelect.value = previousModel;
+      if (selectedModel().annotationOnly || maskFillModel(previousModel).provider !== "oneapi") modelSelect.value = previousModel;
       previousModel = null;
     }
     values[selectedMode] = { prompt: prompt.value, expand: expand.value };
@@ -212,7 +225,9 @@ export function bindImageMaskFill({ root, getSourceImage, onChange, onSourceChan
     preview.setAttribute("aria-label", markMode() ? "标注改图预览" : "遮罩绘制区");
     onMarkModeChange(markMode());
     for (const option of modelSelect.options ?? []) {
-      option.disabled = markMode() && maskFillModel(option.value).provider !== "oneapi";
+      const model = maskFillModel(option.value);
+      option.hidden = Boolean(model.annotationOnly) && !markMode();
+      option.disabled = markMode() && model.provider !== "oneapi";
     }
     if (selectedMode === "remove") {
       if (selectedModel().provider !== "oneapi") modelSelect.value = "gptImage25Sunburst";
@@ -252,12 +267,23 @@ export function bindImageMaskFill({ root, getSourceImage, onChange, onSourceChan
     renderSummary(); onChange();
   });
   [prompt, expand, inference].forEach(control => control.addEventListener("input", onChange));
-  modelSelect.addEventListener("change", () => { updateQualityOptions(); renderSummary(); onChange(); });
+  modelSelect.addEventListener("change", () => { updateOutputOptions(); renderSummary(); onChange(); });
   [outputResolution, quality].forEach(control => control.addEventListener("change", () => { renderSummary(); onChange(); }));
-  brush.addEventListener("input", () => { brushSize.textContent = `${brush.value}px`; });
+  function updateBrushSize() {
+    brushSize.textContent = `${brush.value} px`;
+    brush.setAttribute("aria-valuetext", `${brush.value} 像素`);
+  }
+  brush.addEventListener("input", updateBrushSize);
+  updateBrushSize();
 
-  function updateQualityOptions() {
-    const model = gptConfig();
+  function updateOutputOptions() {
+    const model = selectedModelConfig();
+    if (model?.outputResolutions?.length) {
+      const previous = outputResolution.value;
+      const resolutions = model.outputResolutions;
+      outputResolution.innerHTML = resolutions.map(value => `<option value="${value}">${value}</option>`).join("");
+      outputResolution.value = resolutions.includes(previous) ? previous : model.defaultOutputResolution;
+    }
     const choices = model?.qualityOptions;
     if (!choices?.length) return;
     const previous = quality.value;
@@ -268,6 +294,7 @@ export function bindImageMaskFill({ root, getSourceImage, onChange, onSourceChan
   function renderMaskControls() {
     const optional = selectedModel().provider === "oneapi";
     const selection = optional && drawing.isSelection();
+    if (markMode() || !drawing.isBrush()) brushPopover.close();
     by("[data-mask-expand-field]").hidden = selection;
     by("[data-mask-parameters]").hidden = markMode() || selection;
     instruction.hidden = markMode();
@@ -299,12 +326,14 @@ export function bindImageMaskFill({ root, getSourceImage, onChange, onSourceChan
 
   function renderSummary() {
     const source = getSourceImage();
-    const sunburst = selectedModel().provider === "oneapi";
+    const { provider, annotationOnly } = selectedModel();
+    const oneapi = provider === "oneapi";
     const qwen = selectedModel().key === "qwenImageEdit2511";
-    by("[data-mask-resolution-field]").hidden = by("[data-mask-quality-field]").hidden = !sunburst;
-    by("[data-mask-tier-field]").hidden = sunburst || qwen;
-    drawing.setBoxSelectionAvailable(sunburst);
-    drawing.setMaskOptional(sunburst && selectedMode !== "remove");
+    by("[data-mask-resolution-field]").hidden = !oneapi;
+    by("[data-mask-quality-field]").hidden = !oneapi || Boolean(annotationOnly);
+    by("[data-mask-tier-field]").hidden = oneapi || qwen;
+    drawing.setBoxSelectionAvailable(oneapi && !annotationOnly);
+    drawing.setMaskOptional(oneapi && selectedMode !== "remove");
     drawing.setSource(source);
     markEditor?.setSource(source);
     markEditor?.setActive(markMode());
@@ -313,9 +342,15 @@ export function bindImageMaskFill({ root, getSourceImage, onChange, onSourceChan
     if (isActive()) {
       emptyModel.textContent = currentItem().label;
       let output = source && maskFillOutputSize(source);
-      if (sunburst) { try { output = source && maskFillGptOutputSize(source, outputResolution.value, gptConfig()?.sizes); } catch { output = null; } }
+      if (oneapi && source) {
+        try {
+          const model = selectedModelConfig();
+          output = annotationOnly ? maskFillGuideOutputSize(source, outputResolution.value, model)
+            : maskFillGptOutputSize(source, outputResolution.value, model?.sizes);
+        } catch { output = null; }
+      }
       emptySize.textContent = exactSize.textContent = output ? `输出 ${output.width} × ${output.height}`
-        : sunburst ? `原图比例 · ${outputResolution.value}输出` : "原图比例 · 输出最高2K";
+        : oneapi ? `${annotationOnly ? "适配原图" : "原图比例"} · ${outputResolution.value}输出` : "原图比例 · 输出最高2K";
     }
     renderStatus();
   }
@@ -341,7 +376,7 @@ export function bindImageMaskFill({ root, getSourceImage, onChange, onSourceChan
     configure(value) {
       config = value;
       if (markModeChoice) markModeChoice.hidden = !markEditor || !markMode() && config.supportsMarkEdit !== true;
-      updateQualityOptions();
+      updateOutputOptions();
       renderSummary();
     },
     activate: renderSummary, renderSummary, currentItem, validate,
@@ -353,7 +388,7 @@ export function bindImageMaskFill({ root, getSourceImage, onChange, onSourceChan
     restoreDraft(draft) {
       selectMode(draft.selectedMode);
       modelSelect.value = draft.modelKey;
-      updateQualityOptions();
+      updateOutputOptions();
       fillReferencePurpose = draft.fillReferencePurpose;
       renderRadioButtons(purposeButtons, "maskReferencePurpose", fillReferencePurpose);
       prompt.value = draft.prompt;
@@ -375,7 +410,7 @@ export function bindImageMaskFill({ root, getSourceImage, onChange, onSourceChan
     isMarkEdit: markMode,
     chatMessage: markEditChatMessage,
     markDraft: () => markMode() ? markEditor.getDraft() : null,
-    closeCard: () => markEditor?.closeCard(),
+    closeOverlays() { brushPopover.close(); markEditor?.closeOverlays(); },
     setBusy: busy => markEditor?.setBusy(busy),
     loadingCopy: () => markMode() ? "正在按各处标注编辑图片…" : selectedMode === "remove" ? "正在消除选中物品并补全背景…"
       : `正在${mode === "reference" ? "按参考图" : "按提示词"}${drawing.editRegion() ? "编辑圈选目标" : drawing.hasMask() ? "编辑遮罩区域" : "编辑图片"}…`,

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖添加人物/宠物页面的静态 HTML
- * [OUTPUT]: 提供支持表单事件、选择器和模板克隆的内存文档
+ * [INPUT]: 依赖添加人物/宠物与批量跑图页面的静态 HTML
+ * [OUTPUT]: 提供支持表单事件、选择器、模板克隆、共享参数栏及出图参数挂载的内存文档
  * [POS]: test 的场景合成页面替身，供真实控制器和共享成片卡片离线运行
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -22,7 +22,7 @@ export function readSceneCastTestDocument(html) {
       const classes = () => new Set(this.className.split(/\s+/).filter(Boolean));
       this.classList = {
         contains: name => classes().has(name),
-        add: name => this.classList.toggle(name, true),
+        add: (...names) => names.forEach(name => this.classList.toggle(name, true)),
         remove: name => this.classList.toggle(name, false),
         toggle: (name, enabled = !classes().has(name)) => {
           const values = classes();
@@ -40,6 +40,7 @@ export function readSceneCastTestDocument(html) {
       const siblings = this.parentElement?.children;
       return siblings?.[siblings.indexOf(this) + 1] ?? null;
     }
+    get nextSibling() { return this.nextElementSibling; }
     get className() { return this.getAttribute("class") || ""; }
     set className(value) { this.setAttribute("class", value); }
     get id() { return this.getAttribute("id") || ""; }
@@ -65,6 +66,7 @@ export function readSceneCastTestDocument(html) {
       if (name.startsWith("data-")) this.dataset[asDataKey(name.slice(5))] = String(value);
     }
     getAttribute(name) { return this.attributes.get(name) ?? null; }
+    hasAttribute(name) { return this.attributes.has(name); }
     removeAttribute(name) {
       this.attributes.delete(name);
       if (name.startsWith("data-")) delete this.dataset[asDataKey(name.slice(5))];
@@ -72,10 +74,18 @@ export function readSceneCastTestDocument(html) {
     toggleAttribute(name, active) { if (active) this.setAttribute(name, ""); else this.removeAttribute(name); }
     append(...children) {
       for (const child of children) {
-        child.remove();
-        this.children.push(child);
-        child.parentElement = this;
+        if (typeof child === "string") this.text = (this.text || "") + child;
+        else this.insertBefore(child, null);
       }
+    }
+    prepend(child) { this.insertBefore(child, this.firstElementChild); }
+    insertBefore(child, before) {
+      if (child === before) return;
+      child.remove();
+      const index = before === null ? this.children.length : this.children.indexOf(before);
+      if (index < 0) throw new Error("插入点不属于当前父节点");
+      this.children.splice(index, 0, child);
+      child.parentElement = this;
     }
     replaceChildren(...children) {
       for (const child of this.children) child.parentElement = null;

@@ -1,12 +1,13 @@
 /**
- * [INPUT]: 依赖 node:test/assert、共享搜索单选/模型多选与全选/取消纯规则及内存 DOM/Popover 替身
- * [OUTPUT]: 验证模型选择及收起短名、无搜索复选浮层、参数来源、键盘、触屏、输入法及共享浮层布局
+ * [INPUT]: 依赖 node:test/assert、共享搜索单选/模型多选与全选/取消纯规则及 choice-element-fixture.mjs 的内存 DOM/Popover 替身
+ * [OUTPUT]: 验证模型短名和选择、参数来源、键盘、触屏、输入法及共享浮层布局与按内容扩宽
  * [POS]: test 的 Main/Beta 模型与设计风格共享选择测试，不调用网络、真实浏览器或模型
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { FixtureElement } from "./choice-element-fixture.mjs";
 import { renderModelParameterNote } from "../public/app-config-controls.js";
 
 import {
@@ -117,87 +118,6 @@ test("取消全选会清空时保留原首选，单项不产生无效变更，�
 });
 
 // ---- DOM 替身：只覆盖共享控件消费的事件和定位合同 ----
-class FixtureElement {
-  constructor(tag, ownerDocument) {
-    this.tagName = tag;
-    this.ownerDocument = ownerDocument;
-    this.attributes = new Map();
-    this.children = [];
-    this.dataset = {};
-    this.style = {};
-    this.listeners = new Map();
-    this.className = "";
-    this.value = "";
-    this.textContent = "";
-    this.hidden = false;
-    this.disabled = false;
-    this.rect = { left: 100, top: 340, right: 360, bottom: 378, width: 260, height: 38 };
-    const classes = () => new Set(this.className.split(/\s+/).filter(Boolean));
-    this.classList = {
-      add: (name) => { const values = classes(); values.add(name); this.className = [...values].join(" "); },
-      remove: (name) => { const values = classes(); values.delete(name); this.className = [...values].join(" "); },
-      toggle: (name, enabled) => { this.classList[enabled ? "add" : "remove"](name); },
-      contains: (name) => classes().has(name),
-    };
-    if (ownerDocument.nativePopover) {
-      this.showPopover = () => { this.popoverOpen = true; this.emit("toggle", { newState: "open" }); };
-      this.hidePopover = () => { this.popoverOpen = false; this.emit("toggle", { newState: "closed" }); };
-    }
-  }
-  setAttribute(name, value) { this.attributes.set(name, String(value)); }
-  addEventListener(name, callback) {
-    if (!this.listeners.has(name)) this.listeners.set(name, []);
-    this.listeners.get(name).push(callback);
-  }
-  removeEventListener(name, callback) {
-    this.listeners.set(name, (this.listeners.get(name) || []).filter(listener => listener !== callback));
-  }
-  remove() {
-    if (this.parentNode) this.parentNode.children = this.parentNode.children.filter(child => child !== this);
-    this.parentNode = null;
-  }
-  emit(name, properties = {}) {
-    const event = { type: name, target: this, preventDefault() { this.prevented = true; },
-      stopPropagation() { this.stopped = true; }, stopImmediatePropagation() { this.stopped = true; }, ...properties };
-    for (const callback of this.listeners.get(name) || []) callback(event);
-    return event;
-  }
-  append(...children) {
-    for (const child of children) {
-      if (child.parentNode) child.parentNode.children = child.parentNode.children.filter((entry) => entry !== child);
-      child.parentNode = this;
-      this.children.push(child);
-    }
-  }
-  replaceChildren(...children) {
-    for (const child of this.children) child.parentNode = null;
-    this.children = [];
-    this.append(...children);
-  }
-  contains(node) { return this === node || this.children.some((child) => child.contains(node)); }
-  closest(selector) {
-    for (let node = this; node; node = node.parentNode) {
-      if (selector.split(",").some((part) => {
-        const tag = part.trim().match(/^[a-z][\w-]*/i)?.[0];
-        const className = part.trim().match(/^\.([\w-]+)$/)?.[1];
-        const attributes = [...part.matchAll(/\[([\w-]+)(?:="([^"]*)")?\]/g)];
-        return (!tag || tag === node.tagName)
-          && (!className || node.classList.contains(className))
-          && attributes.every(([, key, value]) => node.attributes.has(key)
-            && (value === undefined || node.attributes.get(key) === value));
-      })) return node;
-    }
-    return null;
-  }
-  getBoundingClientRect() { return this.rect; }
-  focus(options) { this.ownerDocument.activeElement = this; this.focusOptions = options; }
-  click() {
-    if (this.disabled) return;
-    this.focus({ preventScroll: true });
-    this.emit("click", { detail: 0 });
-  }
-}
-
 function fixture({ nativePopover = true, presentOption, onChange, single = false, choiceOptions = {}, reservedPanelId } = {}) {
   const doc = {
     nativePopover, listeners: new Map(), activeElement: null,
@@ -538,6 +458,19 @@ test("紧凑触发器可设置菜单最小宽度，宽度仍受视口限制", ()
   view.emit("resize");
   ui.flushFrames();
   assert.equal(ui.panel.style.width, "70px");
+});
+
+test("出图模型菜单按内容宽度定位，触发器靠右时让菜单留在视口内", () => {
+  const ui = fixture({ choiceOptions: { outputModel: true } });
+  const view = ui.doc.defaultView;
+  view.innerWidth = 360;
+  ui.trigger.rect = { left: 240, top: 100, bottom: 138, width: 80, height: 38 };
+  ui.panel.rect.width = 200;
+  ui.trigger.click();
+  assert.equal(ui.panel.dataset.choiceFitContent, "");
+  assert.equal(ui.panel.style.width, "max-content");
+  assert.equal(ui.panel.style.minWidth, "160px");
+  assert.equal(ui.panel.style.left, "148px");
 });
 
 test("对话底栏下拉固定向上并限制高度，归还到普通表单后恢复原定位", () => {

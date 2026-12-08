@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖飞书记录/附件及 {id} 对象关联 CellValue、旧房/空房共享房型、参考图真实字节/MIME/尺寸/8MB与全景2:1校验和轻量预览，接收样本集 ID 和逐张样本上传
- * [OUTPUT]: 对外提供按来源功能创建的草稿样本集、自由生图图片集标记、单样本幂等保存、完成回读、无原图元数据与跨功能按需读取，以及共享参考图单张校验；执行时由目标功能决定真实图片/全景2:1准入，省略目标时沿用来源合同，保留ID关联/8MB保护及扩图真实源尺寸
+ * [OUTPUT]: 提供样本集输入与关联校验、逐张上传、原图与轻量预览读取，按目标功能校验实际字节和尺寸
  * [POS]: src 的 Beta 样本资产边界，被 beta-base.mjs 组合；缩略图复用短期索引与按附件版本缓存的 WebP
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -11,7 +11,9 @@ import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { createImagePreviewDataUrl, decodeImageDataUrl } from "./image-artifact.mjs";
 import { normalizeReferenceImage, normalizeReferenceImages, REFERENCE_IMAGE_POLICY } from "./reference-image.mjs";
+import { normalizeEmptyRoomType, normalizeEmptyRoomTypeDetail, EMPTY_ROOM_TYPE_DETAIL_MAX_LENGTH } from "./empty-room-type.mjs";
 import { betaBaseContractError } from "./beta-base-schema.mjs";
+import { MASK_FILL_IMAGE_POLICY } from "../public/image-mask-fill-geometry.js";
 
 const SET_FIELDS = ["样本集 ID", "名称", "功能", "状态", "样本数量", "说明"];
 const SAMPLE_FIELDS = ["样本 ID", "样本集", "样本图", "提示词", "文件名", "状态", "空间类型", "其他空间类型"];
@@ -41,6 +43,10 @@ export function normalizeBetaSampleImage(image, featureMode) {
   if (featureMode === "panoramaEnhancement" && normalized.width !== normalized.height * 2) {
     throw inputError(`全景图样本必须为 2:1 等距柱状投影图片（当前 ${normalized.width}x${normalized.height}）`);
   }
+  if (featureMode === "imageMaskFill" && (normalized.size > MASK_FILL_IMAGE_POLICY.maxBytesPerImage
+    || Math.max(normalized.width, normalized.height) > MASK_FILL_IMAGE_POLICY.maxInputEdge)) {
+    throw inputError("二次编辑原图须在 6 MiB 内，单边最多 4096 px");
+  }
   return { dataUrl: normalized.imageUrl, name: normalized.fileName, size: normalized.size,
     type: normalized.mimeType, width: normalized.width, height: normalized.height };
 }
@@ -55,6 +61,113 @@ export function singleSharedImages(images, fieldName) {
       return { dataUrl: image.imageUrl, name: image.fileName, type: image.mimeType,
         size: image.size, width: image.width, height: image.height };
     });
+}
+
+export function normalizeBetaSampleSet(body, featureModes) {
+  const featureMode = String(body.featureMode || "").trim();
+  const name = String(body.name || "").trim();
+  const { sampleType } = body;
+  const samples = Array.isArray(body.samples) ? body.samples : [];
+  if (!featureModes.includes(featureMode)) {
+    throw inputError("样本集功能不受支持");
+  }
+  if (sampleType !== undefined && (featureMode !== "free" || sampleType !== "image")) throw inputError("样本集类型不受支持");
+  if (!name || name.length > 80) throw inputError("样本集名称需要 1–80 个字符");
+  return {
+    featureMode,
+    name,
+    ...(sampleType ? { sampleType } : {}),
+    samples: samples.map((sample, index) => {
+      const prompt = String(sample?.prompt || "").trim();
+      const image = sample?.image && typeof sample.image === "object" ? sample.image : null;
+      if (featureMode === "free" && sampleType !== "image") {
+        if (!prompt) throw inputError(`第 ${index + 1} 个样本缺少提示词`);
+        return { image: null, prompt };
+      }
+      if (!image?.dataUrl || !["image/png", "image/jpeg", "image/webp"].includes(image.type)) {
+        throw inputError(`第 ${index + 1} 个样本缺少有效图片`);
+      }
+      const roomType = normalizeEmptyRoomType(sample.roomType);
+      const roomTypeDetail = roomType === "其他" ? normalizeEmptyRoomTypeDetail(sample.roomTypeDetail) : "";
+      if (["emptyRoom", "roomRenovation"].includes(featureMode) && (!roomType || (roomType === "其他"
+        && (!roomTypeDetail || roomTypeDetail.length > EMPTY_ROOM_TYPE_DETAIL_MAX_LENGTH)))) {
+        throw inputError(`第 ${index + 1} 个样本需要有效房间类型；其他类型需填写 1–40 字详情`);
+      }
+      return {
+        ...(["emptyRoom", "roomRenovation"].includes(featureMode) ? { roomType, roomTypeDetail } : {}),
+        image: ["panoramaEnhancement", "styleTransfer", "imageMaskFill"].includes(featureMode) ? normalizeBetaSampleImage(image, featureMode) : {
+          dataUrl: String(image.dataUrl),
+          name: String(image.name || `sample-${index + 1}`).slice(0, 160),
+          size: Number(image.size) || 0,
+          type: image.type,
+        },
+        prompt,
+      };
+    }),
+  };
+}
+
+export function normalizeSingleBetaSample(sample, { featureMode, sampleType }, featureModes) {
+  const sampleId = String(sample.sampleId || "").trim();
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,119}$/.test(sampleId)) throw inputError("样本 ID 无效");
+  const normalized = normalizeBetaSampleSet({ featureMode, sampleType, name: "单样本", samples: [sample] }, featureModes).samples[0];
+  return { ...normalized, sampleId, image: normalized.image ? normalizeBetaSampleImage(normalized.image, featureMode) : null };
+}
+
+export async function bindBatchSamples(batch, baseStore, { preserveInput = false } = {}) {
+  if (!batch.sampleSetId) throw inputError("请选择已保存的飞书样本集");
+  const set = await baseStore.getSampleSet(batch.sampleSetId);
+  if (!set || set.status !== "可用") throw inputError("样本集不存在或尚未上传完成");
+  const free = batch.featureMode === "free";
+  const usesSampleImage = !free || set.sampleType === "image" || Boolean(batch.sharedPrompt && set.featureMode !== "free");
+  if (free && usesSampleImage && !batch.sharedPrompt) throw inputError("自由生图图片样本集需要填写批次提示词");
+  const samples = new Map(set.samples.map((sample) => [sample.sampleId, sample]));
+  const sharedAssets = new Map();
+  const sharedImages = (images, label) => {
+    if (!images) return [];
+    if (!sharedAssets.has(images)) sharedAssets.set(images, singleSharedImages(images, label));
+    return sharedAssets.get(images);
+  };
+  for (const item of batch.items) {
+    const sample = samples.get(item.sampleId);
+    if (!sample) throw inputError("样本不属于所选样本集或尚未上传确认");
+    if (preserveInput && ((item.sourceRecordId && item.sourceRecordId !== sample.recordId)
+      || (item.sourceSetRecordId && item.sourceSetRecordId !== set.recordId))) throw inputError("原冻结样本关联已改变");
+    if (free && preserveInput && item.usesSampleImage !== undefined && item.usesSampleImage !== usesSampleImage) {
+      throw inputError("原冻结样本类型已改变");
+    }
+    if (free) item.usesSampleImage = usesSampleImage;
+    if (usesSampleImage) {
+      if (item.input.referenceImages?.length) throw inputError("图像样本请仅提交飞书样本 ID");
+      if (!sample.image || !REFERENCE_IMAGE_POLICY.accept.includes(sample.image.type)) throw inputError("飞书样本缺少有效原图");
+      if (Number(sample.image.size) > REFERENCE_IMAGE_POLICY.maxBytesPerImage) throw inputError("样本图不能超过 8MB");
+      if (batch.featureMode === "imageMaskFill" && Number(sample.image.size) > MASK_FILL_IMAGE_POLICY.maxBytesPerImage) {
+        throw inputError(`样本 ${sample.image.name || item.sampleId} 超过二次编辑原图的 6 MiB 上限`);
+      }
+    } else {
+      const prompt = preserveInput ? item.input.prompt : sample.prompt;
+      if (typeof prompt !== "string" || !prompt.trim()) throw inputError("自由生图需要含有效提示词的样本");
+      if (!preserveInput && !batch.sharedPrompt) item.input.prompt = prompt.trim();
+      item.input.referenceImages = sharedImages(item.input.referenceImages, "共用源图");
+    }
+    if (!preserveInput || free || batch.featureMode === "sceneCast") {
+      item.caseId = sample.sampleId;
+      item.sourceRecordId = sample.recordId;
+      item.sourceSetRecordId = set.recordId;
+    }
+    if (preserveInput) continue;
+    item.input.styleReferenceImages = sharedImages(item.input.styleReferenceImages, "风格参考图");
+    if (batch.featureMode === "refinedModel") item.input.lightingReferenceImages = sharedImages(item.input.lightingReferenceImages, "光影参考图");
+    if (["emptyRoom", "roomRenovation"].includes(batch.featureMode)) {
+      const roomType = normalizeEmptyRoomType(item.input.roomType || sample.roomType);
+      const roomTypeDetail = roomType === "其他" ? normalizeEmptyRoomTypeDetail(item.input.roomTypeDetail || sample.roomTypeDetail) : "";
+      if (!roomType || (roomType === "其他" && (!roomTypeDetail || roomTypeDetail.length > EMPTY_ROOM_TYPE_DETAIL_MAX_LENGTH))) {
+        throw inputError("每个设计样本需要有效房间类型；其他类型需填写 1–40 字详情");
+      }
+      Object.assign(item.input, { roomType, roomTypeDetail });
+    }
+  }
+  return batch;
 }
 
 export function createBetaSampleStore({ config, run, featureLabels, createRecord, updateRecord,
@@ -301,6 +414,11 @@ export function createBetaSampleStore({ config, run, featureLabels, createRecord
       });
       rememberBounded(previews, key, pending, MAX_CACHED_PREVIEWS);
       return pending;
+    },
+    async getSampleSource(setId, sampleId) {
+      const { image } = await store.resolveSample(setId, sampleId, { targetFeatureMode: "imageMaskFill" });
+      const bytes = decodeImageDataUrl(image.dataUrl);
+      return { bytes, contentType: image.type, etag: `"${digest(bytes)}"` };
     },
   };
   return store;

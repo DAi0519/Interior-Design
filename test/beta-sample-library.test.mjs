@@ -65,7 +65,7 @@ function imageSet(sampleSetId, featureMode, dimensions = { width: 1024, height: 
 
 function existingFixture(context, sampleSets, overrides = {}) {
   const previousDocument = globalThis.document;
-  globalThis.document = { createElement: () => new Element() };
+  globalThis.document = { createElement: () => new Element(), createElementNS: () => new Element() };
   context.after(() => { globalThis.document = previousDocument; });
   const elements = createElements();
   const calls = [];
@@ -192,7 +192,7 @@ test("移除别的样本会保留已编辑卡片与房型输入节点", async (c
 
 test("24MB 样本草稿逐张上传且第二张失败后只续传剩余项", async (context) => {
   const previousDocument = globalThis.document;
-  globalThis.document = { createElement: () => new Element() };
+  globalThis.document = { createElement: () => new Element(), createElementNS: () => new Element() };
   context.after(() => { globalThis.document = previousDocument; });
   const elements = createElements();
   const calls = [];
@@ -330,7 +330,7 @@ test("24MB 样本草稿逐张上传且第二张失败后只续传剩余项", asy
 
 test("已有空房样本只读元信息，旧样本缺房型可在本次补选", async (context) => {
   const previousDocument = globalThis.document;
-  globalThis.document = { createElement: () => new Element() };
+  globalThis.document = { createElement: () => new Element(), createElementNS: () => new Element() };
   context.after(() => { globalThis.document = previousDocument; });
   const elements = createElements();
   const calls = [];
@@ -371,7 +371,7 @@ test("已有空房样本只读元信息，旧样本缺房型可在本次补选",
 
 test("新全景样本拒绝非 2:1 且释放预览，正确图片仍可加入逐张上传草稿", async (context) => {
   const previousDocument = globalThis.document;
-  globalThis.document = { createElement: () => new Element() };
+  globalThis.document = { createElement: () => new Element(), createElementNS: () => new Element() };
   context.after(() => { globalThis.document = previousDocument; });
   const elements = createElements();
   const errors = [];

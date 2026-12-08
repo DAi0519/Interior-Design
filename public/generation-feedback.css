@@ -7,7 +7,7 @@
 
 .generation-feedback {
   display: grid;
-  gap: 12px;
+  gap: var(--ds-space-3);
   inline-size: min(100%, 360px);
   justify-items: center;
   margin-inline: auto;
@@ -22,9 +22,9 @@
 
 .generation-feedback-text {
   color: var(--text);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.5;
+  font-size: var(--ds-type-control-size, .8125rem);
+  font-weight: var(--ds-type-label-weight, 500);
+  line-height: var(--ds-leading-control, 1.5);
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -32,8 +32,8 @@
 .generation-feedback-preview {
   aspect-ratio: 16 / 10;
   background: var(--surface-hover);
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  border: var(--ds-border-width) solid var(--line);
+  border-radius: var(--ds-radius-md);
   inline-size: min(100%, 320px);
   overflow: hidden;
   pointer-events: none;

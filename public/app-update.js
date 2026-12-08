@@ -1,18 +1,20 @@
 /**
- * [INPUT]: 依赖 app-version.js 的展示标签、workbench-utils.js 的同源 JSON API、本地运行身份、更新检查 installMode 与安装 NDJSON 合同、三个工作台侧栏入口及原生 dialog/页面可见性能力
- * [OUTPUT]: 提供侧栏底部常驻版号与来源、发行提交、有新版时的圆点和无障碍提示、受信安装地址、版本亮点、安装与恢复指引、互斥弹层及可见入口焦点恢复
+ * [INPUT]: 依赖版本展示、同源 JSON API、安装 NDJSON、侧栏入口和共享浮层、弹层表面、进度及状态文字
+ * [OUTPUT]: 提供侧栏底部常驻版号、有新版时的圆点和无障碍提示、受信安装地址、版本亮点、安装与恢复指引、互斥弹层及可见入口焦点恢复
  * [POS]: public 的跨工作台更新交互层，用户确认后才请求安装，仅收到有效 complete 回执才呈现安装成功
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { formatAppVersion } from "./app-version.js";
+import { bindOverlayDismiss, restoreOverlayFocus } from "./design-system/overlay.js";
+import { createProgressBar, renderProgress } from "./design-system/progress.js";
+import { renderStatusText } from "./design-system/status-text.js";
 import { api } from "./workbench-utils.js";
 
 const RELEASES_URL = "https://github.com/DAi0519/Interior-Design/releases";
 const RELEASES_PATH = "/DAi0519/Interior-Design/releases";
 const CHECK_INTERVAL_MS = 30 * 60 * 1000;
 const VERSION_PATTERN = "v?\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?";
-const BUILD_LABELS = Object.freeze({ development: "研发版", release: "发行包", unverified: "待核验" });
 
 /* -------------------------------------------------------------------------- */
 /* 状态与外链边界                                                             */
@@ -70,12 +72,10 @@ function getReleaseHighlights(value) {
   return highlights ? highlights[1].trim() : "";
 }
 
-export function getAppUpdateView(state = {}, { isChecking = false, build } = {}) {
+export function getAppUpdateView(state = {}, { isChecking = false, localVersion } = {}) {
   state = state && typeof state === "object" ? state : {};
-  const currentVersion = plainText(build?.version || state.currentVersion, 80);
+  const currentVersion = plainText(localVersion, 80) || plainText(state.currentVersion, 80);
   const latestVersion = plainText(state.latestVersion, 80);
-  const channel = build?.channel || (state.installMode === "new-directory" ? "development" : "");
-  const channelLabel = Object.hasOwn(BUILD_LABELS, channel) ? BUILD_LABELS[channel] : "";
   const restartRequired = state.restartRequired === true;
   const recoveryRequired = state.recoveryRequired === true;
   const status = recoveryRequired ? "recovery-required" : restartRequired ? "restart-required"
@@ -83,16 +83,13 @@ export function getAppUpdateView(state = {}, { isChecking = false, build } = {})
       ? state.status : "unavailable");
   const statusLabels = {
     available: "发现新版本",
-    current: channel === "development" ? "暂无更新的发行包" : "已是最新版本",
+    current: "已是最新版本",
     unavailable: "暂时无法检查",
     "restart-required": "更新已安装，请重启",
     "recovery-required": "更新恢复失败",
   };
   const releaseUrl = getTrustedUpdateUrl(state.releaseUrl) || RELEASES_URL;
   const versionLabel = currentVersion ? formatAppVersion(currentVersion) : "检查更新";
-  const buildLabel = channelLabel ? `${versionLabel} · ${channelLabel}` : versionLabel;
-  const commit = channel === "release" && /^[0-9a-f]{40}$/.test(build?.commit) ? build.commit : "";
-  const buildLine = commit ? `${buildLabel} (${commit.slice(0, 7)})` : buildLabel;
   const latestVersionLabel = latestVersion ? formatAppVersion(latestVersion) : "";
   const releaseNotes = getReleaseHighlights(state.releaseNotes);
   return {
@@ -105,11 +102,10 @@ export function getAppUpdateView(state = {}, { isChecking = false, build } = {})
     currentVersion: currentVersion || (isChecking ? "读取中" : "尚未获取"),
     latestVersion: latestVersion || "尚未获取",
     versionLine: currentVersion
-      ? (status === "available" ? `${buildLine} → ${latestVersionLabel}` : buildLine)
+      ? (status === "available" ? `${versionLabel} → ${latestVersionLabel}` : versionLabel)
       : "",
     buttonLabel: versionLabel,
-    channelLabel,
-    buttonTitle: `${buildLabel}，${recoveryRequired ? "Canvas Lab 更新恢复失败，请按提示手动恢复程序"
+    buttonTitle: `${versionLabel}，${recoveryRequired ? "Canvas Lab 更新恢复失败，请按提示手动恢复程序"
       : restartRequired ? "Canvas Lab 更新已安装，请重启"
       : status === "available" ? "Canvas Lab 有新版可下载" : "检查 Canvas Lab 更新"}`,
     statusLabel: isChecking && !restartRequired && !recoveryRequired ? "正在检查更新…" : statusLabels[status],
@@ -185,7 +181,7 @@ export function createAppUpdateController({
     element.textContent = text;
     return element;
   };
-  const dialog = makeElement("dialog", "app-update-dialog");
+  const dialog = makeElement("dialog", "app-update-dialog ds-modal-surface ds-modal-scrim");
   dialog.id = "appUpdateDialog";
   dialog.setAttribute("aria-labelledby", "appUpdateStatus");
   const status = makeElement("h2", "app-update-status");
@@ -198,10 +194,9 @@ export function createAppUpdateController({
   const notes = makeElement("p", "app-update-release-notes");
   notesSection.append(makeElement("h3", "", "更新说明"), notes);
   const instructions = makeElement("p", "app-update-instructions", getInstallationCopy().instructions);
-  const progressBar = makeElement("div", "app-update-progress");
-  const progressFill = makeElement("div", "app-update-progress-fill");
+  const { element: progressBar, fill: progressFill } = createProgressBar(pageDocument, { label: "更新下载进度" });
+  progressBar.className += " app-update-progress";
   const progressText = makeElement("p", "app-update-progress-text");
-  progressBar.append(progressFill);
   progressBar.hidden = true;
   const actions = makeElement("footer", "app-update-actions");
   const closeButton = makeElement("button", "app-update-action", "关闭");
@@ -216,32 +211,21 @@ export function createAppUpdateController({
   let restoreFocus = trigger;
   let lastAutomaticCheck = 0;
   let destroyed = false;
-  let backdropPress = false;
   let isInstalling = false;
   let installationOutcome = null;
   let restartPending = false;
   let currentUpdateState = null;
-  let currentBuild = null;
-  const getView = (options) => getAppUpdateView(currentUpdateState, { ...options, build: currentBuild });
+  let localVersion = "";
+  const getView = (options) => getAppUpdateView(currentUpdateState, { ...options, localVersion });
   const triggerLabel = trigger.querySelector?.("[data-app-update-label]") || trigger;
-  const triggerChannel = trigger.querySelector?.("[data-app-build-channel]");
-  const focusVisibleTrigger = (preferred = trigger) => {
-    const target = [
+  const focusVisibleTrigger = (preferred = trigger) => restoreOverlayFocus([
       preferred, trigger,
       pageDocument.querySelector?.(".product-sidebar-head .brand"),
       pageDocument.getElementById?.("productSidebarToggle"),
       pageDocument.getElementById?.("productSidebarOpen"),
-    ].find((element) => element?.isConnected && element !== pageDocument.body && !element.hidden
-      && element.getClientRects().length > 0);
-    target?.focus({ preventScroll: true });
-  };
+    ].filter(element => element !== pageDocument.body));
   const renderTrigger = (view) => {
-    triggerLabel.textContent = !triggerChannel && view.channelLabel
-      ? `${view.buttonLabel} · ${view.channelLabel}` : view.buttonLabel;
-    if (triggerChannel) {
-      triggerChannel.textContent = view.channelLabel;
-      triggerChannel.hidden = !view.channelLabel;
-    }
+    triggerLabel.textContent = view.buttonLabel;
     trigger.dataset.updateAvailable = String(view.status === "available");
     trigger.title = view.buttonTitle;
     trigger.setAttribute("aria-label", view.buttonTitle);
@@ -283,8 +267,8 @@ export function createAppUpdateController({
     renderActions(getView());
     progressBar.hidden = false;
     progressText.hidden = false;
-    progressFill.style.transform = "translateX(-100%)";
-    progressText.textContent = "正在准备下载...";
+    renderProgress(progressBar, { fill: progressFill });
+    renderStatusText(progressText, "正在准备下载...");
 
     let reader;
     try {
@@ -322,18 +306,17 @@ export function createAppUpdateController({
 
         if (progress.stage === "downloading") {
           const percent = Math.round(Math.max(0, Math.min(100, Number(progress.percent) || 0)));
-          const translateX = percent - 100;
-          progressFill.style.transform = `translateX(${translateX}%)`;
-          progressText.textContent = `正在下载... ${percent}%`;
+          renderProgress(progressBar, { fill: progressFill, value: percent });
+          renderStatusText(progressText, `正在下载... ${percent}%`);
         } else if (progress.stage === "verifying") {
-          progressFill.style.transform = "translateX(0%)";
-          progressText.textContent = "正在验证文件完整性...";
+          renderProgress(progressBar, { fill: progressFill, value: 100 });
+          renderStatusText(progressText, "正在验证文件完整性...");
         } else if (progress.stage === "extracting") {
-          progressText.textContent = "正在解压安装包...";
+          renderStatusText(progressText, "正在解压安装包...");
         } else if (progress.stage === "validating") {
-          progressText.textContent = "正在验证安装包...";
+          renderStatusText(progressText, "正在验证安装包...");
         } else if (progress.stage === "installing") {
-          progressText.textContent = "正在完成安装...";
+          renderStatusText(progressText, "正在完成安装...");
         } else if (progress.stage === "complete") {
           installedPath = plainText(progress.path).trim();
           if (!installedPath) throw new Error("安装完成响应缺少新版本路径。");
@@ -360,7 +343,7 @@ export function createAppUpdateController({
       if (!installedPath) throw new Error("安装连接提前结束，未收到完成确认。");
       installationOutcome = "success";
       const completedCopy = getInstallationCopy(completedMode);
-      progressFill.style.transform = "translateX(0%)";
+      renderProgress(progressBar, { fill: progressFill, value: 100 });
       progressText.textContent = completedMode === "in-place"
         ? "当前目录已更新。"
         : `新版本目录：\n${installedPath}`;
@@ -434,16 +417,7 @@ export function createAppUpdateController({
     status.focus({ preventScroll: true });
   };
   const close = () => { if (!isInstalling) dialog.close(); };
-  const restore = () => {
-    backdropPress = false;
-    focusVisibleTrigger(restoreFocus);
-  };
-  const isBackdrop = (event) => {
-    if (event.target !== dialog) return false;
-    const bounds = dialog.getBoundingClientRect();
-    return event.clientX < bounds.left || event.clientX > bounds.right
-      || event.clientY < bounds.top || event.clientY > bounds.bottom;
-  };
+  const restore = () => focusVisibleTrigger(restoreFocus);
   const check = (force = false) => {
     if (isInstalling) return Promise.resolve(checker.getState());
     if (force) {
@@ -462,22 +436,13 @@ export function createAppUpdateController({
   closeButton.addEventListener("click", close);
   checkButton.addEventListener("click", manualCheck);
   installButton.addEventListener("click", startInstallation);
-  dialog.addEventListener("cancel", (event) => { if (isInstalling) event.preventDefault(); });
+  const releaseOverlay = bindOverlayDismiss(dialog, { dismiss: close, canDismiss: () => !isInstalling });
   dialog.addEventListener("close", restore);
-  dialog.addEventListener("pointerdown", (event) => {
-    backdropPress = event.isPrimary && event.button === 0 && isBackdrop(event);
-  });
-  dialog.addEventListener("pointercancel", () => { backdropPress = false; });
-  dialog.addEventListener("click", (event) => {
-    const shouldClose = backdropPress && isBackdrop(event);
-    backdropPress = false;
-    if (shouldClose) close();
-  });
   pageDocument.addEventListener("visibilitychange", automaticCheck);
   const interval = pageWindow.setInterval(automaticCheck, intervalMs);
   Promise.resolve().then(() => request("/api/app-build", { cache: "no-store" })).then((build) => {
-    if (destroyed || typeof build?.version !== "string" || !Object.hasOwn(BUILD_LABELS, build.channel)) return;
-    currentBuild = build;
+    if (destroyed || typeof build?.version !== "string") return;
+    localVersion = build.version;
     renderTrigger(getView());
   }).catch(() => {
     // --- 旧服务或离线时仍可使用原更新入口 ---
@@ -494,6 +459,7 @@ export function createAppUpdateController({
       pageWindow.clearInterval(interval);
       pageDocument.removeEventListener("visibilitychange", automaticCheck);
       trigger.removeEventListener("click", open);
+      releaseOverlay();
       dialog.close();
       dialog.remove();
     },

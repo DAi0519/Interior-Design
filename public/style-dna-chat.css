@@ -1,9 +1,8 @@
 /**
- * [INPUT]: 依赖 index.html 的 Style DNA 模型/对话结构、styles.css 设计令牌与 style-dna-chat.js 状态类
- * [OUTPUT]: 对外提供反推模型、图片/PDF 附件卡、无标题带的对话面板与独立滚动消息流、底部对话操作视觉
+ * [INPUT]: 依赖 Style DNA 模型/对话结构、设计系统复合输入、设计令牌及附件读取通知
+ * [OUTPUT]: 提供附件卡、对话消息状态、可独立滚动的线程及随输入状态投影的操作栏
  * [POS]: public 的 Style DNA 反推预览样式，与生成结果样式并列且仅在风格反推模式展示
- * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
- */
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md */
 
 .control-panel:has(#styleDnaControls:not(.hidden)) {
   min-height: 0;
@@ -72,7 +71,7 @@
   color: var(--accent-ink);
   display: flex;
   flex: 0 0 auto;
-  font: 700 8px/1 ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+  font: 700 8px/1 var(--ds-font-mono);
   height: 30px;
   justify-content: center;
   width: 30px;
@@ -94,11 +93,12 @@
 }
 
 .message-body > p {
-  color: var(--muted);
   font-size: 12px;
   line-height: 1.65;
   margin: 0;
 }
+
+.message-body > p:not(.workspace-inline-error) { color: var(--muted); }
 
 .user-message .message-body {
   background: var(--accent);
@@ -113,41 +113,6 @@
 
 .user-message .message-body > p {
   color: inherit;
-}
-
-.assistant-thinking .message-body {
-  align-items: center;
-  display: flex;
-  gap: 8px;
-  padding-top: 6px;
-}
-
-.thinking-dots {
-  display: inline-flex;
-  gap: 3px;
-}
-
-.thinking-dots i {
-  animation: thinking-pulse 900ms ease-in-out infinite alternate;
-  background: var(--quiet);
-  border-radius: 50%;
-  height: 4px;
-  width: 4px;
-}
-
-.thinking-dots i:nth-child(2) {
-  animation-delay: 150ms;
-}
-
-.thinking-dots i:nth-child(3) {
-  animation-delay: 300ms;
-}
-
-@keyframes thinking-pulse {
-  to {
-    opacity: 0.28;
-    transform: translateY(-2px);
-  }
 }
 
 .dna-draft-card {
@@ -174,7 +139,7 @@
   background: var(--graphite);
   border-radius: 4px;
   color: var(--quiet);
-  font: 500 8px/1 ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+  font: 500 8px/1 var(--ds-font-mono);
   padding: 4px 6px;
 }
 
@@ -198,7 +163,7 @@
 .dna-draft-field span {
   color: var(--quiet);
   display: block;
-  font: 500 8px/1 ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+  font: 500 8px/1 var(--ds-font-mono);
   letter-spacing: 0.04em;
   margin-bottom: 6px;
   text-transform: uppercase;
@@ -230,7 +195,7 @@
 .dna-json-details pre {
   background: #202124;
   color: #e9e9e5;
-  font: 9px/1.6 ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+  font: 9px/1.6 var(--ds-font-mono);
   margin: 0;
   max-height: 280px;
   overflow: auto;
@@ -264,7 +229,18 @@
   padding: 6px 24px 12px;
 }
 
+.style-dna-composer [hidden] { display: none; }
+
+.style-dna-send-status {
+  margin: var(--ds-space-2) var(--ds-space-3) 0;
+}
+
+.style-dna-send-status:not(.workspace-inline-error) { color: var(--muted); }
+
 .composer-input-shell {
+  --form-field-font-size: var(--ds-type-body-size);
+  --form-textarea-height: 36px;
+  --form-textarea-padding: 9px var(--ds-space-3) 2px;
   background: var(--panel);
   border: 1px solid var(--line-strong);
   border-radius: 12px;
@@ -277,19 +253,6 @@
     background-color 160ms ease,
     border-color 160ms ease,
     box-shadow 160ms ease;
-}
-
-.composer-input-shell:focus-within {
-  background: var(--panel);
-  border-color: #aaa69e;
-  box-shadow:
-    0 1px 2px rgb(25 26 28 / 4%),
-    0 0 0 3px rgb(25 26 28 / 4%);
-}
-
-.composer-input-shell.dragging {
-  background: #f4f3ef;
-  border-color: var(--accent);
 }
 
 .composer-attachment-list {
@@ -314,7 +277,7 @@
   border-radius: 6px;
   color: var(--muted);
   display: flex;
-  font: 700 8px/1 ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+  font: 700 8px/1 var(--ds-font-mono);
   height: 34px;
   justify-content: center;
   margin: 0;
@@ -322,25 +285,10 @@
 }
 
 .composer-input-shell textarea {
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
   flex: 0 0 auto;
   height: 36px;
   max-height: 160px;
-  min-height: 36px;
   overflow-y: hidden;
-  padding: 9px 12px 2px;
-  resize: none;
-}
-
-.composer-input-shell textarea:hover,
-.composer-input-shell textarea:focus {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  outline: 0;
 }
 
 .composer-toolbar {
@@ -381,6 +329,12 @@
   color: var(--text);
 }
 
+.composer-upload-button:has(.reference-input:disabled) {
+  cursor: default;
+  opacity: 0.45;
+  pointer-events: none;
+}
+
 .composer-upload-button:focus-within {
   box-shadow: none;
 }
@@ -390,10 +344,9 @@
   outline-offset: 2px;
 }
 
-.composer-upload-button img {
-  height: 19px;
+.composer-upload-button > .ds-icon {
+  --ds-icon-size: 19px;
   pointer-events: none;
-  width: 19px;
 }
 
 .style-dna-send-button {
@@ -423,10 +376,8 @@
   opacity: 0.5;
 }
 
-.style-dna-send-button img {
-  filter: brightness(0) invert(1);
-  height: 17px;
-  width: 17px;
+.style-dna-send-button > .ds-icon {
+  --ds-icon-size: 17px;
 }
 
 @media (max-width: 760px) {

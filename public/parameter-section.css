@@ -1,15 +1,11 @@
 /**
- * [INPUT]: 依赖 design-system/parameters.css 和出图模型下拉的紧凑标题结构
+ * [INPUT]: 依赖 design-system 的参数分区、表单控件及出图模型短名布局
  * [OUTPUT]: 保留工作台参数样式入口与出图模型短名的容器适配
  * [POS]: public 的参数样式兼容入口，主工作台、独立工具、首页、批量和评测共用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 @import url("./design-system/parameters.css");
-
-:root {
-  --parameter-section-heading-tracking: -0.006em;
-}
 
 .output-parameter-fields [data-output-model-trigger] {
   container: output-model-trigger / inline-size;
@@ -23,7 +19,7 @@
   .model-picker-trigger:has(.model-picker-extra:not([hidden])) .model-picker-model-family { display: none; }
 }
 
-@container output-parameters (220px < width <= 274px) {
+@container parameter-fields (220px < width <= 274px) {
   .output-parameters .output-parameter-fields [data-output-parameter] [data-output-model-trigger] {
     gap: 2px;
     padding-inline: 5px 3px;

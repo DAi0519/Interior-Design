@@ -95,7 +95,7 @@ test("实验因子上置，固定出图字段复用共享组件", async () => {
   assert.match(html, /class="parameter-grid foundation"/);
   assert.match(html, /href="\/parameter-section\.css\?v=\d+"/);
   const output = html.match(/<section class="panel-section output-parameters benchmark-output-parameters"[\s\S]*?<\/section>/)?.[0] || "";
-  assert.match(output, /<h2 id="benchmarkOutputTitle">出图参数<\/h2>/);
+  assert.match(output, /data-output-parameters="benchmarkOutputTitle"/);
   assert.match(output, /class="output-parameter-fields"/);
   assert.deepEqual([...output.matchAll(/data-output-parameter="([^"]+)"/g)].map(([, field]) => field),
     ["model", "ratio", "resolution", "count", "format", "quality"]);

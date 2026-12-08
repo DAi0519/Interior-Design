@@ -1,17 +1,17 @@
 /**
  * [INPUT]: 依赖 GPT 光照模板/可选光源编辑与遮罩画布控制器、共享摄影机球、多角度/超分/扩图控制器、共享大画布、同源 API、单图和任务状态回调
- * [OUTPUT]: 提供图片工具控制器、能力刷新、标注识别、单处发送及指令区域揭示
+ * [OUTPUT]: 提供图片工具控制器、底栏与空态组装、能力刷新、标注识别及任务和浮层控制
  * [POS]: public 的图片工具组合层，从主 app 编排器隔离控制器初始化细节
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-import { bindImageMultiAngle } from "./image-multi-angle.js?v=13";
-import { bindImageMaskFill } from "./image-mask-fill.js?v=9";
+import { bindImageMultiAngle } from "./image-multi-angle.js?v=14";
+import { bindImageMaskFill } from "./image-mask-fill.js?v=18";
 import { bindWorkspacePanel } from "./workspace-panel.js?v=18";
-import { bindImageRelight } from "./image-relight.js?v=5";
+import { bindImageRelight } from "./image-relight.js?v=7";
 import { bindImageUpscale } from "./image-upscale.js?v=4";
-import { bindImageOutpaint } from "./image-outpaint.js?v=3";
-import { bindImageOutpaintWorkspace, bindImageToolWorkspace } from "./image-outpaint-workspace.js?v=4";
+import { bindImageOutpaint } from "./image-outpaint.js?v=4";
+import { bindImageOutpaintWorkspace, bindImageToolWorkspace } from "./image-outpaint-workspace.js?v=8";
 
 export async function refreshImageOutpaintConfig(api, controller) {
   try {
@@ -21,7 +21,7 @@ export async function refreshImageOutpaintConfig(api, controller) {
   }
 }
 
-export function bindImageTools({ api, elements, getSourceImage, onChange, showToast, onMarkSend }) {
+export function bindImageTools({ api, elements, getSourceImage, onChange, showToast }) {
   let activeMode;
   const shared = mode => ({
     emptyModel: elements.emptyModel,
@@ -37,7 +37,9 @@ export function bindImageTools({ api, elements, getSourceImage, onChange, showTo
   let angleWorkspace = null;
   const multiAngle = bindImageMultiAngle({ ...shared("imageMultiAngle"), root: elements.imageMultiAngleSection,
     uploadInput: elements.referenceInput, onSourceChange: source => angleWorkspace?.setSource(source) });
-  angleWorkspace = bindImageToolWorkspace({ root: elements.imageMultiAngleSection, prefix: "imageMultiAngle", label: "多角度工作区", previewLabel: "机位预览", previewSelector: ".cs-stage", footerSelectors: [] });
+  angleWorkspace = bindImageToolWorkspace({ root: elements.imageMultiAngleSection, prefix: "imageMultiAngle",
+    label: "多角度工作区", previewLabel: "机位预览", previewSelector: ".cs-stage", footerSelectors: [],
+    viewToolbarSelector: ".cs-toolbar-dock .canvas-toolbar" });
   const upscale = bindImageUpscale({
     ...shared("imageUpscale"),
     availability: elements.imageUpscaleAvailability,
@@ -49,8 +51,10 @@ export function bindImageTools({ api, elements, getSourceImage, onChange, showTo
   });
   let workspace = null;
   const outpaint = bindImageOutpaint({ ...shared("imageOutpaint"), root: elements.imageOutpaintSection,
-    onSourceChange: (source) => workspace?.setSource(source) });
-  workspace = bindImageOutpaintWorkspace({ root: elements.imageOutpaintSection, onHide: outpaint.closeSettings });
+    onSourceChange: source => workspace?.setSource(source), onToolbarChange: () => workspace?.refreshDock() });
+  workspace = bindImageOutpaintWorkspace({ root: elements.imageOutpaintSection, onHide: outpaint.closeSettings, sharedEmpty: true,
+    footerSelectors: ["#imageOutpaintCanvasHint", ".image-outpaint-output", ".image-outpaint-position"],
+    viewToolbarSelector: ".image-outpaint-position:not([hidden])" });
   let maskWorkspace = null;
   const maskFill = bindImageMaskFill({ ...shared("imageMaskFill"), root: elements.imageMaskFillSection, showToast,
     revealComposer(editor) {
@@ -63,20 +67,23 @@ export function bindImageTools({ api, elements, getSourceImage, onChange, showTo
       maskWorkspace?.setPreviewLabel(active ? "标注画布" : "绘制遮罩");
       if (active) maskWorkspace?.showPreview();
     },
-    onMarkSend, async recognize({ dataUrl, name, size, type }, selection, { signal } = {}) {
+    async recognize({ dataUrl, name, size, type }, selection, { signal } = {}) {
       const result = await api("/api/image-mask-fill/recognize", { method: "POST", signal,
         body: JSON.stringify({ image: { dataUrl, name, size, type }, selection }) });
       return { label: result.suggestions?.[0]?.label || "" };
     },
     onSourceChange: source => maskWorkspace?.setSource(source) });
-  maskWorkspace = bindImageToolWorkspace({ root: elements.imageMaskFillSection, prefix: "imageMaskFill",
-    label: "二次编辑工作区", previewLabel: "绘制遮罩", previewSelector: ".mask-fill-preview", footerSelectors: [".mask-fill-toolbar"] });
+  maskWorkspace = bindImageToolWorkspace({ root: elements.imageMaskFillSection, prefix: "imageMaskFill", onHide: maskFill.closeOverlays,
+    label: "二次编辑工作区", previewLabel: "绘制遮罩", previewSelector: ".mask-fill-preview", footerSelectors: [".mask-fill-toolbar"], sharedEmpty: true,
+    viewToolbarSelector: '.mask-fill-toolbar[data-mark-edit="true"] [data-mask-mark-toolbar] .canvas-toolbar, .mask-fill-toolbar:not([data-mark-edit="true"]) .mask-fill-drawing-actions' });
   let relightWorkspace = null;
   const relight = bindImageRelight({ ...shared("imageRelight"), root: elements.imageRelightSection, showToast,
     onRefresh: options => refreshRelight(options),
+    onToolbarChange: () => relightWorkspace?.refreshDock(),
     onSourceChange: source => relightWorkspace?.setSource(source) });
   relightWorkspace = bindImageToolWorkspace({ root: elements.imageRelightSection, prefix: "imageRelight",
-    label: "打光工作区", previewLabel: "原图", previewSelector: ".relight-preview", footerSelectors: [".relight-toolbar"] });
+    label: "打光工作区", previewLabel: "原图", previewSelector: ".relight-preview", footerSelectors: [".relight-toolbar"], sharedEmpty: true,
+    viewToolbarSelector: ".relight-toolbar:not([hidden]) .relight-drawing-actions" });
   async function refreshRelight({ forceRefresh = false } = {}) {
     const version = ++relightConfigVersion;
     relight.configure({ available: false, loading: true, reason: "读取打光配置中…" }); onChange();
@@ -88,8 +95,13 @@ export function bindImageTools({ api, elements, getSourceImage, onChange, showTo
     return config;
   }
   const forMode = (mode) => mode === "imageRelight" ? relight : mode === "imageMaskFill" ? maskFill : mode === "imageMultiAngle" ? multiAngle : mode === "imageUpscale" ? upscale : mode === "imageOutpaint" ? outpaint : null;
+  function closeParameterDrawer() {
+    const panel = bindWorkspacePanel();
+    if (panel?.state().drawerOpen) panel.close();
+  }
   return {
     forMode,
+    showMaskTask() { if (maskWorkspace.showTask()) closeParameterDrawer(); },
     showPreview(mode) {
       const previews = { imageOutpaint: workspace, imageMultiAngle: angleWorkspace,
         imageMaskFill: maskWorkspace, imageRelight: relightWorkspace };
@@ -109,7 +121,7 @@ export function bindImageTools({ api, elements, getSourceImage, onChange, showTo
     },
     async refreshMultiAngle() {
       const version = ++angleConfigVersion;
-      multiAngle.configure({ available: false, reason: "读取模型权限中…", models: [] });
+      multiAngle.configure({ available: false, loading: true, reason: "读取模型权限中…", models: [] });
       onChange();
       let config;
       try { config = await api("/api/image-multi-angle/config"); }
@@ -121,7 +133,7 @@ export function bindImageTools({ api, elements, getSourceImage, onChange, showTo
       activeMode = mode;
       if (mode !== "imageOutpaint") workspace.setActive(false);
       if (mode !== "imageMultiAngle") angleWorkspace.setActive(false);
-      if (mode !== "imageMaskFill") { maskWorkspace.setActive(false); maskFill.closeCard(); }
+      if (mode !== "imageMaskFill") { maskWorkspace.setActive(false); maskFill.closeOverlays(); }
       if (mode !== "imageRelight") relightWorkspace.setActive(false);
       if (mode === "imageOutpaint") workspace.setActive(true);
       if (mode === "imageMultiAngle") { angleWorkspace.setActive(true); angleWorkspace.setSource(getSourceImage(mode)); }
@@ -130,8 +142,9 @@ export function bindImageTools({ api, elements, getSourceImage, onChange, showTo
       if (mode === "imageRelight") { relightWorkspace.setActive(true); relightWorkspace.setSource(getSourceImage(mode)); }
       return forMode(mode);
     },
-    setStage: (stage, task) => {
-      workspace.setStage(stage, task); angleWorkspace.setStage(stage, task); maskWorkspace.setStage(stage, task);
+    setStage: (stage, task, maskStatus) => {
+      workspace.setStage(stage, task); angleWorkspace.setStage(stage, task);
+      if (maskWorkspace.setStage(stage, task, maskStatus)) closeParameterDrawer();
       relightWorkspace.setStage(stage, task); upscale.setStage(stage);
       maskFill.setBusy(activeMode === "imageMaskFill" && stage === "loading");
     },

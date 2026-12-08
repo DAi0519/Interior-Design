@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖首页对话的底栏上传与提示词槽、同源工作区原上传和原表单
- * [OUTPUT]: 补充需求移入对话时隐藏其原分区；桥接各工作区的上传、原图操作、发送状态，观察家具照片与 GLB 共用的原图画布
+ * [OUTPUT]: 移入补充要求，桥接上传及原图操作，观察执行按钮的原生禁用与保焦状态
  * [POS]: public 的首页同源工作区输入适配层，原工作区继续负责校验和任务执行
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -225,7 +225,7 @@ export function bindHomeWorkspaceInputs(root, slots, { onChange, onCanvasChange,
         mountsObserver.observe(slot, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-ready", "aria-expanded"] });
       }
       if (config) mountsObserver.observe(slots.actions, {
-        subtree: true, childList: true, attributes: true, attributeFilter: ["disabled", "aria-busy", "hidden"],
+        subtree: true, childList: true, attributes: true, attributeFilter: ["disabled", "aria-disabled", "aria-busy", "hidden"],
       });
       sync();
     },

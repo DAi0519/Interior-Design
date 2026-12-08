@@ -1,13 +1,13 @@
 /**
- * [INPUT]: 依赖模板名称、封面图和调用方管理的展开与选择状态
- * [OUTPUT]: 提供共享折叠入口、封面图卡、选中标记和 Escape 收起交互
+ * [INPUT]: 依赖模板名称、封面图、共用下拉图标与调用方的展开及选择状态
+ * [OUTPUT]: 提供共享折叠入口、封面图卡、选中标记、方向键和 Escape 收起交互
  * [POS]: public 的光影预设与家具场景模板共用界面
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 export function templatePickerMarkup(namespace, label, placeholder) {
   return `<button type="button" data-${namespace}-toggle class="refined-lighting-picker-trigger" aria-expanded="false">
     <img data-${namespace}-selected-preview alt="" hidden /><span data-${namespace}-selected-name aria-live="polite">${placeholder}</span>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
+    <svg aria-hidden="true"><use href="/design-system/icons.svg#chevron-down"></use></svg>
   </button>
   <div data-${namespace}-grid class="refined-lighting-grid" role="group" aria-label="${label}" hidden></div>`;
 }
@@ -27,7 +27,23 @@ export function bindTemplateDisclosure({ toggle, grid, onExpandedChange, beforeT
   }
 
   toggle.addEventListener("keydown", closeOnEscape);
-  grid.addEventListener("keydown", closeOnEscape);
+  grid.addEventListener("keydown", (event) => {
+    if (grid.hidden || event.defaultPrevented) return;
+    if (event.key === "Escape") { closeOnEscape(event); return; }
+    const doc = grid.ownerDocument;
+    const cards = [...grid.querySelectorAll("button")].filter(button => !button.disabled && !button.hidden);
+    const index = cards.indexOf(doc.activeElement);
+    if (index < 0) return;
+    const tracks = doc.defaultView?.getComputedStyle(grid).gridTemplateColumns;
+    const columns = tracks ? tracks.trim().split(/\s+/).length : 3;
+    const offsets = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columns, ArrowUp: -columns };
+    const offset = offsets[event.key];
+    if (!Number.isFinite(offset) && event.key !== "Home" && event.key !== "End") return;
+    const last = cards.length - 1;
+    const next = event.key === "Home" ? 0 : event.key === "End" ? last : Math.max(0, Math.min(last, index + offset));
+    event.preventDefault();
+    cards[next].focus();
+  });
 
   return { render(expanded) {
     toggle.setAttribute("aria-expanded", String(expanded));

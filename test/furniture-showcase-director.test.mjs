@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖家具宣传图服务及可检查的飞书资产、视觉推理和图像模型替身
- * [OUTPUT]: 验证飞书原文、v2 结构化方案与旧格式兼容、v4 英文送模及翻译校验、照片与 GLB 透视、批内回执与失败边界
+ * [OUTPUT]: 验证飞书原文、补充要求前置及导演正文保真、旧结构化方案、照片与 GLB 透视、批内回执与失败边界
  * [POS]: test 的家具摄影导演合同，所有上游均为离线替身
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import test from "node:test";
 import sharp from "sharp";
 import { executeFurnitureShowcase, prepareFurnitureShowcaseInput, readFurnitureShowcaseConfig } from "../src/furniture-showcase-service.mjs";
+import { FURNITURE_SHOWCASE_DIRECT_PROMPT_CODE, getFurnitureShowcaseDirectorPrompt } from "../src/furniture-showcase-prompt.mjs";
 
 const sha256 = value => createHash("sha256").update(value).digest("hex");
 const png = (size, background) => sharp({ create: { width: size, height: size, channels: 3, background } }).png().toBuffer();
@@ -48,6 +49,19 @@ const photographyAsset = { ...asset, version: 6, prompt: photographyMotherPrompt
 const photographyV7Asset = { ...photographyAsset, version: 7 };
 const directorText = (setting, lighting) => `Setting: ${setting}\nLighting: ${lighting}`;
 const promptHeadings = prompt => prompt.match(/^[^：:\n]+[：:]/gm);
+
+test("工作台只使用上架的直出母词，遇到下架时不会切回旧组装规则", async () => {
+  const fields = ["Prompt 名称", "Prompt 编码", "版本", "上架状态", "Prompt 正文", "变更说明"];
+  const previous = ["产品摄影", "furniture-showcase-director", 4, ["上架"], originalMotherPrompt, ""];
+  const current = ["产品摄影", FURNITURE_SHOWCASE_DIRECT_PROMPT_CODE, 5, ["下架"], originalMotherPrompt, ""];
+  const run = async () => ({ ok: true, data: { fields, data: [previous, current] } });
+  await assert.rejects(getFurnitureShowcaseDirectorPrompt({ run }), { statusCode: 409, message: /缺少已上架的产品摄影直出母词/u });
+
+  current[3] = ["上架"];
+  const selected = await getFurnitureShowcaseDirectorPrompt({ run });
+  assert.equal(selected.code, FURNITURE_SHOWCASE_DIRECT_PROMPT_CODE);
+  assert.equal(selected.version, 5);
+});
 
 test("默认 Gemini 3.1 Pro，缺少权限时回退到已授权视觉模型，并只展示飞书资产身份", async () => {
   const options = [];
@@ -527,6 +541,56 @@ const v4Prompt = `# 生图首句\n\n${englishOpening}\n\n# 摄影\n沿用参考�
 const englishAsset = { ...asset, version: 4, prompt: v4Prompt, sha256: sha256(v4Prompt) };
 const englishFields = { 布景: "Place the chair beside an oak table and a linen curtain.", 光影: "Diffuse the key light through the curtain.",
   摄影风格: "Pia Ulin, soft lateral composition.", 摄影器材: "Nikon Z8 + NIKKOR Z 50mm" };
+
+const directOpening = "严格保留参考图中家具的拍摄视角与透视关系。";
+const directMother = "# 最终提示词\n直接输出完整中文提示词。用自然的语言说明商品沿用参考图视角。";
+const directAsset = { ...asset, version: 6, code: FURNITURE_SHOWCASE_DIRECT_PROMPT_CODE,
+  prompt: directMother, sha256: sha256(directMother) };
+
+test("原样前置已有的补充要求，保留导演正文、空白和原始回执", async () => {
+  const directorText = "\n采用与上传照片一致的拍摄角度，保留家具透视。\r\n\r\n让柔和窗光擦过木纹。\n布景选用庭院绿植，保留木本色。  \n";
+  const requirements = "保持参考图视角不变\n木色保持浅暖色。";
+  const cases = [
+    { note: `  ${requirements}  `, directorNote: requirements, expected: `${requirements}\n\n${directorText}` },
+    { note: " \t ", directorNote: null, expected: directorText },
+  ];
+  for (const { note, directorNote, expected } of cases) {
+    const prepared = await prepareFurnitureShowcaseInput({ ...input, requirements: note }, catalog,
+      { getDirectorPrompt: async () => directAsset });
+    const result = await executeFurnitureShowcase(prepared, { client: {
+      async generatePrompt({ userPrompt, systemPrompt, preserveWhitespace }) {
+        assert.equal(systemPrompt, directMother);
+        assert.equal(preserveWhitespace, true);
+        const context = JSON.parse(userPrompt);
+        assert.equal(context.output_format, undefined);
+        assert.equal(context.camera.perspective.horizonY, geometry.horizonY);
+        assert.equal(context.user_requirements, directorNote);
+        return { text: directorText };
+      },
+      async generateImage({ prompt: submitted }) {
+        assert.equal(submitted, expected);
+        return { images: [{ url: outputImage }] };
+      },
+    } });
+    const receipt = result.upstream.metadata;
+    assert.equal(receipt.prompt, expected);
+    assert.equal(receipt.submittedPromptSha256, sha256(expected));
+    assert.equal(receipt.director.prompt, directorText);
+    assert.equal(receipt.director.promptSha256, sha256(directorText));
+    assert.equal(receipt.director.direction, undefined);
+  }
+});
+
+test("导演直出为空、缺少中文或返回结构化包裹时不送生图", async () => {
+  const prepared = await prepareFurnitureShowcaseInput(input, catalog, { getDirectorPrompt: async () => directAsset });
+  for (const text of ["   ", "Use a wooden table.",
+    JSON.stringify({ prompt: directOpening + "\n窗边布置木桌。" })]) {
+    await assert.rejects(executeFurnitureShowcase(prepared, { client: {
+      async generatePrompt() { return { text }; },
+      async generateImage() { assert.fail("格式异常时不应提交生图"); },
+    } }), /未返回有效的中文提示词/);
+  }
+});
 
 test("v4 将中文细节与要求翻成英文，GLB 透视与显式光影进入同一份英文送模词", async () => {
   const detailTarget = "扶手接缝";

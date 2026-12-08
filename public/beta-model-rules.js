@@ -1,12 +1,13 @@
 /**
- * [INPUT]: 依赖 model-capabilities 的按功能、全景准入及精模Flux双图尺寸合同、共享多角度尺寸、公开模型目录与 Beta 当前功能/尺寸选择
- * [OUTPUT]: 提供包含家具宣传图和人宠合成的任务目录与旧进程门禁、逐样本后置KS预检、目录驱动的分辨率及全景输出规格
+ * [INPUT]: 依赖 model-capabilities 的按功能、全景准入及精模Flux双图尺寸合同、共享多角度尺寸和二次编辑图片规则、公开模型目录与 Beta 当前功能/尺寸选择
+ * [OUTPUT]: 提供任务目录与旧进程门禁、逐样本二次编辑图片校验和后置KS预检、目录驱动的分辨率及全景输出规格
  * [POS]: public 的 Beta 功能与模型纯规则层，供页面编排、持久配置和测试复用，不读取 DOM 或图片正文
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { fluxPostUpscaleState, panoramaModelSelectable, sizeControlState } from "./model-capabilities.js";
 import { planMultiAngleImage } from "./image-multi-angle-geometry.js";
+import { MASK_FILL_IMAGE_POLICY } from "./image-mask-fill-geometry.js?v=2";
 
 export const BETA_FEATURE_COPY = Object.freeze({
   housePlanLayout: { label: "户型平面布局", prompt: "补充需求（可选）", source: "户型原图" },
@@ -26,11 +27,12 @@ export const BETA_FEATURE_COPY = Object.freeze({
   imageOutpaint: { label: "AI扩图", prompt: "", source: "待扩图图片" },
   imageMultiAngle: { label: "多角度", prompt: "", source: "多角度原图" },
   imageUpscale: { label: "AI超分", prompt: "", source: "待超分图片" },
+  imageMaskFill: { label: "二次编辑", prompt: "", source: "待编辑原图", keywords: "标注改图 提示词编辑 参考图编辑 局部消除" },
 });
 
 export function betaFeatureUnavailableReason(featureMode, config) {
   if (featureMode === "free" && !config?.freeSharedPrompt) return "当前服务尚未加载自由生图整批提示词，请更新工作台服务后刷新";
-  return ["housePlanLayout", "floorPlanCamera", "roomRenovation", "textureEnhancement", "imageMultiAngle", "sceneCast", "furnitureShowcase"].includes(featureMode) && !config?.features?.includes(featureMode)
+  return ["housePlanLayout", "floorPlanCamera", "roomRenovation", "textureEnhancement", "imageMultiAngle", "imageMaskFill", "sceneCast", "furnitureShowcase"].includes(featureMode) && !config?.features?.includes(featureMode)
     ? `当前服务尚未加载 Beta ${BETA_FEATURE_COPY[featureMode].label}，请更新工作台服务后刷新` : null;
 }
 
@@ -57,6 +59,12 @@ export function assertBetaPanoramaSource(featureMode, image) {
 export function assertBetaImageSource(featureMode, image) {
   assertBetaPanoramaSource(featureMode, image);
   if (featureMode === "imageMultiAngle") planMultiAngleImage(image.width, image.height);
+  if (featureMode === "imageMaskFill") {
+    const { accept, maxBytesPerImage, maxInputEdge } = MASK_FILL_IMAGE_POLICY;
+    if (image.type && !accept.includes(image.type)) throw new Error(`${image.name} 不是 PNG、JPEG 或 WebP`);
+    if (image.size > maxBytesPerImage) throw new Error(`${image.name} 超过 6MB`);
+    if (Math.max(image.width, image.height) > maxInputEdge) throw new Error(`${image.name} 单边超过 4096px`);
+  }
 }
 
 function intersection(values) {

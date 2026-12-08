@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 node:test/assert、node:fs 与 benchmark-sample-ui.js/benchmark.html 的累加文件和空间类型来源契约
+ * [INPUT]: 依赖 benchmark-sample-ui.js/benchmark.html 的样本录入和共享字段样式
  * [OUTPUT]: 对外提供分次累加去重、草稿初始化、已有分类保护、未分类 AI 分类、五维回填状态、分类来源优先级和单层输入焦点反馈的回归保障
  * [POS]: test 的 Benchmark 样本双路径交互护栏，不调用模型、不上传图片、不写入 Base
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -91,8 +91,13 @@ test("添加样本先选择分类来源且默认沿用本批空间类型", async
 });
 
 test("Benchmark 文本输入只保留与生图工作台一致的单层焦点反馈", async () => {
-  const css = await readFile(new URL("../public/benchmark.css", import.meta.url), "utf8");
+  const [html, benchmarkCss, fields] = await Promise.all([
+    readFile(new URL("../public/benchmark.html", import.meta.url), "utf8"),
+    readFile(new URL("../public/benchmark.css", import.meta.url), "utf8"),
+    readFile(new URL("../public/design-system/form-controls.css", import.meta.url), "utf8"),
+  ]);
 
-  assert.doesNotMatch(css, /input:focus-visible|select:focus-visible/);
-  assert.match(css, /input:focus,\s*select:focus\s*\{[\s\S]*box-shadow:\s*0 0 0 3px rgb\(32 32 36 \/ 7%\), var\(--control-shadow\)/);
+  assert.match(html, /<body\s+data-workbench-fields\b/);
+  assert.doesNotMatch(benchmarkCss, /(?:input|select):focus/);
+  assert.match(fields, /&:focus-visible\s*\{[^}]*box-shadow: 0 0 0 3px var\(--brand-key-focus-ring\);[^}]*outline: var\(--ds-focus-width\) solid transparent;/s);
 });

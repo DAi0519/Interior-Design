@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖扩图/超分/多角度共享能力、Beta样本原图与冻结机位输入
- * [OUTPUT]: 对外提供Beta图片工具脱敏目录、入队与执行准入，以及多角度模型、质量、机位和镜头指令版本冻结
+ * [OUTPUT]: 提供 Beta 图片工具目录、入队与执行准入，包括逐样本二次编辑
  * [POS]: src 的Beta图片工具准入层，复用正式多角度、扩图和超分的真实输入校验
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -12,6 +12,7 @@ import { MULTI_ANGLE_PROMPT_VERSION, normalizeCameraPose } from "./image-multi-a
 import { MULTI_ANGLE_IMAGE_POLICY } from "./image-multi-angle-image.mjs";
 import { resolveMultiAngleModel, validateMultiAngleInput } from "./image-multi-angle-service.mjs";
 import { REFERENCE_IMAGE_POLICY } from "./reference-image.mjs";
+import { publicBetaMaskFillConfig, verifyBetaMaskFillBatch, validateBetaMaskFillItem } from "./beta-mask-fill.mjs";
 
 const multiAngleModels = [resolveMultiAngleModel(), ...MULTI_ANGLE_API_MODELS];
 const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode, retryable: false });
@@ -23,7 +24,7 @@ export function multiAngleRecoveryError(cause) {
 }
 
 export function singleBetaImageToolAttempt(featureMode, input) {
-  return featureMode === "imageMultiAngle" || featureMode === "imageOutpaint"
+  return featureMode === "imageMultiAngle" || featureMode === "imageMaskFill" || featureMode === "imageOutpaint"
     && ["gptImage25Sunburst", "gptImage26Sunburst", "gptImage26Flare"].includes(input.outpaintEngine);
 }
 
@@ -67,11 +68,12 @@ function verifyBetaMultiAngleBatch(batch, rawConfig) {
   }
 }
 
-export function createBetaImageToolAdmission({ getOutpaintConfig, getUpscaleConfig, getMultiAngleConfig }) {
+export function createBetaImageToolAdmission({ getOutpaintConfig, getUpscaleConfig, getMultiAngleConfig, getMaskFillConfig }) {
   const tools = {
     imageOutpaint: { readConfig: getOutpaintConfig, verify: verifyBetaOutpaintBatch, validate: normalizeImageOutpaintInput },
     imageUpscale: { readConfig: getUpscaleConfig, verify: verifyBetaUpscaleBatch, validate: validateBetaUpscaleSource },
     imageMultiAngle: { readConfig: getMultiAngleConfig, verify: verifyBetaMultiAngleBatch, validate: validateMultiAngleInput },
+    imageMaskFill: { readConfig: getMaskFillConfig, verify: verifyBetaMaskFillBatch, validate: validateBetaMaskFillItem },
   };
   const read = async mode => (await tools[mode].readConfig?.()) ?? {};
   const verify = async batch => tools[batch.featureMode].verify(batch, await read(batch.featureMode));
@@ -83,10 +85,15 @@ export function createBetaImageToolAdmission({ getOutpaintConfig, getUpscaleConf
       await tools[batch.featureMode].validate(item.input);
     },
     async config() {
+      const [outpaint, upscale, multiAngle, maskFill] = await Promise.all([
+        read("imageOutpaint"), read("imageUpscale"),
+        getMultiAngleConfig && read("imageMultiAngle"), getMaskFillConfig && read("imageMaskFill"),
+      ]);
       return {
-        outpaint: publicBetaOutpaintConfig(await read("imageOutpaint")),
-        upscale: publicBetaUpscaleConfig(await read("imageUpscale")),
-        ...(getMultiAngleConfig ? { multiAngle: publicBetaMultiAngleConfig(await read("imageMultiAngle")) } : {}),
+        outpaint: publicBetaOutpaintConfig(outpaint),
+        upscale: publicBetaUpscaleConfig(upscale),
+        ...(multiAngle ? { multiAngle: publicBetaMultiAngleConfig(multiAngle) } : {}),
+        ...(maskFill ? { maskFill: publicBetaMaskFillConfig(maskFill) } : {}),
       };
     },
   };

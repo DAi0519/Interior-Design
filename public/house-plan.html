@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 依赖共享刷新和画布图标、工作台主题和浮动画布工具栏、生成动效和共享结果画廊、house-plan.css 的嵌入画布及户型布局控制器
+[INPUT]: 依赖共享上传和图标、刷新、浮动工具栏、工作台主题、结果画廊与户型控制器
 [OUTPUT]: 提供户型上传、共享出图参数、补充需求和规划 Agent 分区、画布可访问操作说明、空间标签与视图切换、共享成图卡片与失败模板
 [POS]: public 的户型平面布局独立入口，沿用二次编辑操作分区
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -14,9 +14,9 @@
   <link rel="stylesheet" href="/canvas-view-controls.css?v=4" /><link rel="stylesheet" href="/canvas-toolbar.css?v=2" />
   <link rel="stylesheet" href="/generation-feedback.css?v=4" />
   <link rel="stylesheet" href="/generation-actions.css?v=17" /><link rel="stylesheet" href="/result.css?v=27" />
-  <link rel="stylesheet" href="/result-image-download.css?v=2" /><link rel="stylesheet" href="/house-plan.css?v=22" /><link rel="stylesheet" href="/raycast-accent.css?v=45" /><title>Canvas Lab · 户型平面布局</title>
+  <link rel="stylesheet" href="/result-image-download.css?v=2" /><link rel="stylesheet" href="/house-plan.css?v=24" /><link rel="stylesheet" href="/raycast-accent.css?v=45" /><title>Canvas Lab · 户型平面布局</title>
 </head>
-<body class="house-plan-page">
+<body class="house-plan-page" data-workbench-fields>
 <main class="house-plan-shell" aria-label="户型平面布局">
   <aside class="house-plan-settings" aria-label="布局设置">
     <header class="house-plan-panel-header">参数配置</header>
@@ -25,17 +25,18 @@
         <div class="section-heading"><h2 id="housePlanSourceTitle">户型原图 <span class="optional">必填 · 1张</span></h2>
           <div class="section-heading-actions">
             <span id="sourceCount" class="reference-count">0 / 1</span>
-            <button id="housePlanRemoveSource" class="reference-remove" type="button" aria-label="移除户型原图" title="移除户型原图" hidden>×</button>
+            <button id="housePlanRemoveSource" class="reference-remove" type="button" aria-label="移除户型原图" title="移除户型原图" hidden><svg class="ds-icon" aria-hidden="true"><use href="/design-system/icons.svg#close"></use></svg></button>
           </div>
         </div>
-        <button id="upload" class="house-plan-upload" type="button">
-          <svg id="uploadIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 16V3m0 0L7 8m5-5 5 5M5 14v6h14v-6"/></svg>
-          <img id="sourceThumbnail" alt="户型原图缩略图" hidden />
-          <span><strong id="sourceName">添加或拖入户型原图</strong><small>PNG / JPEG / WebP · 单张8MB</small></span>
+        <button id="upload" class="ds-file-drop" type="button" aria-controls="sourceInput" aria-describedby="housePlanSourcePolicy housePlanSourceError">
+          <svg id="uploadIcon" viewBox="0 0 24 24" aria-hidden="true"><use href="/design-system/icons.svg#upload"></use></svg>
+          <img id="sourceThumbnail" class="reference-upload-preview" alt="户型原图缩略图" hidden />
+          <span id="sourceName" class="reference-upload-label">添加或拖入户型原图</span>
+          <small id="housePlanSourcePolicy">PNG / JPEG / WebP · 单张 8MB</small>
         </button>
+        <p id="housePlanSourceError" class="workspace-inline-error" role="alert" hidden></p>
       </section>
-      <section class="panel-section output-parameters" aria-labelledby="housePlanGenerationTitle">
-        <div class="section-heading"><h2 id="housePlanGenerationTitle">出图参数</h2></div>
+      <section class="panel-section output-parameters" data-output-parameters="housePlanGenerationTitle">
         <div class="output-parameter-fields">
           <label class="field" data-output-parameter="model"><span>模型</span><select id="model" aria-label="模型" disabled><option>读取中…</option></select></label>
           <label id="housePlanImageCountField" class="field" data-output-parameter="count" hidden><span>张数</span><select id="housePlanImageCount" aria-label="张数" disabled><option value="1">1 张</option></select></label>
@@ -43,13 +44,13 @@
       </section>
       <section class="panel-section house-plan-requirements" aria-labelledby="housePlanRequirementsTitle">
         <div class="section-heading"><h2 id="housePlanRequirementsTitle"><label for="requirements">补充需求</label> <span class="optional">可选</span></h2></div>
-        <textarea id="requirements" maxlength="4000" rows="5" placeholder="例如：增加书房、去客厅化，或主卧增加收纳。&#10;留空则按普通家庭需求布置。"></textarea>
+        <textarea id="requirements" class="form-textarea" maxlength="4000" rows="5" placeholder="例如：增加书房、去客厅化，或主卧增加收纳。&#10;留空则按普通家庭需求布置。"></textarea>
       </section>
       <section class="panel-section" aria-labelledby="housePlanAgentTitle">
         <div class="section-heading">
           <div class="config-heading-label"><h2 id="housePlanAgentTitle">布局规划 Agent</h2>
             <button id="refresh" class="config-refresh-button config-refresh-button--icon" type="button" aria-label="刷新飞书提示词版本" title="刷新飞书提示词版本">
-              <svg class="refresh-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons/refresh.svg#refresh"></use></svg><span id="refreshLabel" data-refresh-label>刷新</span>
+              <svg class="refresh-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/design-system/icons.svg#refresh"></use></svg><span id="refreshLabel" data-refresh-label>刷新</span>
             </button>
           </div>
           <span id="promptAvailability" class="micro-status">读取中</span>
@@ -62,7 +63,7 @@
         </div>
         <a id="promptLink" class="house-plan-prompt-link" target="_blank" rel="noopener noreferrer" hidden>在飞书中管理提示词</a>
         <p id="status" class="house-plan-note" role="status" aria-live="polite">上传户型图开始</p>
-        <p id="error" class="house-plan-error" role="alert" hidden></p>
+        <p id="error" class="workspace-inline-error" role="alert" hidden></p>
       </section>
     </div>
     <footer class="action-section house-plan-actions">
@@ -77,12 +78,16 @@
         <p id="generationFeedbackText" class="generation-feedback-text" role="status" aria-live="polite"></p>
         <div class="generation-feedback-preview" aria-hidden="true"></div>
       </div>
-      <div id="empty" class="house-plan-empty"><p>上传户型原图，在画布上框选主卧</p></div>
-      <section id="sourceView" aria-label="户型标注" hidden>
+      <div id="empty" class="workspace-feedback house-plan-empty">
+        <div class="workspace-feedback-icon" aria-hidden="true"><svg class="ds-icon"><use href="/design-system/icons.svg#image"></use></svg></div>
+        <h3 class="workspace-feedback-title">等待上传户型图</h3>
+      </div>
+      <section id="sourceView" role="tabpanel" aria-labelledby="showSource" hidden>
         <canvas id="canvas" aria-label="户型标注画布" aria-describedby="housePlanCanvasHelp" tabindex="0"></canvas>
+        <p id="housePlanNextStep" class="workspace-guidance workspace-guidance--top" role="status" hidden>先在原图上框选主卧</p>
         <p id="housePlanCanvasHelp" class="sr-only">在原图上拖动框选所选空间，先框选主卧。绘制途中按 Esc 取消。</p>
       </section>
-      <section id="resultView" aria-label="布局结果" hidden>
+      <section id="resultView" role="tabpanel" aria-labelledby="showResult" hidden>
         <div id="housePlanResults" class="result-gallery" role="group" aria-label="本批户型布局图"></div>
       </section>
     </div>
@@ -93,16 +98,16 @@
           <div id="drawingTools" class="canvas-toolbar-group" role="group" aria-label="空间标注工具" hidden>
             <div class="canvas-toolbar-group canvas-toolbar-compact-picker house-plan-space-tool">
               <select id="spaceType" aria-label="框选空间类型" data-dropdown-placement="top"><option>主卧</option><option>次卧</option><option>儿童房</option><option>书房</option><option>客厅</option><option>餐厅</option><option>厨房</option><option>卫生间</option><option>阳台</option><option value="custom">自定义</option></select>
-              <input id="spaceName" aria-label="自定义空间名称" maxlength="40" placeholder="空间名称" hidden />
+              <input id="spaceName" class="form-input" aria-label="自定义空间名称" maxlength="40" placeholder="空间名称" hidden />
             </div>
             <div class="canvas-toolbar-group">
-              <button id="undo" class="canvas-toolbar-button canvas-toolbar-icon" type="button" aria-label="撤销标注" disabled><svg aria-hidden="true"><use href="/icons/workbench.svg?v=4#canvas-undo"></use></svg><span class="canvas-toolbar-label" aria-hidden="true">撤销标注</span></button>
-              <button id="clear" class="canvas-toolbar-button canvas-toolbar-icon" type="button" aria-label="清空标注" disabled><svg aria-hidden="true"><use href="/icons/workbench.svg?v=4#canvas-clear"></use></svg><span class="canvas-toolbar-label" aria-hidden="true">清空标注</span></button>
+              <button id="undo" class="canvas-toolbar-button canvas-toolbar-icon" type="button" aria-label="撤销标注" disabled><svg aria-hidden="true"><use href="/design-system/icons.svg#canvas-undo"></use></svg><span class="canvas-toolbar-label" aria-hidden="true">撤销标注</span></button>
+              <button id="clear" class="canvas-toolbar-button canvas-toolbar-icon" type="button" aria-label="清空标注" disabled><svg aria-hidden="true"><use href="/design-system/icons.svg#canvas-clear"></use></svg><span class="canvas-toolbar-label" aria-hidden="true">清空标注</span></button>
             </div>
           </div>
-          <div id="viewActions" class="canvas-view-controls canvas-toolbar-group" role="group" aria-label="画布视图" hidden>
-            <button id="showSource" class="canvas-view-button canvas-toolbar-button" type="button" aria-pressed="true" aria-controls="sourceView" aria-label="标注户型" title="标注户型"><svg aria-hidden="true"><use href="/icons/workbench.svg#layout"></use></svg></button>
-            <button id="showResult" class="canvas-view-button canvas-toolbar-button" type="button" aria-pressed="false" aria-controls="resultView" aria-label="布局结果" title="布局结果" disabled><svg aria-hidden="true"><use href="/icons/workbench.svg#result"></use></svg></button>
+          <div id="viewActions" class="canvas-view-controls canvas-toolbar-group" hidden>
+            <button id="showSource" type="button"></button>
+            <button id="showResult" type="button" disabled></button>
           </div>
         </div>
       </div>
@@ -110,25 +115,5 @@
   </section>
 </main>
 <input id="sourceInput" type="file" accept="image/png,image/jpeg,image/webp" hidden />
-<template id="housePlanResultCard">
-  <div class="result-media result-image-download-surface">
-    <img class="result-output-image" alt="" />
-    <a class="result-image-download"><svg aria-hidden="true"><use href="/icons/workbench.svg?v=2#download"></use></svg></a>
-  </div>
-  <div class="result-card-actions">
-    <div class="result-card-sync" data-result-archive hidden>
-      <span data-result-sync-status role="status"></span>
-      <a class="result-record-link" target="_blank" rel="noopener noreferrer" hidden>飞书记录</a>
-      <button class="result-download-button" type="button" hidden>重试同步</button>
-    </div>
-    <button class="result-download-button result-reuse-button" data-result-reuse type="button" aria-label="复用参数" title="复用参数"><svg aria-hidden="true"><use href="/icons/workbench.svg#reuse"></use></svg></button>
-  </div>
-</template>
-<template id="housePlanResultError">
-  <article class="result-card failed">
-    <div class="result-card-error" aria-hidden="true">!</div>
-    <div><strong data-result-title></strong><p data-result-reason></p></div>
-  </article>
-</template>
-<script type="module" src="/house-plan.js?v=33"></script>
+<script type="module" src="/house-plan.js?v=39"></script>
 </body></html>

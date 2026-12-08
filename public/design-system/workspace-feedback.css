@@ -1,0 +1,108 @@
+/**
+ * [INPUT]: 依赖设计系统排版、语义色、边界、间距和图标令牌
+ * [OUTPUT]: 提供画布中心状态、读取和任务说明、行内错误及可见画布指引
+ * [POS]: design-system 的右侧工作区反馈样式，宿主保留真实业务动作
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+
+@import url("./tokens.css") layer(canvas-lab-foundation-fallback);
+
+.workspace-feedback {
+  align-items: center;
+  box-sizing: border-box;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+  inline-size: min(100%, 360px);
+  justify-self: center;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  text-align: center;
+}
+
+.workspace-feedback-icon {
+  background: var(--surface-control);
+  block-size: var(--ds-control-parameter);
+  border: var(--ds-border-width) solid var(--line);
+  border-radius: var(--ds-radius-md);
+  box-sizing: border-box;
+  color: var(--muted);
+  display: grid;
+  flex: none;
+  inline-size: var(--ds-control-parameter);
+  place-items: center;
+}
+
+.workspace-feedback-icon svg {
+  --ds-icon-size: var(--ds-icon-lg);
+  block-size: var(--ds-icon-size);
+  fill: none;
+  inline-size: var(--ds-icon-size);
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: var(--ds-icon-stroke);
+}
+
+.workspace-feedback-title {
+  font-size: var(--ds-type-section-size, 1rem);
+  font-weight: var(--ds-type-heading-weight, 600);
+  line-height: var(--ds-leading-section, 1.375);
+  margin: 0;
+}
+
+.workspace-feedback-detail {
+  color: var(--muted);
+  font-size: var(--ds-type-control-size, .8125rem);
+  line-height: var(--ds-leading-control, 1.5);
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.workspace-feedback[data-state="error"] > :is(.workspace-feedback-icon, .workspace-feedback-detail) {
+  color: var(--danger);
+}
+
+.workspace-feedback[hidden],
+.workspace-feedback > [hidden],
+.workspace-guidance[hidden],
+.workspace-inline-error[hidden] {
+  display: none;
+}
+
+.workspace-guidance {
+  background: var(--panel);
+  border: var(--ds-border-width) solid var(--line);
+  border-radius: var(--ds-radius-md);
+  box-sizing: border-box;
+  color: var(--small-ink);
+  font-size: var(--ds-type-caption-size, .75rem);
+  inline-size: fit-content;
+  line-height: var(--ds-leading-control, 1.5);
+  margin: 0;
+  max-inline-size: min(100%, 48ch);
+  overflow-wrap: anywhere;
+  padding: var(--ds-space-1) var(--ds-space-3);
+  text-align: center;
+}
+
+:where(:has(> .workspace-guidance--top)) { position: relative; }
+
+.workspace-guidance--top {
+  inset: var(--ds-space-4) 0 auto;
+  margin-inline: auto;
+  max-inline-size: min(calc(100% - 2 * var(--ds-space-4)), 48ch);
+  pointer-events: none;
+  position: absolute;
+  z-index: 1;
+}
+
+.workspace-inline-error {
+  color: var(--danger);
+  font-size: var(--ds-type-caption-size, .75rem);
+  line-height: var(--ds-leading-control, 1.5);
+  margin: 0;
+  overflow-wrap: anywhere;
+}

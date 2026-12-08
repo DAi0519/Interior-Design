@@ -151,10 +151,14 @@ test("打光任务按功能独立保存和恢复，持续显示API编辑进度�
   assert.equal(restored.imageRelight.jobId, relight.jobId);
   assert.equal(restored.imageMaskFill.jobId, mask.jobId);
   assert.notEqual(restored.imageRelight.jobId, restored.imageMaskFill.jobId);
-  assert.deepEqual(generationTaskView(restored.imageRelight, { status: "running", stages: { imageEdit: "executing" }, message: "GPT打光已提交，正在后台生成" }),
-    { stage: "loading", message: "GPT打光已提交，正在后台生成" });
+  const running = generationTaskView(restored.imageRelight, { status: "running", stages: { imageEdit: "executing" }, message: "GPT打光已提交，正在后台生成" });
+  assert.equal(running.stage, "loading");
+  assert.equal(running.message, "GPT打光已提交，正在后台生成");
   const outcomes = [{ status: "fulfilled", value: { sync: { status: "pending" } } }];
-  assert.deepEqual(generationTaskView(restored.imageRelight, { status: "success", result: { outcomes } }), { stage: "results", outcomes });
+  const result = generationTaskView(restored.imageRelight, { status: "success", result: { outcomes } });
+  assert.equal(result.stage, "results");
+  assert.equal(result.outcomes, outcomes);
+  assert.equal(result.feedback.title, "出图完成");
   assert.equal([...data.values()].join("").includes("data:image"), false);
   assert.equal([...data.values()].join("").includes("lights"), false);
 });

@@ -1,0 +1,512 @@
+/**
+ * [INPUT]: 依赖设计系统色彩、排版、动作及参数布局令牌
+ * [OUTPUT]: 提供色板、输入与图标、状态预览和验收清单的响应式布局
+ * [POS]: review 的页面样式，交互组件和动效继续使用正式设计系统
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  margin: 0;
+}
+
+.review-page {
+  inline-size: min(1120px, calc(100% - 48px));
+  margin-inline: auto;
+  padding-block: 36px 56px;
+}
+
+.review-page [hidden] { display: none; }
+
+.workspace-audit {
+  display: grid;
+  gap: var(--ds-space-4);
+  padding: 0 var(--ds-space-5) var(--ds-space-5);
+}
+
+.workspace-audit-header {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2) var(--ds-space-3);
+}
+
+.workspace-audit-header .specimen-control {
+  flex: 1 1 130px;
+  max-inline-size: 240px;
+  min-inline-size: 0;
+}
+
+.workspace-audit-header a {
+  margin-inline-start: auto;
+  padding-block: var(--ds-space-2);
+}
+
+.workspace-audit-frame {
+  background: var(--bg);
+  border: var(--ds-border-width) solid var(--line);
+  border-radius: var(--ds-radius-md);
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  margin: 0;
+  overflow: hidden;
+}
+
+.workspace-audit-frame > a {
+  align-items: center;
+  display: grid;
+  justify-items: center;
+  min-inline-size: 0;
+  padding: var(--ds-space-3);
+}
+
+.workspace-audit-frame img {
+  block-size: clamp(240px, 42vw, 420px);
+  display: block;
+  inline-size: 100%;
+  object-fit: contain;
+}
+
+.workspace-audit-caption {
+  align-content: center;
+  display: grid;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-4);
+}
+
+.workspace-audit-frame:has(> a[hidden]) .workspace-audit-caption { grid-column: 1 / -1; }
+
+.workspace-audit-caption > :is(span, p) { color: var(--muted); }
+
+.workspace-audit-caption p,
+.workspace-audit-difference,
+.workspace-audit-difference dd { margin: 0; }
+
+.workspace-audit-difference dd { margin-block-start: var(--ds-space-1); }
+
+.workspace-audit-section {
+  border-block-start: var(--ds-border-width) solid var(--line);
+  padding-block-start: var(--ds-space-4);
+  scroll-margin-block-start: var(--ds-space-4);
+}
+
+.workspace-audit-section h3 { margin: 0 0 var(--ds-space-2); }
+
+.workspace-audit-notes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
+  gap: var(--ds-space-3) var(--ds-space-5);
+  margin: 0;
+}
+
+.workspace-audit-notes dd { margin: var(--ds-space-1) 0 0; }
+
+@media (max-width: 680px) {
+  .workspace-audit-frame { grid-template-columns: minmax(0, 1fr); }
+}
+
+.review-header,
+.review-nav,
+.review-section-heading,
+.specimen-actions,
+.specimen-heading {
+  align-items: center;
+  display: flex;
+  gap: 8px 16px;
+  justify-content: space-between;
+}
+
+.review-header {
+  margin-block-end: 24px;
+}
+
+.review-header p,
+.review-section-heading p {
+  color: var(--muted);
+  margin: 4px 0 0;
+}
+
+.review-header h1,
+.review-section-heading h2,
+.specimen h3 { margin: 0; }
+
+.review-nav {
+  justify-content: start;
+  flex-wrap: wrap;
+  min-inline-size: 0;
+}
+
+.review-panel {
+  background: var(--panel);
+  border: var(--ds-border-width) solid var(--line);
+  border-radius: var(--ds-radius-lg);
+  overflow: clip;
+  scroll-margin-block-start: 16px;
+}
+
+.review-panel + .review-panel { margin-block-start: 20px; }
+
+.review-section-heading,
+.inventory-toolbar {
+  padding: var(--ds-space-4) var(--ds-space-5);
+}
+
+.review-section-heading output {
+  color: var(--small-ink);
+  white-space: nowrap;
+}
+
+.inventory-toolbar {
+  align-items: end;
+  border-block-start: 1px solid var(--line);
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(10rem, 13rem);
+}
+
+.inventory-toolbar label,
+.specimen-control {
+  display: grid;
+  gap: 5px;
+  min-inline-size: 0;
+}
+
+.inventory-list,
+.review-specimens { border-block-start: 1px solid var(--line); }
+
+.surface-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  padding: 0 20px 14px;
+  font-size: 12px;
+}
+
+.surface-links a { color: var(--small-ink); text-underline-offset: 0.2em; }
+
+.inventory-group h3 {
+  background: var(--surface-sidebar);
+  border-block-end: 1px solid var(--line);
+  color: var(--small-ink);
+  font-size: 13px;
+  margin: 0;
+  padding: 10px 20px;
+}
+
+.inventory-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inventory-row {
+  display: grid;
+  gap: 8px 20px;
+  grid-template-columns: minmax(160px, 1fr) minmax(0, 2fr);
+  padding: 12px 20px;
+}
+
+.inventory-row + .inventory-row,
+.inventory-group + .inventory-group { border-block-start: 1px solid var(--line); }
+
+.inventory-row-title,
+.inventory-row-details { min-inline-size: 0; }
+
+.inventory-row-title > strong {
+  display: block;
+  font-weight: 600;
+}
+
+.inventory-row-labels,
+.inventory-sources {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-block-start: 4px;
+}
+
+.inventory-badge {
+  background: var(--surface-badge);
+  border-radius: 4px;
+  color: var(--small-ink);
+  padding-inline: 5px;
+}
+
+.inventory-badge[data-owner="shared"] {
+  background: var(--brand-key-selected-bg);
+  color: var(--brand-key-selected-ink);
+}
+
+.inventory-badge[data-owner="gap"] {
+  background: color-mix(in srgb, var(--danger) 9%, var(--panel));
+  color: var(--danger);
+}
+
+.inventory-scope,
+.inventory-sources a,
+.specimen-note { color: var(--small-ink); }
+
+.inventory-row-details p { margin: 0; }
+
+.inventory-sources a {
+  overflow-wrap: anywhere;
+  text-underline-offset: 0.2em;
+}
+
+.inventory-sources .specimen-link { color: var(--text); }
+
+.review-empty {
+  color: var(--small-ink);
+  margin: 0;
+  padding: 18px 20px;
+}
+
+.review-specimens {
+  display: grid;
+  gap: 1px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  background: var(--line);
+}
+
+.specimen {
+  align-content: start;
+  background: var(--panel);
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
+  padding: 18px 20px;
+  scroll-margin-block-start: 16px;
+}
+
+.specimen-wide { grid-column: 1 / -1; }
+
+.specimen-actions {
+  flex-wrap: wrap;
+  justify-content: start;
+}
+
+.specimen-note { margin: 0; }
+
+.entry-files:empty { display: none; }
+
+.entry-text-form,
+.entry-text-variants {
+  display: grid;
+  gap: var(--ds-space-3);
+}
+
+.entry-text-variants { grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); }
+
+.entry-icons {
+  display: grid;
+  gap: var(--ds-space-2);
+  grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.entry-icons li {
+  align-items: center;
+  background: var(--surface-control);
+  border-radius: var(--ds-radius-sm);
+  color: var(--small-ink);
+  display: grid;
+  justify-items: center;
+  gap: var(--ds-space-1);
+  padding: var(--ds-space-2);
+}
+
+.foundation-palette,
+.foundation-metrics {
+  display: grid;
+  gap: var(--ds-space-2) var(--ds-space-3);
+  margin: 0;
+}
+
+.foundation-palette { grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); }
+.foundation-palette dt {
+  align-items: center;
+  background: var(--swatch);
+  border: var(--ds-border-width) solid var(--line);
+  border-radius: var(--ds-radius-sm);
+  color: var(--swatch-ink, var(--text));
+  display: flex;
+  min-block-size: var(--ds-control-height);
+  padding-inline: var(--ds-space-2);
+}
+
+.foundation-palette [data-color="background"] { --swatch: var(--bg); }
+.foundation-palette [data-color="panel"] { --swatch: var(--panel); }
+.foundation-palette [data-color="control"] { --swatch: var(--surface-control); }
+.foundation-palette [data-color="text"] { --swatch: var(--text); --swatch-ink: var(--panel); }
+.foundation-palette [data-color="muted"] { --swatch: var(--muted); --swatch-ink: var(--panel); }
+.foundation-palette [data-color="selected"] { --swatch: var(--brand-key-selected-bg); --swatch-ink: var(--brand-key-selected-ink); }
+.foundation-palette [data-color="action"] { --swatch: var(--functional-action-bg); --swatch-ink: var(--functional-action-ink); }
+.foundation-palette [data-color="danger"] { --swatch: var(--danger); --swatch-ink: var(--panel); }
+
+.foundation-palette dd,
+.foundation-metrics dd {
+  color: var(--small-ink);
+  font-family: var(--ds-font-mono);
+  font-size: var(--ds-type-caption-size);
+  font-variant-numeric: tabular-nums;
+  margin: var(--ds-space-1) 0 0;
+  overflow-wrap: anywhere;
+}
+
+.foundation-type p { margin: 0; }
+.foundation-type .ds-type-caption { color: var(--muted); }
+.foundation-metrics > div {
+  border-block-end: var(--ds-border-width) solid var(--line);
+  padding-block-end: var(--ds-space-2);
+}
+
+#atom-field-mode { --form-choice-columns: 2; }
+.atom-media-preview { inline-size: min(100%, 320px); }
+.atom-chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.atom-modal-backdrop {
+  display: grid;
+  inset: 0;
+  place-items: center;
+  position: fixed;
+  z-index: 10;
+}
+.atom-modal-backdrop .specimen-actions { margin-block-start: 12px; }
+
+.specimen-switch {
+  align-items: center;
+  display: flex;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.specimen-switch > input { margin: 0; }
+
+.specimen-parameters {
+  inline-size: min(100%, 440px);
+  justify-self: start;
+}
+
+.specimen-parameters.is-narrow { inline-size: min(100%, 220px); }
+
+.specimen-parameters > section {
+  border: var(--ds-border-width) solid var(--line);
+  border-radius: var(--ds-radius-md);
+}
+
+#parameter-specimen > .specimen-control { inline-size: min(100%, 310px); }
+
+.feedback-preview {
+  background: var(--surface-sidebar);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: grid;
+  gap: 4px;
+  min-block-size: 116px;
+  padding: 12px;
+  align-content: start;
+}
+
+.feedback-preview[data-state="error"] strong { color: var(--danger); }
+.feedback-preview p { margin: 0; }
+
+.workspace-specimen {
+  align-items: start;
+  border-block-start: var(--ds-border-width) solid var(--line);
+  display: grid;
+  gap: var(--ds-space-4);
+  grid-template-columns: minmax(11rem, 14rem) minmax(0, 1fr);
+  padding: var(--ds-space-4) var(--ds-space-5);
+}
+
+.workspace-sample-stage {
+  align-content: center;
+  background: var(--surface-sidebar);
+  border: var(--ds-border-width) solid var(--line);
+  border-radius: var(--ds-radius-md);
+  display: grid;
+  gap: var(--ds-space-4);
+  justify-items: center;
+  min-block-size: 248px;
+  min-inline-size: 0;
+  padding: var(--ds-space-5);
+}
+
+.workspace-sample-notice {
+  display: grid;
+  gap: var(--ds-space-1);
+  justify-items: center;
+  max-inline-size: 100%;
+  text-align: center;
+}
+
+.workspace-sample-notice :is(h3, p) { margin: 0; }
+.workspace-sample-notice[data-state="error"] h3 { color: var(--danger); }
+
+.workspace-sample-icon {
+  align-items: center;
+  background: var(--panel);
+  border: var(--ds-border-width) solid var(--line);
+  border-radius: var(--ds-radius-md);
+  color: var(--muted);
+  display: inline-flex;
+  justify-content: center;
+  margin-block-end: var(--ds-space-1);
+  min-block-size: var(--ds-touch-target);
+  min-inline-size: var(--ds-touch-target);
+}
+
+#workspace-sample-progress { inline-size: min(10rem, 100%); }
+.workspace-sample-actions { justify-content: center; }
+
+.workspace-sample-source {
+  inline-size: min(100%, 20rem);
+  margin: 0;
+}
+
+.workspace-sample-results {
+  display: grid;
+  gap: var(--ds-space-2);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  inline-size: 100%;
+}
+
+.workspace-sample-results figure { margin: 0; }
+
+.workspace-sample-stage img {
+  aspect-ratio: 4 / 3;
+  background: var(--surface-control);
+  border-radius: var(--ds-radius-sm);
+  display: block;
+  object-fit: contain;
+  width: 100%;
+}
+
+.workspace-sample-stage figcaption {
+  color: var(--small-ink);
+  margin-block-start: var(--ds-space-1);
+}
+
+.specimen > .canvas-toolbar { justify-self: start; }
+.specimen-dialog {
+  min-inline-size: 180px;
+  padding: var(--ds-space-4);
+}
+.specimen-dialog h3 { margin-block: 0 var(--ds-space-3); }
+
+@media (max-width: 680px) {
+  .workspace-specimen { grid-template-columns: minmax(0, 1fr); }
+  .workspace-sample-stage { padding: var(--ds-space-3); }
+  .review-page { inline-size: calc(100% - 24px); padding-block-start: 20px; }
+  .review-header { align-items: start; flex-direction: column; }
+  .inventory-row { grid-template-columns: minmax(0, 1fr); }
+  .review-specimens { grid-template-columns: minmax(0, 1fr); }
+  .inventory-toolbar { grid-template-columns: minmax(0, 1fr); }
+  .review-section-heading, .specimen, .inventory-toolbar, .inventory-group h3, .inventory-row, .review-empty, .surface-links {
+    padding-inline: 12px;
+  }
+}
+

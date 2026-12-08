@@ -1,14 +1,17 @@
 /**
  * [INPUT]: 依赖家具任务的冻结参数、逐图场景和模型、各场景送模回执及共享成图卡片与画廊
- * [OUTPUT]: 提供可用张数及按提交顺序的成片和失败卡片，逐图展示场景、模型、实测成图像素、请求规格及实际提示词
+ * [OUTPUT]: 提供按提交顺序的成片、失败卡片和图片读取提示，以及逐图参数、实测像素和实际送模词
  * [POS]: public 的家具成片显示，由家具工作区传入任务快照与场景、机位和模型文案
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { fillSelect } from "./workbench-utils.js";
 import { comparisonMedia, prepareBrowserImageDownload } from "./generation-results.js?v=27";
-import { createImageResultCard, resultOutputSpecs, showResultGallery } from "./result-receipt.js?v=3";
+import {
+  createFailedResultCard, createImageResultCard, createResultReuseAction, createResultSyncActions,
+  downloadPreparedResult, mountResultDownload, resultOutputSpecs, showResultGallery,
+} from "./result-receipt.js?v=4";
 import { furnitureCameraLabel, furniturePhotoTargetLabel } from "./furniture-showcase-camera.js";
-import { FURNITURE_COMPOSITIONS, FURNITURE_LIGHTING, FURNITURE_SCENES } from "./furniture-showcase-config.js";
+import { FURNITURE_LIGHTING, FURNITURE_SCENES } from "./furniture-showcase-config.js";
 
 const hasMultipleScenes = request => request.scenes?.length > 1;
 const optionLabel = (options, id) => options.find(option => option.id === id)?.label;
@@ -72,7 +75,6 @@ function furnitureReceiptParameters(request, output) {
   return [["素材来源", sourceKind], ["参考图", output.sourceFileName], ["原图尺寸", output.originalSize], ["场景", scene], ["镜头", camera],
     ["场景模板版本", template ? `v${template.version}` : undefined],
     ["正面偏移", sourceKind === "GLB 模型" && Number.isFinite(request.front) ? `${request.front}°` : undefined],
-    ["构图", optionLabel(FURNITURE_COMPOSITIONS, request.composition)], ["细节目标", request.detailTarget],
     ["光照", optionLabel(FURNITURE_LIGHTING, request.lighting)],
     [countLabel, request.imageCount],
     ["推理模型", output.directorModelLabel || request.directorModelLabel || request.directorModelKey],
@@ -103,32 +105,6 @@ export function bindFurnitureResultGallery(root, { viewer, modelLabel, createSyn
     return [scene, resultModelLabel(request, output)].filter(Boolean);
   }
 
-  async function download(button, errorNote, result, output) {
-    if (button.hasAttribute("aria-busy")) return;
-    button.setAttribute("aria-busy", "true");
-    errorNote.hidden = true;
-    try {
-      const identity = cardIdentity(result.request, output);
-      if (result.total > 1) identity.push(output.index);
-      const { objectUrl, fileName } = await prepareBrowserImageDownload({
-        imageUrl: output.url, modelLabel: identity.join("-"),
-        outputFormat: result.request.outputFormat || "png",
-      });
-      const link = element("a");
-      link.href = objectUrl;
-      link.download = fileName;
-      doc.body.append(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
-    } catch (error) {
-      errorNote.textContent = `下载失败：${error.message}`;
-      errorNote.hidden = false;
-    } finally {
-      button.removeAttribute("aria-busy");
-    }
-  }
-
   function outputCard(result, output) {
     const image = element("img");
     const title = cardTitle(result, output);
@@ -137,45 +113,35 @@ export function bindFurnitureResultGallery(root, { viewer, modelLabel, createSyn
     image.src = output.url;
     const comparison = output.comparisonImage ?? result.comparisonImage;
     const { media, toggle } = comparisonMedia(image, comparison, image.alt, false, true);
-    media.classList.add("result-image-download-surface");
     viewer.bind(media, image, { renderComparison: preview => comparisonMedia(
       preview, comparison, image.alt, media.classList.contains("comparison-active"),
     ) });
-    const save = element("button", "result-image-download");
-    const errorNote = element("p", "studio-error");
+    const errorNote = element("p", "workspace-inline-error");
     errorNote.setAttribute("role", "alert");
     errorNote.hidden = true;
-    save.type = "button";
-    save.title = result.total > 1 ? `下载第 ${output.index} 张成片` : "下载成片";
-    save.setAttribute("aria-label", save.title);
-    save.innerHTML = '<svg aria-hidden="true"><use href="/icons/workbench.svg?v=2#download"></use></svg>';
-    save.addEventListener("click", () => void download(save, errorNote, result, output));
-    media.append(save);
+    mountResultDownload(media, {
+      title: result.total > 1 ? `下载第 ${output.index} 张成片` : "下载成片",
+      onDownload: button => downloadPreparedResult(button, () => {
+        const identity = cardIdentity(result.request, output);
+        if (result.total > 1) identity.push(output.index);
+        return prepareBrowserImageDownload({ imageUrl: output.url, modelLabel: identity.join("-"),
+          outputFormat: result.request.outputFormat || "png" });
+      }, {
+        onStart: () => { errorNote.hidden = true; },
+        onError(error) { errorNote.textContent = `下载失败：${error.message}`; errorNote.hidden = false; },
+      }),
+    });
 
     const actions = element("div", "result-card-actions");
     if (output.sync) {
-      const container = element("div", "result-card-sync");
-      const status = element("span");
-      const link = element("a", "result-record-link", "飞书记录");
-      const retry = element("button", "result-download-button", "重试同步");
-      status.setAttribute("role", "status");
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      retry.type = "button";
-      container.append(status, link, retry);
-      actions.append(container);
-      const archive = createSync({ container, status, link, retry });
+      const sync = createResultSyncActions(doc);
+      actions.append(sync.container);
+      const archive = createSync(sync);
       archive.show(output.sync);
       archives.push(archive);
     }
     if (toggle) actions.append(toggle);
-    const reuse = element("button", "result-download-button result-reuse-button");
-    reuse.type = "button";
-    reuse.title = "复用参数";
-    reuse.setAttribute("aria-label", `复用第 ${output.index} 张参数`);
-    reuse.innerHTML = '<svg aria-hidden="true"><use href="/icons/workbench.svg?v=2#reuse"></use></svg>';
-    reuse.addEventListener("click", onReuse);
-    actions.append(reuse);
+    actions.append(createResultReuseAction(doc, { label: `复用第 ${output.index} 张参数`, onReuse }));
     const duration = Number.isFinite(output.durationMs) ? `${(output.durationMs / 1000).toFixed(1)} 秒` : null;
     const request = result.request;
     const specs = resultOutputSpecs({ image: { url: output.url } });
@@ -194,16 +160,6 @@ export function bindFurnitureResultGallery(root, { viewer, modelLabel, createSyn
     return [...cardIdentity(result.request, failure), title].join(" · ");
   }
 
-  function failedCard(result, failure) {
-    const card = element("article", "result-card failed");
-    const icon = element("div", "result-card-error", "!");
-    icon.setAttribute("aria-hidden", "true");
-    const copy = element("div");
-    copy.append(element("strong", "", failedTitle(result, failure)), element("p", "", failure.error));
-    card.append(icon, copy);
-    return card;
-  }
-
   function cardTitle(result, output) {
     const identity = cardIdentity(result.request, output);
     if (result.total > 1) identity.push(`第 ${output.index} 张`);
@@ -220,7 +176,8 @@ export function bindFurnitureResultGallery(root, { viewer, modelLabel, createSyn
     current = result;
     captions = [];
     const slots = [...result.outputs, ...result.failures].sort((left, right) => left.index - right.index);
-    showResultGallery(root, slots.map(slot => slot.url ? outputCard(result, slot) : failedCard(result, slot)));
+    showResultGallery(root, slots.map(slot => slot.url ? outputCard(result, slot)
+      : createFailedResultCard(doc, { title: failedTitle(result, slot), message: slot.error })));
   }
 
   return { render, refreshMetadata };

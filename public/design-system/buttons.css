@@ -1,45 +1,20 @@
 /**
- * [INPUT]: 依赖 design-system/tokens.css 的键面、边框、文字、焦点及功能色令牌
+ * [INPUT]: 依赖 pressable.css 的按压底座及共享键面、边框、文字和功能色令牌
  * [OUTPUT]: 提供普通、强调、危险、关键执行按钮及其交互状态
  * [POS]: public/design-system 的通用按钮层，由工作台和独立页面加载
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-/* -------- 独立页面的默认尺寸，工作台继续使用自己的布局 -------- */
-@layer canvas-lab-button-defaults {
-  :where(.secondary-button, .primary-button, .danger-button, .functional-accent-button) {
-    align-items: center;
-    border: 1px solid transparent;
-    border-radius: var(--brand-control-radius);
-    box-sizing: border-box;
-    cursor: pointer;
-    display: inline-flex;
-    font: inherit;
-    font-weight: 500;
-    justify-content: center;
-    min-height: 32px;
-    padding: 0 12px;
-    text-decoration: none;
-    touch-action: manipulation;
-    transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 140ms ease-out;
-  }
+@import url("./pressable.css");
 
-  :where(.secondary-button, .primary-button, .danger-button, .functional-accent-button):focus-visible {
-    outline: 2px solid var(--brand-key-focus);
-    outline-offset: 2px;
-  }
-
-  :where(.secondary-button, .primary-button, .danger-button, .functional-accent-button):disabled {
-    cursor: not-allowed;
-    opacity: 0.42;
-  }
+:where(.secondary-button, .primary-button, .danger-button, .functional-accent-button) {
+  font-weight: var(--ds-type-label-weight);
 }
 
 /* -------- 通用键面及交互状态 -------- */
 .secondary-button {
   background: var(--brand-key-bg);
   border-color: var(--brand-key-border);
-  border-radius: var(--brand-control-radius);
   box-shadow: var(--brand-key-shadow);
   color: var(--brand-key-ink);
 }
@@ -47,19 +22,17 @@
 .primary-button {
   background: var(--brand-key-primary-bg);
   border-color: var(--brand-key-primary-border);
-  border-radius: var(--brand-control-radius);
   box-shadow: var(--brand-primary-shadow);
   color: var(--brand-key-strong-ink);
-  font-weight: 600;
+  font-weight: var(--ds-type-heading-weight);
 }
 
 .danger-button {
   background: var(--brand-key-bg);
   border-color: var(--brand-key-primary-border);
-  border-radius: var(--brand-control-radius);
   box-shadow: var(--brand-key-shadow);
   color: var(--danger, #9f3028);
-  font-weight: 600;
+  font-weight: var(--ds-type-heading-weight);
 }
 
 .functional-accent-button {
@@ -69,12 +42,6 @@
   border-style: solid;
   box-shadow: var(--functional-button-shadow);
   color: var(--functional-action-ink);
-  transition:
-    background-color 160ms ease,
-    border-color 160ms ease,
-    box-shadow 160ms ease,
-    color 160ms ease,
-    transform 140ms var(--ease-out, ease-out);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -109,19 +76,19 @@
 .secondary-button:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--brand-key-active-bg);
   border-color: var(--brand-key-active-border);
-  box-shadow: inset 0 1px 2px rgb(35 24 30 / 10%);
-  transform: scale(0.985);
+  box-shadow: var(--ds-pressable-inset-shadow);
+  transform: scale(var(--ds-press-scale));
 }
 
 .primary-button:active:not(:disabled, [aria-disabled="true"]),
 .danger-button:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--brand-key-active-bg);
   border-color: var(--brand-key-active-border);
-  box-shadow: inset 0 1px 2px rgb(25 26 28 / 10%);
+  box-shadow: var(--ds-pressable-inset-shadow);
 }
 
-.primary-button:disabled,
-.danger-button:disabled {
+.primary-button:is(:disabled, [aria-disabled="true"]),
+.danger-button:is(:disabled, [aria-disabled="true"]) {
   background: var(--brand-key-disabled-bg);
   border-color: var(--brand-key-disabled-border);
   box-shadow: none;
@@ -133,10 +100,10 @@
   background: var(--functional-action-active-bg);
   border-color: var(--functional-action-active-border);
   color: var(--functional-action-ink);
-  transform: translateY(1px) scale(0.985);
+  transform: translateY(1px) scale(var(--ds-press-scale));
 }
 
-.functional-accent-button:disabled {
+.functional-accent-button:is(:disabled, [aria-disabled="true"]) {
   --functional-button-shadow: none;
   background: var(--brand-key-disabled-bg);
   border-color: var(--brand-key-disabled-border);
@@ -153,14 +120,4 @@
   cursor: progress;
   opacity: 1;
   transform: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :where(.secondary-button, .primary-button, .danger-button, .functional-accent-button) {
-    transition-duration: 0ms !important;
-  }
-
-  :where(.secondary-button, .primary-button, .danger-button, .functional-accent-button):is(:hover, :active) {
-    transform: none !important;
-  }
 }

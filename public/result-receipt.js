@@ -1,11 +1,12 @@
 /**
- * [INPUT]: 依赖各功能提供的成片媒体、操作节点及逐图参数回执
- * [OUTPUT]: 提供成片卡片与共享画廊，默认收起逐图全部参数，所有结果的画幅、实际像素和可识别文件格式，独立于请求规格
- * [POS]: public 的共享成片呈现层，不负责生图、结果恢复或归档
+ * [INPUT]: 依赖各功能提供的成片媒体、下载与复用动作、同步状态、逐图参数回执及共享图标
+ * [OUTPUT]: 提供成片与失败卡、下载与复用、原位呈现归档状态及失败原因，并逐图显示实际规格和完整参数
+ * [POS]: public 的共享成片呈现层，接收宿主的业务动作和归档状态
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { sourceAspectLabel } from "./image-ratio.js";
+import { createIcon } from "./design-system/icons.js";
 
 const OUTPUT_FIELDS = ["ratio", "size", "format"];
 const PNG_SIGNATURE = "\x89PNG\r\n\x1a\n";
@@ -17,6 +18,125 @@ function element(doc, tag, className, text) {
   if (className) node.className = className;
   if (text) node.textContent = text;
   return node;
+}
+
+export function createFailedResultCard(doc, { title, message = "生成失败" }) {
+  const card = element(doc, "article", "result-card");
+  card.classList.add("failed");
+  const icon = element(doc, "div", "result-card-error");
+  icon.setAttribute("aria-hidden", "true");
+  icon.append(createIcon(doc, "alert"));
+  const copy = element(doc, "div");
+  copy.append(element(doc, "strong", "", title), element(doc, "p", "workspace-inline-error", message));
+  card.append(icon, copy);
+  return card;
+}
+
+export function mountResultDownload(media, { title = "下载图片", label = title, href, fileName, onDownload }) {
+  const doc = media.ownerDocument;
+  const control = element(doc, onDownload ? "button" : "a", "result-image-download");
+  control.title = title;
+  control.setAttribute("aria-label", label);
+  control.append(createIcon(doc, "download"));
+  if (onDownload) {
+    control.type = "button";
+    control.addEventListener("click", () => onDownload(control));
+  } else {
+    control.href = href;
+    control.download = fileName;
+  }
+  media.classList.add("result-image-download-surface");
+  media.append(control);
+  return control;
+}
+
+export function startResultDownload(doc, { href, fileName }) {
+  const link = doc.createElement("a");
+  link.href = href;
+  link.download = fileName;
+  doc.body?.append(link);
+  link.click();
+  link.remove?.();
+}
+
+export async function downloadPreparedResult(control, prepare, { onStart, onSuccess, onError }) {
+  if (control.hasAttribute("aria-busy")) return;
+  control.setAttribute("aria-busy", "true");
+  try {
+    onStart?.();
+    const { objectUrl, fileName } = await prepare();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    startResultDownload(control.ownerDocument, { href: objectUrl, fileName });
+    onSuccess?.();
+  } catch (error) {
+    onError?.(error);
+  } finally {
+    control.removeAttribute("aria-busy");
+  }
+}
+
+export function createResultReuseAction(doc, { label = "复用参数", onReuse }) {
+  const button = element(doc, "button", "result-download-button result-reuse-button");
+  button.type = "button";
+  button.title = "复用参数";
+  button.setAttribute("aria-label", label);
+  button.append(createIcon(doc, "reuse"));
+  button.addEventListener("click", onReuse);
+  return button;
+}
+
+export function createResultSyncActions(doc, { action = "重试同步", actionLabel = action, onAction } = {}) {
+  const container = element(doc, "div", "result-card-sync");
+  const status = element(doc, "span");
+  status.dataset.resultSyncStatus = "";
+  status.setAttribute("role", "status");
+  status.setAttribute("aria-live", "polite");
+  status.tabIndex = -1;
+  const link = element(doc, "a", "result-record-link", "飞书记录");
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.dataset.recordLink = "";
+  link.hidden = true;
+  const retry = element(doc, "button", "result-download-button", action);
+  retry.type = "button";
+  retry.dataset.syncRetry = "";
+  retry.setAttribute("aria-label", actionLabel);
+  retry.hidden = true;
+  if (onAction) retry.addEventListener("click", () => onAction(retry));
+  container.append(status, link, retry);
+  return { container, status, link, retry };
+}
+
+function setResultActionVisible(node, visible) {
+  node.hidden = !visible;
+  node.classList.toggle("hidden", !visible);
+}
+
+export function updateResultSyncActions({ container, status, link, retry }, {
+  state = "", message = "", error, href, synced = false, action = "", actionLabel = action, busy, blocked, visible = true,
+} = {}) {
+  const retryFocused = retry.ownerDocument.activeElement === retry;
+  container.hidden = !visible;
+  if (container.dataset.state !== state) container.dataset.state = state;
+  const reason = (state === "failed" || state === "unavailable") && error && !message.includes(error) ? error : "";
+  const copy = [message, reason].filter(Boolean).join("：");
+  if (status.textContent !== copy) status.textContent = copy;
+  status.classList.toggle("workspace-inline-error", state === "failed");
+  setResultActionVisible(link, Boolean(href));
+  if (href) link.href = href;
+  else link.removeAttribute("href");
+  container.classList.toggle("has-record", Boolean(href) && synced);
+  setResultActionVisible(retry, Boolean(action));
+  if (action && retry.textContent !== action) retry.textContent = action;
+  if (actionLabel) retry.setAttribute("aria-label", actionLabel);
+  if (busy !== undefined || blocked !== undefined) {
+    retry.disabled = !action || Boolean(busy || blocked) && !retryFocused;
+    if (busy) retry.setAttribute("aria-busy", "true");
+    else retry.removeAttribute("aria-busy");
+    if (busy || blocked) retry.setAttribute("aria-disabled", "true");
+    else retry.removeAttribute("aria-disabled");
+  }
+  if (retryFocused && !action && visible && message) status.focus({ preventScroll: true });
 }
 
 export function submittedImagePrompt(result) {

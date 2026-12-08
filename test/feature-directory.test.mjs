@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、node:fs 与生图工作台入口/主题 CSS、共享画布控件样式
- * [OUTPUT]: 验证静态首页、默认目录和分析图归组、底栏、生成记录、参数草稿与分析图默认模型、精模分区、画布退场与参数栏展开箭头
+ * [OUTPUT]: 验证静态首页、功能目录、共享底栏和结果区原位恢复、生成记录及参数配置
  * [POS]: test 的生图工作台信息架构回归测试，不创建 DOM 或发送请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -89,7 +89,7 @@ test("功能目录与参数分别滚动，收起侧栏时保留查找入口，�
   assert.match(directoryCss, /\.feature-catalog-row button\[aria-current="true"\]\s*\{[^}]*background: var\(--brand-key-selected-bg,[^}]*color: var\(--brand-key-selected-ink,/s);
   assert.match(directoryCss, /:is\(#featureModeList \.feature-mode-option\[aria-checked="true"\], \.feature-catalog-row button\[aria-current="true"\]\):focus-visible\s*\{[^}]*-webkit-text-stroke: 0\.5px currentColor;[^}]*outline: none;/);
   assert.doesNotMatch(directoryCss, /:focus-visible::(?:before|after)/);
-  assert.match(canvasCss, /\.canvas-view-button:focus-visible svg\s*\{[^}]*stroke-width: 2\.25;/);
+  assert.match(canvasCss, /\.canvas-view-button:focus-visible svg\s*\{[^}]*stroke-width: var\(--ds-icon-focus-stroke\);/);
   assert.doesNotMatch(canvasCss, /:focus-visible::(?:before|after)/);
   assert.match(directoryCss, /\.workbench-sidebar-collapsed \.workbench-shell > \.product-sidebar #featureModeList,[^{}]*{\s*display: none;/);
   assert.match(panelCss, /#configurationPanel\.workspace-configuration-panel\s*{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
@@ -160,7 +160,8 @@ test("首页无默认选中功能，复用自由生图提交和主结果区", as
   assert.doesNotMatch(html, /data-feature-mode="[^"]+"[^>]*aria-checked="true"/);
   assert.match(app, /!initialFeature\) selectFeatureMode\("free", \{ home: true \}\)/);
   assert.match(app, /send: prompt => void generate\(\{ homePrompt: prompt \}\)/);
-  assert.match(home, /current\.append\(stage\)/);
+  assert.match(home, /stage\.before\(stageAnchor\);\s*current\.append\(stage\)/);
+  assert.match(home, /leave\(\) \{[\s\S]*?stageAnchor\.replaceWith\(stage\)/);
   assert.match(html, /<main class="workspace workspace-panel-layout">[\s\S]*?<section id="homeImageChat"[^>]*\binert>[\s\S]*?<h1 lang="en">Make it great before we ship it\.<\/h1>[\s\S]*?<textarea id="homeImageChatInput"/);
   assert.doesNotMatch(html, /homeImageChatNew|home-image-chat-session-actions/);
   assert.doesNotMatch(home, /homeImageChatNew|home-image-chat-session-actions/);
@@ -180,7 +181,11 @@ test("首页无默认选中功能，复用自由生图提交和主结果区", as
   assert.match(home, /if \(root\.dataset\.tool === "image"\) deactivateNativeCanvas\(\);\s*nativeTools\.unmount\(\);/);
   assert.match(home, /\["ratioField", "resolutionField", "generationCountField"\]/);
   assert.match(home, /generationFields\.filter\(usesHomeToolbar\)[\s\S]*?target\.append\(field\)/);
-  assert.match(html, /class="panel-section output-parameters home-image-chat-size-options"[\s\S]*?id="homeImageChatOutputTitle">出图参数/);
+  assert.match(app, /mountOutputParameters\(outputSection, \{\s*titleId: "parameterTitle",[\s\S]*?content: \[environmentEffect\.root\]/);
+  assert.match(html, /class="panel-section output-parameters home-image-chat-size-options"[^>]*><\/section>/);
+  assert.match(params, /mountOutputParameters\(outputSection, \{ titleId: "homeImageChatOutputTitle", fields: \[\] \}\)/);
+  assert.match(params, /if \(environment\) restore\.push\(moveToDialog\(environment, section => outputSection\.append\(section\)\)\)/);
+  assert.match(params, /\[environmentEffect\.time, environmentEffect\.weather\]\) moveField\(select\.closest\("label"\), shortcuts\)/);
   assert.match(home, /anchor\.after\(field\)/);
   assert.match(home, /event\.shiftKey[^\n]*event\.isComposing/);
 });

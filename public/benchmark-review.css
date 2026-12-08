@@ -1,9 +1,8 @@
 /**
- * [INPUT]: 依赖 benchmark.html 的评分配置/结果区与 benchmark.css 的宽度容器、设计令牌及滚动表格
+ * [INPUT]: 依赖 benchmark.html 的评分配置/结果区与 benchmark.css 的宽度容器、设计令牌及滚动表格，等宽文字使用 design-system/typography.css
  * [OUTPUT]: 对外提供按可用宽度重排的评分配置与摘要、逐图评分数据及窄屏可横向滚动的完整结果表
  * [POS]: public 的 Benchmark AI 评分视觉层，删除独立协议说明卡并与运行任务、样本集和实验配置样式模块并列
- * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
- */
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md */
 .review-grid {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -94,7 +93,7 @@
 
 .review-result-summary strong {
   display: block;
-  font: 600 18px/1.2 ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+  font: 600 18px/1.2 var(--ds-font-mono);
   margin-top: 5px;
 }
 
@@ -115,14 +114,14 @@
 
 .review-run code {
   display: block;
-  font: 500 10px/1.45 ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+  font: 500 10px/1.45 var(--ds-font-mono);
   max-width: 150px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .review-score {
-  font: 600 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+  font: 600 13px/1.45 var(--ds-font-mono);
   text-align: center;
 }
 

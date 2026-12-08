@@ -9,9 +9,6 @@
 .effect-beautification-fields { display: grid; gap: 16px; margin-top: 12px; }
 .effect-beautification-fields > .effect-beautification-field { margin-top: 0; }
 #effectBeautificationSection .compact-config-note { color: var(--muted); }
-#effectEnhancementSection .section-heading { flex-wrap: wrap; gap: 8px; }
-#effectEnhancementSection .section-heading h2 { white-space: nowrap; }
-#effectEnhancementSection .section-heading-actions { flex-shrink: 0; margin-left: auto; white-space: nowrap; }
 .effect-beautification-label { color: var(--brand-key-strong-ink); font-size: 11px; font-weight: 500; margin: 0 0 8px; }
 .effect-beautification-options { display: grid; gap: var(--choice-control-gap, 8px); grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .effect-beautification-options[data-effect-tones] { grid-template-columns: repeat(3, minmax(0, 1fr)); }

@@ -49,7 +49,7 @@
 .panorama-lighting-original-preview svg { fill: none; height: 32px; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.5; width: 32px; }
 [data-panorama-lighting]:not(.panel-section-group) > .panorama-lighting-prompt { margin-block-start: 16px; }
 :is(.panorama-lighting-prompt textarea, [data-transfer-prompt]) { display: block; }
-.panorama-lighting-prompt textarea { min-height: 96px; }
+.panorama-lighting-prompt { --form-textarea-height: 96px; }
 [data-panorama-lighting] :is(.refined-lighting-picker-trigger, .panorama-lighting-clear):focus-visible { outline: 2px solid var(--text); outline-offset: 2px; text-decoration: none; }
 @container workspace-parameters (max-width: 280px) {
   .refined-lighting-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

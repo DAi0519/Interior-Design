@@ -11,7 +11,7 @@ export function bindLightingTransferControls({ root, onChange = () => {}, getPol
   root.innerHTML = `<div class="panel-section-group" data-transfer-library></div>
     <section data-parameter-prompt aria-labelledby="lightingTransferSupplementTitle">
       <div class="section-heading"><h2 id="lightingTransferSupplementTitle">补充要求 <span class="optional">可选</span></h2><span data-transfer-count class="character-count">0 / 8000</span></div>
-      <textarea data-transfer-prompt maxlength="8000" aria-label="光影转换补充要求" placeholder="例如：保留暖光氛围，适当提亮暗部…"></textarea>
+      <textarea class="form-textarea" data-transfer-prompt maxlength="8000" aria-label="光影转换补充要求" placeholder="例如：保留暖光氛围，适当提亮暗部…"></textarea>
     </section>
     <section aria-labelledby="lightingTransferVersionTitle">
       <div class="section-heading"><h2 id="lightingTransferVersionTitle">迁移提示词</h2><span data-transfer-version class="micro-status" aria-live="polite">读取中</span></div>

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖首页对话、原画布、参数下拉及既有 Style DNA 界面
+ * [INPUT]: 依赖首页对话及其共用输入、原画布、参数下拉及既有 Style DNA 界面
  * [OUTPUT]: 工具参数边距通过共享布局令牌控制；提供按需画布、由内容撑开的人宠等待与对话结果、共用原图附件行、对话画布贴底工具与窄屏工具输入
  * [POS]: public 的首页内嵌工具适配层，仅在对话选择工具时生效
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -127,6 +127,15 @@
   min-block-size: 0;
 }
 
+.home-image-chat-tool-canvas:has(> #imageMaskFillWorkspace:not(.hidden)) {
+  block-size: var(--home-tool-height);
+}
+
+.home-image-chat-tool-canvas > #imageMaskFillWorkspace:not(.hidden) {
+  block-size: auto;
+  flex: 1 1 0;
+}
+
 .home-image-chat-tool-canvas > .ai-render-studio-host > iframe {
   inline-size: 100%;
   block-size: 100%;
@@ -134,10 +143,6 @@
 
 .home-image-chat-tool-canvas > .ai-render-studio-host > iframe:not([data-ready="true"]) {
   visibility: hidden;
-}
-
-#homeImageChat .home-image-chat-tool-canvas:has(> .image-tool-view-switch:not(.hidden)) > #resultStage {
-  padding-block-start: 50px;
 }
 
 #homeImageChat[data-tool="style"] :is(.home-image-chat-actions, .home-image-chat-attachment-row),
@@ -381,19 +386,10 @@
 }
 
 #homeImageChat :is(.home-image-chat-camera-inputs, .home-image-chat-workspace-inputs) textarea:not([hidden]) {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  color: var(--text);
-  font-family: inherit;
-  font-size: 16px;
-  inline-size: 100%;
-  line-height: 1.6;
-  min-block-size: var(--home-chat-prompt-min);
+  --form-textarea-height: var(--home-chat-prompt-min);
+  --form-textarea-line-height: 1.6;
+  --form-textarea-padding: var(--home-chat-prompt-inset) 0;
   max-block-size: min(160px, 31dvh);
-  outline: none;
-  padding: var(--home-chat-prompt-inset) 0;
-  resize: none;
 }
 
 @supports (field-sizing: content) {
@@ -495,6 +491,9 @@
 }
 
 #homeImageChat .home-image-chat-tool-actions .composer-input-shell {
+  --form-field-font-size: var(--ds-touch-type-size);
+  --form-textarea-height: var(--home-chat-prompt-min);
+  --form-textarea-padding: var(--home-chat-prompt-inset) 0;
   background: transparent;
   border: 0;
   border-radius: 0;
@@ -508,11 +507,6 @@
 #homeImageChat .home-image-chat-tool-actions .composer-attachment-list {
   flex-wrap: nowrap;
   padding-inline: 0 var(--home-chat-remove-outset);
-}
-
-#homeImageChat .home-image-chat-tool-actions .composer-input-shell textarea {
-  min-block-size: var(--home-chat-prompt-min);
-  padding: var(--home-chat-prompt-inset) 0;
 }
 
 #homeImageChat .home-image-chat-tool-canvas .style-dna-thread {
@@ -549,12 +543,9 @@
   :is(.home-image-chat-attach-label, .home-image-chat-native-attach-label, .home-image-chat-camera-attach-short),
   [data-mask-reference-drop] > span { display: none; }
 
-  [data-mask-reference-drop]::before {
-    background: currentColor;
-    block-size: 17px;
-    content: "";
-    inline-size: 17px;
-    mask: url('/icons/plus.svg') center / contain no-repeat;
+  [data-mask-reference-drop] > .mask-reference-compact-icon {
+    --ds-icon-size: 17px;
+    display: block;
   }
 }
 
@@ -636,10 +627,6 @@
   display: none;
 }
 
-#homeImageChat[data-tool="style"]:not(:has(#styleDnaThread > *, #styleDnaReferenceList > *)) #styleDnaResetButton {
-  display: none;
-}
-
 #homeImageChat[data-tool="style"] #styleDnaResetButton {
   white-space: nowrap;
 }
@@ -672,21 +659,19 @@
 
 #homeImageChat[data-tool="style"] .style-dna-send-status {
   margin: 0;
-  color: var(--muted);
   font-size: 12px;
   line-height: 1.5;
 }
 
-#homeImageChat[data-tool="style"] .style-dna-send-button img {
+#homeImageChat[data-tool="style"] .style-dna-send-button > .ds-icon {
   position: relative;
-  filter: none;
 }
 
 #homeImageChat[data-tool="style"] .style-dna-send-button:disabled {
   opacity: 1;
 }
 
-#homeImageChat[data-tool="style"] .style-dna-send-button:disabled img {
+#homeImageChat[data-tool="style"] .style-dna-send-button:disabled > .ds-icon {
   opacity: .5;
 }
 

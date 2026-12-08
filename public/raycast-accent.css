@@ -1,11 +1,12 @@
 /**
- * [INPUT]: 依赖 design-system 的共享按钮和工作台令牌、product-navigation.css 的当前页语义，以及三页控件写入的 selected/active/loading/focus 状态
- * [OUTPUT]: 加载共享按钮，为工作台执行、反色选择、顶栏和弹层绑定样式及系统偏好降级
+ * [INPUT]: 依赖 design-system 的共享按钮、弹层表面和工作台令牌、product-navigation.css 的当前页语义，以及三页控件写入的 selected/active/loading/focus 状态
+ * [OUTPUT]: 加载共享按钮和弹层表面，为工作台执行、反色选择、顶栏绑定样式及系统偏好降级
  * [POS]: public 的跨工作台最终颜色层，最后加载以统一生图与评测界面的颜色氛围而不改变中性表面、业务布局和控件语义
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-@import url("./design-system/buttons.css?v=1");
+@import url("./design-system/buttons.css?v=2");
+@import url("./design-system/surfaces.css");
 
 body {
   caret-color: var(--brand-key-strong-ink);
@@ -126,24 +127,19 @@ body {
 .model-option-toggle,
 .style-choice-option,
 .room-type-option {
-  min-height: var(--choice-control-height, 38px);
+  min-height: var(--choice-control-height, var(--ds-control-height));
 }
 
 .result-download-button {
   align-items: center;
   display: inline-flex;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--ds-type-compact-size);
+  font-weight: var(--ds-type-heading-weight);
   height: 30px;
   justify-content: center;
   min-width: 48px;
-  padding: 0 12px;
-  transition:
-    background-color 160ms ease,
-    border-color 160ms ease,
-    box-shadow 160ms ease,
-    color 160ms ease,
-    transform 140ms var(--ease-out);
+  padding: 0 var(--ds-space-3);
+  transition: var(--ds-pressable-transition);
 }
 
 .result-download-button:disabled {
@@ -286,14 +282,14 @@ body {
 .step:active:not(:disabled) {
   background: var(--brand-key-active-bg);
   border-color: var(--brand-key-active-border);
-  box-shadow: inset 0 1px 2px rgb(35 24 30 / 10%);
-  transform: scale(0.985);
+  box-shadow: var(--ds-pressable-inset-shadow);
+  transform: scale(var(--ds-press-scale));
 }
 
 .generate-button:active:not(:disabled):where(:not(.functional-accent-button)) {
   background: var(--brand-key-active-bg);
   border-color: var(--brand-key-active-border);
-  box-shadow: inset 0 1px 2px rgb(25 26 28 / 10%);
+  box-shadow: var(--ds-pressable-inset-shadow);
 }
 
 .generate-button:disabled:where(:not(.functional-accent-button)),
@@ -383,25 +379,8 @@ body {
 }
 
 /* -------------------------------------------------------------------------- */
-/* 共享弹层配色                                                               */
+/* 更新与连接中心动作                                                         */
 /* -------------------------------------------------------------------------- */
-
-.dialog,
-.app-update-dialog,
-.panorama-viewer-dialog {
-  background: var(--panel, #fcfcfd);
-  border-color: var(--line-strong, #d1d1d5);
-  box-shadow: var(--brand-modal-shadow);
-  color: var(--text, var(--ink, #202024));
-}
-
-.dialog-backdrop,
-.app-update-dialog::backdrop,
-.panorama-viewer-dialog::backdrop {
-  background: var(--brand-modal-backdrop);
-  -webkit-backdrop-filter: var(--brand-modal-blur);
-  backdrop-filter: var(--brand-modal-blur);
-}
 
 .connection-action-button,
 .connection-dialog .primary-button,
@@ -460,14 +439,6 @@ button:focus-visible,
 
 
 
-.composer-input-shell:focus-within,
-.room-type-detail-input:focus {
-  border-color: var(--brand-key-focus);
-  box-shadow:
-    0 1px 2px rgb(25 26 28 / 4%),
-    0 0 0 3px var(--brand-key-focus-ring);
-}
-
 .connection-dialog button:focus-visible {
   outline-color: var(--brand-key-focus);
 }
@@ -486,12 +457,6 @@ progress {
   accent-color: var(--functional-action-bg);
 }
 
-.reference-list.dragging .reference-item,
-.reference-drop-zone.dragging,
-.composer-input-shell.dragging {
-  border-color: var(--brand-key-focus);
-}
-
 .topbar :where(.product-switch-option, .connection-button):focus-visible {
   outline-color: var(--brand-key-focus);
 }
@@ -506,7 +471,6 @@ progress {
     .result-download-button,
     .generate-button,
     .connection-action-button,
-    .panorama-viewer-action,
     .connection-button,
     .product-switch-option
   ) {
@@ -522,15 +486,11 @@ progress {
     .result-download-button,
     .generate-button,
     .connection-action-button,
-    .panorama-viewer-action,
     .connection-button
   ):active {
     transform: none !important;
   }
 
-  .panorama-viewer-action:hover:not(:active) {
-    transform: none;
-  }
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -551,10 +511,7 @@ progress {
 @media (prefers-contrast: more) {
   .topbar,
   .control-panel,
-  .result-panel,
-  .dialog,
-  .app-update-dialog,
-  .panorama-viewer-dialog {
+  .result-panel {
     background: #fff;
     border-color: #8f9097;
   }

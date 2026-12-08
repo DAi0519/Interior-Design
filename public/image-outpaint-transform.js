@@ -1,9 +1,11 @@
 /**
- * [INPUT]: 依赖原图/目标尺寸、扩图控制器提供的连续视觉规划/缩放边界，以及现有画布和底部定位 DOM
+ * [INPUT]: 依赖原图与目标尺寸、连续视觉规划和缩放边界、画布与共享工具栏原子
  * [OUTPUT]: 对外提供独立于模型整数对齐的浮点视觉规划、合帧队列、固定对角锚点变换及底部工具栏的原图大小控制
  * [POS]: public 的扩图构图变换层，由 image-outpaint.js 驱动状态，不改变目标画幅、分辨率或生成链路
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+
+import { createCanvasToolbarGroup, updateCanvasToolbarButton } from "./design-system/canvas-toolbar.js";
 
 const CORNERS = { nw: [-1, -1], ne: [1, -1], sw: [-1, 1], se: [1, 1] };
 const CORNER_LABELS = { nw: "左上角", ne: "右上角", sw: "左下角", se: "右下角" };
@@ -125,7 +127,7 @@ export function bindImageOutpaintTransform({ canvas, sourceImage, positionRoot, 
   const settings = create("button", "image-outpaint-settings canvas-toolbar-button", "imageOutpaintSettings");
   settings.type = "button";
   settings.setAttribute("aria-haspopup", "dialog");
-  settings.setAttribute("aria-expanded", "false");
+  updateCanvasToolbarButton(settings, { expanded: false });
   settings.setAttribute("aria-controls", "imageOutpaintScalePopover");
   const label = create("span", "image-outpaint-settings-label");
   label.textContent = "原图大小";
@@ -150,7 +152,7 @@ export function bindImageOutpaintTransform({ canvas, sourceImage, positionRoot, 
   const rangeLabel = create("label", "image-outpaint-scale-label");
   rangeLabel.setAttribute("for", "imageOutpaintScaleRange");
   rangeLabel.textContent = "原图大小";
-  const range = create("input", "image-outpaint-scale-range", "imageOutpaintScaleRange");
+  const range = create("input", "image-outpaint-scale-range form-range", "imageOutpaintScaleRange");
   range.type = "range";
   range.step = "any";
   range.setAttribute("aria-label", "原图大小");
@@ -167,7 +169,7 @@ export function bindImageOutpaintTransform({ canvas, sourceImage, positionRoot, 
   maximum.textContent = "放大";
   rangeEnds.append(minimum, maximum);
   popover.append(presetLabel, presets, rangeLabel, range, rangeEnds);
-  const settingsGroup = create("div", "canvas-toolbar-group");
+  const settingsGroup = createCanvasToolbarGroup(document, "原图大小设置");
   settingsGroup.append(settings);
   positionRoot.append(settingsGroup, popover);
   if (!popover.showPopover) popover.hidden = true;
@@ -226,15 +228,14 @@ export function bindImageOutpaintTransform({ canvas, sourceImage, positionRoot, 
     lastScale = scale;
     const selected = PRESETS.find((multiple) => close(1 / multiple, scale));
     value.textContent = selected ? `${selected}倍` : "自定义";
-    settings.title = `原图大小：${value.textContent}`;
+    updateCanvasToolbarButton(settings, { title: `原图大小：${value.textContent}` });
     range.min = String(bounds.min);
     range.max = String(bounds.max);
     range.value = String(scale);
     range.setAttribute("aria-valuetext", `${Math.round(scale * 100)}%`);
     presetButtons.forEach((button) => {
       const presetScale = 1 / Number(button.dataset.outpaintScale);
-      button.disabled = presetScale < bounds.min - 0.000001;
-      button.setAttribute("aria-pressed", String(close(presetScale, scale)));
+      updateCanvasToolbarButton(button, { disabled: presetScale < bounds.min - 0.000001, pressed: close(presetScale, scale) });
     });
     renderPreview(plan);
     const edge = boundary || (close(scale, bounds.min) ? "min" : close(scale, bounds.max) ? "max" : null);
@@ -352,7 +353,7 @@ export function bindImageOutpaintTransform({ canvas, sourceImage, positionRoot, 
   function closeSettings() {
     if (popover.hidePopover) popover.hidePopover();
     else popover.hidden = true;
-    settings.setAttribute("aria-expanded", "false");
+    updateCanvasToolbarButton(settings, { expanded: false });
   }
 
   function positionSettings() {
@@ -370,11 +371,11 @@ export function bindImageOutpaintTransform({ canvas, sourceImage, positionRoot, 
     if (open) return closeSettings();
     if (popover.showPopover) popover.showPopover();
     else popover.hidden = false;
-    settings.setAttribute("aria-expanded", "true");
+    updateCanvasToolbarButton(settings, { expanded: true });
     positionSettings();
   });
   popover.addEventListener("toggle", (event) => {
-    settings.setAttribute("aria-expanded", String(event.newState === "open"));
+    updateCanvasToolbarButton(settings, { expanded: event.newState === "open" });
   });
   document.defaultView?.addEventListener?.("resize", positionSettings);
   document.addEventListener("scroll", positionSettings, true);

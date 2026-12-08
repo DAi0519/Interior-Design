@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖首页生图静态首帧与激活路由、共享功能目录与参数表单、视觉令牌、首页标题字体及现有生图结果区
- * [OUTPUT]: 提供首帧标题与输入框、附件删除键、单行底栏、快捷下拉、居中等待和随内容增高的结果区
+ * [INPUT]: 依赖首页生图静态首帧与激活路由、共享功能目录与复合表单输入、视觉令牌、首页标题字体及现有生图结果区
+ * [OUTPUT]: 提供首帧标题与输入框、共享附件删除图标的角标、单行底栏与随内容增高的结果区
  * [POS]: public 的首页生图对话视觉层，保持右侧画布和主工作台结果交互共用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -60,7 +60,7 @@ html:not(.image-chat-home) .home-image-chat,
 
 .home-image-chat-intro h1 {
   color: var(--text);
-  font-family: "Canvas Action Display", "Inter Raycast", system-ui, sans-serif;
+  font-family: "Canvas Action Display", var(--ds-font-sans);
   /* 得意黑整句约 11.4em，字号上限使可见字形约占对话框宽度的六成。 */
   font-size: min(var(--home-chat-title-size), 5.3cqi);
   font-synthesis: none;
@@ -198,6 +198,10 @@ html:not(.image-chat-home) .home-image-chat,
   --home-chat-prompt-inset: 10px;
   --home-chat-prompt-min: 88px;
   --home-chat-text-inset: 8px;
+  --form-field-font-size: var(--ds-touch-type-size);
+  --form-textarea-height: var(--home-chat-prompt-min);
+  --form-textarea-line-height: 1.6;
+  --form-textarea-padding: var(--home-chat-prompt-inset) 0;
   background: var(--panel);
   border: 1px solid var(--line-strong);
   border-radius: 16px;
@@ -339,26 +343,9 @@ html:not(.image-chat-home) .home-image-chat,
 }
 
 #homeImageChat .home-image-chat-input:not([hidden]) {
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  color: var(--text);
   display: block;
-  font-size: 16px;
-  inline-size: 100%;
-  line-height: 1.6;
   max-block-size: min(160px, 31dvh);
-  min-block-size: var(--home-chat-prompt-min);
-  outline: none;
   overflow-y: auto;
-  padding: var(--home-chat-prompt-inset) 0;
-  resize: none;
-  transition: none;
-}
-
-.home-image-chat-input::placeholder {
-  color: var(--muted);
 }
 
 .home-image-chat-attachment-row:not(:has(
@@ -461,17 +448,15 @@ html:not(.image-chat-home) .home-image-chat,
 }
 
 #homeImageChat [data-chat-attachment-remove] > svg {
-  display: none;
-}
-
-#homeImageChat [data-chat-attachment-remove]::before {
-  background: var(--home-chat-badge-ink);
   block-size: 10px;
-  content: "";
+  color: var(--home-chat-badge-ink);
+  display: block;
+  fill: none;
   grid-area: 1 / 1;
   inline-size: 10px;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 2 8 8m0-6-6 6' fill='none' stroke='black' stroke-width='1.45' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
   pointer-events: none;
+  stroke: currentColor;
+  stroke-width: var(--ds-icon-stroke);
   z-index: 1;
 }
 

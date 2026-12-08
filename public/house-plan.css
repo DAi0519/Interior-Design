@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖保活宿主的参数挂接槽、parameter-section.css 的共享出图参数、工作台令牌、浮动画布工具栏、共享START按钮、结果画廊和图片角落下载样式
+ * [INPUT]: 依赖保活宿主的参数挂接槽、共享出图参数与空间名称输入、工作台令牌、浮动画布工具栏、共享START按钮、结果画廊和图片角落下载样式
  * [OUTPUT]: 提供等比原图画布、贴图边缘的键盘焦点、同中线标注标签与按需留距的紧凑空间工具栏
  * [POS]: public 的户型平面布局局部样式，与二次编辑保持相同操作层级
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -11,24 +11,16 @@
 .house-plan-settings { display: flex; flex-direction: column; }
 .house-plan-panel-header { height: 44px; flex: none; padding: 0 16px; display: flex; align-items: center; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 600; }
 .house-plan-settings-scroll { flex: 1; min-height: 0; overflow: auto; }
-.house-plan-upload { display: flex; align-items: center; gap: 12px; padding: 12px; width: 100%; border: 1px dashed var(--line-strong, #c4c4c9); border-radius: 6px; background: var(--panel-soft); text-align: left; color: var(--text); cursor: pointer; }
-.house-plan-upload svg { width: 20px; height: 20px; flex: none; color: var(--muted); }
-.house-plan-upload img { width: 48px; height: 56px; object-fit: contain; background: white; flex: none; }
-.house-plan-upload span { min-width: 0; }
-.house-plan-upload strong { display: block; font-size: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.house-plan-upload small { display: block; margin-top: 6px; color: var(--muted); font-size: 10px; }
-.house-plan-upload.is-dragging { border-color: var(--text); background: var(--panel); }
-.house-plan-requirements textarea { width: 100%; box-sizing: border-box; resize: vertical; font-size: 12px; line-height: 1.8; min-height: 128px; }
+.house-plan-requirements { --form-textarea-line-height: 1.8; }
 .house-plan-actions { flex: none; border-top: 1px solid var(--line); padding: 12px; }
 .house-plan-actions #status { color: var(--muted); font-size: 11px; line-height: 1.6; margin: 0 0 8px; }
 .house-plan-actions .generate-button { justify-content: center; }
 .house-plan-actions .button-label { font-size: 21px; }
-.house-plan-error { margin: 0; color: var(--danger); font-size: 12px; line-height: 1.7; }
 .house-plan-workspace { display: flex; flex-direction: column; }
 .house-plan-viewer { flex: 1; min-height: 0; min-width: 0; overflow: auto; display: grid; padding: 24px 20px; }
 .house-plan-viewer > .generation-feedback { place-self: center; max-width: calc(100% - 32px); }
-.house-plan-empty { display: grid; place-content: center; text-align: center; color: var(--muted); font-size: 13px; }
-#sourceView { display: grid; place-items: center; min-height: 0; container-type: size; }
+.house-plan-empty { place-self: center; }
+#sourceView { display: grid; place-items: center; min-height: 0; container-type: size; position: relative; }
 #sourceView canvas {
   display: block;
   width: min(100cqw, 100cqh * var(--house-plan-aspect, 1));
@@ -49,21 +41,12 @@
 .house-plan-tools:not(:has(.house-plan-toolbar > :not([hidden]))),
 .house-plan-tools:has(#drawingTools[hidden]) .house-plan-annotations { display: none; }
 .house-plan-space-tool input {
-  box-sizing: border-box;
+  --form-field-surface: var(--panel);
+  --form-field-font-size: var(--ds-type-label-size);
+  --form-input-height: var(--canvas-toolbar-hit);
+  --form-input-inline-padding: var(--ds-space-2);
   inline-size: 116px;
-  block-size: var(--canvas-toolbar-hit);
-  padding: 0 8px;
-  border: 1px solid var(--line);
   border-radius: var(--canvas-toolbar-key-radius);
-  font: inherit;
-  font-size: 12px;
-}
-.house-plan-space-tool input:focus {
-  border-color: var(--line-strong);
-  outline: 2px solid transparent;
-  outline-offset: -3px;
-  background: var(--panel-soft);
-  box-shadow: none;
 }
 .house-plan-annotations { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 0 20px; margin: 0; list-style: none; }
 .house-plan-annotations:empty { display: none; }
@@ -119,8 +102,8 @@
   .house-plan-conversation .house-plan-viewer { padding-block: 8px; }
 }
 @media (max-width: 760px), (any-pointer: coarse) {
-  .house-plan-space-tool :is(select, input) { min-block-size: 44px; }
-  .house-plan-space-tool input { inline-size: 108px; font-size: 16px; }
+  .house-plan-space-tool select { min-block-size: var(--ds-touch-target); }
+  .house-plan-space-tool input { inline-size: 108px; }
 }
 
 .house-plan-parent-settings .house-plan-settings-scroll { background: transparent; border: 0; border-radius: 0; overflow: visible; }

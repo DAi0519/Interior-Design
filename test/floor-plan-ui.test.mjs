@@ -8,6 +8,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
+import { updateResultSyncActions } from "../public/result-receipt.js";
+import { taskFeedback } from "../public/design-system/task-feedback.js";
 
 const [page, script, syncScript, styles] = await Promise.all([
   readFile(new URL("../public/floor-plan.html", import.meta.url), "utf8"),
@@ -41,8 +43,10 @@ async function fixture({ saved = null, configuration = config, search = "", resp
       this.tagName = tag; this.children = []; this.listeners = new Map(); this.attributes = new Map(); this.dataset = {};
       this.hidden = false; this.disabled = false; this._value = ""; this.textContent = ""; this.selected = false;
       const classes = new Set();
-      this.classList = { add: value => classes.add(value), remove: value => classes.delete(value), contains: value => classes.has(value) };
+      this.classList = { add: value => classes.add(value), remove: value => classes.delete(value), contains: value => classes.has(value),
+        toggle: (value, present) => present ? classes.add(value) : classes.delete(value) };
     }
+    get ownerDocument() { return document; }
     append(...nodes) {
       this.children.push(...nodes); for (const node of nodes) node.parent = this;
       if (this.tagName === "select" && !this.children.some(node => node.selected) && this.children.length) this.children[0].selected = true;
@@ -81,7 +85,7 @@ async function fixture({ saved = null, configuration = config, search = "", resp
   }
   const document = { body: new Element("body"), createElement: tag => new Element(tag),
     getElementById: id => ids.get(id), querySelectorAll: selector => selector === "[data-camera]" ? cameras : [] };
-  const context = vm.createContext({ document, Blob, atob, URLSearchParams, location: { search },
+  const context = vm.createContext({ document, Blob, atob, URLSearchParams, taskFeedback, updateResultSyncActions, location: { search },
     URL: class extends URL { static createObjectURL(blob) { blobs.push(blob); return `blob:fixture-${blobs.length}`; } static revokeObjectURL() {} },
     sessionStorage: { getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value) },
     crypto: { randomUUID: () => `00000000-0000-4000-8000-${String(++uuidSequence).padStart(12, "0")}` },
@@ -153,16 +157,18 @@ test("原结果恢复后按当前图显示归档，切图时忽略旧响应，�
     if (call.path === "/api/sync-jobs/interior-sync-id") return { sync: { ...interior.sync, status: "success", error: null, recordUrl: url } };
     throw missing();
   } });
-  assert.match(f.node("ArchiveStatus").textContent, /正在同步/);
+  assert.equal(f.node("ArchiveStatus").textContent, "飞书同步中");
+  assert.equal(f.node("Archive").dataset.state, "pending");
   await f.nextArchivePoll();
   await f.click("TabInterior");
   assert.match(f.node("ArchiveStatus").textContent, /同步失败/);
+  assert.equal(f.node("Archive").dataset.state, "failed");
   assert.equal(f.node("ArchiveRetry").hidden, false);
   releaseLayout({ sync: { ...layout.sync, status: "success", recordUrl: "https://example.feishu.cn/base/stale" } });
   await f.settle();
   assert.equal(f.node("ArchiveLink").hidden, true, "上一张图的归档链接不能串到当前图");
   await f.click("ArchiveRetry");
-  assert.match(f.node("ArchiveStatus").textContent, /正在同步/);
+  assert.equal(f.node("ArchiveStatus").textContent, "飞书同步中");
   await f.nextArchivePoll();
   assert.match(f.node("ArchiveStatus").textContent, /已同步飞书/);
   assert.equal(f.node("ArchiveLink").href, url);

@@ -1,11 +1,18 @@
 /**
- * [INPUT]: 依赖共享模型多选、结果画廊、人宠预设与共同出图规格、图像上传与合成任务 API
+ * [INPUT]: 依赖共享模型多选、场景图读取与画布短提示、执行与刷新、任务回执、成片画廊、角色预设、出图规格和合成任务 API
  * [OUTPUT]: 管理角色、跨模型规格、导入成品实测属性及任务恢复。提交角色、原图、请求和实际送模回执，支持逐图对比、下载及参数复用
  * [POS]: public 的人物宠物合成控制器；原渲染参数、配角参考及草稿保留在独立工作区
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { api, fillSelect, formatBytes, readFileAsInput } from "./workbench-utils.js";
+import { bindFileDrop } from "./design-system/file-drop.js";
+import { bindWorkspaceReadNotice } from "./design-system/workspace-idle.js";
+import { bindActionButton } from "./design-system/action-button.js";
+import { bindToast } from "./design-system/toast.js";
+import { setRefreshButtonBusy } from "./design-system/refresh-action.js";
+import { confirmTaskSnapshot } from "./design-system/task-monitor.js";
+import { taskFeedback } from "./design-system/task-feedback.js";
 import { readImageDimensions } from "./image-ratio.js";
 import { bindGenerationResults, prepareBrowserImageDownload } from "./generation-results.js?v=27";
 import { inlineResultFormat } from "./result-receipt.js?v=3";
@@ -17,9 +24,12 @@ import { bindModelMultiSelect } from "./model-multi-select.js";
 
 const nodes = new Map([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
 const by = id => nodes.get(id);
+const readNotice = bindWorkspaceReadNotice(by("castResultPanel"));
+const showToast = bindToast(by("castResultStatus"), { host: by("castResultPanel") });
 const settingsPanel = document.querySelector(".scene-cast-settings");
 const actionPanel = document.querySelector(".scene-cast-actions");
 const generationActions = actionPanel.querySelector(".generation-actions");
+const generateAction = bindActionButton(by("castGenerate"), { label: by("castGenerateLabel"), onActivate: generate });
 
 const sidebar = settingsPanel.closest("aside");
 if (mountWorkspaceControls("sceneCast", settingsPanel, actionPanel)) {
@@ -64,9 +74,10 @@ const modelPicker = bindModelMultiSelect({
 });
 const gallery = bindGenerationResults({
   api,
-  showToast: message => alertAt("castResultStatus", message),
+  showToast,
   elements: { empty: by("castStage"), loading: by("castProgress"), loadingLabel: by("castProgressText"),
-    gallery: by("castGallery"), error: by("castResultError"), errorMessage: by("castResultErrorMessage") },
+    gallery: by("castGallery"), error: by("castResultError"), errorTitle: by("castResultErrorTitle"),
+    errorMessage: by("castResultErrorMessage") },
   canReuse: context => Boolean(reusableSettings(context)),
   onReuse: reuseResultSettings,
 });
@@ -166,7 +177,7 @@ function resetSourceResult(sourceRender = null) {
   state.waitingForCheck = false;
   remember(null);
   alertAt("castJobError");
-  alertAt("castResultStatus");
+  showToast("");
 }
 
 function updateUpload(upload) {
@@ -246,21 +257,9 @@ async function acceptImage(upload, readFile, sourceRender = null) {
 function bindUpload(upload) {
   const { file: input, button, remove } = upload;
   button.addEventListener("click", () => input.click());
-  input.addEventListener("change", () => {
-    const file = input.files?.[0];
-    input.value = "";
-    if (file) void acceptImage(upload, () => file);
-  });
-  for (const eventName of ["dragenter", "dragover"]) button.addEventListener(eventName, event => {
-    event.preventDefault();
-    if (!state.running) button.classList.add("dragging");
-  });
-  button.addEventListener("dragleave", () => button.classList.remove("dragging"));
-  button.addEventListener("drop", event => {
-    event.preventDefault();
-    button.classList.remove("dragging");
-    const file = event.dataTransfer?.files?.[0];
-    if (file) void acceptImage(upload, () => file);
+  bindFileDrop({
+    input, dropZone: button, isEnabled: () => !state.running,
+    onFiles(files) { if (files[0]) return acceptImage(upload, () => files[0]); },
   });
   remove.addEventListener("click", () => {
     if (state.running || !upload.image) return;
@@ -400,7 +399,6 @@ function renderPreview({ keepResults = false } = {}) {
   const preview = by("castPreview");
   const image = sourceUpload.image;
   preview.hidden = !image;
-  by("castEmpty").hidden = Boolean(image);
   if (image) preview.src = image.dataUrl;
   else preview.removeAttribute("src");
   if (!keepResults) gallery.showEmpty();
@@ -516,7 +514,7 @@ function reuseResultSettings(context) {
     applyModels(output);
   } else state.pendingOutput = output;
   alertAt("castJobError");
-  alertAt("castResultStatus", "已带回本次素材和参数，可继续调整后生成。");
+  showToast("已带回本次素材和参数，可继续调整后生成。");
   renderPreview({ keepResults: true });
   render();
   by("castRequirements").focus({ preventScroll: true });
@@ -534,6 +532,8 @@ function modelSelectionIssue(models, total) {
 
 function render() {
   const busy = state.running, loading = state.configLoading, models = selectedModels(), counts = castCounts();
+  readNotice({ reading: state.pending.has(sourceUpload), sourceCount: sourceUpload.image ? 1 : 0, sourceLabel: "场景图", centered: !sourceUpload.image && !state.jobId });
+  by("castEmpty").hidden = Boolean(sourceUpload.image) || state.pending.has(sourceUpload);
   const roles = activeRoles(counts);
   const limitCaption = uploadLimitCaption();
   for (const upload of allUploads) {
@@ -550,7 +550,7 @@ function render() {
     control.disabled = busy || loading || !models.length || !control.options.length
       || (id === "castQuality" && by("castQualityField").hidden);
   }
-  by("castRefresh").disabled = busy || loading;
+  setRefreshButtonBusy(by("castRefresh"), loading, { unavailable: busy });
   const count = outputCount(), total = count * models.length;
   const totalLabel = models.length > 1 ? `${models.length} 个模型 × ${count} 张，共 ${total} 张` : total > 1 ? `共 ${total} 张` : "";
   alertAt("castImageTotal", by("castCountField").hidden ? "" : totalLabel);
@@ -559,16 +559,15 @@ function render() {
   const enabled = Boolean(state.config?.available && models.length && !modelIssue && sourceUpload.image && roles.length);
   const capacityIssue = uploadCapacityIssue(roles);
   alertAt("castCapacityError", capacityIssue);
-  const generateButton = by("castGenerate");
   const readingImage = state.pending.has(sourceUpload) || roles.some(role => state.pending.has(role.upload));
-  generateButton.disabled = !enabled || Boolean(capacityIssue) || readingImage || busy || loading;
+  const blocked = !enabled || Boolean(capacityIssue) || readingImage || loading;
+  generateAction.update({ state: busy ? "running" : blocked ? "blocked" : "ready", text: busy ? "RUNNING…" : "START",
+    accessibleName: busy ? "生成中" : "开始生成合成图" });
   generationActions.classList.toggle("is-busy", busy);
-  generateButton.setAttribute("aria-busy", String(busy));
-  generateButton.setAttribute("aria-label", busy ? "生成中" : "开始生成合成图");
-  by("castGenerateLabel").textContent = busy ? "RUNNING…" : "START";
   by("castResume").hidden = !state.waitingForCheck;
   by("castResume").disabled = state.checking;
-  if (busy) gallery.showLoading(by("castProgressText").textContent || "正在合成…");
+  if (busy) gallery.showLoading(by("castProgressText").textContent || "正在合成…",
+    taskFeedback({ status: state.waitingForCheck ? "unconfirmed" : "running" }));
   const showProgress = busy && !state.waitingForCheck;
   by("castProgressText").classList.toggle("generation-feedback-text", showProgress);
   by("castProgressPlaceholder").hidden = !showProgress;
@@ -576,7 +575,7 @@ function render() {
 }
 
 function acceptJob(job) {
-  if (!job || job.jobId !== state.jobId || !["running", "success", "failed"].includes(job.status)) throw new Error("任务状态返回不完整。");
+  confirmTaskSnapshot(job, state.jobId);
   clearTimeout(state.pollTimer);
   state.waitingForCheck = false; state.running = job.status === "running";
   const shouldReveal = job.jobId === state.revealJobId;
@@ -602,7 +601,7 @@ function acceptJob(job) {
     gallery.showResults(outcomes, { comparisonImage, featureMode: "sceneCast", jobId: job.jobId, reveal: shouldReveal });
   } else {
     state.submitted = state.reuseJob = null;
-    gallery.showError(job.error || "合成未完成。");
+    gallery.showError(job.error || "合成未完成。", { feedback: taskFeedback({ status: "failed" }) });
   }
   render();
 }
@@ -623,9 +622,10 @@ async function checkJob() {
       alertAt("castJobError", "任务不存在或已过期，请检查设置后重新发起。");
     } else {
       state.waitingForCheck = true;
-      const message = `暂时无法确认任务状态。${error.message}`;
+      const feedback = taskFeedback({ status: "unconfirmed" });
+      const message = `${feedback.title} · ${error.message}。点击“${feedback.actionLabel}”继续查询。`;
       by("castProgressText").textContent = message;
-      alertAt("castJobError", message);
+      alertAt("castJobError");
     }
   } finally { state.checking = false; render(); importScene(); }
 }
@@ -666,7 +666,7 @@ async function generate() {
     references: allRoles.map(role => roles.includes(role) ? role.upload.image : null) };
   state.reuseJob = null;
   remember(jobId); state.revealJobId = jobId; state.running = true;
-  alertAt("castJobError"); alertAt("castResultStatus");
+  alertAt("castJobError"); showToast("");
   by("castProgressText").textContent = "正在提交合成任务…"; render();
   try {
     const { job } = await api(`${API}/jobs`, { method: "POST", body: JSON.stringify(body) });
@@ -689,13 +689,12 @@ for (const upload of allUploads) {
 by("castRequirements").addEventListener("keydown", event => {
   if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.isComposing) return;
   event.preventDefault();
-  void generate();
+  void generateAction.activate(event);
 });
 for (const id of ["castPeopleCount", "castAddPet"]) by(id).addEventListener("change", render);
 by("castRefresh").addEventListener("click", () => void loadConfig());
 by("castResolution").addEventListener("change", () => applyModels());
 by("castImageCount").addEventListener("change", render);
-by("castGenerate").addEventListener("click", () => void generate());
 by("castResume").addEventListener("click", () => void checkJob());
 window.addEventListener("message", event => {
   if (event.origin !== window.location.origin || event.source !== window.parent || event.data?.type !== SCENE_CAST_IMPORT) return;

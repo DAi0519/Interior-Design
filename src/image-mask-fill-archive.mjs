@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖批次、遮罩和标注模式合同、输入/结果元数据与实际送模辅助图
- * [OUTPUT]: 将确认的局部推理尺寸与目标区分。 二次编辑字段与模型标签真源，校验遮罩/圈选/编号图及真实Prompt；标注复用既有提示词模式选项，参数保存目标和回执
+ * [OUTPUT]: 区分实际与请求尺寸，校验遮罩/圈选/编号图及真实送模词，标注沿用提示词模式并记录传输路径和回执
  * [POS]: src 的二次编辑归档边界，由应用服务与 lark-sync 共享，不执行 GPU 或飞书写操作
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -84,7 +84,8 @@ export function buildImageMaskFillArchive({ input, validated, result, maskImage 
       inferenceHeight: hasMeasuredInference ? metadata.inferenceHeight ?? null : null, maskExpand: validated.maskExpand,
       workflowId: result.workflow.key, workflowVersion: result.workflow.version,
       promptSource: provider === "oneapi"
-        ? result.upstream.transport === "responses-background" ? "submitted Responses background prompt" : "submitted Images edits prompt"
+        ? result.upstream.transport === "responses-background" ? "submitted Responses background prompt"
+          : result.upstream.transport === "responses" ? "submitted Responses prompt" : "submitted Images edits prompt"
         : "submitted ComfyUI text condition", finalPromptCaptured: true, syncMode: "lark",
       originalReferenceSha256: validated.reference?.originalSha256 || null },
   };

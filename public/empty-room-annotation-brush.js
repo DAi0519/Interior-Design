@@ -1,23 +1,27 @@
 /**
- * [INPUT]: 依赖共享空房画笔色板、宽度范围和底部工具条的画笔入口。
+ * [INPUT]: 依赖共享工具栏按钮与选中勾号、空房画笔色板和宽度范围。
  * [OUTPUT]: 提供画线与画笔共用色板、键盘浏览及适中起始笔径的粗细预览。
  * [POS]: public 空房画板的颜色浮层，由画板管理对应工具和归焦。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { EMPTY_ROOM_BRUSH_COLORS, EMPTY_ROOM_BRUSH_WIDTH } from "./empty-room-annotation-drawing.js?v=9";
+import { canvasToolbarButtonMarkup, canvasToolbarGroupMarkup, updateCanvasToolbarButton } from "./design-system/canvas-toolbar.js";
+import { iconHref } from "./design-system/icons.js";
+
+const swatch = `<span class="empty-room-annotation-swatch" aria-hidden="true"><svg><use href="${iconHref("check")}"></use></svg></span>`;
 
 export function emptyRoomAnnotationPaletteMarkup(id) {
   const { min, max, step, default: defaultWidth } = EMPTY_ROOM_BRUSH_WIDTH;
   return `
     <p class="empty-room-annotation-sr-only" id="${id}BrushHelp">同色笔触共用一条标注。粗细只应用于接下来画的笔触。</p>
     <div class="canvas-toolbar empty-room-annotation-palette" id="${id}ColorPalette" data-annotation-palette role="group" aria-label="画笔设置" aria-describedby="${id}BrushHelp" hidden>
-      <div class="canvas-toolbar-group" role="group" aria-label="颜色">
-        ${EMPTY_ROOM_BRUSH_COLORS.map(({ id, label }) => `<button type="button" class="canvas-toolbar-button canvas-toolbar-icon" data-annotation-brush-color="${id}" aria-label="${label}" aria-pressed="false"><span class="empty-room-annotation-swatch" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="m4 8 2.5 2.5L12 5"/></svg></span></button>`).join("")}
-      </div>
+      ${canvasToolbarGroupMarkup("颜色", EMPTY_ROOM_BRUSH_COLORS.map(({ id, label }) => canvasToolbarButtonMarkup({
+        label, content: swatch, pressed: false, attributes: { "data-annotation-brush-color": id },
+      })).join(""))}
       <label class="empty-room-annotation-brush-width">
         <span>粗细</span>
-        <input type="range" data-annotation-brush-width min="${min * 100}" max="${max * 100}" step="${step * 100}" value="${defaultWidth * 100}">
+        <input class="form-range" type="range" data-annotation-brush-width min="${min * 100}" max="${max * 100}" step="${step * 100}" value="${defaultWidth * 100}">
         <span class="empty-room-annotation-brush-width-preview" aria-hidden="true"></span>
       </label>
     </div>`;
@@ -36,7 +40,7 @@ export function bindEmptyRoomAnnotationPalette({ palette, triggers, onColor, onL
     else palette.removeAttribute("aria-describedby");
     range.closest("label").hidden = !brush;
     palette.style.setProperty("--annotation-brush-color", color.hex);
-    buttons.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.annotationBrushColor === color.id)));
+    buttons.forEach(button => updateCanvasToolbarButton(button, { pressed: button.dataset.annotationBrushColor === color.id }));
   }
 
   function updateWidthPreview() {

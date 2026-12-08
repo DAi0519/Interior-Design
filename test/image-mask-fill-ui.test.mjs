@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖Node测试、遮罩坐标/请求纯规则、画布与模式控制器、共享任务恢复/START及独立UI夹具
- * [OUTPUT]: GPT参考换物品/换材质默认/非法用途与键盘切换、三定位空指令且真实上传可提交/其它模式仍必填、用途往返与手写保留、非GPT工具禁用提示、三历史/多边形冻结与准入/轨迹简化、旧服务门禁及分辨率与质量档显隐、中文文案与原枚举提交回归
+ * [OUTPUT]: 验证笔径浮层与实际笔迹、GPT 参考用途、三类选区及历史/准入、旧服务门禁与共享出图参数
  * [POS]: test 的二次编辑前端合同验证，不调用GPU或写入飞书
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -21,6 +21,34 @@ test("缩放和偏移后的触屏/鼠标坐标准确落到原图，边界拖动�
   assert.deepEqual(maskCanvasPoint({ clientX: 132, clientY: 80 }, bounds, 2048, 1024), { x: 0, y: 0 });
   assert.deepEqual(maskCanvasPoint({ clientX: 800, clientY: -50 }, bounds, 2048, 1024), { x: 2048, y: 0 });
   assert.equal(maskCanvasPoint({ clientX: 0, clientY: 0 }, { ...bounds, width: 0 }, 2048, 1024), null);
+});
+
+test("画笔图标激活工具并在正上方调节笔径，切换工具关闭且保留尺寸", () => {
+  const ui = fixture();
+  const button = ui.node('[data-mask-tool="brush"]');
+  const panel = ui.node("[data-mask-brush-panel]");
+  const brush = ui.node("[data-mask-brush]");
+  const model = ui.node("[data-mask-model]");
+  model.value = "gptImage25Sunburst";
+  model.fire("change");
+  ui.node('[data-mask-tool="erase"]').fire("click");
+  button.fire("click");
+  assert.equal(button.attributes.get("aria-pressed"), "true");
+  assert.equal(button.attributes.get("aria-expanded"), "true");
+  assert.equal(panel.matches(":popover-open"), true);
+  assert.equal(panel.style.getPropertyValue("--parameter-popover-left"), "16px");
+  brush.value = "41";
+  brush.fire("input");
+  assert.equal(ui.node("[data-mask-brush-size]").textContent, "41 px");
+  assert.equal(brush.attributes.get("aria-valuetext"), "41 像素");
+  ui.paint();
+  assert.equal(ui.controller.captureDraft().drawing.strokes[0].size, 41 * image.width / 512);
+  ui.node('[data-mask-tool="box"]').fire("click");
+  assert.equal(button.attributes.get("aria-pressed"), "false");
+  assert.equal(button.attributes.get("aria-expanded"), "false");
+  button.fire("click");
+  assert.equal(button.attributes.get("aria-expanded"), "true");
+  assert.equal(brush.value, "41");
 });
 
 test("两模式请求只共享传输一次原图和遮罩，参考图仅在参考图模式发送", () => {
@@ -251,7 +279,10 @@ test("真实参考图上传后GPT空指令在画笔/框选/无区域均可提交
     outputResolutions: ["1K", "2K", "4K"], qualityOptions: MODEL_CONFIGS.gptImage25Sunburst.qualityOptions, defaultQuality: "medium" }] });
   f.modes[1].fire("click");
   assert.match(f.controller.availabilityReason(), /编辑参考图/);
-  await f.node("[data-mask-reference-input]").fire("change", { target: { files: [reference], value: "ref.png" } });
+  const referenceInput = f.node("[data-mask-reference-input]");
+  referenceInput.files = [reference];
+  referenceInput.value = "ref.png";
+  await referenceInput.fire("change");
   assert.equal(f.controller.isAvailable(), true);
   for (const tool of ["none", "brush", "box"]) {
     if (tool === "brush") f.paint();

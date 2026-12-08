@@ -1,11 +1,12 @@
 /**
- * [INPUT]: 依赖模型目录、共享短名与质量档文案、共享摄影机球、尺寸策略、原图、工作流配置、当前工具状态与统一任务接口
- * [OUTPUT]: bindImageMultiAngle 单图工具控制器，提供共享出图参数中的整行模型选项和可选质量、机位微调与重置、尺寸及档位记忆、请求冻结和历史恢复。
+ * [INPUT]: 依赖模型目录、共享摄影机球与工具栏原子、共享短名与质量档文案、尺寸策略、原图和统一任务接口
+ * [OUTPUT]: 提供多角度机位工具、接收源图后显示的规格读数、模型和质量选择、档位记忆、请求冻结和历史恢复。
  * [POS]: public 的多角度主工作台适配层，不持有模型路径或提示词
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { bindCameraSphere } from "./camera-sphere.js";
 import { cameraSphereMarkup, setCameraSpherePhoto } from "./camera-sphere-controls.js";
+import { createCanvasToolbarGroup, updateCanvasToolbarButton } from "./design-system/canvas-toolbar.js";
 import { planMultiAngleImage, MULTI_ANGLE_IMAGE_POLICY } from "./image-multi-angle-geometry.js";
 import { outputModelName } from "./output-model-name.js";
 import { QUALITY_LABELS } from "./model-capabilities.js";
@@ -22,9 +23,9 @@ const CONTROLS = `
     </div>
   </section>
   ${camera.controls}
-  <p class="compact-config-note">调整机位后点击 START，实际视角以出图为准。</p>
-  <div class="multi-angle-output"><span>输出尺寸 <output data-angle-size>长边最高 2K</output></span><span>长边最高 2048px</span></div>
-  <p data-angle-status class="compact-config-note" role="status">读取工作流中…</p>
+  <div class="multi-angle-output workspace-guidance" hidden><span>输出尺寸</span><output data-angle-size></output></div>
+  <p class="multi-angle-source-error workspace-inline-error" data-angle-source-error role="status" hidden></p>
+  <p data-angle-status class="ds-type-caption" role="status">读取工作流中…</p>
 `;
 
 function mountCanvasToolbar(root) {
@@ -39,21 +40,21 @@ function mountCanvasToolbar(root) {
   toolbar.setAttribute("role", "group");
   toolbar.setAttribute("aria-label", "机位调整工具");
   toolbar.addEventListener("pointerdown", event => event.stopPropagation());
-  const nudgeGroup = create("canvas-toolbar-group");
-  const resetGroup = create("canvas-toolbar-group");
+  const nudgeGroup = createCanvasToolbarGroup(root.ownerDocument, "微调机位");
+  const resetGroup = createCanvasToolbarGroup(root.ownerDocument, "机位复位");
   for (const direction of ["left", "up", "down", "right"]) {
     const button = stage.querySelector(`[data-nudge="${direction}"]`);
     button.classList.add("canvas-toolbar-button", "canvas-toolbar-icon");
-    button.title = button.getAttribute("aria-label");
+    updateCanvasToolbarButton(button, { title: button.getAttribute("aria-label") });
     nudgeGroup.append(button);
   }
   const reset = root.querySelector("[data-reset]");
   reset.classList.add("canvas-toolbar-button", "canvas-toolbar-icon");
-  reset.setAttribute("aria-label", "重置机位");
+  updateCanvasToolbarButton(reset, { label: "重置机位" });
   reset.querySelector("span").classList.add("sr-only");
   resetGroup.append(reset);
   toolbar.append(nudgeGroup, resetGroup);
-  dock.append(root.querySelector(".multi-angle-output"), toolbar);
+  dock.append(root.querySelector(".multi-angle-output"), root.querySelector("[data-angle-source-error]"), toolbar);
   stage.append(dock);
 }
 
@@ -61,7 +62,7 @@ export function bindImageMultiAngle({ root, getSourceImage, onChange, emptyModel
   isActive = () => true, onSourceChange = () => {} }) {
   root.innerHTML = CONTROLS;
   mountCanvasToolbar(root);
-  let config = { available: false, reason: "多角度工作流读取中" };
+  let config = { available: false, loading: true, reason: "多角度工作流读取中" };
   let modelKey = "qwenMultiAngle";
   let quality = "medium";
   try { modelKey = sessionStorage.getItem("canvas-lab.multi-angle-model") || modelKey; } catch {}
@@ -115,6 +116,8 @@ export function bindImageMultiAngle({ root, getSourceImage, onChange, emptyModel
   const photo = root.querySelector("[data-photo]");
   const output = root.querySelector("[data-angle-size]");
   const status = root.querySelector("[data-angle-status]");
+  const referenceLabel = root.querySelector(".cs-reference-label");
+  const sourceError = root.querySelector("[data-angle-source-error]");
   photo.addEventListener("click", () => uploadInput.click());
   function sourceIssue(source = getSourceImage()) {
     if (!source) return "请先上传1张原图";
@@ -126,18 +129,22 @@ export function bindImageMultiAngle({ root, getSourceImage, onChange, emptyModel
     const source = getSourceImage();
     onSourceChange(source);
     setCameraSpherePhoto(photo, source);
-    const issue = sourceIssue();
+    const issue = sourceIssue(source);
     const plan = issue ? null : planMultiAngleImage(source.width, source.height);
     const summary = selectedModel()?.provider === "oneapi" ? "最高 2K · 按模型画幅"
       : plan ? `${plan.outputWidth} × ${plan.outputHeight}` : "长边最高 2K";
     output.textContent = summary;
+    output.parentElement.hidden = !plan;
+    referenceLabel.hidden = !source;
+    sourceError.textContent = source && issue ? issue : "";
+    sourceError.hidden = !sourceError.textContent;
     if (isActive()) {
       emptyModel.textContent = selectedModel()?.label || "多角度";
       emptySize.textContent = exactSize.textContent = summary;
     }
-    status.textContent = !available() ? unavailableReason() : issue || '';
-    status.hidden = available() && !issue;
-    status.classList.toggle("error", !available() || Boolean(source && issue));
+    status.textContent = !available() ? unavailableReason() : "";
+    status.hidden = available();
+    status.classList.toggle("workspace-inline-error", !available() && !config.loading);
     sphere.draw();
   }
   const currentItem = () => ({ key: modelKey, label: selectedModel()?.label || "多角度", provider: selectedModel()?.provider });
