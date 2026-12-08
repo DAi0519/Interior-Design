@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Git 已跟踪文件清单与 package.json 的名称、SemVer 版本
- * [OUTPUT]: 对外提供发布白名单、版本校验、稳定产物命名与浏览器验收回执标识
+ * [OUTPUT]: 对外提供发布白名单，排除开发文档和验收页，并提供版本校验、制品命名与浏览器验收回执标识
  * [POS]: scripts 的纯规则层，被发布检查、打包器与单元测试共同消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -54,6 +54,7 @@ export function isReleaseFile(value) {
   if (!file) return false;
   const baseName = posix.basename(file);
   if (baseName === ".DS_Store") return false;
+  if (file.startsWith("public/design-system/review/")) return false;
   if (file !== "README.md" && baseName.toLowerCase().endsWith(".md")) return false;
   if (FORBIDDEN_EXTENSIONS.has(posix.extname(file).toLowerCase())) return false;
   if (baseName === ".env" || baseName.startsWith(".env.")) {

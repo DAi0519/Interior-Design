@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert 与 release-files 的白名单、SemVer 和产物命名纯函数
- * [OUTPUT]: 对外提供运行文件准入、仅根 README 可入包、必需文件与稳定命名回归保障
+ * [OUTPUT]: 对外提供运行文件准入、根 README 例外、验收页排除与稳定命名回归保障
  * [POS]: scripts 的发布规则单元测试，不执行 Git、网络、安装或文件写入
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -35,7 +35,7 @@ test("发布白名单只接纳运行源码与必要根文件", () => {
   }
 });
 
-test("发布白名单排除开发文档、测试、密钥和日志", () => {
+test("发布白名单排除开发文档、验收页、测试、密钥和日志", () => {
   for (const file of [
     ".codex/environments/environment.toml",
     ".env.local",
@@ -43,6 +43,8 @@ test("发布白名单排除开发文档、测试、密钥和日志", () => {
     "DESIGN.md",
     "public/CLAUDE.md",
     "public/design-system/README.md",
+    "public/design-system/review/index.html",
+    "public/design-system/review/workspace-evidence/feedback-housePlanLayout-empty.webp",
     "public/vendor/NOTICE.MD",
     "src/.md",
     "src/private.pem",
