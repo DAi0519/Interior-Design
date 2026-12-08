@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖前端画板的笔迹曲线、标记颜色、几何与文本上限，以及可信原图与 sharp 合成
- * [OUTPUT]: 提供独立文字、彩色线条、形状与逐笔粗细准入，以及与图例颜色对应的导引图、Agent 和生图要求
+ * [INPUT]: 依赖画板的笔迹曲线、标记颜色、文字避让与几何上限，以及可信原图与 sharp 合成
+ * [OUTPUT]: 提供独立文字、形状与笔画准入，以及保留文字锚点的导引图、Agent 和生图要求
  * [POS]: src 空房设计的可选空间标注处理层，被任务入队和设计工作流消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -10,6 +10,7 @@ import sharp from "sharp";
 import { emptyRoomAnnotationColor, emptyRoomAnnotationColorName, emptyRoomBrushPixelWidth, traceBrushStroke,
   EMPTY_ROOM_ANNOTATION_LIMITS, EMPTY_ROOM_ANNOTATION_STYLE, EMPTY_ROOM_BRUSH_COLORS,
   EMPTY_ROOM_BRUSH_WIDTH } from "../public/empty-room-annotation-drawing.js";
+import { annotationLabelLeader, placeAnnotationLabel } from "../public/empty-room-annotation-layout.js";
 import { decodeImageDataUrl, DEFAULT_MAX_IMAGE_BASE64_BYTES, fitImageDataUrlForRequest } from "./image-artifact.mjs";
 
 const MIN_POINTS = new Map([["rectangle", 2], ["polygon", 3], ["freehand", 2], ["line", 2], ["arrow", 2], ["text", 1]]);
@@ -18,11 +19,12 @@ const BRUSH_COLOR_IDS = new Set(EMPTY_ROOM_BRUSH_COLORS.map(({ id }) => id));
 const BRUSH_GROUP_INSTRUCTION = "Apply the same-color brush group’s shared design requirement separately at each painted stroke. Preserve the unpainted gaps between its strokes.";
 const VARIABLE_BRUSH_INSTRUCTION = "Brush diameters describe how much of the image a stroke covers. Use them to locate the marked area.";
 const TEXT_NOTE_INSTRUCTION = "Apply each text note on a white background as a local design request at its indicated position. Keep the note’s lettering and background out of the final room image.";
+const TEXT_NOTE_LEADER_INSTRUCTION = "When a text note has a leader line, its dot is the placement anchor. Omit leader lines and anchor dots from the final room image.";
 const MAX_INPUT_PIXELS = 64_000_000;
 const MAX_GUIDE_DIMENSION = 1600;
 const GUIDE_NAME = "empty-room-annotation-guide.jpg";
 export const EMPTY_ROOM_ANNOTATION_VERSION = 7;
-export const EMPTY_ROOM_ANNOTATION_GUIDE_VERSION = 8;
+export const EMPTY_ROOM_ANNOTATION_GUIDE_VERSION = 9;
 
 function annotationError(message) {
   return Object.assign(new Error(message), { statusCode: 400 });
@@ -160,7 +162,7 @@ function guideShape({ kind, points }, width, height, strokeWidth) {
   return `${polyline}<polyline points="${wings[0]} ${endX},${endY} ${wings[1]}" />`;
 }
 
-async function textNoteSvg({ points: [anchor], label }, width, height) {
+async function prepareTextNote({ points: [point], label }, { width, height }) {
   const shortEdge = Math.min(width, height);
   const { textBackground, textForeground, textSizeToShortSide } = EMPTY_ROOM_ANNOTATION_STYLE;
   const fontSize = Math.max(12, Math.min(40, Math.round(shortEdge * textSizeToShortSide)));
@@ -179,13 +181,39 @@ async function textNoteSvg({ points: [anchor], label }, width, height) {
   const textHeight = glyphs.info.height * scale;
   const cardWidth = textWidth + paddingX * 2;
   const cardHeight = textHeight + paddingY * 2;
-  const x = Math.min(anchor.x * width, width - cardWidth);
-  const y = Math.min(anchor.y * height, height - cardHeight);
-  return `<rect x="${x}" y="${y}" width="${cardWidth}" height="${cardHeight}" rx="${paddingY * 0.8}" fill="${textBackground}" />`
-    + `<image x="${x + paddingX}" y="${y + paddingY}" width="${textWidth}" height="${textHeight}" xlink:href="data:image/png;base64,${glyphs.data.toString("base64")}" />`;
+  const anchor = { x: point.x * width, y: point.y * height };
+  const preferred = {
+    x: Math.min(anchor.x, width - cardWidth),
+    y: Math.min(anchor.y, height - cardHeight),
+    width: cardWidth,
+    height: cardHeight,
+  };
+  return {
+    anchor,
+    preferred,
+    render: ({ x, y }) => `<rect x="${x}" y="${y}" width="${cardWidth}" height="${cardHeight}" rx="${paddingY * 0.8}" fill="${textBackground}" />`
+      + `<image x="${x + paddingX}" y="${y + paddingY}" width="${textWidth}" height="${textHeight}" xlink:href="data:image/png;base64,${glyphs.data.toString("base64")}" />`,
+  };
+}
+
+function textNotesOverlap(a, b) {
+  return a.x < b.x + b.width && b.x < a.x + a.width
+    && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+function textNoteLeaderSvg(anchor, box, strokeWidth) {
+  const edge = annotationLabelLeader(anchor, box);
+  if (!edge) return "";
+  const { textBackground, textForeground } = EMPTY_ROOM_ANNOTATION_STYLE;
+  const path = `M${anchor.x},${anchor.y} L${edge.x},${edge.y}`;
+  const stroke = Math.max(1.5, strokeWidth * 0.5);
+  return `<path d="${path}" fill="none" stroke="${textBackground}" stroke-width="${stroke + 2}" />`
+    + `<path d="${path}" fill="none" stroke="${textForeground}" stroke-width="${stroke}" />`
+    + `<circle cx="${anchor.x}" cy="${anchor.y}" r="${stroke + 1}" fill="${textForeground}" stroke="${textBackground}" stroke-width="1" />`;
 }
 
 async function overlaySvg(annotations, width, height) {
+  const frame = { width, height };
   const shortEdge = Math.min(width, height);
   const { fillOpacity, brushOpacity, groupedBrushOpacity, strokeToShortSide } = EMPTY_ROOM_ANNOTATION_STYLE;
   const strokeWidth = Math.max(2, shortEdge * strokeToShortSide);
@@ -195,7 +223,7 @@ async function overlaySvg(annotations, width, height) {
   annotations.forEach((mark, index) => {
     const { kind } = mark;
     if (kind === "text") {
-      textNotes.push(textNoteSvg(mark, width, height));
+      textNotes.push(prepareTextNote(mark, frame));
       return;
     }
     const color = emptyRoomAnnotationColor(index, mark.lineColor ?? mark.color);
@@ -213,8 +241,18 @@ async function overlaySvg(annotations, width, height) {
     painted.push(fill + `<g fill="none" stroke="#ffffff" stroke-width="${strokeWidth + 2}">${shape}</g>`
       + `<g fill="none" stroke="${color}" stroke-width="${strokeWidth}">${shape}</g>`);
   });
-  const notes = (await Promise.all(textNotes)).join("");
-  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}"><g stroke-linecap="round" stroke-linejoin="round">${painted.join("")}</g>${notes}</svg>`);
+  // -------- 白底卡片先避让，再将引线绘制在所有文字下方 --------
+  const placed = [];
+  const notes = [];
+  for (const { anchor, preferred, render } of await Promise.all(textNotes)) {
+    const box = placed.some(other => textNotesOverlap(preferred, other))
+      ? placeAnnotationLabel(preferred, frame, placed, Math.max(4, Math.round(shortEdge * 0.007)))
+      : preferred;
+    placed.push(box);
+    if (box.x !== preferred.x || box.y !== preferred.y) painted.push(textNoteLeaderSvg(anchor, box, strokeWidth));
+    notes.push(render(box));
+  }
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}"><g stroke-linecap="round" stroke-linejoin="round">${painted.join("")}</g>${notes.join("")}</svg>`);
 }
 
 export async function prepareEmptyRoomAnnotationGuide(source, annotations) {
@@ -308,7 +346,7 @@ export function emptyRoomAnnotationAgentInstructions(annotations, { hasStyleRefe
     "Match each description to the mark by its color, shape and position. Interpret rectangles and closed polygons as regions, translucent brush strokes as painted areas, straight lines as edges or paths, and arrows from tail to tip. Use each mark’s name as its purpose and its design requirements as instructions for that location.",
     ...(annotations.some(mark => mark.strokes) ? [BRUSH_GROUP_INSTRUCTION] : []),
     ...(annotations.some(mark => mark.strokeWidths) ? [VARIABLE_BRUSH_INSTRUCTION] : []),
-    ...(annotations.some(mark => mark.kind === "text") ? [TEXT_NOTE_INSTRUCTION] : []),
+    ...(annotations.some(mark => mark.kind === "text") ? [TEXT_NOTE_INSTRUCTION, TEXT_NOTE_LEADER_INSTRUCTION] : []),
     "The guide colors identify different marks. Choose actual room colors and materials from the user’s requirements and any style reference.",
     "In the generation prompt, express each actionable request as an object, position, direction or treatment relative to visible walls, corners, openings or other fixed features in image 1. Use the original as the authority for camera and construction geometry.",
     "The marks are visual guides. The final room image must omit all annotation strokes, overlays, outlines, arrows and annotation text.",
@@ -328,6 +366,7 @@ export function appendEmptyRoomAnnotationInstructions(agentPrompt, annotations, 
     ...(annotations.some(mark => mark.strokes) ? [BRUSH_GROUP_INSTRUCTION] : []),
     ...(annotations.some(mark => mark.strokeWidths) ? [VARIABLE_BRUSH_INSTRUCTION] : []),
     ...(hasTextNotes ? [TEXT_NOTE_INSTRUCTION] : []),
+    ...(hasTextNotes && usedForImageGeneration ? [TEXT_NOTE_LEADER_INSTRUCTION] : []),
     "Show the resulting room as a natural, unmarked image. Omit all guide strokes, area tints, outlines, arrows and annotation text.",
     "The coordinates below are positions in the original frame, measured rightward and downward from its top-left corner.",
     ...annotationDescriptions(annotations),

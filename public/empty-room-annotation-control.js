@@ -5,7 +5,7 @@
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-import { createEmptyRoomAnnotationBoard } from "./empty-room-annotation.js?v=22";
+import { createEmptyRoomAnnotationBoard } from "./empty-room-annotation.js?v=23";
 import { iconHref } from "./design-system/icons.js";
 import { bindImageToolWorkspace } from "./image-outpaint-workspace.js?v=8";
 

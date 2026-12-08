@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test、sharp、真实任务准入与设计编排、可注入的 Agent/生图/归档边界
- * [OUTPUT]: 校验空房说明锚点、整体位移、彩色线条与导引色名、笔迹保形和粗细、图序、缓存、归档和错误准入
+ * [OUTPUT]: 校验空房说明锚点、整体位移、导引文字避让、彩色线条、笔迹保形和粗细、图序、缓存、归档和错误准入
  * [POS]: test 的空房画板服务端合同测试，全部生成调用使用替身
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -131,7 +131,7 @@ test("有标注的智能默认正确发送双图，说明改动单独刷新缓�
   const result = await executeWhiteModelWorkflow(input, services);
   assert.deepEqual(result.emptyRoomAnnotations, [mark]);
   assert.equal(result.request.emptyRoomAnnotationGuide.usedForImageGeneration, true);
-  assert.equal(result.request.emptyRoomAnnotationGuide.version, 8);
+  assert.equal(result.request.emptyRoomAnnotationGuide.version, 9);
   assert.equal(result.promptAgent.inputImageCount, 2);
   const [original, guide] = prompts[0].imageUrls;
   assert.equal(original, source.dataUrl);
@@ -240,11 +240,14 @@ test("有标注的智能默认正确发送双图，说明改动单独刷新缓�
     assert.match(prompt, /^- teal rectangle within \(25%, 20%\) to \(80%, 80%\)/m);
     assert.doesNotMatch(prompt, /numbered|^\d+\. /m);
     assert.match(prompt, /Keep the note’s lettering and background out of the final room image/);
+    assert.match(prompt, /leader line, its dot is the placement anchor/);
+    assert.match(prompt, /Omit leader lines and anchor dots/);
   }
   const textFlux = await executeWhiteModelWorkflow({ ...input, modelKey: "aiTextureEnhancement", emptyRoomAnnotations: [textNote] }, services);
-  assert.equal(textFlux.request.emptyRoomAnnotationGuide.version, 8);
+  assert.equal(textFlux.request.emptyRoomAnnotationGuide.version, 9);
   assert.deepEqual(generated.at(-1).images.map(image => image.image_url), [source.dataUrl]);
   assert.match(JSON.parse(textFlux.finalPrompt).layout_annotation_requirements, /^- Text note at \(25\.35%, 24%\)/m);
+  assert.doesNotMatch(JSON.parse(textFlux.finalPrompt).layout_annotation_requirements, /leader line/);
 });
 
 test("导引图与已正向处理的原图对齐，保留上传原件给归档", async () => {
@@ -294,6 +297,34 @@ test("独立文字按原图左上锚点绘制白底深字，边缘文字全部�
     }
   }
   assert.ok(glyphCount > 100 && glyphCount < 1000, `标签中实际绘制深色字形 ${glyphCount} 像素`);
+});
+
+test("同锚点的独立文字在导引图中避让并保留两条正文和原位置", async () => {
+  const width = 448;
+  const height = 610;
+  const bytes = await sharp({ create: { width, height, channels: 3, background: "#a99d8c" } }).png().toBuffer();
+  const source = { width, height, imageUrl: `data:image/png;base64,${bytes.toString("base64")}` };
+  const first = { kind: "text", points: [{ x: 0.2, y: 0.45 }], label: "II" };
+  const second = { ...first, label: "WWWWWW" };
+  const grayscale = async (notes) => {
+    const { imageUrl } = await prepareEmptyRoomAnnotationGuide(source, notes);
+    return sharp(decodeImageDataUrl(imageUrl)).greyscale().raw().toBuffer();
+  };
+  const [firstOnly, secondOnly, combined] = await Promise.all([
+    grayscale([first]), grayscale([second]), grayscale([first, second]),
+  ]);
+  const isInk = pixel => pixel < 120;
+  const uniqueFirstInk = firstOnly.reduce((positions, pixel, index) => {
+    if (isInk(pixel) && secondOnly[index] >= 145) positions.push(index);
+    return positions;
+  }, []);
+  assert.ok(uniqueFirstInk.length > 0);
+  assert.ok(uniqueFirstInk.every(index => isInk(combined[index])), "第一张卡片的字形仍然可见");
+  const countInk = image => image.reduce((count, pixel) => count + Number(isInk(pixel)), 0);
+  assert.ok(countInk(combined) >= (countInk(firstOnly) + countInk(secondOnly)) * 0.9, "两张卡片都有可见字形");
+  const prompt = emptyRoomAnnotationAgentInstructions([first, second], { hasStyleReference: false });
+  assert.match(prompt, /^- Text note at \(20%, 45%\) \| Note: "II"$/m);
+  assert.match(prompt, /^- Text note at \(20%, 45%\) \| Note: "WWWWWW"$/m);
 });
 
 test("独立文字只接收一个有效原图锚点和非空文字，保留正文内部换行", () => {

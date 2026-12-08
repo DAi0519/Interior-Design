@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖归一化标注坐标和 Canvas2D 绘制上下文。
- * [OUTPUT]: 提供标注绘制、画笔关键转折采样和曲线描边、命中、限界整体位移及操作锚点。
+ * [OUTPUT]: 提供标注绘制、画笔采样与描边、命中、边界、限界位移及操作锚点。
  * [POS]: public 空房画板的几何呈现层，服务端复用画笔曲线、标注颜色与限制。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -37,7 +37,7 @@ export function annotationCoordinate(value) {
   return Math.round(clamp(value, 0, 1) * 10000) / 10000;
 }
 
-function annotationBounds(mark) {
+export function annotationBounds(mark) {
   const points = mark.points ?? mark.strokes.flat();
   const xs = points.map(point => point.x);
   const ys = points.map(point => point.y);

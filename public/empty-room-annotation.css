@@ -1,6 +1,6 @@
 /*
  * [INPUT]: 依赖空房画板的工作区与 Dialog 结构、图片与 Canvas 叠层、文字位置属性及工作台中性色令牌。
- * [OUTPUT]: 提供原图适配、单行白底编辑框、文字标注的选中反馈及角上删除图标。
+ * [OUTPUT]: 提供原图适配、紧凑区域标签、避让引线、原位编辑框、选中反馈及角上删除图标。
  * [POS]: public 空房设计的预处理画板视觉层，与 empty-room-annotation.js 配套。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -260,8 +260,18 @@
 }
 
 .empty-room-annotation-text-layer {
+  --annotation-region-font: clamp(12px, calc(var(--annotation-text-font, 14px) * .88), 14px);
+  --annotation-region-max-width: min(14em, 66%);
   position: absolute;
   inset: 0;
+  pointer-events: none;
+}
+
+.empty-room-annotation-text-leaders {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
   pointer-events: none;
 }
 
@@ -289,8 +299,14 @@
   touch-action: none;
 }
 
+.empty-room-annotation-text-note:is([data-annotation-region-note], [data-centered]) {
+  max-inline-size: var(--annotation-region-max-width);
+  padding: .27em .5em;
+  font-size: var(--annotation-region-font);
+}
+
 .empty-room-annotation-text-note[data-annotation-region-note] {
-  max-inline-size: min(18em, 74%);
+  max-inline-size: min(var(--annotation-region-max-width), max(7em, calc(var(--annotation-region-width, 100%) - 12px)));
   pointer-events: auto;
   cursor: text;
 }
@@ -350,7 +366,8 @@ button.empty-room-annotation-text-note:focus-visible {
 }
 
 .empty-room-annotation-text-entry[data-centered] {
-  max-inline-size: min(18em, 74%);
+  min-inline-size: min(var(--annotation-text-entry-width), var(--annotation-region-max-width));
+  block-size: min(1.89em, 100%);
 }
 
 .empty-room-annotation-text-entry:focus {
@@ -474,6 +491,10 @@ button.empty-room-annotation-text-note:focus-visible {
 @media (any-pointer: coarse) {
   .empty-room-annotation-text-note {
     font-size: max(16px, var(--annotation-text-font, 14px));
+  }
+
+  .empty-room-annotation-text-entry[data-centered] {
+    font-size: 16px;
   }
 
   .empty-room-annotation-delete {

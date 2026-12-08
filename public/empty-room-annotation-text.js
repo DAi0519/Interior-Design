@@ -1,18 +1,37 @@
 /**
- * [INPUT]: 依赖空房原图框、绘图画布、共享文字样式与标注上限，以及画板的保存和删除回调。
- * [OUTPUT]: 提供紧凑的原位输入、失焦保存、键盘撤回和文字框角上操作的锚点。
+ * [INPUT]: 依赖空房原图框、标注锚点和共享排版计算，以及画板的保存和删除回调。
+ * [OUTPUT]: 提供标签避让与引线、原位输入、失焦保存和键盘操作。
  * [POS]: public 空房标注画板的文字图层，统一工作区和首页弹窗的操作。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-import { annotationCoordinate, annotationTextAnchor, EMPTY_ROOM_ANNOTATION_LIMITS, EMPTY_ROOM_ANNOTATION_STYLE,
-  moveAnnotation } from "./empty-room-annotation-drawing.js?v=8";
+import { annotationBounds, annotationTextAnchor, emptyRoomAnnotationColor, EMPTY_ROOM_ANNOTATION_LIMITS, EMPTY_ROOM_ANNOTATION_STYLE,
+  moveAnnotation } from "./empty-room-annotation-drawing.js?v=10";
+import { annotationLabelLeader, placeAnnotationLabel } from "./empty-room-annotation-layout.js?v=1";
 
 const { textBackground, textForeground, textSizeToShortSide } = EMPTY_ROOM_ANNOTATION_STYLE;
 const KEY_DIRECTIONS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+const SVG_NS = "http://www.w3.org/2000/svg";
+const NOTE_GAP = 6;
+const TOUCH_NOTE_GAP = 18;
 
-function fit(value, size, extent) {
-  return Math.max(0, Math.min(value, extent - size));
+function leaderPath(anchor, tip, color) {
+  const group = document.createElementNS(SVG_NS, "g");
+  const line = document.createElementNS(SVG_NS, "path");
+  line.setAttribute("d", `M${anchor.x},${anchor.y} L${tip.x},${tip.y}`);
+  line.setAttribute("stroke", textBackground);
+  line.setAttribute("stroke-width", "4");
+  const stroke = line.cloneNode();
+  stroke.setAttribute("stroke", color);
+  stroke.setAttribute("stroke-width", "1.5");
+  const point = document.createElementNS(SVG_NS, "circle");
+  point.setAttribute("cx", anchor.x);
+  point.setAttribute("cy", anchor.y);
+  point.setAttribute("r", "2.5");
+  point.setAttribute("fill", color);
+  point.setAttribute("stroke", textBackground);
+  group.append(line, stroke, point);
+  return group;
 }
 
 export function bindEmptyRoomTextAnnotations({ frame, canvas, canPlace, onSave, onDelete }) {
@@ -21,6 +40,12 @@ export function bindEmptyRoomTextAnnotations({ frame, canvas, canPlace, onSave, 
   layer.style.setProperty("--annotation-text-background", textBackground);
   layer.style.setProperty("--annotation-text-foreground", textForeground);
   frame.append(layer);
+
+  const leaders = document.createElementNS(SVG_NS, "svg");
+  leaders.classList.add("empty-room-annotation-text-leaders");
+  leaders.setAttribute("aria-hidden", "true");
+  leaders.setAttribute("stroke-linecap", "round");
+  layer.append(leaders);
 
   const input = document.createElement("textarea");
   input.className = "empty-room-annotation-text-note empty-room-annotation-text-entry";
@@ -33,27 +58,51 @@ export function bindEmptyRoomTextAnnotations({ frame, canvas, canPlace, onSave, 
   input.setAttribute("enterkeyhint", "done");
   layer.append(input);
   const buttons = new Map();
+  const coarsePointer = window.matchMedia("(any-pointer: coarse)");
   let marks = [];
   let edit = null;
 
-  function positionNote(button, mark, { width, height }) {
-    const point = annotationTextAnchor(mark);
-    const centered = mark.kind !== "text";
-    const x = fit(point.x * width - (centered ? button.offsetWidth / 2 : 0), button.offsetWidth, width);
-    const y = fit(point.y * height - (centered ? button.offsetHeight / 2 : 0), button.offsetHeight, height);
-    button.style.setProperty("--annotation-text-x", `${100 * x / width}%`);
-    button.style.setProperty("--annotation-text-y", `${100 * y / height}%`);
-  }
-
-  function layout() {
+  function layout(preview) {
     const bounds = frame.getBoundingClientRect();
-    if (!bounds.width || !bounds.height) return;
-    const shortSide = Math.min(bounds.width, bounds.height);
+    const { width, height } = bounds;
+    if (layer.hidden || !width || !height) return;
+    const shortSide = Math.min(width, height);
     layer.style.setProperty("--annotation-text-font", `${Math.max(12, Math.min(22, shortSide * textSizeToShortSide))}px`);
-    for (const [index, button] of buttons) {
-      if (!button.hidden) positionNote(button, marks[index], bounds);
+    const visible = [...buttons].filter(([, button]) => !button.hidden);
+    // --- 正在编辑的文字占住当前位置，已有正文优先于「添加说明」 ---
+    visible.sort(([first], [second]) => Number(!marks[first].label) - Number(!marks[second].label));
+    if (edit) visible.unshift([edit.index, input]);
+
+    const gap = coarsePointer.matches ? TOUCH_NOTE_GAP : NOTE_GAP;
+    const boxes = [];
+    const lines = [];
+    const entries = visible.map(([index, element]) => {
+      const mark = preview?.index === index ? preview.mark : marks[index];
+      const centered = mark && mark.kind !== "text";
+      if (centered && element !== input) {
+        const { left, right } = annotationBounds(mark);
+        element.style.setProperty("--annotation-region-width", `${(right - left) * width}px`);
+      }
+      return { index, element, mark, centered };
+    });
+    const sizes = entries.map(({ element }) => element.getBoundingClientRect());
+    for (const [slot, { index, element, mark, centered }] of entries.entries()) {
+      const size = sizes[slot];
+      const point = mark ? annotationTextAnchor(mark) : edit.point;
+      const anchor = { x: point.x * width, y: point.y * height };
+      const natural = placeAnnotationLabel({ width: size.width, height: size.height,
+        x: anchor.x - (centered ? size.width / 2 : 0), y: anchor.y - (centered ? size.height / 2 : 0) }, bounds, []);
+      const origin = element === input ? edit.origin : null;
+      const position = placeAnnotationLabel(origin ? { ...natural, x: origin.x * width, y: origin.y * height } : natural, bounds, boxes, gap);
+      boxes.push(position);
+      element.style.setProperty("--annotation-text-x", `${100 * position.x / width}%`);
+      element.style.setProperty("--annotation-text-y", `${100 * position.y / height}%`);
+      if (Math.hypot(position.x - natural.x, position.y - natural.y) <= 1) continue;
+      const tip = annotationLabelLeader(anchor, position);
+      if (tip) lines.push(leaderPath(anchor, tip, centered ? emptyRoomAnnotationColor(index, mark.lineColor ?? mark.color) : textForeground));
     }
-    if (edit) positionNote(input, marks[edit.index] || { kind: "text", points: [edit.point] }, bounds);
+    leaders.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    leaders.replaceChildren(...lines);
   }
 
   function hasNote(mark) {
@@ -135,36 +184,24 @@ export function bindEmptyRoomTextAnnotations({ frame, canvas, canPlace, onSave, 
 
   function openEditor(index, point) {
     if (edit?.index === index && index >= 0) return input.focus({ preventScroll: true });
-    finish();
+    const bounds = frame.getBoundingClientRect();
+    const note = buttons.get(index)?.getBoundingClientRect();
+    const origin = note && bounds.width && bounds.height
+      ? { x: (note.left - bounds.left) / bounds.width, y: (note.top - bounds.top) / bounds.height } : null;
+    const previousIndex = edit?.index;
+    if (finish() && previousIndex < index) index -= 1;
     if (index < 0 && !canPlace()) return;
     const button = buttons.get(index);
     const isRegion = marks[index]?.kind !== "text" && index >= 0;
-    edit = { index, point };
+    edit = { index, point, origin };
     input.value = marks[index]?.label ?? "";
     input.setAttribute("aria-label", isRegion ? "区域说明" : "标注文字");
     input.toggleAttribute("data-centered", isRegion);
-    input.style.setProperty("--annotation-text-entry-width", button ? `${button.offsetWidth}px` : "8em");
+    input.style.setProperty("--annotation-text-entry-width", note ? `${note.width}px` : "8em");
     input.hidden = false;
     if (button) button.hidden = true;
     layout();
     input.focus({ preventScroll: true });
-  }
-
-  function preview(index, mark) {
-    const button = buttons.get(index);
-    const bounds = frame.getBoundingClientRect();
-    if (button && bounds.width && bounds.height) positionNote(button, mark, bounds);
-  }
-
-  function moveStandalone(index, left, top) {
-    const mark = marks[index];
-    const button = buttons.get(index);
-    const { width, height } = frame.getBoundingClientRect();
-    const point = {
-      x: annotationCoordinate(fit(left, button.offsetWidth, width) / width),
-      y: annotationCoordinate(fit(top, button.offsetHeight, height) / height),
-    };
-    return point.x === mark.points[0].x && point.y === mark.points[0].y ? mark : { ...mark, points: [point] };
   }
 
   input.addEventListener("keydown", event => {
@@ -177,7 +214,7 @@ export function bindEmptyRoomTextAnnotations({ frame, canvas, canPlace, onSave, 
       finish(true);
     }
   });
-  input.addEventListener("input", layout);
+  input.addEventListener("input", () => layout());
   input.addEventListener("blur", () => finish());
 
   layer.addEventListener("click", event => {
@@ -202,12 +239,11 @@ export function bindEmptyRoomTextAnnotations({ frame, canvas, canPlace, onSave, 
       const mark = marks[index];
       const dx = direction[0] * step;
       const dy = direction[1] * step;
-      const next = mark.kind === "text" ? moveStandalone(index, button.offsetLeft + dx, button.offsetTop + dy)
-        : moveAnnotation(mark, dx / bounds.width, dy / bounds.height);
+      const next = moveAnnotation(mark, dx / bounds.width, dy / bounds.height);
       if (next !== mark) onSave(index, next);
     }
   });
 
   const noteBounds = index => buttons.get(index)?.getBoundingClientRect();
-  return { update, layout, preview, moveStandalone, noteBounds, place: point => openEditor(-1, point), finish, cancel, isEditing: () => Boolean(edit) };
+  return { update, layout, noteBounds, place: point => openEditor(-1, point), finish, cancel, isEditing: () => Boolean(edit) };
 }

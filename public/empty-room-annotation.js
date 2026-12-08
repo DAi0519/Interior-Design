@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖原图浏览器 URL、标注草稿、共享画布工具与反馈、工作区容器和 Canvas2D。
- * [OUTPUT]: 提供连续绘制、画笔指针采样、选色、区域说明、选中高亮、整体拖动、角上删除和撤销。
+ * [OUTPUT]: 提供连续绘制、选色、区域说明、避让预览、按原图锚点整体拖动、选中高亮、删除和撤销。
  * [POS]: public 的空房设计预处理画板，只绘制透明标注层，不读写上传原图的字节。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -8,8 +8,8 @@
 import {
   annotationActionAnchor, annotationCoordinate as coordinate, drawKeyboardCursor, drawMark, emptyRoomAnnotationColor, EMPTY_ROOM_ANNOTATION_LIMITS,
   EMPTY_ROOM_BRUSH_COLORS, EMPTY_ROOM_BRUSH_WIDTH, hitMark, moveAnnotation, polygonHasArea, sampleBrushPoints, samplePoints,
-} from "./empty-room-annotation-drawing.js?v=9";
-import { bindEmptyRoomTextAnnotations } from "./empty-room-annotation-text.js?v=7";
+} from "./empty-room-annotation-drawing.js?v=10";
+import { bindEmptyRoomTextAnnotations } from "./empty-room-annotation-text.js?v=8";
 import { bindEmptyRoomAnnotationPalette, emptyRoomAnnotationPaletteMarkup } from "./empty-room-annotation-brush.js?v=5";
 import { canvasToolbarButtonMarkup, canvasToolbarGroupMarkup, updateCanvasToolbarButton } from "./design-system/canvas-toolbar.js";
 import { iconHref } from "./design-system/icons.js";
@@ -218,7 +218,7 @@ export function createEmptyRoomAnnotationBoard({ host, onChange } = {}) {
       const view = pointer?.index === index && pointer.preview ? pointer.preview : mark;
       drawMark(context, view, width, height, { color: emptyRoomAnnotationColor(index, mark.lineColor ?? mark.color) });
     });
-    if (pointer?.preview) text.preview(pointer.index, pointer.preview);
+    if (pointer?.preview) text.layout({ index: pointer.index, mark: pointer.preview });
     const activeMark = (pointer?.index === activeIndex ? pointer.preview : null) ?? annotations[activeIndex];
     if (activeMark) {
       drawMark(context, activeMark, width, height, { selected: true, color: emptyRoomAnnotationColor(activeIndex, activeMark.lineColor ?? activeMark.color) });
@@ -427,10 +427,12 @@ export function createEmptyRoomAnnotationBoard({ host, onChange } = {}) {
     let note = event.target.closest("[data-annotation-text-index]");
     if (!note && event.target !== canvas) return;
     skipNoteClick = false;
-    if (text.finish() && note) {
-      // --- 清空独立文字可能移除节点，重新命中当前指针下的说明 ---
-      note = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-annotation-text-index]");
+    if (note && text.isEditing()) {
+      // --- 等点击确认后再换编辑对象，避免失焦保存把标签移出指针下方 ---
+      event.preventDefault();
+      return;
     }
+    text.finish();
     const start = pointAt(event);
     let index = -1;
     let selectOnly = false;
@@ -458,7 +460,6 @@ export function createEmptyRoomAnnotationBoard({ host, onChange } = {}) {
     keyboardCursor = null;
     const target = note || canvas;
     pointer = { id: event.pointerId, target, note, start, index, selectOnly, x: event.clientX, y: event.clientY };
-    if (annotations[index]?.kind === "text") pointer.textOrigin = { left: note.offsetLeft, top: note.offsetTop };
     target.setPointerCapture(pointer.id);
     repaint();
   });
@@ -474,8 +475,7 @@ export function createEmptyRoomAnnotationBoard({ host, onChange } = {}) {
       return;
     }
     const { width, height } = canvas.getBoundingClientRect();
-    pointer.preview = pointer.textOrigin ? text.moveStandalone(pointer.index, pointer.textOrigin.left + dx, pointer.textOrigin.top + dy)
-      : moveAnnotation(annotations[pointer.index], dx / width, dy / height);
+    pointer.preview = moveAnnotation(annotations[pointer.index], dx / width, dy / height);
     canvas.setAttribute("data-annotation-moving", "");
     repaint();
   }
