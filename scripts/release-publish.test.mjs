@@ -1,13 +1,13 @@
 /**
- * [INPUT]: 依赖 node:test/assert、本机 Git、临时仓库与 release-publish 的发布校验、分支收尾函数
- * [OUTPUT]: 验证远端主线准入、重复版本、候选 ZIP 验收回执、版本亮点、附件一致性及临时发布分支回收
+ * [INPUT]: 依赖 node:test/assert、本机 Git、临时仓库与 release-publish 的发布校验、主线同步和分支收尾函数
+ * [OUTPUT]: 验证发布准入、附件一致性、主线快进和用户改动保护，以及临时发布分支回收
  * [POS]: scripts 的 GitHub 发布规则测试，只操作临时本地仓库，不调用 GitHub
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -18,6 +18,7 @@ import {
   assertVersionAvailable,
   buildReleaseNotes,
   cleanupReleaseBranch,
+  syncLocalMain,
   verifyRemoteRelease,
 } from "./release-publish.mjs";
 import { RELEASE_BROWSER_SMOKE } from "./release-files.mjs";
@@ -194,6 +195,95 @@ test("发布前以实际远端 main 为准，提交只在远端发布分支时�
   git("push", "origin", "HEAD:refs/heads/main");
   git("switch", "--detach", commit);
   await assert.doesNotReject(assertPublishCommitOnMain(commit, run));
+});
+
+test("发布收尾快进另一个工作树的 main，保留发布工作树与远端标签", async (t) => {
+  const { branch, commit, git, run, tag, worktree } = await makeReleaseRepository(t);
+  const checkout = join(worktree, "..", "main with spaces");
+  git("worktree", "add", checkout, "main");
+  await writeFile(join(worktree, "published.txt"), "remote main\n");
+  git("add", "published.txt");
+  git("commit", "-m", "Advance remote main after release");
+  const latest = git("rev-parse", "HEAD");
+  git("push", "origin", "HEAD:refs/heads/main");
+  git("switch", "--detach", commit);
+  git("update-ref", "refs/remotes/origin/main", commit);
+
+  assert.deepEqual(await syncLocalMain(commit, run), { status: "updated", commit: latest });
+  assert.equal(git("-C", checkout, "rev-parse", "HEAD"), latest);
+  assert.equal(git("rev-parse", "origin/main"), latest);
+  assert.equal(await readFile(join(checkout, "published.txt"), "utf8"), "remote main\n");
+  assert.equal(git("rev-parse", "HEAD"), commit);
+  assert.equal(git("rev-parse", branch), latest);
+  assert.equal(git("ls-remote", "origin", `refs/tags/${tag}^{}`), `${commit}\trefs/tags/${tag}^{}`);
+  assert.deepEqual(await syncLocalMain(commit, run), { status: "current", commit: latest });
+});
+
+test("main 未检出时也能普通快进，本地发布分支不动", async (t) => {
+  const { branch, commit, git, run } = await makeReleaseRepository(t);
+  assert.deepEqual(await syncLocalMain(commit, run), { status: "updated", commit });
+  assert.equal(git("rev-parse", "main"), commit);
+  assert.equal(git("branch", "--show-current"), branch);
+});
+
+test("main 有独有提交或暂存和未跟踪改动时，只提示并保留现场", async (t) => {
+  const { base, commit, git, run, worktree } = await makeReleaseRepository(t);
+  const checkout = join(worktree, "..", "main");
+  git("worktree", "add", checkout, "main");
+  const atMain = (...args) => git("-C", checkout, ...args);
+  await writeFile(join(checkout, "staged.txt"), "staged\n");
+  await writeFile(join(checkout, "untracked.txt"), "untracked\n");
+  atMain("add", "staged.txt");
+  const before = atMain("status", "--porcelain");
+
+  const dirty = await syncLocalMain(commit, run);
+  assert.equal(dirty.status, "skipped");
+  assert.match(dirty.message, /未提交/);
+  assert.equal(atMain("rev-parse", "HEAD"), base);
+  assert.equal(atMain("status", "--porcelain"), before);
+  assert.equal(await readFile(join(checkout, "untracked.txt"), "utf8"), "untracked\n");
+
+  atMain("add", "untracked.txt");
+  atMain("commit", "-m", "Local work");
+  const localTip = atMain("rev-parse", "HEAD");
+  const diverged = await syncLocalMain(commit, run);
+  assert.equal(diverged.status, "skipped");
+  assert.match(diverged.message, /1 个独有提交/);
+  assert.equal(atMain("rev-parse", "HEAD"), localTip);
+  assert.equal(git("ls-remote", "origin", "refs/heads/main"), `${commit}\trefs/heads/main`);
+});
+
+test("快进也保护与新跟踪文件冲突的本机忽略文件", async (t) => {
+  const { base, commit, git, run, worktree } = await makeReleaseRepository(t);
+  git("add", "--force", "dist/worktree-evidence");
+  git("commit", "-m", "Track previously ignored file");
+  git("push", "origin", "HEAD:refs/heads/main");
+  const checkout = join(worktree, "..", "main");
+  const ignoredFile = join(checkout, "dist", "worktree-evidence");
+  git("worktree", "add", checkout, "main");
+  await mkdir(join(checkout, "dist"));
+  await writeFile(ignoredFile, "my local file\n");
+  assert.equal(git("-C", checkout, "status", "--porcelain"), "");
+
+  await assert.rejects(syncLocalMain(commit, run), /would be overwritten/);
+  assert.equal(git("rev-parse", "main"), base);
+  assert.equal(await readFile(ignoredFile, "utf8"), "my local file\n");
+});
+
+test("检查结束后才出现的本地提交也受 Git 快进守卫保护", async (t) => {
+  const { commit, git, run, worktree } = await makeReleaseRepository(t);
+  const checkout = join(worktree, "..", "main");
+  git("worktree", "add", checkout, "main");
+  let localTip;
+  const commitBeforeMerge = (command, args, options) => {
+    if (args[0] === "-C" && args[2] === "merge") {
+      git("-C", checkout, "commit", "--allow-empty", "-m", "Concurrent local work");
+      localTip = git("rev-parse", "main");
+    }
+    return run(command, args, options);
+  };
+  await assert.rejects(syncLocalMain(commit, commitBeforeMerge), /fast-forward/);
+  assert.equal(git("rev-parse", "main"), localTip);
 });
 
 test("正式标签已合入时回收同版本分支，工作树和标签保留", async (t) => {

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 release-pack、release-files、app-version 展示标签、Git/GitHub CLI、package.json 与 dist 发布物
- * [OUTPUT]: 对外提供远端主线、版本与候选验收回执检查、带版本亮点的 Release 文案、上传校验及临时分支清理
+ * [OUTPUT]: 对外提供远端主线、版本与候选验收回执检查、Release 上传校验、发布后本机主线快进及临时分支清理
  * [POS]: scripts 的对外发布边界，在本地发布准入之上增加显式且可验证的 GitHub 写操作
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -155,6 +155,44 @@ export async function assertPublishCommitOnMain(commit, run = execute) {
   const mainTip = (await readOriginRefs(run, MAIN_REF)).get(MAIN_REF);
   if (mainTip && mainTip !== commit) await fetchOriginMain(run);
   await assertMainContainsCommit(commit, mainTip, run);
+}
+
+export async function syncLocalMain(releaseCommit, run = execute) {
+  const local = await run("git", ["rev-parse", "--verify", "--quiet", MAIN_REF], { allowFailure: true });
+  if (local.code !== 0) return { status: "skipped", message: "当前仓库找不到本地 main，请检查分支。" };
+  const localTip = local.stdout.trim();
+  const remoteTip = (await readOriginRefs(run, MAIN_REF)).get(MAIN_REF);
+  if (remoteTip) await fetchOriginMain(run);
+  await assertMainContainsCommit(releaseCommit, remoteTip, run);
+  if (localTip === remoteTip) return { status: "current", commit: remoteTip };
+
+  const counts = await run("git", ["rev-list", "--left-right", "--count", `${localTip}...${remoteTip}`]);
+  const [ahead, behind] = counts.stdout.trim().split(/\s+/).map(Number);
+  if (ahead > 0) return { status: "skipped", message: `本地 main 有 ${ahead} 个独有提交（落后远端 ${behind} 个），请先整合。` };
+
+  const worktrees = await run("git", ["worktree", "list", "--porcelain", "-z"]);
+  const mainWorktree = worktrees.stdout.split("\0\0").map(record => record.split("\0"))
+    .find(fields => fields.includes(`branch ${MAIN_REF}`));
+  if (mainWorktree) {
+    const checkout = mainWorktree[0].slice("worktree ".length);
+    const inMain = (...args) => run("git", ["-C", checkout, ...args]);
+    const status = await inMain("--no-optional-locks", "status", "--porcelain=v1", "--untracked-files=all", "--ignore-submodules=none");
+    if (status.stdout.trim()) return { status: "skipped", message: "本地 main 有未提交的改动，请处理后再同步。" };
+    if ((await inMain("symbolic-ref", "HEAD")).stdout.trim() !== MAIN_REF
+      || (await inMain("rev-parse", "HEAD")).stdout.trim() !== localTip) {
+      return { status: "skipped", message: "本地 main 的工作树在检查期间发生变化，请检查后再同步。" };
+    }
+    // -------- 只更新已确认的主工作树，交给 Git 保护索引、未跟踪及忽略文件 --------
+    await inMain("merge", "--ff-only", "--no-autostash", "--no-overwrite-ignore", remoteTip);
+  } else {
+    // -------- 无已检出主线时用普通 fetch 快进，Git 仍检查工作树占用和非快进更新 --------
+    await run("git", ["fetch", "--no-tags", "--no-write-fetch-head", "origin", `${remoteTip}:${MAIN_REF}`]);
+  }
+
+  if ((await run("git", ["rev-parse", "--verify", MAIN_REF])).stdout.trim() !== remoteTip) {
+    return { status: "skipped", message: "本地 main 在同步期间发生变化，请核对提交。" };
+  }
+  return { status: "updated", commit: remoteTip };
 }
 
 async function assertBranchWorktreeUse(run, branchRef, allowedCount = 0) {
@@ -345,6 +383,13 @@ async function publishRelease({ cleanupOnly = false } = {}) {
   });
 
   process.stdout.write(`✓ GitHub Release 已正式发布，附件已校验\n  ${releaseUrl}\n`);
+  try {
+    const sync = await syncLocalMain(commit);
+    if (sync.status === "skipped") process.stderr.write(`\n本地 main 未自动同步：${sync.message}\n`);
+    else process.stdout.write(`✓ 本地 main ${sync.status === "updated" ? "已快进至" : "已同步至"} ${sync.commit.slice(0, 8)}\n`);
+  } catch (error) {
+    process.stderr.write(`\n本地 main 未自动同步：${error.message}\n`);
+  }
   try {
     if (await cleanupReleaseBranch({ branch, commit, tag, allowDetached: cleanupOnly })) {
       process.stdout.write(`✓ 已回收临时发布分支 ${branch}\n`);
