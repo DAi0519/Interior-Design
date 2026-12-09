@@ -78,7 +78,8 @@ test("按钮以纯黑白字表达选中并统一用 #f37021 标记关键执行�
   assert.match(tokensCss, /--brand-key-ink: #5b5b61/);
   assert.match(tokensCss, /--brand-key-strong-ink: #202024/);
   assert.match(tokensCss, /--brand-key-selected-ink: #fff/);
-  assert.match(tokensCss, /--brand-key-focus-ring: rgb\(109 110 117 \/ 14%\)/);
+  assert.match(tokensCss, /--ds-focus-fill: oklch\(/);
+  assert.match(tokensCss, /--ds-focus-fill: Highlight;\s*--ds-focus-ink: HighlightText;/);
   assert.match(tokensCss, /--brand-check-bg: #000/);
   assert.doesNotMatch(tokensCss, /#45464b|#34353a|#393a3f|#2f3035/);
   const topbarBlock = css.match(/\.topbar\s*\{([^}]*)\}/)?.[1] || "";
@@ -95,11 +96,11 @@ test("按钮以纯黑白字表达选中并统一用 #f37021 标记关键执行�
   assert.match(css, /\.topbar \.connection-button,[^{]*\.topbar \.status-pill\s*\{[^}]*background: #fff[^}]*border-color: var\(--brand-key-border\)[^}]*border-radius: var\(--brand-control-radius\)[^}]*var\(--brand-key-shadow\)[^}]*font-weight: 600[^}]*min-height: 30px/s);
   assert.match(css, /\.topbar \.connection-button:not\(\.connected\) \.status-dot,[^{]*\.topbar \.status-pill:not\(\.ready\)::before\s*\{[^}]*background: var\(--muted\)[^}]*box-shadow: none[^}]*height: 6px[^}]*width: 6px/s);
   assert.match(css, /\.topbar \.connection-button\.connected \.status-dot,[^{]*\.topbar \.status-pill\.ready::before\s*\{[^}]*background: var\(--brand-check-bg\)[^}]*box-shadow: none[^}]*height: 6px[^}]*width: 6px/s);
-  assert.match(css, /\.topbar \.connection-button:hover\s*{[^}]*background: var\(--brand-key-hover-bg\)[^}]*border-color: var\(--brand-key-hover-border\)[^}]*color: var\(--brand-key-strong-ink\)/s);
+  assert.match(css, /\.topbar \.connection-button:hover:where\(:not\(:focus-visible\)\)\s*{[^}]*background: var\(--brand-key-hover-bg\)[^}]*border-color: var\(--brand-key-hover-border\)[^}]*color: var\(--brand-key-strong-ink\)/s);
   assert.match(css, /\.feature-mode-option,[^{]*\.quiet-button,[^{]*\.result-download-button\s*\{[^}]*var\(--brand-key-bg\)[^}]*var\(--brand-key-border\)[^}]*var\(--brand-key-shadow\)[^}]*var\(--brand-key-ink\)/s);
   assert.match(css, /\.result-download-button\s*\{[^}]*font-size: var\(--ds-type-compact-size\)[^}]*font-weight: var\(--ds-type-heading-weight\)[^}]*height: 30px[^}]*min-width: 48px[^}]*padding: 0 var\(--ds-space-3\)[^}]*transition: var\(--ds-pressable-transition\)/s);
   assert.match(css, /\.result-download-button:disabled\s*\{[^}]*background: var\(--brand-key-disabled-bg\)[^}]*border-color: var\(--brand-key-disabled-border\)[^}]*box-shadow: none[^}]*color: var\(--brand-key-muted-ink\)[^}]*opacity: 1/s);
-  assert.match(css, /\.feature-mode-option:hover:not\(\.selected\):not\(:disabled\),[^{]*\.result-download-button:hover:not\(:disabled\),[^}]*\.step:hover:not\(\.active\)\s*\{[^}]*background: var\(--brand-key-hover-bg\)[^}]*border-color: var\(--brand-key-hover-border\)[^}]*var\(--brand-key-hover-shadow\)[^}]*translateY\(-1px\)/s);
+  assert.match(css, /\.feature-mode-option:hover:not\(\.selected\):not\(:disabled\):where\(:not\(:focus-visible\)\),[^{]*\.result-download-button:hover:not\(:disabled\):where\(:not\(:focus-visible\)\),[^}]*\.step:hover:not\(\.active\):where\(:not\(:focus-visible\)\)\s*\{[^}]*background: var\(--brand-key-hover-bg\)[^}]*border-color: var\(--brand-key-hover-border\)[^}]*var\(--brand-key-hover-shadow\)[^}]*translateY\(-1px\)/s);
   assert.match(css, /\.feature-mode-option:active:not\(:disabled\),[^{]*\.result-download-button:active:not\(:disabled\),[^}]*\.step:active:not\(:disabled\)\s*\{[^}]*scale\(var\(--ds-press-scale\)\)/s);
   assert.match(css, /\.feature-mode-option\.selected,[^{]*\.room-type-option\.selected\s*{[^}]*background: var\(--brand-key-selected-bg\)[^}]*border-color: var\(--brand-key-selected-border\)[^}]*var\(--brand-selected-shadow\)[^}]*var\(--brand-key-selected-ink\)/s);
   assert.match(css, /\.model-option-toggle\.selected i\s*\{[^}]*background: var\(--functional-action-bg\)[^}]*color: var\(--functional-action-ink\)/s);
@@ -110,7 +111,7 @@ test("按钮以纯黑白字表达选中并统一用 #f37021 标记关键执行�
   assert.match(buttonsCss, /\.secondary-button\s*\{[^}]*var\(--brand-key-bg\)[^}]*var\(--brand-key-border\)[^}]*var\(--brand-key-shadow\)[^}]*var\(--brand-key-ink\)/s);
   assert.match(buttonsCss, /\.primary-button\s*\{[^}]*background: var\(--brand-key-primary-bg\)[^}]*border-color: var\(--brand-key-primary-border\)[^}]*var\(--brand-primary-shadow\)[^}]*var\(--brand-key-strong-ink\)/s);
   assert.match(buttonsCss, /\.danger-button\s*\{[^}]*background: var\(--brand-key-bg\)[^}]*border-color: var\(--brand-key-primary-border\)[^}]*var\(--brand-key-shadow\)[^}]*var\(--danger, #9f3028\)/s);
-  assert.match(buttonsCss, /\.primary-button:hover:not\(:disabled, \[aria-disabled="true"\]\)\s*\{[^}]*background: var\(--brand-key-hover-bg\)[^}]*border-color: var\(--brand-key-hover-border\)[^}]*var\(--brand-key-strong-ink\)/s);
+  assert.match(buttonsCss, /\.primary-button:hover:not\(:disabled, \[aria-disabled="true"\], :focus-visible\)\s*\{[^}]*background: var\(--brand-key-hover-bg\)[^}]*border-color: var\(--brand-key-hover-border\)[^}]*var\(--brand-key-strong-ink\)/s);
   const startResetBlock = css.match(/\.generation-actions \.generate-button\s*\{([^}]*)\}/)?.[1] || "";
   const startBlock = css.match(/\.generation-actions \.generate-button:where\(:not\(\.functional-accent-button\)\)\s*\{([^}]*)\}/)?.[1] || "";
   assert.match(startResetBlock, /backdrop-filter: none/);
@@ -145,7 +146,7 @@ test("按钮以纯黑白字表达选中并统一用 #f37021 标记关键执行�
   assert.match(buttonsCss, /@import url\("\.\/pressable\.css"\);/);
   assert.match(pressableCss, /box-shadow var\(--ds-motion-fast\) var\(--ds-ease-out\)/);
   assert.match(pressableCss, /transform var\(--ds-motion-press\) var\(--ds-ease-out\)/);
-  assert.match(buttonsCss, /\.functional-accent-button:hover:not\(:disabled, \[aria-disabled="true"\]\)\s*\{[^}]*var\(--functional-action-hover-shadow\)[^}]*var\(--functional-action-hover-bg\)[^}]*var\(--functional-action-hover-border\)[^}]*var\(--functional-action-ink\)[^}]*translateY\(-1px\)/s);
+  assert.match(buttonsCss, /\.functional-accent-button:hover:not\(:disabled, \[aria-disabled="true"\], :focus-visible\)\s*\{[^}]*var\(--functional-action-hover-shadow\)[^}]*var\(--functional-action-hover-bg\)[^}]*var\(--functional-action-hover-border\)[^}]*var\(--functional-action-ink\)[^}]*translateY\(-1px\)/s);
   assert.match(buttonsCss, /\.functional-accent-button:active:not\(:disabled, \[aria-disabled="true"\]\)\s*\{[^}]*var\(--functional-action-active-shadow\)[^}]*var\(--functional-action-active-bg\)[^}]*var\(--functional-action-active-border\)[^}]*var\(--functional-action-ink\)[^}]*translateY\(1px\) scale\(var\(--ds-press-scale\)\)/s);
   assert.match(buttonsCss, /\.functional-accent-button:is\(:disabled, \[aria-disabled="true"\]\)\s*\{[^}]*--functional-button-shadow: none[^}]*var\(--brand-key-disabled-bg\)[^}]*var\(--brand-key-disabled-border\)[^}]*var\(--brand-key-muted-ink\)[^}]*opacity: 1/s);
   assert.match(buttonsCss, /\.functional-accent-button\[aria-busy="true"\]:is\(:disabled, \[aria-disabled="true"\]\)\s*\{[^}]*--functional-button-shadow: var\(--functional-action-busy-shadow\)[^}]*background: var\(--functional-action-bg\)[^}]*color: var\(--functional-action-ink\)[^}]*cursor: progress/s);
@@ -158,14 +159,12 @@ test("按钮以纯黑白字表达选中并统一用 #f37021 标记关键执行�
   assert.match(css, /\.connection-action-button:active,[^{]*\.job-progress-actions \.job-resume-button:active:not\(:disabled\)\s*\{[^}]*var\(--brand-key-active-bg\)[^}]*border-color: var\(--brand-key-active-border\)/s);
   assert.match(css, /\.regenerate-prompt-button:active:not\(:disabled\),[^{]*\.job-progress-actions \.job-cancel-button:active:not\(:disabled\)\s*\{[^}]*var\(--brand-key-active-bg\)[^}]*border-color: var\(--brand-key-active-border\)/s);
   assert.doesNotMatch(css, /#ded5da|#cbbfc5/);
-  assert.match(css, /:where\(button, a, input, textarea, select\):focus-visible/);
-  assert.match(css, /\.feature-mode-option:focus-visible/);
-  assert.match(css, /button:focus-visible,[^{]*\.regenerate-prompt-button:focus-visible\s*\{[^}]*outline-color: var\(--brand-key-focus\)/s);
+  assert.match(css, /\.model-option-toggle,[^{]*:focus-visible\s*\{[^}]*background: var\(--ds-focus-fill\)/s);
   const keySection = css.match(/SHARED BRAND KEYS[\s\S]*?FOCUS \+ INPUT/)?.[0] || "";
   assert.doesNotMatch(keySection, /radial-gradient|brand-accent|brand-surface|255 99 99|201 54 77|64 38 49/);
   assert.doesNotMatch(css, /\.scan-line\s*\{/);
   assert.doesNotMatch(themeCss, /\.scan-line\s*\{/);
-  assert.match(css, /:where\(button, a, input, textarea, select\):focus-visible\s*\{[^}]*outline-color: var\(--brand-key-focus\)/s);
+  assert.doesNotMatch(css, /outline-color:/);
   assert.match(css, /:where\(button, \.product-switch-option, \.custom-select-trigger, \.custom-select-option\)\s*\{[^}]*touch-action: manipulation/s);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*transition-duration: 0\.01ms !important[\s\S]*transform: none !important/s);
   assert.match(css, /@media \(prefers-reduced-transparency: reduce\)[\s\S]*backdrop-filter: none[\s\S]*background: #fcfcfd/s);
@@ -205,8 +204,9 @@ test("连接中心共享输入焦点和中性色动作", async () => {
   assert.match(dialog, /id="connectionQuotaRow"[^>]*hidden>[\s\S]*?id="connectionQuotaValue"/);
   assert.doesNotMatch(dialog, /id="apiQuota(?:Value|Refresh|Detail)"/);
   const fieldFocus = formCss.match(/&:focus-visible\s*\{([^}]*)\}/)?.[1] || "";
-  assert.match(fieldFocus, /border-color: var\(--brand-key-focus\);/);
-  assert.match(fieldFocus, /box-shadow: 0 0 0 3px var\(--brand-key-focus-ring\);/);
+  assert.match(fieldFocus, /background: var\(--ds-focus-fill\);/);
+  assert.match(fieldFocus, /outline: none;/);
+  assert.doesNotMatch(fieldFocus, /border-color:|box-shadow:\s*0 0 0/);
   assert.doesNotMatch(baseCss, /\.api-key-field input:focus/);
   for (const id of [
     "disconnectButton",
@@ -230,6 +230,6 @@ test("连接中心共享输入焦点和中性色动作", async () => {
   assert.match(finalButtonBlock, /box-shadow: var\(--brand-key-shadow\)/);
   assert.match(finalButtonBlock, /color: var\(--brand-key-strong-ink\)/);
   assert.doesNotMatch(finalButtonBlock, /radial-gradient|brand-surface|brand-accent/);
-  assert.match(accentCss, /\.connection-action-button:hover:not\(:disabled\):not\(:active\),[^{]*\.app-update-install:hover:not\(:disabled\):not\(:active\)\s*\{[^}]*var\(--brand-key-hover-bg\)[^}]*var\(--brand-key-hover-border\)[^}]*var\(--brand-key-strong-ink\)/s);
+  assert.match(accentCss, /\.connection-action-button:hover:not\(:disabled, :active, :focus-visible\),[^{]*\.app-update-install:hover:not\(:disabled, :active, :focus-visible\)\s*\{[^}]*var\(--brand-key-hover-bg\)[^}]*var\(--brand-key-hover-border\)[^}]*var\(--brand-key-strong-ink\)/s);
   assert.match(accentCss, /\.connection-action-button:disabled,[^{]*\.job-progress-actions \.job-cancel-button:disabled\s*\{[^}]*var\(--brand-key-disabled-bg\)[^}]*var\(--brand-key-disabled-border\)[^}]*var\(--brand-key-muted-ink\)/s);
 });

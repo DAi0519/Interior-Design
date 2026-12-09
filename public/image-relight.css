@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖光照模板/Prompt脱敏版本与飞书入口/整体原灯和可选新增光源及单灯精修状态、共享画布工作区、表单字段、工具栏间距及工作台银灰控件令牌
+ * [INPUT]: 依赖光照模板、Prompt 版本、原灯与精修状态、共享画布工作区、表单字段、单选按钮和工具栏令牌
  * [OUTPUT]: 提供生成设置、光照模板与光源分区、渲染台内嵌设置、原灯和局部精修、等比画布及底部工具栏
  * [POS]: public 的AI编辑打光视觉层，沿用38px共享控件与黑白选中态，光源彩色标记仅用于定位
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -17,7 +17,7 @@
 .relight-settings.panel-section-group .relight-generation > .compact-config-note { margin-block-start: 8px; }
 .relight-template-field { display: grid; gap: 8px; min-width: 0; }
 .relight-template-grid { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.relight-template-grid > button { min-width: 0; overflow-wrap: anywhere; }
+.relight-template-grid > button { overflow-wrap: anywhere; }
 .relight-editor { display: grid; gap: 16px; min-width: 0; }
 .relight-editor > .section-heading { margin-block-end: 0; }
 .relight-settings.panel-section-group .relight-editor { gap: var(--parameter-section-heading-gap, 12px); }
@@ -31,31 +31,37 @@
 .relight-brighten-fields { display: grid; gap: 16px; min-width: 0; }
 .relight-mode-field, .relight-temperature { display: grid; gap: 8px; min-width: 0; }
 .relight-modes, .relight-presets { display: flex; gap: 8px; }
-.relight-modes > button { flex: 1; padding: 0 5px; }
-.relight-presets { gap: 4px; }
-.relight-presets > button { flex: 1; font-size: 10px; padding: 0 2px; }
-.relight-template-grid > button, .relight-light-item, .relight-modes > button, .relight-presets > button {
+.relight-modes > .form-choice-option, .relight-presets > .form-choice-option { flex: 1; }
+.relight-light-item {
   background: var(--panel-soft, #f5f5f7); border: 1px solid var(--line, #ddd); border-radius: 6px;
   color: var(--text); cursor: pointer; font-family: inherit; font-size: 12px; min-height: 38px; padding: 0 10px;
 }
-.relight-modes > button { padding-inline: 5px; }
-.relight-presets > button { font-size: 10px; padding-inline: 2px; }
-.relight-template-grid > button.selected, .relight-light-item.selected, .relight-modes > button.selected, .relight-presets > button.selected {
+.relight-light-item.selected {
   background: #000; border-color: #000; color: #fff;
 }
 @media (prefers-reduced-motion: no-preference) {
-  :is(.relight-template-grid > button, .relight-light-item, .relight-modes > button, .relight-presets > button):active:enabled {
+  .relight-light-item:active:enabled {
     transform: scale(.985);
   }
 }
 @media (hover: hover) and (pointer: fine) {
-  :is(.relight-template-grid > button, .relight-light-item, .relight-modes > button, .relight-presets > button):hover:enabled:not(.selected) {
+  .relight-light-item:hover:enabled:not(.selected) {
     background: var(--graphite);
   }
 }
-.relight-settings button:focus-visible:not(.selected), .relight-frame canvas:focus-visible { outline: 2px solid var(--brand-key-focus, #6d6e75); outline-offset: 2px; }
-.relight-settings button.selected:focus-visible { outline: none; -webkit-text-stroke: .5px currentColor; }
-.relight-settings button:disabled { cursor: default; opacity: .4; }
+.relight-settings button:focus-visible:not(.selected, .form-choice-option) {
+  background: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
+  outline: none;
+}
+.relight-settings button.selected:focus-visible:not(.form-choice-option) { outline: none; -webkit-text-stroke: .5px currentColor; }
+.relight-frame canvas:focus-visible { outline: none; }
+:is(.result-panel, .studio-page):has(.relight-frame canvas:focus-visible) .relight-drawing-actions {
+  background: var(--ds-focus-fill);
+  forced-color-adjust: var(--ds-focus-color-adjust);
+}
+.relight-settings button:disabled:not(.form-choice-option) { cursor: default; opacity: .4; }
 .relight-temperature { --form-input-height: var(--ds-control-height); }
 .relight-intensity { display: grid; gap: 8px; font-size: 12px; }
 .relight-intensity > span { display: flex; justify-content: space-between; }

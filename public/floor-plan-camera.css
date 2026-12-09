@@ -16,7 +16,6 @@
   --form-textarea-height: 100px;
   --form-textarea-padding: 10px;
   --form-textarea-line-height: 1.8;
-  --form-field-help-size: 10px;
 }
 .plan-camera-complexities { display: grid; gap: 14px; }
 .output-parameter-fields .plan-camera-field { margin: 0; }
@@ -40,7 +39,13 @@
 .plan-camera-frame-toggle { min-height: var(--canvas-toolbar-hit); padding-inline: 3px; }
 .plan-camera-frame-toggle:has(input:enabled) { cursor: pointer; }
 .plan-camera-frame-toggle input { margin: 0; accent-color: var(--text); }
-.plan-camera-frame-toggle input:focus-visible { outline: 2px solid var(--brand-key-focus, #6d6e75); outline-offset: 2px; }
+.plan-camera-frame-toggle:has(> input:focus-visible) {
+  background: var(--ds-focus-fill);
+  border-radius: var(--canvas-toolbar-key-radius);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
+}
+.plan-camera-frame-toggle input:focus-visible { outline: none; }
 .plan-camera-focal-length { min-inline-size: 56px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .plan-camera-angle { position: relative; }
 .plan-camera-angle input {
@@ -57,9 +62,11 @@
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
-.plan-camera-angle input:focus-visible { outline: 2px solid var(--brand-key-focus, #6d6e75); outline-offset: -2px; }
-@media (forced-colors: active) {
-  .plan-camera-tools input:focus-visible { outline-color: Highlight; }
+.plan-camera-angle input:focus-visible {
+  background: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
+  outline: none;
 }
 .plan-camera-angle input::-webkit-inner-spin-button { appearance: none; margin: 0; }
 .plan-camera-angle > span { position: absolute; inset-inline-end: 7px; top: 50%; transform: translateY(-50%); pointer-events: none; }
@@ -89,8 +96,13 @@
 .plan-camera-angle-key { width: 16px; border-top: 2px dashed #2563eb; }
 .plan-camera-frame-key { width: 14px; height: 8px; border: 1px solid rgb(37 99 235 / 56%); }
 .plan-camera-visible-key { width: 14px; height: 8px; background: rgb(37 99 235 / 14%); border: 1px solid rgb(37 99 235 / 38%); border-radius: 2px; }
-.plan-camera-workspace:has(canvas:focus-visible) .plan-camera-canvas-footer { background: var(--surface-hover); }
-.plan-camera-shell :is(button, summary):focus-visible:not(.model-picker-trigger, .canvas-toolbar-button) { outline: 2px solid var(--brand-key-focus, #6d6e75); outline-offset: 3px; }
+.plan-camera-workspace:has(canvas:focus-visible) .plan-camera-toolbar { background: var(--ds-focus-fill); forced-color-adjust: var(--ds-focus-color-adjust); }
+.plan-camera-shell :is(button, summary):focus-visible:not(.model-picker-trigger, .canvas-toolbar-button) {
+  background: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
+  outline: none;
+}
 .plan-camera-workspace :is(button,input,textarea,select):disabled { cursor: default; opacity: .5; }
 .plan-camera-shell ::selection { background: var(--line-strong, #d2d2da); color: var(--text); }
 @media (max-width: 760px) {
@@ -114,7 +126,6 @@
 .plan-camera-conversation .plan-camera-input-preview img { max-height: max(96px, calc(100cqh - 42px)); }
 .plan-camera-conversation .plan-camera-result .result-gallery { --result-preview-max-height: 100cqh; }
 .plan-camera-conversation .plan-camera-canvas-footer { padding: 0; }
-.plan-camera-conversation .plan-camera-workspace:has(canvas:focus-visible) .plan-camera-canvas-footer { background: transparent; }
 .plan-camera-conversation .plan-camera-legend {
   position: absolute;
   inline-size: 1px;

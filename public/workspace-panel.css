@@ -237,8 +237,9 @@ html.feature-workspace-pending .workspace > .result-panel {
 #workspacePanelClose:focus-visible,
 #workspacePanelOpen:focus-visible,
 #workspacePanelRestore:focus-visible {
-  outline: 2px solid var(--brand-key-focus, #6d6e75);
-  outline-offset: 2px;
+  background: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
 }
 
 #workspacePanelClose:active,

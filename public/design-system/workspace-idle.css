@@ -26,7 +26,10 @@
 
 :where(:has(> .workspace-read-notice:not([hidden]))) > .workspace-task-notice { display: none; }
 
-.workspace-task-notice[data-state="error"] { color: var(--danger); }
+.workspace-task-notice[data-state="error"] {
+  color: var(--danger);
+  font-size: var(--ds-type-feedback-size);
+}
 
 .workspace-read-notice[data-placement="center"] {
   background: transparent;

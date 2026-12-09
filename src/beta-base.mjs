@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Beta 专用归档合同（含二次编辑）、附件操作、结果图片头和三表 Schema
- * [OUTPUT]: 提供冻结配置、实际指令、产物回读及样本原图；二次编辑保留每条任务的模式与原件，恢复使用当前附件核对成片
+ * [OUTPUT]: 提供冻结配置、实际指令、产物回读及样本原图；公开逐样本二次编辑设置的接入能力，按当前附件核对成片
  * [POS]: src 的 批量跑图独立持久化边界，以样本集→样本→跑图明细组织资产，以测试时间分组隔离各批结果，并以飞书成功状态和结果附件回读共同裁决完成态
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -72,8 +72,10 @@ function verifyLightingArchive(fields, frozen) {
   }
 }
 
+const canonicalBetaBase = "ORwJbt5EYauNORsrhqJcpetLnEb", canonicalBetaSampleTable = "tblZHiPlolFYcG1t";
+const betaBaseToken = process.env.BETA_BASE_TOKEN || canonicalBetaBase, betaSampleTable = process.env.BETA_SAMPLE_TABLE_ID || canonicalBetaSampleTable;
 export const BETA_BASE_CONFIG = Object.freeze({
-  baseToken: process.env.BETA_BASE_TOKEN || "ORwJbt5EYauNORsrhqJcpetLnEb",
+  baseToken: betaBaseToken,
   baseUrl: process.env.BETA_BASE_URL
     || "https://lq9n5lvfn2i.feishu.cn/base/ORwJbt5EYauNORsrhqJcpetLnEb",
   cliPath: process.env.LARK_CLI_PATH || "lark-cli",
@@ -81,13 +83,14 @@ export const BETA_BASE_CONFIG = Object.freeze({
   resultFieldId: process.env.BETA_RESULT_FIELD_ID || "fldPHrJeCe",
   sampleImageFieldId: process.env.BETA_SAMPLE_IMAGE_FIELD_ID || "flda615mNm",
   sampleSetTableId: process.env.BETA_SAMPLE_SET_TABLE_ID || "tblQmKbAHOCPcct7",
-  sampleTableId: process.env.BETA_SAMPLE_TABLE_ID || "tblZHiPlolFYcG1t",
+  sampleTableId: betaSampleTable,
+  maskFillSettingsFieldId: process.env.BETA_MASK_FILL_SETTINGS_FIELD_ID
+    || (betaBaseToken === canonicalBetaBase && betaSampleTable === canonicalBetaSampleTable ? "fldTQ9ZRmr" : null),
   styleReferenceFieldId: process.env.BETA_STYLE_REFERENCE_FIELD_ID || "fldqe5gRKY",
   tableId: process.env.BETA_TABLE_ID || "tblrue5KUj7VNDD2",
   testTimeFieldId: process.env.BETA_TEST_TIME_FIELD_ID || "fld71lZlMH",
   viewId: process.env.BETA_VIEW_ID || "vewGYQGQ1U",
 });
-
 const FEATURE_LABELS = Object.freeze({
   housePlanLayout: "户型平面布局",
   floorPlanCamera: BETA_FLOOR_PLAN_CAMERA_LABEL,
@@ -392,6 +395,7 @@ export function createBetaBaseStore({
     },
     config: {
       baseUrl: recordUrl(config),
+      maskFillSettings: Boolean(config.maskFillSettingsFieldId),
       sampleSetTableId: config.sampleSetTableId,
       sampleTableId: config.sampleTableId,
       tableId: config.tableId,

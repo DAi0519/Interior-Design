@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖共享参数分区、表单字段、刷新符号及工具栏原子、脱敏光照模板及 Prompt 版本、原灯和标注规则、原图、画布及任务摘要
+ * [INPUT]: 依赖共享参数分区、表单字段、单选按钮、刷新符号及工具栏原子、脱敏光照模板及 Prompt 版本、原灯和标注规则、原图、画布及任务摘要
  * [OUTPUT]: 提供生成设置、光照模板、底部光源标注工具栏、图上指引及键盘说明；支持模板直接生成、自定义整体调灯和局部精修、草稿/换图/历史恢复及Prompt身份冻结；可注入AI渲染台资产编码及仅材质渲染准入
  * [POS]: public 的AI编辑打光控制器，复用既有主图与后台任务，不持有服务地址、模型密钥或Prompt正文
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -7,6 +7,7 @@
 
 import { bindRelightCanvas } from "./image-relight-canvas.js?v=5";
 import { canvasToolbarButtonMarkup, canvasToolbarGroupMarkup } from "./design-system/canvas-toolbar.js";
+import { bindChoiceRadios } from "./design-system/form-controls.js";
 import { RELIGHT_MODEL_KEY, RELIGHT_IMAGE_POLICY, RELIGHT_TYPES, RELIGHT_MODES, RELIGHT_LIMITS, RELIGHT_ACTIONS, RELIGHT_ORIGINAL_LIGHT_ACTIONS,
   RELIGHT_RESOLUTIONS, normalizeRelightLights, normalizeRelightOriginalLights, relightImageIssue, relightOutputSize } from "./image-relight-geometry.js";
 import { RELIGHT_TEMPLATES, RELIGHT_BLEND_MODES, RELIGHT_LEGACY_TEMPLATES, RELIGHT_DEFAULT_TEMPLATE_KEY, relightTemplateDefinition, normalizeRelightSettings } from "./image-relight-presets.js";
@@ -44,7 +45,7 @@ const template = (compact) => `
     <section class="relight-plan-section" aria-labelledby="relightTemplateLabel">
       <div class="section-heading"><h2 id="relightTemplateLabel">光照模板</h2></div>
       <div class="relight-template-field">
-        <div class="relight-template-grid" role="radiogroup" aria-labelledby="relightTemplateLabel">${RELIGHT_TEMPLATES.map((item, index) => `<button type="button" data-relight-template="${item.key}" role="radio" aria-checked="${index === 0}" tabindex="${index === 0 ? 0 : -1}">${item.label}</button>`).join("")}</div>
+        <div class="relight-template-grid" data-choice-style="flat" role="radiogroup" aria-labelledby="relightTemplateLabel">${RELIGHT_TEMPLATES.map((item, index) => `<button type="button" data-relight-template="${item.key}" role="radio" aria-checked="${index === 0}" tabindex="${index === 0 ? 0 : -1}">${item.label}</button>`).join("")}</div>
         <p data-relight-legacy-template class="compact-config-note" hidden></p>
         <p data-relight-template-note class="compact-config-note" aria-live="polite"></p>
       </div>
@@ -52,12 +53,12 @@ const template = (compact) => `
     <section data-relight-editor class="relight-editor" aria-labelledby="relightAnnotationTitle" hidden>
     <div class="section-heading"><h2 id="relightAnnotationTitle">光源标注</h2><span data-relight-count class="micro-status">0 / ${RELIGHT_LIMITS.maxLights}</span></div>
     <div data-relight-original-lights class="relight-mode-field"><span class="relight-field-label" id="relightOriginalLightsLabel">原有灯光</span>
-      <div class="relight-modes" role="radiogroup" aria-labelledby="relightOriginalLightsLabel">
+      <div class="relight-modes" data-choice-style="flat" role="radiogroup" aria-labelledby="relightOriginalLightsLabel">
         ${RELIGHT_ORIGINAL_LIGHT_ACTIONS.map(item => `<button type="button" data-relight-original-lights-action="${item.key}" role="radio" aria-checked="${item.key === "keep"}" tabindex="${item.key === "keep" ? 0 : -1}">${item.label}</button>`).join("")}
       </div>
       <label data-relight-original-lights-amount-field class="relight-intensity" hidden><span>整体减弱幅度 <output data-relight-original-lights-amount-value>50%</output></span><input class="form-range" data-relight-original-lights-amount type="range" aria-label="原有灯光整体减弱幅度" min="${RELIGHT_LIMITS.minDarkenAmount * 100}" max="${RELIGHT_LIMITS.maxDarkenAmount * 100}" step="10" value="50" /></label>
     </div>
-    <div class="relight-mode-field"><span class="relight-field-label">可选编辑</span><div class="relight-modes" role="radiogroup" aria-label="光源编辑方式">
+    <div class="relight-mode-field"><span class="relight-field-label">可选编辑</span><div class="relight-modes" data-choice-style="flat" role="radiogroup" aria-label="光源编辑方式">
       <button type="button" data-relight-edit-mode="new" role="radio" aria-checked="true" tabindex="0">新增光源</button>
       <button type="button" data-relight-edit-mode="existing" role="radio" aria-checked="false" tabindex="-1">单灯精修</button>
     </div><p data-relight-edit-note class="compact-config-note"></p></div>
@@ -71,9 +72,9 @@ const template = (compact) => `
       <p data-relight-action-note class="compact-config-note"></p>
       <label class="relight-intensity" data-relight-darken-field hidden><span>原灯减弱幅度 <output data-relight-amount-value>50%</output></span><input class="form-range" data-relight-amount type="range" aria-label="当前原灯减弱幅度" min="10" max="90" step="10" value="50" /></label>
       <div data-relight-brighten-fields class="relight-brighten-fields">
-      <div class="relight-mode-field"><span class="relight-field-label">灯具是否出现</span><div class="relight-modes" role="radiogroup" aria-label="当前光源生成方式">${RELIGHT_MODES.map((mode, index) => `<button type="button" data-relight-mode="${mode.key}" role="radio" aria-checked="${index === 0}" tabindex="${index === 0 ? 0 : -1}">${mode.label}</button>`).join("")}</div></div>
+      <div class="relight-mode-field"><span class="relight-field-label">灯具是否出现</span><div class="relight-modes" data-choice-style="flat" role="radiogroup" aria-label="当前光源生成方式">${RELIGHT_MODES.map((mode, index) => `<button type="button" data-relight-mode="${mode.key}" role="radio" aria-checked="${index === 0}" tabindex="${index === 0 ? 0 : -1}">${mode.label}</button>`).join("")}</div></div>
       <div class="relight-temperature"><label class="field"><span>色温 K</span><input data-relight-kelvin aria-label="当前光源色温K" type="number" min="${RELIGHT_LIMITS.minKelvin}" max="${RELIGHT_LIMITS.maxKelvin}" step="1" value="3000" /></label>
-        <div class="relight-presets" role="group" aria-label="常用色温">${[2700, 3000, 4000, 6500].map(k => `<button type="button" data-relight-temperature="${k}">${k}K</button>`).join("")}</div>
+        <div class="relight-presets" data-choice-style="flat" role="group" aria-label="常用色温">${[2700, 3000, 4000, 6500].map(k => `<button type="button" class="form-choice-option" data-relight-temperature="${k}" aria-pressed="false">${k}K</button>`).join("")}</div>
       </div>
       <label class="relight-intensity"><span>相对亮度 <output data-relight-intensity-value>1.0×</output></span><input class="form-range" data-relight-intensity type="range" aria-label="当前光源相对亮度" min="${RELIGHT_LIMITS.minIntensity}" max="${RELIGHT_LIMITS.maxIntensity}" step="0.1" value="1" /></label>
       <label class="field"><span>光照软硬</span><select data-relight-softness aria-label="当前光源光照软硬"><option value="soft">柔和</option><option value="hard">硬朗</option></select></label>
@@ -151,15 +152,11 @@ export function bindImageRelight({ root, getSourceImage, onChange = () => {}, on
   };
 
   function renderPlan() {
-    const fallback = templates.some(item => item.dataset.relightTemplate === templateKey) ? null
-      : templates.find(item => supported(config.templates, item.dataset.relightTemplate));
-    templates.forEach(button => {
-      const active = button.dataset.relightTemplate === templateKey;
+    for (const button of templates) {
       button.disabled = !supported(config.templates, button.dataset.relightTemplate);
-      button.classList.toggle("selected", active); button.setAttribute("aria-checked", String(active));
-      button.tabIndex = active || button === fallback ? 0 : -1;
       button.title = button.disabled ? "当前服务未开放，请重新启动工作台" : "";
-    });
+    }
+    renderTemplateChoice(templateKey);
     const selectedTemplate = relightTemplateDefinition(templateKey);
     const legacy = by("[data-relight-legacy-template]"); legacy.hidden = restoredTemplateEdits || !RELIGHT_LEGACY_TEMPLATES.some(item => item.key === templateKey);
     legacy.textContent = legacy.hidden ? "" : `已恢复旧版「${selectedTemplate.label}」，可选择上方光照模板替换。`;
@@ -168,47 +165,41 @@ export function bindImageRelight({ root, getSourceImage, onChange = () => {}, on
     renderOriginalLights();
   }
 
-  function bindPlanChoices(buttons, attribute, update) {
-    buttons.forEach(button => {
-      button.addEventListener("click", () => { if (!button.disabled) update(button.dataset[attribute]); });
-      button.addEventListener("keydown", event => {
-        if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
-        event.preventDefault(); const enabled = buttons.filter(item => !item.disabled); if (!enabled.length) return;
-        const index = enabled.indexOf(button), step = ["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 : 1;
-        const next = event.key === "Home" ? enabled[0] : event.key === "End" ? enabled.at(-1) : enabled[(index + step + enabled.length) % enabled.length];
-        update(next.dataset[attribute]); next.focus();
-      });
-    });
-  }
   const originalLightChoices = [...settingsPanel.querySelectorAll("[data-relight-original-lights-action]")];
   function renderOriginalLights() {
     by("[data-relight-original-lights]").hidden = templateKey !== "custom";
-    originalLightChoices.forEach(button => {
-      const active = button.dataset.relightOriginalLightsAction === originalLights.action;
+    for (const button of originalLightChoices) {
       button.disabled = !supported(config.originalLightActions, button.dataset.relightOriginalLightsAction);
-      button.classList.toggle("selected", active); button.setAttribute("aria-checked", String(active)); button.tabIndex = active ? 0 : -1;
-    });
+    }
+    renderOriginalLightChoice(originalLights.action);
     by("[data-relight-original-lights-amount-field]").hidden = originalLights.action !== "darken";
     const percentage = Math.round((originalLights.amount ?? .5) * 100);
     by("[data-relight-original-lights-amount]").value = percentage;
     by("[data-relight-original-lights-amount-value]").textContent = `${percentage}%`;
   }
-  bindPlanChoices(originalLightChoices, "relightOriginalLightsAction", value => {
-    if (templateKey !== "custom") return;
-    originalLights = normalizeRelightOriginalLights(value === "darken" ? { action: value, amount: originalLights.amount ?? .5 } : { action: value });
-    renderOriginalLights(); renderContext(); renderStatus(); onChange();
+  const renderOriginalLightChoice = bindChoiceRadios(originalLightChoices, {
+    getValue: button => button.dataset.relightOriginalLightsAction,
+    onSelect(value) {
+      if (templateKey !== "custom" || !supported(config.originalLightActions, value)) return;
+      originalLights = normalizeRelightOriginalLights(value === "darken" ? { action: value, amount: originalLights.amount ?? .5 } : { action: value });
+      renderOriginalLights(); renderContext(); renderStatus(); onChange();
+    },
   });
   by("[data-relight-original-lights-amount]").addEventListener("input", () => {
     if (templateKey !== "custom" || originalLights.action !== "darken") return;
     originalLights = normalizeRelightOriginalLights({ action: "darken", amount: Number(by("[data-relight-original-lights-amount]").value) / 100 });
     renderOriginalLights(); renderStatus(); onChange();
   });
-  bindPlanChoices(templates, "relightTemplate", value => {
-    drawing.cancel();
-    if (editingVisible()) manualDraft = drawing.value();
-    templateKey = value; restoredTemplateEdits = false; fieldIssue = "";
-    drawing.restore(value === "custom" ? manualDraft : []);
-    renderPlan(); renderEditing(); renderContext(); renderStatus(); onChange();
+  const renderTemplateChoice = bindChoiceRadios(templates, {
+    getValue: button => button.dataset.relightTemplate,
+    onSelect(value) {
+      if (!supported(config.templates, value)) return;
+      drawing.cancel();
+      if (editingVisible()) manualDraft = drawing.value();
+      templateKey = value; restoredTemplateEdits = false; fieldIssue = "";
+      drawing.restore(value === "custom" ? manualDraft : []);
+      renderPlan(); renderEditing(); renderContext(); renderStatus(); onChange();
+    },
   });
 
   // -------- 原生值变更同步共享下拉；业务监听按当前状态去重，避免重入与多余撤销 --------
@@ -219,9 +210,12 @@ export function bindImageRelight({ root, getSourceImage, onChange = () => {}, on
   }
 
   const editModes = [...settingsPanel.querySelectorAll("[data-relight-edit-mode]")];
-  bindPlanChoices(editModes, "relightEditMode", value => {
-    drawing.cancel(); editMode = value; fieldIssue = "";
-    drawing.select(null);
+  const renderEditModeChoice = bindChoiceRadios(editModes, {
+    getValue: button => button.dataset.relightEditMode,
+    onSelect(value) {
+      drawing.cancel(); editMode = value; fieldIssue = "";
+      drawing.select(null);
+    },
   });
 
   function renderEditMode(selected) {
@@ -231,10 +225,7 @@ export function bindImageRelight({ root, getSourceImage, onChange = () => {}, on
       editMode = "existing";
       if (selectedAction !== "preserve") originalActionKey = selectedAction;
     }
-    editModes.forEach(button => {
-      const active = button.dataset.relightEditMode === editMode;
-      button.classList.toggle("selected", active); button.setAttribute("aria-checked", String(active)); button.tabIndex = active ? 0 : -1;
-    });
+    renderEditModeChoice(editMode);
     by("[data-relight-original-field]").hidden = editMode !== "existing" || selectedAction === "preserve";
     syncSelectValue(originalAction, originalActionKey);
     by("[data-relight-edit-note]").textContent = selectedAction === "preserve" ? "历史保持标注仅可查看或删除。"
@@ -289,13 +280,9 @@ export function bindImageRelight({ root, getSourceImage, onChange = () => {}, on
     if (fixture.value !== (selected.fixture || "")) fixture.value = selected.fixture || "";
     by("[data-relight-intensity-value]").textContent = `${selected.intensity.toFixed(1)}×`;
     by("[data-relight-fixture-field]").hidden = selected.mode !== "addFixture";
-    settingsPanel.querySelectorAll("[data-relight-mode]").forEach(button => {
-      const active = button.dataset.relightMode === selected.mode;
-      button.classList.toggle("selected", active); button.setAttribute("aria-checked", String(active)); button.tabIndex = active ? 0 : -1;
-    });
+    renderFixtureModeChoice(selected.mode);
     settingsPanel.querySelectorAll("[data-relight-temperature]").forEach(button => {
-      const active = Number(button.dataset.relightTemperature) === selected.kelvin;
-      button.classList.toggle("selected", active); button.setAttribute("aria-pressed", String(active));
+      button.setAttribute("aria-pressed", String(Number(button.dataset.relightTemperature) === selected.kelvin));
     });
   }
 
@@ -390,16 +377,10 @@ export function bindImageRelight({ root, getSourceImage, onChange = () => {}, on
     } else drawing.setDrawingAction(originalActionKey);
   });
   amount.addEventListener("input", () => drawing.update({ amount: Number(amount.value) / 100 }));
-  const selectMode = mode => { drawing.update({ mode }); };
   const modeButtons = [...settingsPanel.querySelectorAll("[data-relight-mode]")];
-  modeButtons.forEach((button, index) => {
-    button.addEventListener("click", () => selectMode(button.dataset.relightMode));
-    button.addEventListener("keydown", event => {
-      if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
-      event.preventDefault();
-      const next = event.key === "Home" ? 0 : event.key === "End" ? modeButtons.length - 1 : (index + 1) % modeButtons.length;
-      selectMode(modeButtons[next].dataset.relightMode); modeButtons[next].focus();
-    });
+  const renderFixtureModeChoice = bindChoiceRadios(modeButtons, {
+    getValue: button => button.dataset.relightMode,
+    onSelect: mode => drawing.update({ mode }),
   });
   settingsPanel.querySelectorAll("[data-relight-temperature]").forEach(button => button.addEventListener("click", () => {
     fieldIssue = ""; drawing.update({ kelvin: Number(button.dataset.relightTemperature) });

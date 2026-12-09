@@ -48,7 +48,10 @@ class Element {
     this.value = "";
     const classes = new Set();
     Object.defineProperty(this, "className", { get: () => [...classes].join(" "), set: (value) => { classes.clear(); value.split(/\s+/).filter(Boolean).forEach((name) => classes.add(name)); } });
-    this.classList = { contains: (name) => classes.has(name), toggle(name, enabled) { enabled ? classes.add(name) : classes.delete(name); } };
+    this.classList = {
+      add: (name) => classes.add(name), contains: (name) => classes.has(name),
+      toggle(name, enabled) { enabled ? classes.add(name) : classes.delete(name); },
+    };
   }
   append(...children) {
     for (const child of children) {

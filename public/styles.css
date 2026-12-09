@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享参数分区、表单、附件及文件上传样式和页面语义类名
- * [OUTPUT]: 提供页面基础、参数与上传附件布局、配置刷新、对话框内容和响应式适配
+ * [OUTPUT]: 提供页面基础、参数布局、配置刷新、对话框内容和响应式适配
  * [POS]: public 的基础样式入口，与 connection-center.css/result.css 分担连接、输入和输出视觉职责
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -149,40 +149,6 @@ h2, h3, p {
   color: #5f8e26;
 }
 
-.reference-list {
-  display: grid;
-  gap: 7px;
-  grid-template-columns: 1fr 1fr;
-  margin-bottom: 8px;
-}
-
-.reference-list:empty {
-  display: none;
-}
-
-.reference-list.replace-enabled {
-  grid-template-columns: 1fr;
-}
-
-.reference-item {
-  --reference-item-radius: 9px;
-  --media-attachment-bg: #f7f8f5;
-  --media-attachment-radius: var(--reference-item-radius);
-  --media-attachment-padding: 5px;
-  --media-thumbnail-size: 34px;
-  --media-name-size: 9px;
-  --media-meta-size: 8px;
-  --media-meta-color: var(--quiet);
-}
-
-.reference-list > .reference-item { border-radius: var(--reference-item-radius); }
-.reference-list > .reference-item img { border-radius: 3px; }
-
-.reference-remove {
-  --media-remove-size: 24px;
-  color: var(--quiet);
-}
-
 .field-grid {
   display: grid;
   gap: 12px;
@@ -318,7 +284,7 @@ h2, h3, p {
   border: 1px solid #f5d0ca;
   border-radius: 9px;
   color: var(--danger);
-  font-size: 11px;
+  font-size: var(--ds-type-feedback-size);
   line-height: 1.5;
   margin: 12px 0 0;
   padding: 9px 10px;
@@ -335,7 +301,7 @@ h2, h3, p {
     background: #252925;
   }
 
-  .reference-remove:hover {
+  .reference-remove:where(:not(.reference-list *)):hover {
     background: #eceee9;
     color: var(--text);
   }
@@ -372,10 +338,6 @@ h2, h3, p {
   }
 
   .field-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .reference-list {
     grid-template-columns: 1fr;
   }
 

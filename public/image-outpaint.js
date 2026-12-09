@@ -1,13 +1,14 @@
 /**
- * [INPUT]: 依赖共享固定 2K 输出、画布与缩放规划、构图预览、三引擎目录、原图和共享工具栏按钮
+ * [INPUT]: 依赖共享固定 2K 输出、画布与缩放规划、构图预览、三引擎目录、原图及共享选择和工具栏按钮
  * [OUTPUT]: 提供三引擎构图、画布内尺寸错误与操作指引、连续缩放和定位、提交规划及成片参数恢复。
  * [POS]: public 的 AI扩图交互边界，与 image-upscale.js 并列并由主编排器配置和激活
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { OUTPAINT_RESOLUTION, outpaintCanvasPlan, outpaintScaleBounds } from "./image-outpaint-geometry.js?v=2";
-import { bindImageOutpaintTransform, createOutpaintFrameQueue, outpaintVisualPlan } from "./image-outpaint-transform.js?v=3";
+import { bindImageOutpaintTransform, createOutpaintFrameQueue, outpaintVisualPlan } from "./image-outpaint-transform.js?v=4";
 import { updateCanvasToolbarButton } from "./design-system/canvas-toolbar.js";
+import { bindChoiceRadios } from "./design-system/form-controls.js";
 
 const SIDES = ["left", "top", "right", "bottom"];
 const SIDE_LABELS = { left: "左边", top: "上边", right: "右边", bottom: "下边" };
@@ -246,15 +247,6 @@ export function bindImageOutpaint({ root, getSourceImage, emptyModel, emptySize,
     renderModelState();
   }
 
-  function renderChoices(buttons, datasetKey, selection) {
-    buttons.forEach((button) => {
-      const selected = selection === button.dataset[datasetKey];
-      button.classList.toggle("selected", selected);
-      button.setAttribute("aria-checked", String(selected));
-      button.setAttribute("tabindex", selected ? "0" : "-1");
-    });
-  }
-
   function currentItem() {
     return {
       key: config.workflow?.key || "image-outpaint",
@@ -303,7 +295,7 @@ export function bindImageOutpaint({ root, getSourceImage, emptyModel, emptySize,
     }
     transform?.render({ plan: canPreview ? visualPlanFor(source, plan.target) : null, scale,
       bounds: plan ? boundsFor(source) : { min: 1 / 3, max: 1 } });
-    renderChoices(ratioButtons, "outpaintRatio", selectedRatio);
+    renderRatioChoice(selectedRatio);
     renderModelState();
     if (sourceChanged) onSourceChange(source);
     else if (toolbarChanged) onToolbarChange();
@@ -320,33 +312,14 @@ export function bindImageOutpaint({ root, getSourceImage, emptyModel, emptySize,
     changed();
   });
 
-  function bindRadioGroup(buttons, select) {
-    buttons.forEach((button) => {
-      button.addEventListener("click", () => {
-        if (!button.disabled) select(button);
-      });
-      button.addEventListener("keydown", (event) => {
-        const enabled = buttons.filter((choice) => !choice.disabled);
-        const index = enabled.indexOf(button);
-        let next;
-        if (["ArrowRight", "ArrowDown"].includes(event.key)) next = (index + 1) % enabled.length;
-        else if (["ArrowLeft", "ArrowUp"].includes(event.key)) next = (index + enabled.length - 1) % enabled.length;
-        else if (event.key === "Home") next = 0;
-        else if (event.key === "End") next = enabled.length - 1;
-        else return;
-        if (!enabled.length) return;
-        event.preventDefault();
-        select(enabled[next]);
-        enabled[next].focus?.();
-      });
-    });
-  }
-
-  bindRadioGroup(ratioButtons, (button) => {
-    cancelInteractions();
-    selectedRatio = button.dataset.outpaintRatio;
-    transform?.reset();
-    changed();
+  const renderRatioChoice = bindChoiceRadios(ratioButtons, {
+    getValue: button => button.dataset.outpaintRatio,
+    onSelect(ratio) {
+      cancelInteractions();
+      selectedRatio = ratio;
+      transform?.reset();
+      changed();
+    },
   });
 
   // -------- 图片基准尺寸固定；手势仅更新浮点 transform，整数提交规划不驱动视觉 --------
@@ -514,22 +487,25 @@ export function bindImageOutpaint({ root, getSourceImage, emptyModel, emptySize,
     engineButtons.forEach((button) => {
       button.disabled = !engines.some((entry) => entry.key === button.dataset.outpaintEngine);
     });
-    renderChoices(engineButtons, "outpaintEngine", engineKey);
+    renderEngineChoice(engineKey);
     renderModelOptions();
     renderSummary();
   }
 
-  bindRadioGroup(engineButtons, (button) => {
-    const engine = engines.find((entry) => entry.key === button.dataset.outpaintEngine);
-    if (!engine || engine.key === engineKey) return;
-    cancelInteractions();
-    config = engine;
-    engineKey = engine.key;
-    position = { x: 0.5, y: 0.5 };
-    endDrag(false);
-    transform?.reset();
-    renderConfiguration();
-    onChange();
+  const renderEngineChoice = bindChoiceRadios(engineButtons, {
+    getValue: button => button.dataset.outpaintEngine,
+    onSelect(key) {
+      const engine = engines.find((entry) => entry.key === key);
+      if (!engine || engine.key === engineKey) return;
+      cancelInteractions();
+      config = engine;
+      engineKey = engine.key;
+      position = { x: 0.5, y: 0.5 };
+      endDrag(false);
+      transform?.reset();
+      renderConfiguration();
+      onChange();
+    },
   });
 
   return {

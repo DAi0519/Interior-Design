@@ -143,7 +143,11 @@ function control(values = {}) {
     textContent: "",
     dataset: {},
     style: { setProperty(name, value) { this[name] = value; } },
-    classList: { toggle(name, enabled) { enabled ? classes.add(name) : classes.delete(name); }, contains(name) { return classes.has(name); } },
+    classList: {
+      add: name => classes.add(name), contains: name => classes.has(name),
+      toggle(name, enabled) { enabled ? classes.add(name) : classes.delete(name); },
+    },
+    focus() {},
     addEventListener(name, listener) { listeners.set(name, [...(listeners.get(name) || []), listener]); },
     append(...children) {
       for (const child of children) {
@@ -431,6 +435,12 @@ test("Qwen独立选择不消费Flux模型目录，切换保留画幅/分辨率�
   ui.engines[0].dispatch("click");
   assert.equal(select.value, "fluxFillDev");
   assert.equal(ui.binding.jobRequest({ image: source, jobId: "flux-restored" }).items[0].input.outpaintModel, "fluxFillDev");
+  ui.binding.configure({ ...comfy, engines: [comfy, sunburst] });
+  ui.engines[0].dispatch("keydown", { key: "ArrowRight" });
+  assert.equal(qwenButton.disabled, true);
+  assert.equal(qwenButton.tabIndex, -1);
+  assert.equal(ui.engines[2].getAttribute("aria-checked"), "true");
+  assert.equal(ui.engines[2].tabIndex, 0);
 });
 
 test("Qwen配置刷新保留引擎与构图，独立服务失败阻断且不切回可用Flux", () => {
@@ -483,6 +493,7 @@ test("触摸构图夹紧在画布内，权限刷新保留位置，键盘可选�
   const ui = fixture();
   const config = { available: true, ...limits, workflow: { key: "outpaint-643", label: "AI扩图" } };
   ui.binding.configure(config);
+  assert.ok([...ui.ratios, ...ui.engines].every(button => button.classList.contains("form-choice-option")));
   const canvas = ui.nodes.get("#imageOutpaintCanvas");
   canvas.dispatch("touchstart", { touches: [{ clientX: 100, clientY: 100 }] });
   ui.document.dispatch("touchmove", { touches: [{ clientX: -10000, clientY: 10000 }] });

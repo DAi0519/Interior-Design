@@ -252,12 +252,10 @@ test("下拉统一加载组件视觉真源并保持完整标签与单行省略",
   assert.doesNotMatch(selected, /(?:box-shadow|outline|border)\s*:/);
   assert.match(css, /--select-selected-bg: var\(--brand-key-selected-bg\)/);
   assert.match(css, /--select-selected-ink: var\(--brand-key-selected-ink\)/);
-  assert.match(css, /\.model-picker-trigger\[aria-expanded="true"\]:focus-visible,\s*:is\([^)]*\.model-picker-option[^)]*\):focus-visible:where\(:not\(\.selected\)\),\s*\.model-picker-search\.form-input:focus-visible\s*\{[^}]*background:/s);
-  assert.match(css, /\.model-picker-trigger\[aria-expanded="false"\]:focus-visible\s*\{\s*outline: none !important;\s*\}/);
+  assert.match(css, /\.model-picker-trigger\[aria-expanded="true"\]:focus-visible,\s*:is\([^)]*\.model-picker-option[^)]*\):focus-visible:where\(:not\(\.selected\)\)\s*\{[^}]*background-color: var\(--ds-focus-fill\);/s);
+  assert.match(css, /:is\(\.model-picker-trigger, \.model-picker-action, \.model-picker-option\):focus-visible\s*\{\s*outline: none;\s*\}/);
   assert.match(css, /\.model-picker-trigger\[aria-expanded="false"\]:focus-visible \.model-picker-chevron\s*\{[^}]*stroke-width: 2\.25;/);
-  const selectedFocus = css.match(/\.model-picker-option\.selected:focus-visible\s*\{([^}]+)\}/)?.[1] || "";
-  assert.match(selectedFocus, /outline: none/);
-  assert.doesNotMatch(selectedFocus, /background/);
+  assert.doesNotMatch(css, /\.model-picker-(?:option\.selected|trigger\[aria-expanded="false"\]):focus-visible\s*\{[^}]*background/);
   assert.doesNotMatch(css, /\.model-picker-option\.selected[^\s,{]*::(?:before|after)/);
   assert.match(css, /\.model-picker-option\.selected:focus-visible \.model-picker-option-check\s*\{[^}]*color: currentColor/s);
   assert.match(css, /\.model-picker-option\.selected:focus-visible \.model-picker-option-check svg\s*\{[^}]*stroke-width: 2\.6/s);

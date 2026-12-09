@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 tokens.css 的控件尺寸、焦点、禁用及动效令牌和 typography.css 的字族
- * [OUTPUT]: 提供 .pressable 及共享命中区、边框、焦点、按压和减少动效策略
+ * [OUTPUT]: 提供 .pressable 及共享命中区、无描边焦点、按压和减少动效策略
  * [POS]: public/design-system 的按钮、选择项、下拉及画布键面底座
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -53,8 +53,7 @@
     transition: var(--ds-pressable-transition);
 
     &:focus-visible {
-      outline: var(--ds-focus-width) solid var(--brand-key-focus);
-      outline-offset: var(--pressable-focus-offset, var(--ds-focus-offset));
+      outline: none;
     }
 
     &:is(:disabled, [aria-disabled="true"]) {
@@ -74,12 +73,6 @@
       --pressable-touch-size: var(--ds-touch-target);
     }
 
-    @media (forced-colors: active) {
-      &:focus-visible {
-        outline-color: Highlight;
-      }
-    }
-
     @media (prefers-reduced-motion: reduce) {
       transition: none !important;
 
@@ -87,5 +80,11 @@
         transform: none !important;
       }
     }
+  }
+
+  .pressable:focus-visible {
+    background-color: var(--ds-focus-fill);
+    color: var(--ds-focus-ink);
+    forced-color-adjust: var(--ds-focus-color-adjust);
   }
 }

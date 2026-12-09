@@ -1,13 +1,14 @@
 /**
  * [INPUT]: 依赖户型布局与平面图机位适配器及实际标注图归档投影、任务批处理、generation-service、美化/精模及全景光影版本/SHA冻结、普通Flux后置超分身份/尺寸规划、Beta图片工具能力与真实原图校验、风格转换/旧房独立Agent版本、共享全景模型和尺寸准入与用户词长度、三表Schema/资产Store及参考图/全景/房型/Agent准入
- * [OUTPUT]: 提供按原任务 ID 查询、逐样本二次编辑原件及配置冻结、两路并发和独立归档与重试。
+ * [OUTPUT]: 按任务 ID 查询、声明样本设置分编辑方式保存能力、批量二次编辑按样本×模型冻结和独立归档、两路并发与重试
  * [POS]: src 的批量跑图应用服务，隔离整批队列与单次生成，同机位共享分析，同批共享人物/宠物参考图，分别记录生成和飞书进度
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { normalizeBetaHousePlanInput, housePlanArchiveItem } from "./beta-house-plan.mjs";
 import { normalizeBetaFloorPlanCameraInput, floorPlanCameraArchiveItem, restoreBetaFloorPlanCameraBatchStyle } from "./beta-floor-plan-camera.mjs";
-import { bindBatchSamples, normalizeBetaSampleImage, normalizeBetaSampleSet, normalizeSingleBetaSample, singleSharedImages } from "./beta-sample-store.mjs";
+import { bindBatchSamples, createBetaMaskFillSampleReader, normalizeBetaSampleImage, normalizeBetaSampleSet,
+  normalizeSingleBetaSample, singleSharedImages } from "./beta-sample-store.mjs";
 import { createGenerationRequest, MODEL_CONFIGS, normalizeFluxPostUpscaleInput, USER_PROMPT_LENGTH } from "./model-config.mjs";
 import { panoramaModelSelectable, sizesForFeature } from "../public/model-capabilities.js";
 import { normalizeStyleTransferSelection } from "./white-model-workflow.mjs";
@@ -22,7 +23,7 @@ import { normalizeBetaSceneCastItem } from "./beta-scene-cast.mjs";
 import { betaFurnitureAssetIdentity, normalizeBetaFurnitureShowcaseItem, restoreBetaFurnitureAssets } from "./beta-furniture-showcase.mjs";
 import { BETA_RETRY_SCOPES, betaRetryIncludes, betaRetryScope, recoverBetaRetryArchive, restoreBetaRetryStates, withBetaRetryWork } from "./beta-retry-work.mjs";
 import { resolveMultiAngleModel } from "./image-multi-angle-service.mjs";
-import { normalizeBetaMaskFillInput } from "./beta-mask-fill.mjs";
+import { assertBetaMaskFillSharedEdits, normalizeBetaMaskFillInput } from "./beta-mask-fill.mjs";
 
 import {
   createGenerationJobRegistry,
@@ -286,6 +287,7 @@ function normalizeBatch(body = {}, { recovering = false } = {}) {
       sampleId,
     };
   });
+  if (featureMode === "imageMaskFill" && !recovering) assertBetaMaskFillSharedEdits(normalizedItems);
   return { batchId, featureMode, items: normalizedItems, jobId, sharedPrompt,
     ...(featureMode === "sceneCast" ? { sceneCast: body.sceneCast } : {}),
     sampleSetId: String(body.sampleSetId || "").trim(), testTime };
@@ -374,6 +376,9 @@ export function createBetaRunnerService({
     }, async (update) => {
       const updateStages = (message) => update({ completed: count("synced"), message,
         result: snapshot(), stages: { generated: count("generated"), synced: count("synced") } });
+      const loadSample = item => baseStore.resolveSample(batch.sampleSetId, item.sampleId,
+        { recordId: item.sourceRecordId, sampleSetRecordId: item.sourceSetRecordId, targetFeatureMode: batch.featureMode });
+      const readSample = batch.featureMode === "imageMaskFill" ? createBetaMaskFillSampleReader(loadSample) : loadSample;
       updateStages(`保留已同步 ${count("synced")} / ${batch.items.length}，正在处理未完成结果`);
       const outcomes = await runGenerationJobBatch({ concurrency: 2, items: states.map((state) => state.item),
         async execute(item, index) {
@@ -423,8 +428,7 @@ export function createBetaRunnerService({
                   const currentItem = state.currentItem;
                   state.archive = null;
                   if (batch.sampleSetId && baseStore.resolveSample && (batch.featureMode !== "free" || item.usesSampleImage)) {
-                    source ||= await baseStore.resolveSample(batch.sampleSetId, item.sampleId,
-                      { recordId: item.sourceRecordId, sampleSetRecordId: item.sourceSetRecordId, targetFeatureMode: batch.featureMode });
+                    source ||= await readSample(item);
                     currentItem.input = { ...currentItem.input,
                       referenceImages: [normalizeBetaSampleImage(source.image, batch.featureMode)] };
                   }
@@ -629,6 +633,8 @@ export function createBetaRunnerService({
       return {
         baseUrl: baseStore.config.baseUrl,
         freeSharedPrompt: true,
+        maskFillSettings: Boolean(getMaskFillConfig && baseStore.config.maskFillSettings),
+        maskFillSettingsByMode: Boolean(getMaskFillConfig && baseStore.config.maskFillSettings),
         retryScopes: BETA_RETRY_SCOPES,
         features: BETA_FEATURE_MODES.filter(mode => mode !== "housePlanLayout" || housePlanService)
           .filter(mode => mode !== "floorPlanCamera" || floorPlanCameraService)
@@ -672,6 +678,14 @@ export function createBetaRunnerService({
     getSampleSource(sampleSetId, sampleId) {
       if (!getMaskFillConfig || !baseStore.getSampleSource) throw Object.assign(inputError("当前服务未加载批量二次编辑"), { statusCode: 404 });
       return baseStore.getSampleSource(sampleSetId, sampleId);
+    },
+    getSampleMaskFillSettings(sampleSetId, sampleId) {
+      if (!getMaskFillConfig || !baseStore.getSampleMaskFillSettings) throw Object.assign(inputError("当前服务未加载逐样本二次编辑设置"), { statusCode: 404 });
+      return baseStore.getSampleMaskFillSettings(sampleSetId, sampleId);
+    },
+    putSampleMaskFillSettings(sampleSetId, sampleId, body) {
+      if (!getMaskFillConfig || !baseStore.putSampleMaskFillSettings) throw Object.assign(inputError("当前服务未加载逐样本二次编辑设置"), { statusCode: 404 });
+      return baseStore.putSampleMaskFillSettings(sampleSetId, sampleId, body);
     },
     async getSampleCameraAnnotation(sampleSetId, sampleId) {
       if (!floorPlanCameraService || !baseStore.resolveSample) throw inputError("当前服务未加载平面图机位样本");

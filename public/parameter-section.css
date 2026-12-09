@@ -29,10 +29,6 @@
     display: none;
   }
 
-  .output-parameter-fields [data-output-model-trigger]:has(.model-picker-extra:not([hidden])) .model-picker-primary {
-    font-size: 11px;
-  }
-
   .output-parameter-fields [data-output-model-trigger] .model-picker-chevron {
     flex-basis: 10px;
     inline-size: 10px;

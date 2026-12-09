@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 form-controls.css 的搜索输入、按压和焦点样式，以及 choice-select.js 写入的下拉状态
- * [OUTPUT]: 下拉及原生适配器样式，支持侧开、行内菜单及按内容扩宽的选项换行
+ * [OUTPUT]: 提供下拉布局、选中态和键盘焦点反馈，支持侧开、行内菜单及内容换行
  * [POS]: public/design-system 的下拉样式真源，可由宿主直接加载
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -37,7 +37,7 @@ select.custom-select-native {
   background: var(--model-picker-trigger-bg, rgb(255 255 255 / 74%));
   box-shadow: var(--control-shadow, inset 0 1px 0 rgb(255 255 255 / 95%));
   color: var(--text);
-  font-size: var(--ds-type-label-size);
+  font-size: var(--ds-type-control-size);
   font-weight: var(--ds-type-body-weight);
   gap: 6px;
   min-width: 0;
@@ -161,10 +161,10 @@ select.custom-select-native {
   min-width: 0;
 }
 
-.model-picker-search {
-  --form-field-font-size: var(--ds-type-label-size);
+.model-picker-search.form-input {
   --form-input-height: var(--ds-control-compact);
   --form-input-inline-padding: var(--ds-space-2);
+  border-radius: var(--select-option-radius);
   flex: 1 1 0;
   block-size: var(--ds-control-compact);
   inline-size: 0;
@@ -206,7 +206,7 @@ select.custom-select-native {
   color: var(--text);
   flex: 0 0 auto;
   flex-wrap: wrap;
-  font-size: var(--ds-type-label-size);
+  font-size: var(--ds-type-control-size);
   font-weight: var(--ds-type-body-weight);
   gap: 2px 8px;
   min-width: 0;
@@ -293,27 +293,25 @@ select.custom-select-native {
 }
 .model-picker-option.selected .model-picker-option-reason { color: #d6d6da; }
 
-.model-picker-trigger[aria-expanded="true"]:focus-visible,
-:is(.model-picker-action, .model-picker-option):focus-visible:where(:not(.selected)),
-.model-picker-search.form-input:focus-visible {
-  background: var(--brand-key-active-bg);
+:is(.model-picker-trigger, .model-picker-action, .model-picker-option):focus-visible {
   outline: none;
 }
 
-.model-picker-search.form-input:focus-visible { border-radius: var(--select-option-radius); }
+.model-picker-trigger[aria-expanded="true"]:focus-visible,
+:is(.model-picker-action, .model-picker-option):focus-visible:where(:not(.selected)) {
+  background-color: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
+}
 
-/* -------- 下拉收起归焦时屏蔽宿主表单的通用外框 -------- */
+/* -------- 收起时保留原键面，用箭头呈现键盘焦点 -------- */
 .model-picker-trigger[aria-expanded="false"]:focus-visible {
-  outline: none !important;
+  forced-color-adjust: auto;
 }
 
 .model-picker-trigger[aria-expanded="false"]:focus-visible .model-picker-chevron {
   color: var(--text);
   stroke-width: 2.25;
-}
-
-.model-picker-option.selected:focus-visible {
-  outline: none;
 }
 
 .model-picker-option.selected:focus-visible .model-picker-option-check {
@@ -325,13 +323,7 @@ select.custom-select-native {
 }
 
 @media (forced-colors: active) {
-  .model-picker-trigger[aria-expanded="true"]:focus-visible,
-  :is(.model-picker-action, .model-picker-option):focus-visible:where(:not(.selected)),
-  .model-picker-search.form-input:focus-visible {
-    background: Highlight;
-    color: HighlightText;
-    forced-color-adjust: none;
-  }
+  .model-picker-trigger { --pressable-border-color: ButtonText; }
 
   .model-picker-option.selected {
     background: CanvasText;

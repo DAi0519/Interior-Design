@@ -60,7 +60,11 @@
 }
 
 .result-image-viewer-close .ds-icon { --ds-icon-size: 20px; }
-.result-image-viewer-close:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.result-image-viewer-close:focus-visible {
+  background: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
+}
 .result-image-viewer-close:active { background: var(--surface-hover, #ececef); }
 @media (hover: hover) and (pointer: fine) {
   .result-image-viewer-close:hover { background: var(--surface-hover, #ececef); }

@@ -6,8 +6,8 @@
  */
 @import url("./design-system/pressable.css");
 
-.section-heading:has(> :is(h2, h3) + :is(.optional, .required-badge):not([hidden])),
-:is(.section-heading :is(h2, h3), .field > span, .mask-fill-instruction > span):has(> :is(.optional, .required-badge, .beta-field-qualifier):not([hidden])),
+.section-heading:has(> :is(h2, h3, h4, h5) + :is(.optional, .required-badge):not([hidden])),
+:is(.section-heading :is(h2, h3, h4, h5), .field > span, .mask-fill-instruction > span):has(> :is(.optional, .required-badge, .beta-field-qualifier):not([hidden])),
 :is(.plan-camera-field > span:not(.plan-camera-count-label), .plan-camera-count-label > span):has(> small:not([hidden])) {
   align-items: center;
   display: flex;
@@ -15,8 +15,8 @@
   justify-content: flex-start;
 }
 
-.section-heading > :is(h2, h3) + :is(.optional, .required-badge),
-:is(.section-heading :is(h2, h3), .field > span, .mask-fill-instruction > span) > :is(.optional, .required-badge, .beta-field-qualifier):not([hidden]),
+.section-heading > :is(h2, h3, h4, h5) + :is(.optional, .required-badge),
+:is(.section-heading :is(h2, h3, h4, h5), .field > span, .mask-fill-instruction > span) > :is(.optional, .required-badge, .beta-field-qualifier):not([hidden]),
 :is(.plan-camera-field > span:not(.plan-camera-count-label), .plan-camera-count-label > span) > small {
   flex: none;
   margin-inline-start: 0;
@@ -47,6 +47,18 @@
   width: var(--ds-icon-sm);
 }
 
+.config-refresh-button:focus-visible {
+  background: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
+}
+
+.config-refresh-button:focus-visible .refresh-icon { stroke-width: var(--ds-icon-focus-stroke); }
+
+@media (forced-colors: none) {
+  .config-refresh-button--icon:focus-visible:has(.refresh-icon) { --ds-focus-fill: transparent; }
+}
+
 .config-heading-label {
   align-items: center;
   display: inline-flex;
@@ -66,7 +78,6 @@
 
 .config-refresh-button--icon [data-refresh-label] { display: none; }
 .section-heading .config-refresh-button--icon {
-  --pressable-focus-offset: calc(-1 * var(--ds-focus-offset));
   /* 保留完整命中区，标题行高度由文字决定。 */
   margin-block:
     calc(var(--config-refresh-target) / -2 - 1px)
@@ -84,5 +95,5 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .config-refresh-button:hover:not(:disabled, [aria-disabled="true"]) { background: var(--panel-soft); color: var(--text); }
+  .config-refresh-button:hover:not(:disabled, [aria-disabled="true"], :focus-visible) { background: var(--panel-soft); color: var(--text); }
 }

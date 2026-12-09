@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享分区、文件上传、附件样式、工作台外壳、颜色、画布圆角令牌及批量页面
- * [OUTPUT]: 提供批量分区、可省略的批次设置栏、家具场景图卡、桌面与窄屏切换、固定底栏及中性恢复动作、样本读取搜索及异常样式
+ * [OUTPUT]: 提供批量分区、家具场景图卡、宽窄屏切换、底栏与异常样式，以及无描边键盘焦点反馈
  * [POS]: public 的批量跑图配置与任务监控视觉层，承接共享外壳分配的工作区并保持全部配置和监控动作可达
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -224,7 +224,6 @@ body {
   padding-block-start: var(--beta-field-gap);
 }
 .beta-settings .refined-lighting-executions { grid-template-columns: minmax(0, 1fr); }
-.beta-settings .feature-choice-option.selected { font-weight: 500; }
 .beta-settings .section-heading-actions { flex-wrap: wrap; }
 .beta-settings .config-refresh-button {
   font-size: 11px;
@@ -260,11 +259,6 @@ body {
 .beta-settings .refined-lighting-execution-choice,
 :is(.beta-config-scroll .section-heading, .sample-set-toolbar, .sample-set-actions) .quiet-button,
 .reference-item > .quiet-button { min-block-size: var(--beta-control-height); }
-:is(.beta-config-scroll, .beta-sample-scroll) :is(.model-picker-trigger, .quiet-button, .config-refresh-button, summary):focus-visible,
-.beta-settings .refined-lighting-executions .feature-choice-option:focus-visible:enabled:not([aria-checked="true"]) {
-  outline: 2px solid var(--small-ink);
-  outline-offset: 2px;
-}
 .beta-angle-field { align-items: center; grid-template-columns: minmax(0, 1fr) auto; }
 .beta-angle-field output { color: var(--small-ink); font-size: 12px; font-variant-numeric: tabular-nums; }
 .beta-angle-field > .form-range {
@@ -404,7 +398,7 @@ body {
   text-decoration: none;
 }
 @media (hover: hover) {
-  .quiet-button.run-text-action:hover:not(:disabled) { background: var(--surface-hover); color: var(--ink); }
+  .quiet-button.run-text-action:hover:not(:disabled, :focus-visible) { background: var(--surface-hover); color: var(--ink); }
 }
 .beta-connection-note { color: var(--muted); font-size: 11px; margin: 0; overflow-wrap: anywhere; }
 .beta-connection-note.error { color: var(--danger); }
@@ -438,7 +432,6 @@ body {
   gap: 16px;
   padding: 16px var(--beta-section-inset);
 }
-.beta-monitor-details:focus-visible { outline: 2px solid var(--small-ink); outline-offset: -2px; }
 .beta-monitor-details [hidden], .beta-grid[data-beta-progress-available="true"] .monitor-empty { display: none; }
 .job-status {
   align-items: center;
@@ -497,8 +490,47 @@ body {
 .monitor-warning-label { color: var(--muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .monitor-warning p { color: var(--small-ink); font-size: 13px; line-height: 1.5; margin: 0; overflow-wrap: anywhere; }
 .monitor-warning a { align-items: center; color: var(--ink); display: inline-flex; font-size: 12px; justify-self: start; min-height: var(--beta-control-height); text-decoration-thickness: 0.09em; text-underline-offset: 0.2em; }
-.monitor-warning a:hover { color: var(--danger); }
-.monitor-warning a:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.monitor-warning a:hover:not(:focus-visible) { color: var(--danger); }
+.quiet-button:focus-visible,
+.beta-disclosure > summary:focus-visible,
+.monitor-warning a:focus-visible,
+.beta-panel-switch button:focus-visible:not([aria-pressed="true"]) {
+  background-color: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
+  outline: none;
+}
+:is(.beta-config-scroll, .beta-sample-scroll, .beta-monitor-details):focus-visible {
+  outline: none;
+}
+
+:is(.beta-settings-panel, .beta-sample-panel, .beta-monitor-card):has(> :is(.beta-config-scroll, .beta-sample-scroll, .beta-monitor-details):focus-visible)
+  > .beta-pane-heading > :is(h2, .section-heading-meta) {
+  background-color: var(--ds-focus-fill);
+  border-radius: var(--ds-radius-xs);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
+}
+
+.beta-panel-switch button[aria-pressed="true"]:focus-visible {
+  outline: none;
+  -webkit-text-stroke: .4px currentColor;
+}
+@media (forced-colors: active) {
+  .beta-sample-panel:has(> .beta-sample-scroll:focus-visible) #sampleCount { color: inherit; }
+
+  .beta-grid[data-beta-panel="settings"]:has(.beta-config-scroll:focus-visible) #betaSettingsTab {
+    background-color: var(--ds-focus-fill);
+    color: var(--ds-focus-ink);
+    forced-color-adjust: var(--ds-focus-color-adjust);
+  }
+}
+
+@media (max-width: 900px) and (forced-colors: none) {
+  .beta-grid[data-beta-panel="settings"]:has(.beta-config-scroll:focus-visible) #betaSettingsTab {
+    -webkit-text-stroke: .55px currentColor;
+  }
+}
 .quiet-button.beta-monitor-open { display: none; gap: 6px; min-height: 44px; }
 .beta-monitor-open svg { fill: none; height: 16px; stroke: currentColor; stroke-linecap: round; stroke-width: 1.5; width: 16px; }
 .topbar > .beta-monitor-open { margin-inline-start: auto; }
@@ -530,6 +562,13 @@ body:has(.beta-grid[data-beta-progress-state="error"]) .beta-monitor-alert { col
     position: relative;
   }
   .beta-panel-switch button[aria-pressed="true"] { background: #000; color: #fff; }
+  @media (forced-colors: active) {
+    .beta-panel-switch button[aria-pressed="true"] {
+      background-color: CanvasText;
+      color: Canvas;
+      forced-color-adjust: none;
+    }
+  }
   .beta-grid[data-beta-progress-state="error"] #betaProgressTab:not([aria-pressed="true"])::after {
     background: var(--danger);
     border-radius: 50%;
@@ -575,7 +614,12 @@ body:has(.beta-grid[data-beta-progress-state="error"]) .beta-monitor-alert { col
 #betaCameraCanvas { display: block; max-width: 100%; max-height: 60dvh; touch-action: none; cursor: crosshair; }
 #betaCameraCanvas[data-depth-drag="hover"] { cursor: grab; }
 #betaCameraCanvas[data-depth-drag="active"] { cursor: grabbing; }
-#betaCameraCanvas:focus-visible { outline: 1px dashed var(--muted); outline-offset: -1px; }
+#betaCameraCanvas:focus-visible { outline: none; }
 #betaCameraHelp, #betaCameraPosition { color: var(--muted); font-size: 12px; }
+#betaCameraDialog:has(#betaCameraCanvas:focus-visible) #betaCameraPosition {
+  background-color: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
+}
 
 .sample-list .reference-item { align-content: start; }

@@ -1,11 +1,12 @@
 /**
  * [INPUT]: 依赖设计系统排版、语义色、边界、间距和图标令牌
- * [OUTPUT]: 提供画布中心状态、读取和任务说明、行内错误及图片内悬浮指引
+ * [OUTPUT]: 提供画布中心状态、状态标题归焦提示、行内错误及图片内悬浮指引
  * [POS]: design-system 的右侧工作区反馈样式，宿主保留真实业务动作
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 @import url("./tokens.css") layer(canvas-lab-foundation-fallback);
+@import url("./typography.css") layer(canvas-lab-foundation-fallback);
 
 .workspace-feedback {
   align-items: center;
@@ -52,6 +53,11 @@
   margin: 0;
 }
 
+.workspace-feedback-title:focus-visible {
+  outline: none;
+  -webkit-text-stroke: .4px currentColor;
+}
+
 .workspace-feedback-detail {
   color: var(--muted);
   font-size: var(--ds-type-control-size, .8125rem);
@@ -78,7 +84,7 @@
   border-radius: var(--ds-radius-md);
   box-sizing: border-box;
   color: var(--small-ink);
-  font-size: var(--ds-type-caption-size, .75rem);
+  font-size: var(--ds-type-feedback-size);
   inline-size: fit-content;
   line-height: var(--ds-leading-control, 1.5);
   margin: 0;
@@ -105,7 +111,7 @@
 
 .workspace-inline-error {
   color: var(--danger);
-  font-size: var(--ds-type-caption-size, .75rem);
+  font-size: var(--ds-type-feedback-size);
   line-height: var(--ds-leading-control, 1.5);
   margin: 0;
   overflow-wrap: anywhere;

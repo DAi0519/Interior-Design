@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、参考图安全边界与浏览器上传控制器，以及轻量 DOM/FileReader/Image 替身
- * [OUTPUT]: 对外提供生图大图与按实际格式上传、合计容量、单双图上传提示、文件字节尺寸、功能草稿、替换并发和异步取消回归
+ * [OUTPUT]: 覆盖实际格式、合计容量、单双图上传提示与像素上限、功能草稿、替换并发和异步取消回归
  * [POS]: test 的参考图能力与上传交互契约测试，不上传文件或调用公司 API
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -240,6 +240,11 @@ test("上传栏提示按实际图片策略区分单张和合计容量", () => {
   }
   updateReferenceRequirements(elements, { featureMode: "effectEnhancement", policy: REFERENCE_IMAGE_POLICY });
   assert.equal(hint.textContent, "PNG / JPEG / WebP · 单张 8MB");
+  for (const featureMode of ["imageMaskFill", "imageRelight"]) {
+    updateReferenceRequirements(elements, { featureMode, policy });
+    assert.equal(hint.textContent, "PNG / JPEG / WebP · 单张 6MB · 单边4096px");
+    assert.equal(elements.referenceInput.multiple, false);
+  }
 });
 
 test("生图上传将浏览器能解码的 GIF 转为模型参考图", async (t) => {

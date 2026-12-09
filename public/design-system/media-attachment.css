@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖设计系统表面、文字、焦点与动效令牌
- * [OUTPUT]: 提供便携缩略图、附件说明、移除键和组合卡的默认样式
+ * [OUTPUT]: 提供缩略图、附件说明、移除键、组合卡和填充式焦点
  * [POS]: design-system 的附件呈现样式，可由宿主覆盖网格密度与预览尺寸
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -93,14 +93,23 @@
   }
 
   :is(.reference-name, .reference-remove):focus-visible {
-    outline: var(--ds-focus-width) solid var(--brand-key-focus);
-    outline-offset: calc(-1 * var(--ds-focus-offset));
+    background-color: var(--ds-focus-fill);
+    color: var(--ds-focus-ink);
+    forced-color-adjust: var(--ds-focus-color-adjust);
+    outline: none;
+  }
+
+  .reference-name:focus-visible { -webkit-text-stroke: .35px currentColor; }
+  .reference-remove:focus-visible svg { stroke-width: var(--ds-icon-focus-stroke); }
+
+  @media (forced-colors: none) {
+    :is(.reference-name, .reference-remove):focus-visible { --ds-focus-fill: transparent; }
   }
 
   .reference-remove:disabled { opacity: var(--ds-disabled-opacity); }
 
   @media (hover: hover) and (pointer: fine) {
-    :is(.reference-name, .reference-remove):enabled:hover { background: var(--surface-hover); }
+    :is(.reference-name, .reference-remove):enabled:hover:not(:focus-visible) { background: var(--surface-hover); }
   }
 
   @media (pointer: coarse) {

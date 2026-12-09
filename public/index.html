@@ -22,9 +22,9 @@
     <link rel="stylesheet" href="/panorama-viewer.css?v=4" />
     <link rel="stylesheet" href="/theme.css?v=41" />
     <link rel="stylesheet" href="/config-refresh-button.css?v=5" />
-    <link rel="stylesheet" href="/effect-beautification.css?v=3" />
+    <link rel="stylesheet" href="/effect-beautification.css?v=4" />
     <link rel="stylesheet" href="/refined-render.css?v=1" />
-    <link rel="stylesheet" href="/refined-lighting-controls.css?v=7" />
+    <link rel="stylesheet" href="/refined-lighting-controls.css?v=8" />
     <link rel="stylesheet" href="/theme-interactions.css?v=3" />
     <link rel="stylesheet" href="/generation-actions.css?v=19" />
     <link rel="stylesheet" href="/custom-select.css?v=19" />
@@ -35,15 +35,15 @@
     <link rel="stylesheet" href="/empty-room-annotation.css?v=26" />
     <link rel="stylesheet" href="/empty-room-annotation-brush.css?v=6" />
     <link rel="stylesheet" href="/analysis-diagram.css?v=6" />
-    <link rel="stylesheet" href="/image-outpaint.css?v=20" />
+    <link rel="stylesheet" href="/image-outpaint.css?v=21" />
     <link rel="stylesheet" href="/image-multi-angle.css?v=12" />
-    <link rel="stylesheet" href="/image-mask-fill.css?v=9" />
+    <link rel="stylesheet" href="/image-mask-fill.css?v=11" />
     <link rel="stylesheet" href="/image-mark-edit.css?v=13" />
-    <link rel="stylesheet" href="/image-relight.css?v=6" />
+    <link rel="stylesheet" href="/image-relight.css?v=7" />
     <link rel="stylesheet" href="/app-update.css?v=6" />
     <link rel="stylesheet" href="/connection-center.css?v=20" />
     <link rel="stylesheet" href="/workspace-panel.css?v=25" />
-    <link rel="stylesheet" href="/workspace-panel-responsive.css?v=4" />
+    <link rel="stylesheet" href="/workspace-panel-responsive.css?v=5" />
     <link rel="stylesheet" href="/ai-render-studio-host.css?v=7" />
     <link rel="stylesheet" href="/ai-render-studio.css?v=20" />
     <link rel="stylesheet" href="/floor-plan-camera.css?v=51" />
@@ -347,11 +347,11 @@
               <div class="field" data-output-parameter="model" data-output-parameter-wide>
                 <span>模型</span>
                 <div class="image-outpaint-engines" role="radiogroup" aria-label="扩图引擎" aria-describedby="imageOutpaintNote">
-                  <button class="image-outpaint-engine selected" data-outpaint-engine="comfyui" type="button" role="radio" aria-checked="true" title="ComfyUI · Flux Fill" aria-label="ComfyUI · Flux Fill" disabled>ComfyUI · Flux Fill</button>
-                  <button class="image-outpaint-engine" data-outpaint-engine="qwenImageEdit2511" type="button" role="radio" aria-checked="false" title="Qwen Image Edit 2511" aria-label="Qwen Image Edit 2511" disabled>Qwen Image Edit 2511</button>
-                  <button class="image-outpaint-engine" data-outpaint-engine="gptImage25Sunburst" type="button" role="radio" aria-checked="false" title="GPT Image 2.5 Sunburst" aria-label="GPT Image 2.5 Sunburst" disabled>GPT Image 2.5 Sunburst</button>
-                  <button class="image-outpaint-engine" data-outpaint-engine="gptImage26Sunburst" type="button" role="radio" aria-checked="false" title="GPT Image 2.6 Sunburst" aria-label="GPT Image 2.6 Sunburst" disabled>GPT Image 2.6 Sunburst</button>
-                  <button class="image-outpaint-engine" data-outpaint-engine="gptImage26Flare" type="button" role="radio" aria-checked="false" title="GPT Image 2.6 Flare" aria-label="GPT Image 2.6 Flare" disabled>GPT Image 2.6 Flare</button>
+                  <button class="image-outpaint-engine selected" data-outpaint-engine="comfyui" type="button" role="radio" aria-checked="true" title="ComfyUI · Flux Fill" aria-label="ComfyUI · Flux Fill" disabled><span class="image-outpaint-choice-label">ComfyUI · Flux Fill</span></button>
+                  <button class="image-outpaint-engine" data-outpaint-engine="qwenImageEdit2511" type="button" role="radio" aria-checked="false" title="Qwen Image Edit 2511" aria-label="Qwen Image Edit 2511" disabled><span class="image-outpaint-choice-label">Qwen Image Edit 2511</span></button>
+                  <button class="image-outpaint-engine" data-outpaint-engine="gptImage25Sunburst" type="button" role="radio" aria-checked="false" title="GPT Image 2.5 Sunburst" aria-label="GPT Image 2.5 Sunburst" disabled><span class="image-outpaint-choice-label">GPT Image 2.5 Sunburst</span></button>
+                  <button class="image-outpaint-engine" data-outpaint-engine="gptImage26Sunburst" type="button" role="radio" aria-checked="false" title="GPT Image 2.6 Sunburst" aria-label="GPT Image 2.6 Sunburst" disabled><span class="image-outpaint-choice-label">GPT Image 2.6 Sunburst</span></button>
+                  <button class="image-outpaint-engine" data-outpaint-engine="gptImage26Flare" type="button" role="radio" aria-checked="false" title="GPT Image 2.6 Flare" aria-label="GPT Image 2.6 Flare" disabled><span class="image-outpaint-choice-label">GPT Image 2.6 Flare</span></button>
                 </div>
               </div>
               <div class="image-outpaint-setting" data-output-parameter="ratio" data-output-parameter-wide>
@@ -392,7 +392,7 @@
           <section class="panel-section generation-control" aria-labelledby="referenceTitle">
             <div class="section-heading">
               <h2 id="referenceTitle"><span id="referenceTitleCopy">参考图</span> <span id="referenceOptional" class="optional">可选</span></h2>
-              <span id="referenceCount" class="micro-status">0 / 4</span>
+              <span id="referenceCount" class="file-drop-count">0 / 4</span>
             </div>
             <div id="referenceList" class="reference-list"></div>
             <div id="referenceDropZone" class="reference-drop-zone">
@@ -401,6 +401,7 @@
                 class="reference-input"
                 type="file"
                 aria-label="添加参考图"
+                aria-describedby="referenceFileHint"
                 multiple
               />
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -582,7 +583,7 @@
               <section id="homeImageChatCanvasPanel" class="home-image-chat-canvas-panel" aria-labelledby="homeImageChatCanvasToggle" hidden inert>
                 <div class="home-image-chat-canvas-window"><div class="home-image-chat-tool-canvas"></div></div>
               </section>
-              <form class="home-image-chat-composer form-field-shell ds-file-drop-target" data-form-composite>
+              <form class="home-image-chat-composer ds-file-drop-target" data-form-composite>
                 <span class="home-image-chat-focus-flow" aria-hidden="true"></span>
                 <div class="home-image-chat-attachment-row">
                   <div class="home-image-chat-attachment-images">
@@ -753,7 +754,7 @@
     </dialog>
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
     <script type="module" src="/app-update.js?v=7"></script>
-    <script type="module" src="/app.js?v=239"></script>
+    <script type="module" src="/app.js?v=240"></script>
     <script type="module" src="/workspace-panel.js?v=18"></script>
     <script type="module" src="/feature-catalog.js?v=10"></script>
     <dialog id="productSidebarDialog" class="product-sidebar-dialog ds-modal-scrim ds-modal-scrim-flat" aria-label="工作台导航"></dialog>

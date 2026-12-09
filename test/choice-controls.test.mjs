@@ -74,7 +74,8 @@ test("功能与超分按钮保留原有选中态与键盘、指针反馈", async
 
   assert.match(themeCss, /\.feature-mode-option\.selected,\s*\.model-option-toggle\.selected\s*{[^}]*box-shadow: none[^}]*font-weight: 600/s);
   assert.match(pressableCss, /\.feature-mode-option,\s*\.model-option-toggle,/);
-  assert.match(pressableCss, /&:focus-visible\s*{[^}]*outline: var\(--ds-focus-width\) solid/s);
+  assert.match(pressableCss, /&:focus-visible\s*{[^}]*outline: none;/s);
+  assert.match(pressableCss, /\.pressable:focus-visible\s*{[^}]*background-color: var\(--ds-focus-fill\);/s);
   assert.match(pressableCss, /transform: var\(--pressable-pressed-transform, scale\(var\(--ds-press-scale\)\)\)/);
   assert.match(interactionCss, /\.feature-mode-option:hover:not\(\.selected\):not\(:disabled\),\s*\.model-option-toggle:hover:not\(\.selected\):not\(:disabled\)/s);
   assert.match(accentCss, /\.feature-mode-option\.selected,[^{]*\.room-type-option\.selected\s*\{[^}]*background: var\(--brand-key-selected-bg\)[^}]*border-color: var\(--brand-key-selected-border\)[^}]*color: var\(--brand-key-selected-ink\)/s);

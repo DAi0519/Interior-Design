@@ -133,7 +133,7 @@ test("纯 ES 模块入口可在独立宿主引入", async () => {
     "bindOverlayDismiss", "bindToast", "bindWorkspaceIdle", "bindWorkspaceReadNotice", "workspaceIdleState", "confirmTaskSnapshot", "createIcon", "iconHref", "createParameterField", "createRefreshAction",
     "enhanceNativeSelect", "enhanceOutputParameters", "mountOutputParameters", "mountParameterPanel",
     "mountParameterSection", "observeNativeSelects", "renderTaskFeedbackRegion", "taskFeedback", "watchTask",
-    "bindChoiceGrid", "bindConditionalField", "bindModalKeyboard", "canvasToolbarButtonMarkup", "createCanvasToolbarGroup",
+    "bindChoiceGrid", "bindChoiceRadios", "bindConditionalField", "bindModalKeyboard", "canvasToolbarButtonMarkup", "createCanvasToolbarGroup",
     "createIndexedChip", "createMediaAttachment", "createMediaCaption", "createMediaRemoveButton", "createMediaThumbnail",
     "createProgressBar", "renderIndexedChip", "renderProgress", "renderStatusText", "updateCanvasToolbarButton"]) {
     assert.equal(typeof designSystem[name], "function");

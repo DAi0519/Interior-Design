@@ -140,10 +140,6 @@
     background: Highlight;
   }
 
-  .home-image-chat-send:focus-visible::before {
-    outline-color: Highlight;
-  }
-
   .home-image-chat-feature-control:has(.home-image-chat-feature-picker[data-selected="true"])::before {
     background: CanvasText;
     forced-color-adjust: none;

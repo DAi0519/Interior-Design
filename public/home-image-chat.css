@@ -673,10 +673,14 @@ html:not(.image-chat-home) .home-image-chat,
   outline: none;
 }
 
-.home-image-chat-send:focus-visible::before,
+.home-image-chat-send:focus-visible svg {
+  stroke-width: var(--ds-icon-focus-stroke);
+}
+
 .home-image-chat-composer .home-image-chat-attach:focus-visible {
-  outline: 2px solid var(--brand-key-focus, var(--text));
-  outline-offset: 2px;
+  background: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
 }
 
 @media (hover: hover) and (pointer: fine) {

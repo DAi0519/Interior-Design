@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖共享折叠图卡、刷新图标、精模 Prompt 与渲染能力、光影预设版本化预览和参考图上传
+ * [INPUT]: 依赖共享折叠图卡、选择按钮、刷新图标、精模渲染能力、预设预览和参考图上传
  * [OUTPUT]: 提供光影选择与刷新入口、可选参考图与渲染方式分区、共享图卡/稳定预览、固定方式草稿收敛、双图Prompt身份、失效阻断和上传互斥。支持恢复光影设置及启用的参考图。
  * [POS]: public 的白模可选纯词/精模光影共享选择层，卡图由服务端读取、上传图直接参考，无选中高亮框或说明段，不持有Prompt正文或密钥
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -197,9 +197,9 @@ export function bindRefinedLightingControls({ root, onChange = () => {}, storage
     <section class="refined-lighting-section" data-lighting-execution-field aria-label="渲染方式" hidden>
       <div class="section-heading"><h2>渲染方式</h2></div>
       <div class="refined-lighting-executions" role="group" aria-label="渲染方式">
-        <button type="button" class="feature-choice-option refined-lighting-execution-choice" role="radio" data-lighting-execution="prompt-only" aria-checked="true">仅提示词<span class="refined-lighting-execution-check" aria-hidden="true"></span></button>
-        <button type="button" class="feature-choice-option refined-lighting-execution-choice" role="radio" data-lighting-execution="prompt-and-reference" aria-checked="false">参考图迁移<span class="refined-lighting-execution-check" aria-hidden="true"></span></button>
-        <button type="button" class="feature-choice-option refined-lighting-execution-choice" role="radio" data-lighting-execution="prompt-with-reference" aria-checked="false">氛围词＋参考图<span class="refined-lighting-execution-check" aria-hidden="true"></span></button>
+        <button type="button" class="form-choice-option refined-lighting-execution-choice" role="radio" data-lighting-execution="prompt-only" aria-checked="true">仅提示词<span class="refined-lighting-execution-check" aria-hidden="true"></span></button>
+        <button type="button" class="form-choice-option refined-lighting-execution-choice" role="radio" data-lighting-execution="prompt-and-reference" aria-checked="false">参考图迁移<span class="refined-lighting-execution-check" aria-hidden="true"></span></button>
+        <button type="button" class="form-choice-option refined-lighting-execution-choice" role="radio" data-lighting-execution="prompt-with-reference" aria-checked="false">氛围词＋参考图<span class="refined-lighting-execution-check" aria-hidden="true"></span></button>
       </div>
     </section>`;
   const by = selector => root.querySelector(selector);

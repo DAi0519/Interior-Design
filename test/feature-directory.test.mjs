@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、node:fs 与生图工作台入口/主题 CSS、共享画布控件样式
- * [OUTPUT]: 验证静态首页、功能目录、共享底栏和结果区原位恢复、生成记录及参数配置
+ * [OUTPUT]: 验证静态首页与提示词独立焦点、功能目录、共享底栏和结果区原位恢复、生成记录及参数配置
  * [POS]: test 的生图工作台信息架构回归测试，不创建 DOM 或发送请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -163,6 +163,9 @@ test("首页无默认选中功能，复用自由生图提交和主结果区", as
   assert.match(home, /stage\.before\(stageAnchor\);\s*current\.append\(stage\)/);
   assert.match(home, /leave\(\) \{[\s\S]*?stageAnchor\.replaceWith\(stage\)/);
   assert.match(html, /<main class="workspace workspace-panel-layout">[\s\S]*?<section id="homeImageChat"[^>]*\binert>[\s\S]*?<h1 lang="en">Make it great before we ship it\.<\/h1>[\s\S]*?<textarea id="homeImageChatInput"/);
+  const composer = html.match(/<form class="home-image-chat-composer[^>]*>/)?.[0] || "";
+  assert.match(composer, /\bds-file-drop-target\b[^>]*\bdata-form-composite\b/);
+  assert.doesNotMatch(composer, /\bform-field-shell\b/);
   assert.doesNotMatch(html, /homeImageChatNew|home-image-chat-session-actions/);
   assert.doesNotMatch(home, /homeImageChatNew|home-image-chat-session-actions/);
   assert.doesNotMatch(html, /home-image-chat-feature-row/);

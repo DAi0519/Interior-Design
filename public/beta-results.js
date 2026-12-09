@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享任务语义和进度、Beta 任务快照、飞书记录链接与页面请求错误
- * [OUTPUT]: 提供分开的出图与同步通用反馈、按阶段恢复动作、保留链接焦点的逐项预警，以及共享下拉和进度工具
+ * [OUTPUT]: 提供出图与同步反馈、恢复配置的真实状态、按阶段恢复动作、逐项预警和共享下拉
  * [POS]: public 的 Beta跑图监控预警组件，以安全文本呈现生成/归档/连接问题，结果继续在飞书查看
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -62,7 +62,7 @@ export function betaTaskFeedback(job, { recovering = false, checking = false, su
 }
 
 export function renderBetaRunBar(elements, controls, state, draftSummary, blockReason) {
-  const { job, featureMode, taskState, betaConfig, switchingTask, taskDirectoryReady } = state;
+  const { job, featureMode, taskState, betaConfig, betaConfigIssue, switchingTask, taskDirectoryReady } = state;
   const { recovering, checking, submitting, retryScope } = taskState;
   const running = submitting || job?.status === "running";
   const failed = job?.status === "failed";
@@ -74,7 +74,7 @@ export function renderBetaRunBar(elements, controls, state, draftSummary, blockR
   const primaryLabel = retry[primaryScope];
   const supports = scope => betaConfig?.retryScopes?.includes(scope) === true;
   const retryNotice = failed && (retry.generation && !supports("generation") || retry.sync && !supports("sync"))
-    ? "更新工作台服务后可按阶段重试。" : "";
+    ? betaConfigIssue || "更新工作台服务后可按阶段重试。" : "";
   const showCheck = recovering || retry.check && !running;
   const canDraft = featureMode && !failed && !running;
 

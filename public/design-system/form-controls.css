@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖设计系统的表面、文字、键面、焦点令牌和 pressable.css 的选择按钮底座
- * [OUTPUT]: 提供原生字段状态、组合输入框和焦点容器、开关、展开项及选择网格的样式
+ * [OUTPUT]: 提供原生字段、开关、展开项和选项按钮的选中、错误和无描边焦点样式
  * [POS]: public/design-system 的表单控件样式，由主工作台、批量及独立页使用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -43,8 +43,11 @@
   overflow-wrap: anywhere;
 }
 
-:is(.form-field-help, :where([data-workbench-fields]) .field > :where(small)):is(.error, [data-tone="error"]) {
+:is(.form-field-help, :where([data-workbench-fields]) .field > :where(small),
+  :is([data-parameter-field], [data-output-parameter]) > :where(span:first-child small)
+):is(.error, [data-tone="error"]) {
   color: var(--danger);
+  font-size: var(--ds-type-feedback-size);
 }
 
 [data-field-density="compact"] { --form-input-height: var(--ds-control-height); }
@@ -83,11 +86,10 @@
   &:is(input, textarea)[readonly] { color: var(--small-ink); }
 
   &:focus-visible {
-    background: var(--brand-key-bg);
-    border-color: var(--brand-key-focus);
-    box-shadow: 0 0 0 3px var(--brand-key-focus-ring);
-    outline: var(--ds-focus-width) solid transparent;
-    outline-offset: var(--ds-focus-offset);
+    background: var(--ds-focus-fill);
+    color: var(--ds-focus-ink);
+    forced-color-adjust: var(--ds-focus-color-adjust);
+    outline: none;
   }
 
   &:enabled:is([aria-invalid="true"], :user-invalid) {
@@ -117,11 +119,18 @@
   }
 
   @media (forced-colors: active) {
-    &:focus-visible { outline-color: Highlight; }
+    & { border-color: CanvasText; }
+
+    &:focus-visible::placeholder { color: currentColor; }
+
+    &:enabled:is([aria-invalid="true"], :user-invalid) {
+      border-color: CanvasText;
+      border-style: dashed;
+    }
   }
 }
 
-/* 复合输入把外框交给容器，仍沿用原生字段尺寸、文字和禁用状态。 */
+/* 复合输入让容器负责焦点反馈，沿用原生字段尺寸、文字和禁用状态。 */
 :is(.form-input, .form-textarea):where([data-form-composite], [data-form-composite] *) {
   background: transparent;
   border: 0;
@@ -134,6 +143,11 @@
     outline: none;
   }
 
+  &:focus-visible {
+    color: inherit;
+    forced-color-adjust: auto;
+  }
+
   &:is(textarea, .form-textarea) {
     padding: var(--form-textarea-padding, 0);
     resize: none;
@@ -141,16 +155,30 @@
 }
 
 .form-field-shell:has(:is(.form-input, .form-textarea):focus-visible):not(:has(.form-field-shell :focus-visible)) {
-  outline: var(--ds-focus-width) solid var(--brand-key-focus);
-  outline-offset: var(--ds-focus-offset);
+  background-color: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
 
   @media (forced-colors: active) {
-    & { outline-color: Highlight; }
+    :is(.form-input, .form-textarea):focus-visible { forced-color-adjust: none; }
   }
 }
 
 .form-field-shell:has(:is(.form-input, .form-textarea):enabled:is([aria-invalid="true"], :user-invalid)) {
   border-color: var(--danger);
+}
+
+@media (forced-colors: none) {
+  .form-input-label:has(> :is(.form-input, .form-textarea):read-write:focus-visible):has(> span:first-child:not([hidden], [aria-hidden="true"], .sr-only, .visually-hidden)) {
+    > span:first-child {
+      color: var(--ds-focus-ink);
+      -webkit-text-stroke: .35px currentColor;
+    }
+
+    > span:first-child > :is(.ds-badge, .required-badge, .optional) { -webkit-text-stroke: 0; }
+
+    > :is(.form-input, .form-textarea) { --ds-focus-fill: var(--form-field-surface, var(--surface-control)); }
+  }
 }
 
 @media (max-width: 760px), (any-pointer: coarse) {
@@ -203,7 +231,11 @@
 
 .form-switch > input:checked::before { background: var(--brand-key-selected-ink); }
 .form-switch:has(> input:disabled) { cursor: default; opacity: 0.55; }
-.form-switch:has(> input:focus-visible) { outline: 2px solid var(--brand-key-focus); outline-offset: 2px; }
+.form-switch:has(> input:focus-visible) {
+  background-color: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
+}
 .form-switch > input:focus { box-shadow: none; outline: none; }
 
 .form-range[type="range"] {
@@ -213,9 +245,11 @@
   min-inline-size: 0;
 }
 .form-range[type="range"]:focus-visible {
-  box-shadow: none;
-  outline: 2px solid var(--brand-key-focus);
-  outline-offset: 2px;
+  accent-color: var(--ds-focus-ink);
+  background-color: var(--ds-focus-fill);
+  border-radius: var(--ds-radius-sm);
+  forced-color-adjust: var(--ds-focus-color-adjust);
+  outline: none;
 }
 .form-range[type="range"]:disabled { cursor: default; opacity: 0.55; }
 
@@ -233,18 +267,53 @@
   background: var(--brand-key-bg);
   box-shadow: var(--brand-key-shadow);
   color: var(--brand-key-ink);
-  font-size: var(--ds-type-label-size);
+  font-size: var(--choice-option-font-size, var(--ds-type-control-size));
+  line-height: 1.25;
+  text-align: center;
+}
+
+:where([data-choice-style="flat"]) > .form-choice-option {
+  --pressable-border-color: var(--line);
+  --pressable-padding: 0 5px;
+  --choice-hover-background: var(--surface-badge);
+  --choice-selected-weight: var(--ds-type-body-weight);
+  background: var(--surface-control);
+  box-shadow: none;
+  color: var(--text);
+}
+
+:where([data-choice-style="segmented"]) > .form-choice-option {
+  --pressable-border-width: 0px;
+  --pressable-height: var(--ds-touch-target);
+  --pressable-padding: 0 2px;
+  --choice-hover-background: var(--surface-hover);
+  --choice-selected-background: var(--brand-key-bg);
+  --choice-selected-shadow: var(--brand-key-shadow);
+  --choice-selected-color: var(--text);
+  --choice-selected-weight: var(--ds-type-label-weight);
+  background: transparent;
+  box-shadow: none;
+  color: var(--small-ink);
+  font-weight: var(--ds-type-label-weight);
+  white-space: nowrap;
 }
 
 .form-choice-option:is(:disabled, [aria-disabled="true"]) { color: var(--brand-key-muted-ink); }
-.form-choice-option[aria-checked="true"] {
-  background: var(--brand-key-selected-bg);
+.form-choice-option:is([aria-checked="true"], [aria-pressed="true"]) {
+  background: var(--choice-selected-background, var(--brand-key-selected-bg));
   border-color: var(--brand-key-selected-border);
-  box-shadow: var(--brand-selected-shadow);
-  color: var(--brand-key-selected-ink);
-  font-weight: var(--ds-type-heading-weight);
+  box-shadow: var(--choice-selected-shadow, var(--brand-selected-shadow));
+  color: var(--choice-selected-color, var(--brand-key-selected-ink));
+  font-weight: var(--choice-selected-weight, var(--ds-type-heading-weight));
 }
-.form-choice-option[aria-checked="true"]:focus-visible { outline: none; -webkit-text-stroke: .5px currentColor; }
+.form-choice-option:focus-visible:not([aria-checked="true"], [aria-pressed="true"], [aria-disabled="true"]) {
+  background-color: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
+}
+.form-choice-option:is([aria-checked="true"], [aria-pressed="true"]):focus-visible {
+  -webkit-text-stroke: .5px currentColor;
+}
 
 .form-disclosure > summary {
   align-items: center;
@@ -270,15 +339,19 @@
 }
 .form-disclosure[open] > summary::before { rotate: 45deg; }
 .form-disclosure > summary:focus-visible {
-  background: var(--surface-hover);
-  outline: 2px solid var(--brand-key-focus);
-  outline-offset: 2px;
+  background: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
+  outline: none;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .form-choice-option:hover:enabled:not([aria-checked="true"], [aria-disabled="true"]) { background: var(--brand-key-hover-bg); }
-  .form-switch:hover:not(:has(> input:disabled)) { background: var(--surface-hover); }
-  .form-disclosure > summary:hover { background: var(--surface-hover); }
+  .form-choice-option:hover:enabled:not([aria-checked="true"], [aria-pressed="true"], [aria-disabled="true"], :focus-visible) {
+    background: var(--choice-hover-background, var(--brand-key-hover-bg));
+    border-color: var(--choice-hover-border, var(--pressable-border-color));
+  }
+  .form-switch:hover:not(:has(> input:is(:disabled, :focus-visible))) { background: var(--surface-hover); }
+  .form-disclosure > summary:hover:not(:focus-visible) { background: var(--surface-hover); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -292,6 +365,20 @@
 }
 
 @media (forced-colors: active) {
-  .form-switch > input { appearance: auto; }
+  .form-field-shell { border-color: CanvasText; }
+  .form-field-shell:has(:is(.form-input, .form-textarea):enabled:is([aria-invalid="true"], :user-invalid)) {
+    border-color: CanvasText;
+    border-style: dashed;
+  }
+
+  .form-switch > input { appearance: auto; forced-color-adjust: auto; }
   .form-switch > input::before { content: none; }
+
+  .form-choice-option { border-color: ButtonText; }
+  .form-choice-option:is([aria-checked="true"], [aria-pressed="true"]) {
+    background-color: CanvasText;
+    border-color: CanvasText;
+    color: Canvas;
+    forced-color-adjust: none;
+  }
 }

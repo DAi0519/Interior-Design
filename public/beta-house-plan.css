@@ -23,7 +23,6 @@
 .house-plan-beta-space label:has(input:enabled) { cursor: pointer; }
 #housePlanCustomSpace {
   --form-field-surface: var(--panel);
-  --form-field-font-size: var(--ds-type-label-size);
   --form-input-height: var(--canvas-toolbar-hit);
   --form-input-inline-padding: var(--ds-space-2);
   inline-size: min(116px, 100%);
@@ -31,18 +30,17 @@
 }
 .beta-camera-tools .field { display: flex; align-items: center; gap: var(--canvas-toolbar-gap); margin: 0; white-space: nowrap; }
 .beta-camera-tools .field > input { inline-size: 62px; min-block-size: var(--canvas-toolbar-hit); }
-.beta-camera-tools .field > input:focus-visible {
-  outline: 2px solid var(--brand-key-focus, #6d6e75);
-  outline-offset: -2px;
+.beta-camera-tools .field > input:focus-visible,
+.house-plan-beta-space label:has(> input:focus-visible) {
+  background: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
 }
-.beta-camera-tools input[type="checkbox"]:focus-visible {
-  outline: 2px solid var(--brand-key-focus, #6d6e75);
-  outline-offset: 2px;
-}
-@media (forced-colors: active) {
-  .beta-camera-tools input:focus-visible {
-    outline-color: Highlight;
-  }
+.house-plan-beta-space label:has(> input:focus-visible) { border-radius: var(--canvas-toolbar-key-radius); }
+:is(.beta-camera-tools input, .house-plan-beta-stage canvas):focus-visible { outline: none; }
+#housePlanAnnotationDialog:has(.house-plan-beta-stage canvas:focus-visible) .house-plan-beta-tools {
+  background: var(--ds-focus-fill);
+  forced-color-adjust: var(--ds-focus-color-adjust);
 }
 @media (max-width: 600px) {
   .house-plan-beta-dialog { --house-plan-beta-inset: 14px; }

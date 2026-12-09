@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖原图与目标尺寸、连续视觉规划和缩放边界、画布与共享工具栏原子
+ * [INPUT]: 依赖原图与目标尺寸、连续视觉规划和缩放边界、共享工具栏和选择按钮原子
  * [OUTPUT]: 提供浮点视觉规划、合帧队列、固定对角锚点变换、随原图移动的指引及底部大小控制
  * [POS]: public 的扩图构图变换层，由 image-outpaint.js 驱动状态，不改变目标画幅、分辨率或生成链路
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -142,7 +142,7 @@ export function bindImageOutpaintTransform({ canvas, sourceImage, canvasHint, po
   presetLabel.textContent = "扩图倍率";
   const presets = create("div", "image-outpaint-scale-presets");
   const presetButtons = PRESETS.map((multiple) => {
-    const button = create("button", "image-outpaint-scale-preset");
+    const button = create("button", "image-outpaint-scale-preset form-choice-option");
     button.type = "button";
     button.dataset.outpaintScale = String(multiple);
     button.textContent = `${multiple}倍`;

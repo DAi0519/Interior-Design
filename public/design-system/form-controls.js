@@ -1,9 +1,53 @@
 /**
  * [INPUT]: 依赖原生表单节点、宿主传入的选项及当前选择
- * [OUTPUT]: 提供单选和多选按钮网格、条件字段的显示与必填状态
+ * [OUTPUT]: 提供单选和多选按钮网格、已有单选按钮的选中与键盘交互、条件字段状态
  * [POS]: public/design-system 的通用表单交互层，房型和家具选择共用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+
+const enabledChoice = button => !button.disabled && !button.hidden;
+
+function updateChoiceButton(button, checked) {
+  button.setAttribute("aria-checked", String(checked));
+  button.classList.toggle("selected", checked);
+}
+
+function choiceNavigationTarget(buttons, event, current) {
+  if (event.altKey || event.ctrlKey || event.metaKey) return null;
+  const offset = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+  if (!offset && event.key !== "Home" && event.key !== "End") return null;
+  const available = Array.from(buttons).filter(enabledChoice);
+  const index = available.indexOf(current);
+  if (index < 0) return null;
+  if (event.key === "Home") return available[0];
+  if (event.key === "End") return available.at(-1);
+  return available[(index + offset + available.length) % available.length];
+}
+
+export function bindChoiceRadios(buttons, { getValue, onSelect }) {
+  for (const button of buttons) {
+    button.classList.add("form-choice-option");
+    button.addEventListener("click", () => {
+      if (enabledChoice(button)) onSelect(getValue(button));
+    });
+    button.addEventListener("keydown", event => {
+      const next = choiceNavigationTarget(buttons, event, button);
+      if (!next) return;
+      event.preventDefault();
+      onSelect(getValue(next));
+      if (enabledChoice(next)) next.focus({ preventScroll: true });
+    });
+  }
+
+  return value => {
+    const focusable = buttons.find(button => enabledChoice(button) && getValue(button) === value)
+      ?? buttons.find(enabledChoice);
+    for (const button of buttons) {
+      updateChoiceButton(button, getValue(button) === value);
+      button.tabIndex = button === focusable ? 0 : -1;
+    }
+  };
+}
 
 export function bindChoiceGrid(root, {
   multiple = false, onSelect, optionClass, keyAttribute = "data-choice-value",
@@ -31,9 +75,7 @@ export function bindChoiceGrid(root, {
       }
       button.disabled = Boolean(disabled);
       if (button.textContent !== label) button.textContent = label;
-      const checked = selected.has(value);
-      button.setAttribute("aria-checked", String(checked));
-      button.classList.toggle("selected", checked);
+      updateChoiceButton(button, selected.has(value));
       if (!multiple) button.tabIndex = available?.value === value ? 0 : -1;
       return button;
     });
@@ -47,15 +89,9 @@ export function bindChoiceGrid(root, {
   }
 
   if (!multiple) root.addEventListener("keydown", event => {
-    if (event.altKey || event.ctrlKey || event.metaKey) return;
-    const offset = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
-    if (!offset && event.key !== "Home" && event.key !== "End") return;
-    const enabled = Array.from(root.children).filter(button => !button.disabled);
-    const current = enabled.indexOf(event.target);
-    if (current < 0) return;
+    const next = choiceNavigationTarget(root.children, event, event.target);
+    if (!next) return;
     event.preventDefault();
-    const next = event.key === "Home" ? enabled[0] : event.key === "End" ? enabled.at(-1)
-      : enabled[(current + offset + enabled.length) % enabled.length];
     next.focus({ preventScroll: true });
     next.click();
   });

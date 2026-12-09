@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖美化六无图氛围/九光影图卡同一网格、旧强度色调控件与品牌键面令牌
+ * [INPUT]: 依赖美化六无图氛围/九光影图卡同一网格与品牌键面令牌
  * [OUTPUT]: 提供十五项同尺寸/同灰底/同勾选卡片、主单选与 Beta 多选的统一布局、悬停和按压反馈，以及已选控件的文字焦点提示
  * [POS]: public 的效果图美化增量视觉层，由生图工作台与 Beta 共用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -29,28 +29,3 @@
 @container beautification-options (min-width: 480px) { [data-effect-beautification-lighting] .refined-lighting-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @container beautification-options (min-width: 720px) { [data-effect-beautification-lighting] .refined-lighting-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 @media (max-width: 380px) { [data-effect-beautification-lighting] .refined-lighting-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.feature-choice-option {
-  background: var(--brand-key-bg);
-  border: 1px solid var(--brand-key-border);
-  border-radius: var(--choice-control-radius, 6px);
-  box-shadow: var(--brand-key-shadow);
-  color: var(--brand-key-ink);
-  font: inherit;
-  font-size: 11px;
-  font-weight: 500;
-  min-height: var(--choice-control-height, 38px);
-  min-width: 0;
-  padding: 0 var(--choice-control-padding, 12px);
-  text-align: left;
-  transition: background-color 140ms ease, border-color 140ms ease, transform 120ms var(--ease-out);
-}
-.feature-choice-option.selected { background: var(--brand-key-selected-bg); border-color: var(--brand-key-selected-border); box-shadow: var(--brand-selected-shadow); color: var(--brand-key-selected-ink); font-weight: 600; }
-@media (hover: hover) and (pointer: fine) {
-  .feature-choice-option:hover:enabled:not(.selected) { background: var(--brand-key-hover-bg); border-color: var(--brand-key-hover-border); }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .feature-choice-option:active:enabled { transform: scale(.985); }
-}
-.feature-choice-option:focus-visible { outline: 2px solid var(--brand-key-focus); outline-offset: 2px; }
-.feature-choice-option:is(.selected, [aria-checked="true"]):focus-visible { outline: none; -webkit-text-stroke: .5px currentColor; }
-@media (prefers-reduced-motion: reduce) { .feature-choice-option { transition: none; } }

@@ -6,11 +6,11 @@
  */
 
 import { bindImageMultiAngle } from "./image-multi-angle.js?v=14";
-import { bindImageMaskFill } from "./image-mask-fill.js?v=19";
+import { bindImageMaskFill } from "./image-mask-fill.js?v=20";
 import { bindWorkspacePanel } from "./workspace-panel.js?v=18";
-import { bindImageRelight } from "./image-relight.js?v=8";
+import { bindImageRelight } from "./image-relight.js?v=9";
 import { bindImageUpscale } from "./image-upscale.js?v=4";
-import { bindImageOutpaint } from "./image-outpaint.js?v=5";
+import { bindImageOutpaint } from "./image-outpaint.js?v=6";
 import { bindImageOutpaintWorkspace, bindImageToolWorkspace } from "./image-outpaint-workspace.js?v=8";
 
 export async function refreshImageOutpaintConfig(api, controller) {

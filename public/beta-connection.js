@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 依赖共享连接中心、当前批量会话以及模型权限和工作流目录接口
- * [OUTPUT]: 原页更新连接、额度和权限，隔离过期响应，保留已选任务与表单草稿
+ * [OUTPUT]: 会话返回即读取模型权限，后台更新工作流并隔离过期响应，保留原页任务与草稿
  * [POS]: public 的批量连接适配层，不重载样本或重启任务监控
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { bindConnectionCenter } from "./connection-center.js?v=11";
 
-export function bindBetaConnection({ api, state, showStatus, renderAccess, updateWorkflows, renderSummary }) {
+export function bindBetaConnection({ api, state, showStatus, renderAccess, refreshWorkflows, renderSummary }) {
   let accessRevision = 0;
 
   async function refreshAccess({ keepDraft = false } = {}) {
@@ -21,10 +21,8 @@ export function bindBetaConnection({ api, state, showStatus, renderAccess, updat
     state.modelAccessProblem = connected ? "正在检测模型权限" : "请先连接 OneAPI";
     if (keepDraft) renderSummary();
 
-    const [access, workflows] = await Promise.allSettled([
-      connected ? api("/api/check-models", { method: "POST" }) : null,
-      keepDraft ? api("/api/beta/config") : null,
-    ]);
+    if (keepDraft) void refreshWorkflows();
+    const [access] = await Promise.allSettled([connected ? api("/api/check-models", { method: "POST" }) : null]);
     if (revision !== accessRevision) return;
     if (access.status === "fulfilled" && access.value) {
       state.modelAccess = new Map(access.value.models.map(model => [model.key, model]));
@@ -34,10 +32,8 @@ export function bindBetaConnection({ api, state, showStatus, renderAccess, updat
     } else if (connected) {
       state.modelAccessProblem = "模型权限检测失败，请重新连接后再试";
     }
-    if (workflows.status === "fulfilled" && workflows.value) updateWorkflows(workflows.value);
     renderAccess({ permissionsOnly: keepDraft });
-    const message = state.modelAccessProblem || (workflows.status === "rejected" ? "工作流权限读取失败" : "服务已连接");
-    showStatus(message, { ready: message === "服务已连接", error: access.status === "rejected" || workflows.status === "rejected" });
+    showStatus(state.modelAccessProblem || "服务已连接", { ready: !state.modelAccessProblem, error: access.status === "rejected" });
   }
 
   const center = bindConnectionCenter({
@@ -45,13 +41,14 @@ export function bindBetaConnection({ api, state, showStatus, renderAccess, updat
     onApiStateChange(session) {
       state.connected = session.connected;
       state.modelAccessProblem = session.connected ? "正在检测模型权限" : "请先连接 OneAPI";
+      if (!accessRevision) void refreshAccess();
     },
     onApiConnected: () => refreshAccess({ keepDraft: true }),
     onApiDisconnected: () => void refreshAccess({ keepDraft: true }),
     showToast: showStatus,
   });
 
-  return { load: () => center.load({ autoOpen: false }), refreshAccess };
+  return { load: () => center.load({ autoOpen: false }) };
 }
 
 export function renderBetaPromptAgentModels({ state, elements, fillSelect, renderRunSummary }) {

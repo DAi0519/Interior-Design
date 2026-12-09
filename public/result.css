@@ -250,8 +250,7 @@ html:not(.image-chat-home) .result-panel:has(> #resultStage:not(.hidden) > #empt
 }
 
 .result-media .result-output-image:focus-visible {
-  outline: 2px solid var(--text);
-  outline-offset: -3px;
+  filter: brightness(.8);
 }
 
 .result-media .result-before-image {
@@ -561,8 +560,9 @@ html:not(.image-chat-home) .result-panel:has(> #resultStage:not(.hidden) > #empt
 }
 
 .result-card-details > summary:focus-visible {
-  outline: 2px solid var(--brand-key-focus, var(--text));
-  outline-offset: 2px;
+  background-color: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
 }
 
 @media (pointer: coarse) {

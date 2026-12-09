@@ -119,8 +119,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  #configurationPanel .control-panel-scroll :is(.room-type-option, .feature-choice-option) {
-    min-height: 38px;
+  #configurationPanel .control-panel-scroll :is(.room-type-option, .refined-lighting-execution-choice) {
     min-width: 0;
     overflow-wrap: anywhere;
     padding-block: 7px;
@@ -128,7 +127,6 @@
   }
 
   #configurationPanel .control-panel-scroll :is(.image-outpaint-engine, .image-outpaint-ratio) {
-    min-height: 38px;
     overflow: visible;
     overflow-wrap: anywhere;
     padding-block: 7px;

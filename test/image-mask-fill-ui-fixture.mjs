@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖二次编辑控制器、Popover 和 Canvas 接口、附件 DOM 及固定图像数据
+ * [INPUT]: 依赖二次编辑控制器、Popover 和 Canvas 接口、附件 DOM 及固定图像数据，支持外置批次方式
  * [OUTPUT]: 提供 fixture、image、reference、mask，复用编辑方式按钮、DOM/Canvas/上传替身和原图切换与绘制助手
  * [POS]: test 的二次编辑UI共享夹具，被原功能与局部消除合同测试消费，不访问网络或GPU
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -11,7 +11,7 @@ export const reference = { ...image, id: "ref-1", dataUrl: "data:image/png;base6
 export const mask = { dataUrl: "data:image/png;base64,bWFzaw==", name: "mask.png", type: "image/png", size: 4 };
 
 
-export function fixture({ prefillInstruction = true } = {}) {
+export function fixture({ prefillInstruction = true, externalMode = false } = {}) {
   const nodes = new Map(), draws = [], exports = [];
   const eventTarget = { addEventListener() {}, removeEventListener() {} };
   const document = { ...eventTarget, createElement: () => make(), createElementNS: () => make(),
@@ -26,7 +26,8 @@ export function fixture({ prefillInstruction = true } = {}) {
     };
     return { ownerDocument: document, value: "", hidden: false, disabled: false, title: "", dataset: {}, textContent: "", attributes,
       style: { setProperty: (name, value) => styles.set(name, value), getPropertyValue: name => styles.get(name) },
-      classList: { add: name => classes.add(name), toggle(name, enabled) { enabled ? classes.add(name) : classes.delete(name); }, contains: name => classes.has(name) },
+      classList: { add: name => classes.add(name), remove: name => classes.delete(name),
+        toggle(name, enabled) { enabled ? classes.add(name) : classes.delete(name); }, contains: name => classes.has(name) },
       getAttribute: name => attributes.get(name) ?? null,
       setAttribute: (name, value) => attributes.set(name, value), removeAttribute: name => attributes.delete(name),
       addEventListener(name, callback) { listeners.set(name, [...(listeners.get(name) || []), callback]); },
@@ -88,7 +89,7 @@ export function fixture({ prefillInstruction = true } = {}) {
   let source = image;
   const emptySize = make(), exactSize = make();
   const controller = bindImageMaskFill({ root, getSourceImage: () => source, onChange() {},
-    emptyModel: make(), emptySize, exactSize });
+    emptyModel: make(), emptySize, exactSize, contentOnly: externalMode, externalMode });
   if (prefillInstruction) node("[data-mask-prompt]").value = "Remove the selected object.";
   controller.configure({ available: true, modes: [{ key: "prompt", available: true }, { key: "reference", available: true }] });
   controller.activate();

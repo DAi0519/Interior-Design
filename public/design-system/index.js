@@ -12,7 +12,7 @@ export { bindChoiceSelect, filterChoiceCatalog, stabilizePointerFocus } from "./
 export { bindFileDrop, focusAfterFileRemoval } from "./file-drop.js";
 export { createIcon, iconHref } from "./icons.js";
 export { bindWorkspaceIdle, bindWorkspaceReadNotice, workspaceIdleState } from "./workspace-idle.js";
-export { bindChoiceGrid, bindConditionalField } from "./form-controls.js";
+export { bindChoiceGrid, bindChoiceRadios, bindConditionalField } from "./form-controls.js";
 export { createIndexedChip, renderIndexedChip } from "./indexed-chip.js";
 export { createMediaAttachment, createMediaCaption, createMediaRemoveButton, createMediaThumbnail } from "./media-attachment.js";
 export { enhanceNativeSelect, observeNativeSelects } from "./native-select.js";

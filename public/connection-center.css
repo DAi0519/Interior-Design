@@ -315,7 +315,7 @@
 }
 
 .product-sidebar-footer .connection-control > :is(.connection-button, #apiQuotaRefresh):focus-visible {
-  background: var(--brand-key-active-bg, #dedfe3);
+  background: var(--ds-focus-fill);
   color: var(--text);
   outline: none;
 }
@@ -540,14 +540,11 @@
 }
 
 .connection-dialog button:focus-visible,
-.connection-dialog a:focus-visible {
-  outline: 2px solid var(--text);
-  outline-offset: 2px;
-}
-
+.connection-dialog a:focus-visible,
 .remember-control:has(input:focus-visible) {
-  outline: 2px solid var(--text);
-  outline-offset: 3px;
+  background-color: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
 }
 
 .remember-control input:focus-visible {

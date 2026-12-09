@@ -46,7 +46,6 @@
 .house-plan-tools:has(#drawingTools[hidden]) .house-plan-annotations { display: none; }
 .house-plan-space-tool input {
   --form-field-surface: var(--panel);
-  --form-field-font-size: var(--ds-type-label-size);
   --form-input-height: var(--canvas-toolbar-hit);
   --form-input-inline-padding: var(--ds-space-2);
   inline-size: 116px;
@@ -81,8 +80,14 @@
   block-size: 12px;
   pointer-events: none;
 }
-.house-plan-shell :is(button, input, canvas, summary):focus-visible:not(.canvas-toolbar *, .model-picker-trigger, .model-picker-option, .model-picker-action) { outline: 2px solid var(--brand-key-focus, #6d6e75); outline-offset: 2px; }
-#sourceView canvas:focus-visible { outline-offset: -2px; }
+.house-plan-shell :is(button, input:not([type="file"]), summary):focus-visible:not(.canvas-toolbar *, .model-picker-trigger, .model-picker-option, .model-picker-action) {
+  background: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
+  outline: none;
+}
+#sourceView canvas:focus-visible { outline: none; }
+.house-plan-workspace:has(#sourceView canvas:focus-visible) .house-plan-toolbar { background: var(--ds-focus-fill); forced-color-adjust: var(--ds-focus-color-adjust); }
 .house-plan-shell button:disabled { cursor: default; }
 @media (max-width: 760px) {
   .house-plan-page { overflow: auto; }

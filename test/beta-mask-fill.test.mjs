@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖真实内存图片、Beta 二次编辑适配、HTTP、批量任务和归档替身
- * [OUTPUT]: 覆盖四种方式、逐样本原图准入、归档投影、原件接口及未确认提交和仅同步重试
+ * [INPUT]: 依赖真实内存图片、Beta 附件打包、二次编辑适配、HTTP、批量任务和归档替身
+ * [OUTPUT]: 覆盖四种方式、样本×模型、共享草稿和附件、原图与归档准入及逐 Run 重试
  * [POS]: test 的批量二次编辑合同测试；不读写飞书、不调用模型
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -10,8 +10,9 @@ import { createHash } from "node:crypto";
 import test from "node:test";
 import sharp from "sharp";
 
+import { packBatchAssets } from "../public/beta-assets.js";
 import {
-  normalizeBetaMaskFillInput, publicBetaMaskFillConfig,
+  assertBetaMaskFillSharedEdits, normalizeBetaMaskFillInput, publicBetaMaskFillConfig,
   validateBetaMaskFillItem, verifyBetaMaskFillBatch,
 } from "../src/beta-mask-fill.mjs";
 import { readImageMaskFillConfig } from "../src/image-mask-fill-service.mjs";
@@ -109,6 +110,7 @@ test("Beta目录只公开支持路径，严格检查选中模型和编辑能力�
   assert.equal(cfg.imagePolicy.maxEdge, 4096);
   assert.equal(cfg.models.some(model => Object.hasOwn(model, "id")), false);
   assert.deepEqual(cfg.models.find(model => model.key === "seedream55").modes.map(mode => mode.key), ["annotations"]);
+  assert.equal(cfg.models.find(model => model.key === "seedream55").defaultRatio, raw.models.find(model => model.key === "seedream55").defaultRatio);
   assert.equal(cfg.models.find(model => model.key === gpt).defaultQuality, "medium");
   const item = { input: normalizeBetaMaskFillInput({ modelKey: gpt, maskFillMode: "prompt", maskFillOperation: "remove",
     prompt: "去掉桌上的花盆", editRegion: removalBox }) };
@@ -116,12 +118,15 @@ test("Beta目录只公开支持路径，严格检查选中模型和编辑能力�
   assert.equal(item.modelLabel, "GPT Image 2.5 Sunburst");
   assert.throws(() => verifyBetaMaskFillBatch({ items: [item] }, { ...raw, removalPromptVersion: undefined }),
     { statusCode: 409, retryable: false, message: /局部消除提示词版本/ });
+  const narrowed = { ...raw, models: raw.models.map(model => model.key === gpt ? { ...model, outputResolutions: ["2K"] } : model) };
+  assert.throws(() => verifyBetaMaskFillBatch({ items: [item] }, narrowed),
+    { statusCode: 409, retryable: false, message: /不支持所选的二次编辑输出档位/ });
   const blocked = { input: normalizeBetaMaskFillInput({ modelKey: "gptImage26Flare", maskFillMode: "annotations",
     prompt: "", annotations: [mark] }) };
   assert.throws(() => verifyBetaMaskFillBatch({ items: [blocked] }, raw), { statusCode: 409, retryable: false });
 });
 
-async function batchFixture({ failGenerate, failSync } = {}) {
+async function batchFixture({ failGenerate, failSync, apiModelIds = ["gpt-image-2.5-sunburst"] } = {}) {
   const featureMode = "imageMaskFill";
   const sampleSetId = "set-edit-fixture";
   const setRecordId = "set-record";
@@ -169,7 +174,7 @@ async function batchFixture({ failGenerate, failSync } = {}) {
     async failRun(recordId, error, options) { events.failures.push({ recordId, error, ...options }); },
   };
   const rawConfig = await readImageMaskFillConfig(null, {
-    getOneApiModels: async () => [{ id: "gpt-image-2.5-sunburst" }],
+    getOneApiModels: async () => apiModelIds.map(id => ({ id })),
   });
   const service = createBetaRunnerService({
     baseStore, getMaskFillConfig: async () => rawConfig,
@@ -269,6 +274,90 @@ test("批量二次编辑HTTP逐张使用真实原图，遮罩资产和标记只�
   assert.equal(events.starts.length, 2);
 });
 
+test("批量二次编辑按样本与模型组合执行，原图、编辑参考和标注共享，规格独立", async () => {
+  const { events, http, request, sources } = await batchFixture({
+    apiModelIds: ["gpt-image-2.5-sunburst", "gpt-image-2.6-flare", "doubao-seedream-5.5"],
+  });
+  const [first, second] = request.items;
+  const reference = descriptor(await picture(64, 80, "#990066"), "material-reference.png");
+  request.assets["edit-a"] = [reference];
+  delete first.maskImageAssetKey;
+  first.fillReferenceAssetKey = "edit-a";
+  Object.assign(first.input, { maskFillMode: "reference", fillReferencePurpose: "material", prompt: "换成参考图材质" });
+  const chooseModel = (item, modelKey, outputResolution, quality) => ({
+    ...item, runId: `${item.runId}-${modelKey}`,
+    input: { ...item.input, modelKey, outputResolution, ...(quality ? { quality } : {}) },
+  });
+  request.items = [
+    chooseModel(first, gpt, "1K", "high"),
+    chooseModel(first, "gptImage26Flare", "2K", "medium"),
+    chooseModel(second, gpt, "1K", "low"),
+    chooseModel(second, "seedream55", "2K"),
+    chooseModel(second, "gptImage26Flare", "2K", "medium"),
+  ];
+
+  assert.equal((await http("POST", "/api/beta/jobs", { body: request })).status, 202);
+  const job = await waitForBatch(http, request.jobId);
+  assert.equal(job.status, "success");
+  assert.equal(job.total, 5);
+  assert.deepEqual(job.result.results.map(item => item.runId), request.items.map(item => item.runId));
+  assert.deepEqual(events.resolves.sort(), ["sample-a", "sample-b"]);
+  assert.equal(events.starts.length, 5);
+  assert.equal(events.executions.length, 5);
+  assert.equal(events.finishes.length, 5);
+  for (const { item, snapshot, auxiliary } of events.starts) {
+    const frozenRequest = request.items.find(run => run.runId === item.runId).input;
+    const source = sources.get(item.sampleId);
+    const { input } = events.executions.find(run => run.input.maskFillModel === frozenRequest.modelKey
+      && run.input.referenceImages[0].name === source.image.name);
+    assert.equal(input.referenceImages[0].dataUrl, source.image.dataUrl);
+    assert.equal(input.expectedSourceSha256, sha(source.bytes));
+    assert.equal(input.outputResolution, frozenRequest.outputResolution);
+    assert.equal(input.quality, frozenRequest.quality);
+    assert.equal(input.prompt, frozenRequest.prompt);
+    assert.equal(snapshot.maskFillModel, frozenRequest.modelKey);
+    if (item.sampleId === "sample-a") {
+      assert.equal(input.fillReferenceImage.dataUrl, reference.dataUrl);
+      assert.deepEqual(snapshot.maskFillAttachmentRoles, ["edit-reference"]);
+      assert.deepEqual(auxiliary, [input.fillReferenceImage]);
+    } else {
+      assert.deepEqual(input.annotations, [mark]);
+      assert.deepEqual(snapshot.annotations, [mark]);
+      assert.deepEqual(auxiliary, []);
+    }
+  }
+});
+
+test("同一样本的重复模型与不一致的草稿在建档或模型调用前被拒绝", async () => {
+  const { events, http, request } = await batchFixture({
+    apiModelIds: ["gpt-image-2.5-sunburst", "gpt-image-2.6-flare"],
+  });
+  const first = request.items[1];
+  const copy = { ...structuredClone(first), runId: "RUN-same-scene-secondary" };
+  await assert.rejects(http("POST", "/api/beta/jobs", { body: { ...request, items: [first, copy] } }),
+    { statusCode: 400, message: /同一编辑模型只能组合一次/ });
+  copy.input.modelKey = "gptImage26Flare";
+  for (const change of [
+    { expectedSourceSha256: "a".repeat(64) }, { prompt: "改成深红" },
+    { annotations: [{ ...mark, description: "换成绿色" }] },
+  ]) {
+    await assert.rejects(http("POST", "/api/beta/jobs", { body: { ...request,
+      items: [first, { ...copy, input: { ...copy.input, ...change } }] } }),
+    { statusCode: 400, message: /多个模型须共享同一原图摘要和编辑设置/ });
+  }
+  assert.deepEqual(events.schema, []);
+  assert.deepEqual(events.resolves, []);
+  assert.deepEqual(events.starts, []);
+  assert.deepEqual(events.executions, []);
+
+  const mask = descriptor(await picture(128, 96, "#fff"), "mask.png");
+  const reference = descriptor(await picture(80, 80, "#444"), "reference.png");
+  const shared = { maskFillMode: "reference", prompt: "替换物件", maskImage: mask, fillReferenceImage: reference };
+  const compared = [normalizeBetaMaskFillInput({ ...shared, modelKey: gpt, fillReferencePurpose: "object" }),
+    normalizeBetaMaskFillInput({ ...shared, modelKey: "flux2Klein" })].map(input => ({ input, sampleId: "legacy" }));
+  assert.doesNotThrow(() => assertBetaMaskFillSharedEdits(compared));
+});
+
 test("批量二次编辑确认已提交后超时不再出图，归档失败只复用原成片", async () => {
   let syncFailures = 1;
   const { events, http, request } = await batchFixture({
@@ -305,4 +394,73 @@ test("批量二次编辑确认已提交后超时不再出图，归档失败只�
   assert.equal(events.finishes.length, 2);
   assert.equal(events.finishes[0].recordId, events.finishes[1].recordId);
   assert.strictEqual(events.finishes[0].result, events.finishes[1].result);
+});
+
+test("同一张样本的多模型分别重试出图和同步，保留已成功及上游未确认的 Run", async () => {
+  const syncModel = "gptImage25Flare", generationModel = "gptImage26Sunburst", unknownModel = "gptImage26Flare";
+  let rejectGeneration = true;
+  let rejectSync = true;
+  const { events, http, request, sources } = await batchFixture({
+    apiModelIds: ["gpt-image-2.5-sunburst", "gpt-image-2.5-flare", "gpt-image-2.6-sunburst", "gpt-image-2.6-flare"],
+    failGenerate({ maskFillModel }, { onProgress }) {
+      if (maskFillModel === unknownModel) {
+        onProgress({ upstreamResponseId: "resp_same_source_edit" });
+        throw Object.assign(new Error("等待上游超时"), { statusCode: 504, code: "timeout" });
+      }
+      if (maskFillModel === generationModel && rejectGeneration) {
+        throw Object.assign(new Error("上游已确认任务失败"), { statusCode: 409, code: "async_failed" });
+      }
+    },
+    failSync(recordId) {
+      if (recordId.endsWith(syncModel) && rejectSync) throw new Error("同步暂时失败");
+    },
+  });
+  const shared = request.items[0];
+  const sharedMask = request.assets[shared.maskImageAssetKey][0];
+  const sharedReference = descriptor(await picture(60, 80, "#006688"), "reference.png");
+  const runs = [gpt, syncModel, generationModel, unknownModel].map(modelKey => ({
+    sampleId: shared.sampleId, caseId: shared.caseId, runId: `${shared.runId}-${modelKey}`,
+    input: { ...shared.input, modelKey, maskFillMode: "reference",
+      maskImage: sharedMask, fillReferenceImage: sharedReference, fillReferencePurpose: "material" },
+  }));
+  const [success, sync, generation, unknown] = runs.map(run => run.runId);
+  const packed = packBatchAssets(runs, request.featureMode);
+  assert.equal(Object.keys(packed.assets).length, 2);
+  assert.equal(new Set(packed.items.map(item => item.maskImageAssetKey)).size, 1);
+  assert.equal(new Set(packed.items.map(item => item.fillReferenceAssetKey)).size, 1);
+  await http("POST", "/api/beta/jobs", { body: { ...request, ...packed } });
+  const first = await waitForBatch(http, request.jobId);
+  assert.deepEqual(first.result.retryWork, { generate: 1, sync: 1, checkArchive: 0, blocked: 1 });
+  assert.deepEqual(first.result.results.map(item => item.runId), [success]);
+  assert.deepEqual(events.resolves, [shared.sampleId]);
+  assert.equal(events.executions.length, 4);
+
+  rejectGeneration = false;
+  const generationRetryId = "beta-mask-fill-sibling-gen";
+  await http("POST", `/api/beta/jobs/${request.jobId}/retry`, { body: { jobId: generationRetryId, retryScope: "generation" } });
+  const afterGeneration = await waitForBatch(http, generationRetryId);
+  const retriedRun = `${generation}-A2`;
+  assert.deepEqual(afterGeneration.result.retryWork, { generate: 0, sync: 1, checkArchive: 0, blocked: 1 });
+  assert.deepEqual(afterGeneration.result.results.map(item => item.runId), [success, retriedRun]);
+  assert.equal(events.executions.length, 5);
+  assert.deepEqual(events.resolves, [shared.sampleId, shared.sampleId]);
+  const reissued = events.executions.at(-1).input;
+  assert.equal(reissued.maskFillModel, generationModel);
+  assert.equal(reissued.referenceImages[0].dataUrl, sources.get(shared.sampleId).image.dataUrl);
+  assert.equal(reissued.maskImage.dataUrl, sharedMask.dataUrl);
+  assert.equal(reissued.fillReferenceImage.dataUrl, sharedReference.dataUrl);
+
+  rejectSync = false;
+  const syncRetryId = "beta-mask-fill-sibling-sync";
+  await http("POST", `/api/beta/jobs/${generationRetryId}/retry`, { body: { jobId: syncRetryId, retryScope: "sync" } });
+  const afterSync = await waitForBatch(http, syncRetryId);
+  assert.deepEqual(afterSync.result.retryWork, { generate: 0, sync: 0, checkArchive: 0, blocked: 1 });
+  assert.deepEqual(afterSync.result.results.map(item => item.runId), [success, sync, retriedRun]);
+  assert.deepEqual(afterSync.result.warnings.map(({ runId, maskFillUnconfirmed }) => [runId, maskFillUnconfirmed]), [[unknown, true]]);
+  assert.equal(events.resolves.length, 2);
+  assert.equal(events.executions.length, 5);
+  assert.deepEqual(events.starts.map(({ item }) => item.runId).sort(), [...runs.map(run => run.runId), retriedRun].sort());
+  const syncArchive = events.finishes.filter(({ recordId }) => recordId === sync);
+  assert.equal(syncArchive.length, 2);
+  assert.strictEqual(syncArchive[0].result, syncArchive[1].result);
 });

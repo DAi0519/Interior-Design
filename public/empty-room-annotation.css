@@ -80,7 +80,6 @@
   --annotation-muted: var(--muted, #62626b);
   --annotation-ink: var(--brand-key-strong-ink, #202024);
   --annotation-quiet: var(--brand-key-ink, #5b5b61);
-  --annotation-focus: var(--brand-key-focus, #6d6e75);
   --annotation-text-background: #fff;
   --annotation-text-foreground: #202024;
   box-sizing: border-box;
@@ -157,8 +156,10 @@
 }
 
 .empty-room-annotation-editor button:where(:not(.canvas-toolbar-button, .empty-room-annotation-text-note)):focus-visible {
-  outline: 2px solid var(--annotation-focus);
-  outline-offset: 2px;
+  background: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
+  outline: none;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -254,8 +255,7 @@
 }
 
 .empty-room-annotation-frame canvas:focus-visible {
-  outline: 2px solid var(--annotation-focus);
-  outline-offset: -3px;
+  outline: none;
 }
 
 .empty-room-annotation-text-layer {
@@ -485,7 +485,6 @@
   grid-template-rows: minmax(0, 1fr) auto;
   min-inline-size: 0;
   min-block-size: 0;
-  outline-offset: -2px;
 }
 
 .result-panel:has(> .image-tool-view-switch:not(.hidden)) .empty-room-annotation-inline .empty-room-annotation-body {

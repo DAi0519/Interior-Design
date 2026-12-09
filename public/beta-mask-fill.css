@@ -1,11 +1,19 @@
 /**
- * [INPUT]: 依赖 Beta 逐样本弹窗、设计系统令牌及共享二次编辑画布、字段和工具栏
- * [OUTPUT]: 提供桌面左侧设置与右侧画布、固定保存栏、等比原图及窄屏上下布局
- * [POS]: public 的批量二次编辑布局层，样式限定在样本弹窗和卡片入口
+ * [INPUT]: 依赖 Beta 左侧设置、样本区和逐样本弹窗、共享参数分区、二次编辑画布和工具栏
+ * [OUTPUT]: 提供左侧批量方式和出图设置、单图弹窗的等比原图与固定保存栏
+ * [POS]: public 的批量二次编辑布局层，沿用现有批量左右面板
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 [data-beta-mask-fill-sample] { grid-column: 1 / -1; }
+
+.beta-mask-fill-mode-settings[hidden],
+.beta-mask-fill-batch-settings[hidden],
+.beta-mask-fill-batch-settings [data-output-parameter][hidden] { display: none; }
+
+.beta-mask-fill-mode-settings .form-choice-grid { --form-choice-columns: 2; }
+.beta-mask-fill-batch-settings [data-output-parameter="model"] { flex-basis: 100%; }
+.beta-mask-fill-batch-settings [data-output-parameter="quality"] { flex-basis: var(--parameter-field-column); }
 
 .beta-mask-fill-dialog {
   --beta-mask-inset: var(--ds-space-5);
@@ -69,7 +77,6 @@
 }
 
 .beta-mask-fill-status { font-variant-numeric: tabular-nums; }
-.beta-mask-fill-status p:first-child { color: var(--text); }
 .beta-mask-fill-status p:empty { display: none; }
 
 .beta-mask-fill-close,
@@ -108,15 +115,16 @@
   cursor: not-allowed;
 }
 
-.beta-mask-fill-dialog :is(.beta-mask-fill-close, .beta-mask-fill-save, summary, .mask-fill-modes button):focus-visible {
-  outline: var(--ds-focus-width) solid var(--brand-key-focus);
-  outline-offset: var(--ds-focus-offset);
-  -webkit-text-stroke: 0;
+.beta-mask-fill-dialog :is(.beta-mask-fill-close, .beta-mask-fill-save):focus-visible {
+  background: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
+  outline: none;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .beta-mask-fill-close:hover { background: var(--surface-control); color: var(--text); }
-  .beta-mask-fill-save:enabled:hover { background: var(--text); }
+  .beta-mask-fill-close:hover:not(:focus-visible) { background: var(--surface-control); color: var(--text); }
+  .beta-mask-fill-save:enabled:hover:not(:focus-visible) { background: var(--text); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -212,30 +220,7 @@
   background: var(--surface-control);
 }
 
-.beta-mask-fill-editor .mask-fill-mode-field .mask-fill-modes button {
-  flex: 1 1 auto;
-  min-block-size: var(--beta-mask-action-size);
-  padding-inline: 2px;
-  border: 0;
-  border-radius: var(--ds-radius-sm);
-  background: transparent;
-  color: var(--small-ink);
-  font-weight: var(--ds-type-label-weight);
-  white-space: nowrap;
-}
-
-.beta-mask-fill-editor .mask-fill-mode-field .mask-fill-modes button[aria-checked="true"] {
-  background: var(--brand-key-bg);
-  box-shadow: var(--brand-key-shadow);
-  color: var(--text);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .beta-mask-fill-editor .mask-fill-mode-field .mask-fill-modes button[aria-checked="false"]:hover {
-    background: var(--surface-hover);
-    color: var(--text);
-  }
-}
+.beta-mask-fill-editor .mask-fill-mode-field .form-choice-option { flex: 1 1 auto; }
 
 .beta-mask-fill-editor [data-mask-mark-composer]:not([hidden]) {
   display: grid;
@@ -257,42 +242,6 @@
 }
 
 .beta-mask-fill-editor .image-mark-edit-composer > [data-reference-count] { font-variant-numeric: tabular-nums; }
-
-.beta-mask-fill-parameters {
-  min-inline-size: 0;
-  border-block: 1px solid var(--line);
-}
-
-.beta-mask-fill-parameters summary {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--ds-space-2);
-  min-block-size: var(--beta-mask-action-size);
-  color: var(--text);
-  font-size: var(--ds-type-label-size);
-  font-weight: var(--ds-type-heading-weight);
-  cursor: pointer;
-}
-
-.beta-mask-fill-parameters summary::-webkit-details-marker { display: none; }
-
-.beta-mask-fill-parameters summary [data-beta-parameter-summary] {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: var(--ds-type-caption-size);
-  font-weight: var(--ds-type-label-weight);
-  font-variant-numeric: tabular-nums;
-  text-align: end;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.beta-mask-fill-parameters summary svg { --ds-icon-size: var(--ds-icon-sm); color: var(--muted); }
-.beta-mask-fill-parameters[open] summary svg { transform: rotate(180deg); }
-.beta-mask-fill-parameters[open] > section:not([hidden]) { padding-block-end: var(--ds-space-3); }
-.beta-mask-fill-parameters [data-output-parameter="model"] { flex-basis: 100%; }
-.beta-mask-fill-parameters [data-output-parameter="quality"] { flex-basis: var(--parameter-field-column); }
 
 @media (max-width: 700px) {
   .beta-mask-fill-dialog {

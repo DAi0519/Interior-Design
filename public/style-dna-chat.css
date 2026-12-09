@@ -340,8 +340,9 @@
 }
 
 .composer-upload-button:has(.reference-input:focus-visible) {
-  outline: 2px solid rgb(25 26 28 / 18%);
-  outline-offset: 2px;
+  background: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
 }
 
 .composer-upload-button > .ds-icon {

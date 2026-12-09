@@ -112,13 +112,18 @@
   stroke-width: 1.7;
 }
 
-.generation-actions .generate-button:focus-visible {
-  outline: var(--ds-focus-width) solid var(--brand-key-focus);
-  outline-offset: var(--ds-focus-offset);
+.generation-actions .generate-button:focus-visible .button-label {
+  -webkit-text-stroke: .8px currentColor;
+}
+
+.regenerate-prompt-button:focus-visible {
+  background: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .regenerate-prompt-button:hover:not(:disabled, [aria-disabled="true"]) {
+  .regenerate-prompt-button:hover:not(:disabled, [aria-disabled="true"], :focus-visible) {
     background: var(--line);
     border-color: var(--line);
   }

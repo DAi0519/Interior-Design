@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 benchmark.html 的五步语义结构、共享工作台外壳、workbench-colors.css 的共享颜色及 DESIGN.md 的 Canvas Lab 视觉契约，等宽文字使用 design-system/typography.css
- * [OUTPUT]: 对外提供内联尺寸容器、通栏五步流程、独立工作面板及表格滚动区、表单布局、实验分析筛选与飞书跳转样式
+ * [OUTPUT]: 提供宽度适配的工作区、流程、表单和滚动表格，以及无描边键盘焦点反馈
  * [POS]: public 的独立 Benchmark 视觉层，复用日常生图页设计语言但不污染其样式
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -75,13 +75,13 @@ body::before {
   font-weight: 600;
 }
 @media (hover: hover) and (pointer: fine) {
-  .quiet-button:hover:not(:disabled),
-  .secondary-button:hover:not(:disabled) {
+  .quiet-button:hover:not(:disabled, :focus-visible),
+  .secondary-button:hover:not(:disabled, :focus-visible) {
     background: #f7f6f3;
     border-color: #aaa69e;
   }
-  .primary-button:hover:not(:disabled),
-  .danger-button:hover:not(:disabled) {
+  .primary-button:hover:not(:disabled, :focus-visible),
+  .danger-button:hover:not(:disabled, :focus-visible) {
     background: #2b2c2f;
     border-color: #2b2c2f;
   }
@@ -95,10 +95,33 @@ button:disabled {
   opacity: var(--ds-disabled-opacity);
   transform: none;
 }
-button:focus-visible,
-a:focus-visible {
-  outline: var(--ds-focus-width) solid var(--brand-key-focus);
-  outline-offset: var(--ds-focus-offset);
+.quiet-button:focus-visible,
+.job-technical-detail summary:focus-visible,
+.step:focus-visible:not(.active),
+.table-scroll:focus-visible th,
+.config-option:has(input:focus-visible):not(:has(input:checked)) {
+  background-color: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
+  outline: none;
+}
+.table-scroll:focus-visible { outline: none; }
+.step.active:focus-visible,
+.config-option:has(input:checked:focus-visible) strong {
+  outline: none;
+  -webkit-text-stroke: .4px currentColor;
+}
+.config-option input[type="checkbox"]:focus-visible {
+  outline: none;
+}
+@media (forced-colors: active) {
+  .step-list button.step.active,
+  .experiment-card .config-option:has(input:checked) {
+    background-color: CanvasText;
+    color: Canvas;
+    forced-color-adjust: none;
+  }
+  .step-list .step.active span { color: inherit; }
 }
 .status-pill {
   align-items: center;

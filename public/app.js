@@ -29,7 +29,7 @@ import { bindGenerationActions } from "./generation-actions.js?v=6";
 import { bindGenerationResults } from "./generation-results.js?v=33";
 import { bindGenerationTaskController } from "./generation-task-controller.js?v=7";
 import { bindHomeComposerFeatures, bindHomeImageChat } from "./home-image-chat.js?v=80";
-import { bindImageTools } from "./image-tools.js?v=29";
+import { bindImageTools } from "./image-tools.js?v=30";
 import { beautificationItemsForSelection, buildGenerationJobRequest, generationItemsForSelection, generationLoadingCopy, panoramaItemsForSelection } from "./generation-task-request.js?v=2";
 import { createGenerationTask } from "./generation-task-state.js?v=3";
 import { describeFinalModelOption, finalModelCatalogStatus } from "./final-model-availability.js";

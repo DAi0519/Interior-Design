@@ -31,7 +31,7 @@ function fixture({ manual = false, onRefresh = null, canvasOnly = false, pixelRa
       this.name = name; this.children = []; this.options = []; this.listeners = new Map(); this.dataset = {};
       this.attributes = new Map(); this._value = ""; this.valueWrites = 0; this.hidden = false; this.disabled = false; this.open = false; this.ownerDocument = document;
       this.style = { setProperty() {} }; const classes = new Set();
-      this.classList = { toggle(key, value) { value ? classes.add(key) : classes.delete(key); }, contains: key => classes.has(key) };
+      this.classList = { add: key => classes.add(key), toggle(key, value) { value ? classes.add(key) : classes.delete(key); }, contains: key => classes.has(key) };
     }
     get value() { return this._value; }
     set value(value) { this._value = value; this.valueWrites += 1; this.selectionStart = this.selectionEnd = String(value).length; }

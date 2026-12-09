@@ -214,7 +214,7 @@ body {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .topbar .connection-button:hover {
+  .topbar .connection-button:hover:where(:not(:focus-visible)) {
     background: var(--brand-key-hover-bg);
     border-color: var(--brand-key-hover-border);
     box-shadow:
@@ -223,13 +223,13 @@ body {
     color: var(--brand-key-strong-ink);
   }
 
-  .feature-mode-option:hover:not(.selected):not(:disabled),
-  .model-option-toggle:hover:not(.selected):not(:disabled),
-  .style-choice-option:hover:not(.selected):not(:disabled),
-  .room-type-option:hover:not(.selected):not(:disabled),
-  .quiet-button:hover:not(:disabled),
-  .result-download-button:hover:not(:disabled),
-  .step:hover:not(.active) {
+  .feature-mode-option:hover:not(.selected):not(:disabled):where(:not(:focus-visible)),
+  .model-option-toggle:hover:not(.selected):not(:disabled):where(:not(:focus-visible)),
+  .style-choice-option:hover:not(.selected):not(:disabled):where(:not(:focus-visible)),
+  .room-type-option:hover:not(.selected):not(:disabled):where(:not(:focus-visible)),
+  .quiet-button:hover:not(:disabled):where(:not(:focus-visible)),
+  .result-download-button:hover:not(:disabled):where(:not(:focus-visible)),
+  .step:hover:not(.active):where(:not(:focus-visible)) {
     background: var(--brand-key-hover-bg);
     border-color: var(--brand-key-hover-border);
     box-shadow: var(--brand-key-hover-shadow);
@@ -252,22 +252,22 @@ body {
     color: var(--brand-key-strong-ink);
   }
 
-  .ghost-button:hover,
-  .icon-button:hover,
-  .regenerate-prompt-button:hover:not(:disabled),
-  .job-progress-actions .job-cancel-button:hover:not(:disabled) {
+  .ghost-button:hover:where(:not(:focus-visible)),
+  .icon-button:hover:where(:not(:focus-visible)),
+  .regenerate-prompt-button:hover:not(:disabled, :focus-visible),
+  .job-progress-actions .job-cancel-button:hover:not(:disabled, :focus-visible) {
     background: var(--brand-key-hover-bg);
     border-color: var(--brand-key-hover-border);
     color: var(--brand-key-strong-ink);
   }
 
-  .job-progress-actions .job-resume-button:hover:not(:disabled) {
+  .job-progress-actions .job-resume-button:hover:not(:disabled, :focus-visible) {
     background: var(--brand-key-hover-bg);
     border-color: var(--brand-key-hover-border);
     color: var(--brand-key-strong-ink);
   }
 
-  .config-option:hover:not(:has(input:checked)):not(.unavailable) {
+  .config-option:hover:not(:has(input:is(:checked, :focus-visible))):not(.unavailable) {
     background: var(--brand-key-hover-bg);
     border-color: var(--brand-key-hover-border);
   }
@@ -392,9 +392,9 @@ body {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .connection-action-button:hover:not(:disabled):not(:active),
-  .connection-dialog .primary-button:hover:not(:disabled):not(:active),
-  .app-update-install:hover:not(:disabled):not(:active) {
+  .connection-action-button:hover:not(:disabled, :active, :focus-visible),
+  .connection-dialog .primary-button:hover:not(:disabled, :active, :focus-visible),
+  .app-update-install:hover:not(:disabled, :active, :focus-visible) {
     background: var(--brand-key-hover-bg);
     border-color: var(--brand-key-hover-border);
     box-shadow: var(--brand-key-hover-shadow);
@@ -422,30 +422,22 @@ body {
 /* FOCUS + INPUT                                                              */
 /* -------------------------------------------------------------------------- */
 
-:where(button, a, input, textarea, select):focus-visible {
-  outline-color: var(--brand-key-focus);
+:is(.model-option-toggle, .style-choice-option, .room-type-option):not(.selected, [aria-checked="true"], [aria-pressed="true"]):focus-visible {
+  background: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
 }
 
-button:focus-visible,
-.product-switch-option:focus-visible,
-.feature-mode-option:focus-visible,
-.model-option-toggle:focus-visible,
-.style-choice-option:focus-visible,
-.room-type-option:focus-visible,
-.generation-actions .generate-button:focus-visible,
-.regenerate-prompt-button:focus-visible {
-  outline-color: var(--brand-key-focus);
+:is(.quiet-button, .result-download-button, .ghost-button, .icon-button, .regenerate-prompt-button, .app-update-install,
+  :where(.job-progress-actions) :is(.job-resume-button, .job-cancel-button), :where(.topbar) .connection-button
+):not(:disabled, [aria-disabled="true"], .selected, [aria-pressed="true"]):focus-visible {
+  background: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
 }
 
-
-
-.connection-dialog button:focus-visible {
-  outline-color: var(--brand-key-focus);
-}
-
-.connection-dialog a:focus-visible,
-.remember-control:has(input:focus-visible) {
-  outline-color: var(--brand-key-focus);
+:is(.model-option-toggle, .style-choice-option, .room-type-option):is(.selected, [aria-checked="true"], [aria-pressed="true"]):focus-visible {
+  -webkit-text-stroke: .5px currentColor;
 }
 
 .config-option input,
@@ -455,10 +447,6 @@ button:focus-visible,
 
 progress {
   accent-color: var(--functional-action-bg);
-}
-
-.topbar :where(.product-switch-option, .connection-button):focus-visible {
-  outline-color: var(--brand-key-focus);
 }
 
 @media (prefers-reduced-motion: reduce) {

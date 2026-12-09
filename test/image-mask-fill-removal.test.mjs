@@ -103,6 +103,7 @@ for (const key of ["gptImage26Sunburst", "gptImage26Flare"]) {
 
 test("提示词/参考图/局部消除三份手写指令独立往返，键盘三项循环可达", async context => {
   const f = fixture({ prefillInstruction: false });
+  assert.ok([...f.modes, ...f.purposes].every(button => button.classList.contains("form-choice-option")));
   f.controller.configure({ removalPromptVersion: MASK_FILL_REMOVAL_PROMPT_VERSION, available: true, models: [gptConfig()] });
   const prompt = f.node("[data-mask-prompt]");
   prompt.value = "提示词模式：仅修改吊灯。"; prompt.fire("input");

@@ -27,7 +27,7 @@
     border-color: #2b2c2f;
   }
 
-  .reference-remove:hover {
+  .reference-remove:where(:not(.reference-list *)):hover {
     background: var(--graphite);
     color: var(--mist);
   }

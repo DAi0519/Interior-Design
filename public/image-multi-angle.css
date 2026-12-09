@@ -46,10 +46,20 @@
 #imageMultiAngleSection .cs-ticks { display:flex; justify-content:space-between; color:var(--camera-muted); font-size:10px; font-variant-numeric:tabular-nums; }
 #imageMultiAngleSection .cs-framing-group { margin-top:15px; }
 #imageMultiAngleSection .cs-framing button { min-height:36px; gap:6px; }
-#imageMultiAngleSection .compact-config-note { margin-top:13px; font-size:11px; line-height:1.6; color:var(--camera-muted); }
+#imageMultiAngleSection .compact-config-note { margin-top:13px; font-size:var(--ds-type-feedback-size); line-height:1.6; color:var(--camera-muted); }
 #imageMultiAngleSection .error { color:var(--danger); }
 #imageMultiAngleSection [hidden] { display:none; }
-:is(#imageMultiAngleSection, #imageMultiAngleWorkspace) :is(button:not(.canvas-toolbar-button), input):focus-visible { outline:2px solid #555b67; outline-offset:3px; }
+:is(#imageMultiAngleSection, #imageMultiAngleWorkspace) button:not(.canvas-toolbar-button, [aria-pressed="true"], .cs-camera-handle):enabled:focus-visible {
+  background: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
+  outline: none;
+}
+#imageMultiAngleSection input[type="range"]:focus-visible {
+  outline: none;
+}
+#imageMultiAngleSection input[type="range"]:focus-visible::-webkit-slider-thumb { background: var(--ds-focus-ink); }
+#imageMultiAngleSection input[type="range"]:focus-visible::-moz-range-thumb { background: var(--ds-focus-ink); }
 #imageMultiAngleSection button[aria-pressed="true"]:focus-visible { outline:none; -webkit-text-stroke:.5px currentColor; }
 :is(#imageMultiAngleSection, #imageMultiAngleWorkspace) button:not(.canvas-toolbar-button):disabled { opacity:.5; cursor:not-allowed; }
 
@@ -67,7 +77,10 @@
 #imageMultiAngleWorkspace .cs-camera-front { z-index:2; }
 #imageMultiAngleWorkspace .cs-camera-handle { position:absolute; z-index:3; width:80px; height:66px; border:0; border-radius:12px; background:transparent; padding:0; touch-action:none; cursor:grab; }
 #imageMultiAngleWorkspace .is-dragging .cs-camera-handle { cursor:grabbing; }
-#imageMultiAngleWorkspace .cs-camera-handle:focus-visible { outline-offset:2px; }
+#imageMultiAngleWorkspace .cs-camera-handle:focus-visible {
+  background: color-mix(in oklab, var(--ds-focus-fill) 65%, transparent);
+  outline: none;
+}
 #imageMultiAngleWorkspace .cs-photo {
   position:absolute; z-index:1; left:50%; top:50%; transform:translate(-50%,-50%);
   width:var(--photo-width,112px); height:var(--photo-height,140px); max-width:29%; max-height:32%;
@@ -80,6 +93,8 @@
 #imageMultiAngleWorkspace .cs-photo > span { display:flex; height:100%; flex-direction:column; justify-content:center; align-items:center; gap:9px; color:#5f6470; font-size:12px; }
 #imageMultiAngleWorkspace .cs-photo.has-image > span { display:none; }
 #imageMultiAngleWorkspace .cs-photo > span svg { width:24px; height:24px; }
+#imageMultiAngleWorkspace .cs-photo:focus-visible > span { color: var(--ds-focus-ink); }
+#imageMultiAngleWorkspace .cs-photo.has-image:focus-visible img { filter: brightness(.75); }
 #imageMultiAngleWorkspace .cs-stage-meta { position:absolute; z-index:4; top:18px; left:20px; right:20px; display:flex; align-items:center; justify-content:space-between; gap:10px; pointer-events:none; font-size:12px; color:#555a65; font-variant-numeric:tabular-nums; }
 #imageMultiAngleWorkspace .cs-reference-label { font-size:11px; color:var(--camera-muted); }
 #imageMultiAngleWorkspace .cs-toolbar-dock { position:absolute; inset:auto 0 0; z-index:4; pointer-events:none; }

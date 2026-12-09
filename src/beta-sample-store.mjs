@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖飞书记录/附件及 {id} 对象关联 CellValue、旧房/空房共享房型、参考图真实字节/MIME/尺寸/8MB与全景2:1校验和轻量预览，接收样本集 ID 和逐张样本上传
- * [OUTPUT]: 提供样本集输入与关联校验、逐张上传、原图与轻量预览读取，按目标功能校验实际字节和尺寸
+ * [OUTPUT]: 样本和附件读取、批量二次编辑原件复用，以及逐样本设置的版本与成员校验
  * [POS]: src 的 Beta 样本资产边界，被 beta-base.mjs 组合；缩略图复用短期索引与按附件版本缓存的 WebP
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -13,6 +13,7 @@ import { createImagePreviewDataUrl, decodeImageDataUrl } from "./image-artifact.
 import { normalizeReferenceImage, normalizeReferenceImages, REFERENCE_IMAGE_POLICY } from "./reference-image.mjs";
 import { normalizeEmptyRoomType, normalizeEmptyRoomTypeDetail, EMPTY_ROOM_TYPE_DETAIL_MAX_LENGTH } from "./empty-room-type.mjs";
 import { betaBaseContractError } from "./beta-base-schema.mjs";
+import { BETA_MASK_FILL_SETTINGS_FIELD, betaMaskFillSettingsMetadata, createBetaMaskFillSettingsStore } from "./beta-mask-fill-settings.mjs";
 import { MASK_FILL_IMAGE_POLICY } from "../public/image-mask-fill-geometry.js";
 
 const SET_FIELDS = ["样本集 ID", "名称", "功能", "状态", "样本数量", "说明"];
@@ -21,6 +22,7 @@ const FREE_IMAGE_SET_DESCRIPTION = "自由生图图片样本集";
 const PREVIEW_INDEX_TTL_MS = 10_000;
 const MAX_PREVIEW_INDEXES = 8;
 const MAX_CACHED_PREVIEWS = 128;
+const MASK_FILL_BATCH_SOURCE_CACHE_SIZE = 4;
 const selectValue = (value) => Array.isArray(value) ? value[0] ?? null : value ?? null;
 const links = (value) => Array.isArray(value) ? value.map((entry) => typeof entry === "string"
   ? entry : entry?.record_id || entry?.recordId || entry?.id).filter(Boolean) : [];
@@ -31,6 +33,20 @@ function rememberBounded(cache, key, value, limit) {
   cache.delete(key);
   cache.set(key, value);
   if (cache.size > limit) cache.delete(cache.keys().next().value);
+}
+
+// -------- 同批同样本的模型任务复用原件和进行中的读取，保留少量最近图像 --------
+export function createBetaMaskFillSampleReader(loadSample) {
+  const sources = new Map();
+  return (item) => {
+    const key = JSON.stringify([item.sampleId, item.sourceRecordId, item.sourceSetRecordId]);
+    const pending = sources.get(key) || Promise.resolve().then(() => loadSample(item)).catch(error => {
+      if (sources.get(key) === pending) sources.delete(key);
+      throw error;
+    });
+    rememberBounded(sources, key, pending, MASK_FILL_BATCH_SOURCE_CACHE_SIZE);
+    return pending;
+  };
 }
 
 function inputError(message, statusCode = 400) {
@@ -172,6 +188,7 @@ export async function bindBatchSamples(batch, baseStore, { preserveInput = false
 
 export function createBetaSampleStore({ config, run, featureLabels, createRecord, updateRecord,
   listRecords, getRecord, uploadAttachments }) {
+  const settingsFields = config.maskFillSettingsFieldId ? [...SAMPLE_FIELDS, BETA_MASK_FILL_SETTINGS_FIELD] : SAMPLE_FIELDS;
   const locks = new Map();
   const previewIndexes = new Map();
   const previews = new Map();
@@ -200,10 +217,35 @@ export function createBetaSampleStore({ config, run, featureLabels, createRecord
     return (await sets()).find((entry) => entry.sampleSetId === setId
       && (entry.status === "可用" || (includeDraft && !entry.status))) || null;
   }
-  async function sampleRows(set) {
-    return (await listRecords(run, config, config.sampleTableId, SAMPLE_FIELDS))
+  async function sampleRows(set, fields = SAMPLE_FIELDS) {
+    return (await listRecords(run, config, config.sampleTableId, fields))
       .filter(({ fields }) => links(fields["样本集"]).includes(set.recordId));
   }
+  function assertSettingsMember(row, sampleId, setRecordId) {
+    if (!row || row.fields["样本 ID"] !== sampleId || selectValue(row.fields["状态"]) !== "可用"
+      || !links(row.fields["样本集"]).includes(setRecordId)) {
+      throw inputError("样本不属于所选样本集或尚未上传确认", 409);
+    }
+    if (!row.fields["样本图"]?.[0]?.file_token) throw inputError("飞书样本缺少原图", 409);
+  }
+
+  const maskFillSettings = createBetaMaskFillSettingsStore({ config, run, uploadAttachments, exclusive,
+    async findSample(setId, sampleId) {
+      const set = await findSet(setId);
+      if (!set) throw inputError("样本集不存在或已归档", 404);
+      const row = (await sampleRows(set, settingsFields)).find(({ fields }) => fields["样本 ID"] === sampleId);
+      assertSettingsMember(row, sampleId, set.recordId);
+      return { ...row, sampleId, setRecordId: set.recordId };
+    },
+    async refreshSample({ recordId, sampleId, setRecordId }) {
+      const row = await getRecord(run, config, config.sampleTableId, recordId, settingsFields);
+      assertSettingsMember(row, sampleId, setRecordId);
+      return row;
+    },
+    async readOriginal(row) {
+      return decodeImageDataUrl((await download(row, "imageMaskFill")).dataUrl);
+    },
+  });
   function indexPreviewRows(set, rows) {
     const bySampleId = new Map();
     for (const row of rows) {
@@ -232,11 +274,13 @@ export function createBetaSampleStore({ config, run, featureLabels, createRecord
   function metadata(set, { fields, recordId }) {
     const attachment = Array.isArray(fields["样本图"]) ? fields["样本图"][0] : null;
     const sampleId = String(fields["样本 ID"] || "").trim();
+    const maskFillSettings = betaMaskFillSettingsMetadata({ fields });
     return {
       sampleId, recordId, status: selectValue(fields["状态"]),
       prompt: String(fields["提示词"] || "").trim(),
       roomType: selectValue(fields["空间类型"]) || "",
       roomTypeDetail: String(fields["其他空间类型"] || "").trim(),
+      ...(maskFillSettings ? { maskFillSettings } : {}),
       image: attachment?.file_token ? {
         name: String(fields["文件名"] || attachment.name || ""), size: Number(attachment.size) || 0,
         type: types[extname(attachment.name || fields["文件名"] || "").toLowerCase()] || "",
@@ -265,6 +309,7 @@ export function createBetaSampleStore({ config, run, featureLabels, createRecord
     } finally { await rm(directory, { force: true, recursive: true }); }
   }
   const store = {
+    ...maskFillSettings,
     async listSampleSets() { return (await sets()).filter((entry) => entry.status === "可用"); },
     async getSampleSet(setId, { includeDraft = false } = {}) {
       const set = await findSet(setId, includeDraft);
@@ -272,7 +317,7 @@ export function createBetaSampleStore({ config, run, featureLabels, createRecord
         previewIndexes.delete(setId);
         return null;
       }
-      const rows = await sampleRows(set);
+      const rows = await sampleRows(set, settingsFields);
       if (set.status === "可用") rememberBounded(previewIndexes, setId, {
         expiresAt: Date.now() + PREVIEW_INDEX_TTL_MS, value: indexPreviewRows(set, rows),
       }, MAX_PREVIEW_INDEXES);

@@ -17,7 +17,10 @@
 
 .ds-status-text[data-tone="ready"] { color: var(--text); }
 .ds-status-text[data-tone="warning"] { color: var(--small-ink); }
-.ds-status-text[data-tone="error"] { color: var(--danger); }
+.ds-status-text[data-tone="error"] {
+  color: var(--danger);
+  font-size: var(--ds-type-feedback-size);
+}
 .ds-status-text[hidden] { display: none; }
 
 :where(.ds-badge, .optional, .required-badge) {

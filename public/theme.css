@@ -137,6 +137,8 @@ a.connection-button {
   text-align: left;
 }
 
+.model-option-toggle { font-size: var(--ds-type-control-size); }
+
 .feature-mode-option.selected,
 .model-option-toggle.selected {
   background: var(--brand-key-selected-bg, #000);
@@ -183,11 +185,6 @@ a.connection-button {
   box-shadow: var(--brand-selected-shadow, none);
   color: var(--brand-key-selected-ink, #fff);
   font-weight: 600;
-}
-
-.feature-directory .feature-mode-option:focus-visible {
-  outline: var(--ds-focus-width) solid var(--brand-key-focus);
-  outline-offset: var(--ds-focus-offset);
 }
 
 .model-option-list {
@@ -240,7 +237,7 @@ a.connection-button {
 }
 
 .compact-config-field select {
-  font-size: 13px;
+  font-size: var(--ds-type-control-size);
   min-height: 36px;
   padding: 0 34px 0 11px;
   width: 100%;
@@ -248,7 +245,7 @@ a.connection-button {
 
 .compact-config-note {
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--ds-type-feedback-size);
   line-height: 1.5;
   margin: 7px 1px 0;
   overflow-wrap: anywhere;
@@ -257,29 +254,6 @@ a.connection-button {
 #negativePromptInput,
 #refinedPromptInput {
   --form-textarea-height: 88px;
-}
-
-.reference-list {
-  gap: 8px;
-}
-
-.reference-item {
-  background: var(--panel-soft);
-  border-color: var(--line);
-  border-radius: 6px;
-}
-
-.reference-item img {
-  border: 1px solid rgb(25 26 28 / 9%);
-}
-
-.reference-item span,
-.reference-remove {
-  color: var(--small-ink);
-}
-
-.reference-item .reference-replace-hint {
-  color: var(--muted);
 }
 
 .action-section {

@@ -32,7 +32,6 @@
   margin: 0;
 }
 .scene-cast-quick-choices .model-picker-trigger {
-  font-size: 12px;
   line-height: 1.5;
   min-block-size: var(--parameter-control-height, var(--scene-cast-hit));
 }

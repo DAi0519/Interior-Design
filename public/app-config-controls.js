@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖旧房/空房模式判定、模型上传和质量能力、共享上传提示与下拉填充、页面配置元素及各设计场景的 Agent 状态
+ * [INPUT]: 依赖旧房/空房模式判定、模型能力、二次编辑/打光/多角度原图策略、共享上传提示、下拉填充及各设计场景的 Agent 状态
  * [OUTPUT]: 提供启动目录、模型能力、出图规格草稿、设计 Agent、上传要求和右侧空闲、图内读图及备用角落反馈
  * [POS]: public 的生图配置展示层，由 app.js 在状态变化后调用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -7,6 +7,8 @@
 
 import { isEmptyRoomDesign } from "./room-renovation.js";
 import { MULTI_ANGLE_IMAGE_POLICY } from "./image-multi-angle-geometry.js";
+import { MASK_FILL_IMAGE_POLICY } from "./image-mask-fill-geometry.js";
+import { RELIGHT_IMAGE_POLICY } from "./image-relight-geometry.js";
 import { QUALITY_LABELS, referenceCapability } from "./model-capabilities.js";
 import { referenceUploadHint } from "./reference-upload.js";
 import { bindWorkspaceIdle, bindWorkspaceReadNotice } from "./design-system/workspace-idle.js";
@@ -163,11 +165,13 @@ export function updateReferenceRequirements(elements, { featureMode, model, poli
   const imageTool = ["imageUpscale", "imageOutpaint", "imageMultiAngle", "imageMaskFill", "imageRelight"].includes(featureMode);
   const capability = referenceCapability({ featureMode, model, policy, analysisReferenceCount });
   const multiAngleLimit = MULTI_ANGLE_IMAGE_POLICY.maxInputBytes;
-  const uploadPolicy = featureMode === "imageMultiAngle"
-    ? { ...policy, maxBytesPerImage: multiAngleLimit, maxTotalBytes: multiAngleLimit }
-    : policy;
-  if (hint) hint.textContent = ["imageMaskFill", "imageRelight"].includes(featureMode) ? "PNG / JPEG / WebP · 单张6MB · 单边4096px"
-    : referenceUploadHint(uploadPolicy, imageTool || !capability.multiple || capability.limit === 1);
+  const uploadPolicies = {
+    imageMultiAngle: { ...policy, maxBytesPerImage: multiAngleLimit, maxTotalBytes: multiAngleLimit },
+    imageMaskFill: MASK_FILL_IMAGE_POLICY,
+    imageRelight: RELIGHT_IMAGE_POLICY,
+  };
+  if (hint) hint.textContent = referenceUploadHint(uploadPolicies[featureMode] ?? policy,
+    imageTool || !capability.multiple || capability.limit === 1);
   if (imageTool) {
     const subject = featureMode === "imageRelight" ? "打光原图" : featureMode === "imageMaskFill" ? "待编辑原图" : featureMode === "imageMultiAngle" ? "多角度原图" : featureMode === "imageOutpaint" ? "待扩图图片" : "待超分图片";
     elements.referenceTitleCopy.textContent = subject;

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Beta 任务与样本服务及共享 HTTP 响应函数
- * [OUTPUT]: 提供批量跑图配置、预览与编辑原件、同 ID 状态查询、指定范围重试与提示词模型权限校验
+ * [OUTPUT]: 提供批量跑图配置、原图及逐样本编辑设置读写、状态查询、重试与提示词模型权限校验
  * [POS]: src 的 Beta HTTP 边界，由主服务器组合
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -37,6 +37,14 @@ export function createBetaApiHandler({ getAgentModels, readJson, sendImage, send
       const body = await readJson(request);
       if (body.samples?.length) throw inputError("请先创建样本集，再逐张上传样本");
       sendJson(response, 201, { sampleSet: await service.createSampleSet(body) });
+      return true;
+    }
+    const settingsRoute = pathname.match(/^\/api\/beta\/sample-sets\/([^/]+)\/samples\/([^/]+)\/mask-fill-settings$/);
+    if (settingsRoute && ["GET", "PUT"].includes(request.method)) {
+      const setId = decodeURIComponent(settingsRoute[1]), sampleId = decodeURIComponent(settingsRoute[2]);
+      const result = request.method === "GET" ? await service.getSampleMaskFillSettings(setId, sampleId)
+        : await service.putSampleMaskFillSettings(setId, sampleId, await readJson(request));
+      sendJson(response, 200, result);
       return true;
     }
     const sampleImageRoute = pathname.match(/^\/api\/beta\/sample-sets\/([^/]+)\/samples\/([^/]+)\/(image|source)$/);

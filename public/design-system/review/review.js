@@ -1,17 +1,19 @@
 /**
- * [INPUT]: 依赖项目组件目录、逐功能验收视图、共享输入及工作区状态
- * [OUTPUT]: 提供验收入口的组件、工作区证据、图内读图提示和共用状态样例
+ * [INPUT]: 依赖组件目录、逐功能验收、共享输入与反馈和工作台单图上传策略
+ * [OUTPUT]: 提供实时排版读数、共享参数与上传验收、行内错误、工作区证据、图内读图提示和共用状态样例
  * [POS]: review 的浏览器脚本，独立于工作台任务和配置请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-import { bindActionButton, bindCanvasViewSwitch, bindChoiceGrid, bindChoiceSelect, bindConditionalField, bindFileDrop, bindModalKeyboard, bindOverlayDismiss,
-  canvasToolbarButtonMarkup, canvasToolbarGroupMarkup, createIcon, createIndexedChip, createMediaAttachment, createProgressBar, focusAfterFileRemoval,
+import { bindActionButton, bindCanvasViewSwitch, bindChoiceGrid, bindChoiceSelect, bindConditionalField, bindModalKeyboard, bindOverlayDismiss, bindToast,
+  canvasToolbarButtonMarkup, canvasToolbarGroupMarkup, createIcon, createIndexedChip, createMediaAttachment, createProgressBar,
   iconHref, observeNativeSelects, renderIndexedChip, renderProgress, renderStatusText, renderTaskFeedbackRegion,
   restoreOverlayFocus, taskFeedback, updateCanvasToolbarButton } from "../index.js";
 import { createParameterField, mountOutputParameters } from "../parameter-section.js";
 import { bindWorkspaceReadNotice, workspaceIdleState } from "../workspace-idle.js";
 import { mountEnvironmentEffect } from "../../environment-effect.js";
+import { MASK_FILL_IMAGE_POLICY, maskFillImageIssue } from "../../image-mask-fill-geometry.js";
+import { bindReferenceUpload, referenceUploadHint } from "../../reference-upload.js";
 import { benchmarkJobFeedback } from "../../benchmark-job-ui.js";
 import { groups, owners } from "./inventory.js";
 import { bindWorkspaceAudit } from "./workspace-audit.js";
@@ -198,6 +200,23 @@ function bindParameterSpecimen() {
   });
   byId("narrow-parameters").addEventListener("change", event => {
     byId("specimen-parameters").classList.toggle("is-narrow", event.target.checked);
+  });
+}
+
+function bindTypographyParameterSpecimen() {
+  const root = byId("type-parameter-preview");
+  mountOutputParameters(root, { fieldContainer: byId("type-parameter-fields"), headingTag: "h4" });
+  const options = ["原图", "4:3", "16:9"].map(value => ({ value, label: value }));
+  const ratio = bindChoiceGrid(byId("type-ratio"), { onSelect: value => ratio.render(options, [value]) });
+  ratio.render(options, ["原图"]);
+  observeNativeSelects(root);
+
+  const count = byId("type-image-count");
+  const error = byId("type-image-count-error");
+  count.addEventListener("input", () => {
+    const invalid = !count.validity.valid;
+    count.setAttribute("aria-invalid", String(invalid));
+    error.hidden = !invalid;
   });
 }
 
@@ -417,51 +436,28 @@ function bindOverlaySpecimen() {
 
 function bindUploadSpecimen() {
   const input = byId("entry-upload-file"), list = byId("entry-upload-files"), lock = byId("entry-upload-lock");
-  const label = byId("entry-upload-label"), state = byId("entry-upload-state");
-  let attachment, url;
-  function remove() {
-    attachment.destroy();
-    attachment.item.remove();
-    URL.revokeObjectURL(url);
-    attachment = null;
-    label.textContent = "添加或拖入图片";
-    input.removeAttribute("aria-invalid");
-  }
-  bindFileDrop({
-    input, dropZone: byId("entry-upload-zone"), list,
-    isEnabled: () => !input.disabled,
-    canReplace: () => Boolean(attachment),
-    replaceOnPick: () => Boolean(attachment),
-    onFiles(files) {
-      const [file] = files;
-      if (!file) return;
-      if (!["image/png", "image/jpeg"].includes(file.type) || file.size > 8 * 1024 * 1024) {
-        input.setAttribute("aria-invalid", "true");
-        renderStatusText(state, "请选择不超过 8 MB 的 PNG 或 JPEG 图片。", { tone: "error", hidden: false });
-        return;
-      }
-      const replacing = Boolean(attachment);
-      if (replacing) remove();
-      input.removeAttribute("aria-invalid");
-      url = URL.createObjectURL(file);
-      attachment = createMediaAttachment(document, {
-        src: url, name: file.name, metadata: file.type === "image/png" ? "PNG" : "JPEG", expandable: true,
-        onRemove() {
-          remove();
-          renderStatusText(state, "已移除图片。", { tone: "neutral", hidden: false });
-          focusAfterFileRemoval(list, 0, input);
-        },
-      });
-      list.append(attachment.item);
-      label.textContent = "选择或拖入新图片替换";
-      renderStatusText(state, replacing ? "已替换图片。" : "已添加图片。", { tone: "ready", hidden: false });
+  const state = byId("entry-upload-state");
+  const showToast = bindToast(byId("entry-upload-toast"), { host: byId("entry-upload") });
+  const upload = bindReferenceUpload({
+    input, list, count: byId("entry-upload-count"), dropZone: byId("entry-upload-zone"),
+    isEnabled: () => !lock.checked,
+    getLimit: () => 1,
+    getPolicy: () => MASK_FILL_IMAGE_POLICY,
+    getSubject: () => "待编辑原图",
+    showToast,
+    onChange({ images: [source] }) {
+      showToast("");
+      const issue = source ? maskFillImageIssue(source) : "";
+      renderStatusText(state, issue, { tone: "error", hidden: !issue });
     },
   });
-  lock.addEventListener("change", () => {
-    input.disabled = lock.checked;
-    list.classList.toggle("replace-enabled", !lock.checked);
-    if (attachment) attachment.remove.disabled = lock.checked;
-  });
+  byId("entry-upload-policy").textContent = referenceUploadHint(MASK_FILL_IMAGE_POLICY, true);
+  function updateLock() {
+    upload.render();
+    for (const button of list.querySelectorAll("[data-chat-attachment-remove]")) button.disabled = lock.checked;
+  }
+  lock.addEventListener("change", updateLock);
+  updateLock();
 }
 
 function bindTextSpecimen() {
@@ -579,11 +575,26 @@ function bindModalExample() {
   byId("atom-modal-confirm").addEventListener("click", dismiss);
 }
 
+bindTypographyParameterSpecimen();
+
 const foundationStyles = getComputedStyle(document.documentElement);
 for (const values of document.querySelectorAll("[data-tokens]")) {
   values.textContent = values.dataset.tokens.split(" ")
-    .map(token => foundationStyles.getPropertyValue(`--ds-${token}`).trim())
+    .map(token => {
+      const value = foundationStyles.getPropertyValue(`--ds-${token}`).trim();
+      return values.hasAttribute("data-token-px") && value.endsWith("rem")
+        ? `${parseFloat(value) * parseFloat(foundationStyles.fontSize)}px` : value;
+    })
     .join(" · ");
+}
+for (const sample of document.querySelectorAll("[data-type-sample], [data-type-target]")) {
+  const type = getComputedStyle(sample.dataset.typeTarget ? byId(sample.dataset.typeTarget) : sample);
+  const metrics = ["fontSize", "lineHeight", "fontWeight"];
+  sample.closest("tr").append(...metrics.map(metric => {
+    const cell = element("td", "ds-type-mono", type[metric]);
+    cell.dataset.typeMetric = metric;
+    return cell;
+  }));
 }
 
 bindInventory();

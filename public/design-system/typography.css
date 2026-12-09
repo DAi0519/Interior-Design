@@ -27,10 +27,12 @@
   --ds-type-section-size: 1rem;
   --ds-type-body-size: 0.875rem;
   --ds-type-control-size: 0.8125rem;
+  --ds-type-parameter-title-size: var(--ds-type-control-size);
+  --ds-type-feedback-size: var(--ds-type-control-size);
   --ds-type-label-size: 0.75rem;
   --ds-type-caption-size: var(--ds-type-label-size);
   --ds-type-compact-size: 0.6875rem;
-  --ds-type-help-size: var(--ds-type-compact-size);
+  --ds-type-help-size: var(--ds-type-caption-size);
   --ds-touch-type-size: 1rem;
   --ds-type-body-weight: 400;
   --ds-type-label-weight: 500;
@@ -96,8 +98,27 @@
 }
 
 .ds-text-link:focus-visible {
-  outline: var(--ds-focus-width) solid var(--brand-key-focus);
-  outline-offset: var(--ds-focus-offset);
+  background-color: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
+  -webkit-text-stroke: .35px currentColor;
+}
+
+@media (forced-colors: none) {
+  .ds-text-link:focus-visible { --ds-focus-fill: transparent; }
+}
+
+:where(button, a[href], input, textarea, select, summary, [tabindex], [contenteditable]):focus-visible {
+  outline: none;
+}
+
+:where(:is(button, a[href], input, textarea, select, summary):focus-visible:not(
+  .selected, .on, [aria-current]:not([aria-current="false"]), [aria-checked="true"], [aria-pressed="true"],
+  [data-selected="true"], [data-form-composite] :is(input, textarea)
+)) {
+  background-color: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
 }
 
 :where(.ds-typography, .ds-type-body) :where(b, strong) {

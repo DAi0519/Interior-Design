@@ -98,6 +98,6 @@ test("Benchmark 文本输入只保留与生图工作台一致的单层焦点反�
   ]);
 
   assert.match(html, /<body\s+data-workbench-fields\b/);
-  assert.doesNotMatch(benchmarkCss, /(?:input|select):focus/);
-  assert.match(fields, /&:focus-visible\s*\{[^}]*box-shadow: 0 0 0 3px var\(--brand-key-focus-ring\);[^}]*outline: var\(--ds-focus-width\) solid transparent;/s);
+  assert.doesNotMatch(benchmarkCss, /(?:input|select):focus-visible\s*\{[^}]*outline:\s*(?:auto|\d|var)/);
+  assert.match(fields, /&:focus-visible\s*\{[^}]*background: var\(--ds-focus-fill\);[^}]*outline: none;/s);
 });

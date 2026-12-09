@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 pressable.css 的按压底座及共享键面、边框、文字和功能色令牌
- * [OUTPUT]: 提供普通、强调、危险、关键执行按钮及其交互状态
+ * [OUTPUT]: 提供普通、强调、危险和执行按钮，键盘焦点使用底色或文字提示
  * [POS]: public/design-system 的通用按钮层，由工作台和独立页面加载
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -8,6 +8,7 @@
 @import url("./pressable.css");
 
 :where(.secondary-button, .primary-button, .danger-button, .functional-accent-button) {
+  font-size: var(--ds-type-control-size);
   font-weight: var(--ds-type-label-weight);
 }
 
@@ -45,7 +46,7 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .secondary-button:hover:not(:disabled, [aria-disabled="true"]) {
+  .secondary-button:hover:not(:disabled, [aria-disabled="true"], :focus-visible) {
     background: var(--brand-key-hover-bg);
     border-color: var(--brand-key-hover-border);
     box-shadow: var(--brand-key-hover-shadow);
@@ -53,24 +54,38 @@
     transform: translateY(-1px);
   }
 
-  .primary-button:hover:not(:disabled, [aria-disabled="true"]) {
+  .primary-button:hover:not(:disabled, [aria-disabled="true"], :focus-visible) {
     background: var(--brand-key-hover-bg);
     border-color: var(--brand-key-hover-border);
     color: var(--brand-key-strong-ink);
   }
 
-  .danger-button:hover:not(:disabled, [aria-disabled="true"]) {
+  .danger-button:hover:not(:disabled, [aria-disabled="true"], :focus-visible) {
     background: var(--brand-key-hover-bg);
     border-color: var(--brand-key-hover-border);
   }
 
-  .functional-accent-button:hover:not(:disabled, [aria-disabled="true"]) {
+  .functional-accent-button:hover:not(:disabled, [aria-disabled="true"], :focus-visible) {
     --functional-button-shadow: var(--functional-action-hover-shadow);
     background: var(--functional-action-hover-bg);
     border-color: var(--functional-action-hover-border);
     color: var(--functional-action-ink);
     transform: translateY(-1px);
   }
+}
+
+:is(.secondary-button, .primary-button, .danger-button):focus-visible:not(.functional-accent-button, [aria-disabled="true"]) {
+  background-color: var(--ds-focus-fill);
+  color: var(--button-focus-ink, var(--ds-focus-ink));
+  forced-color-adjust: var(--ds-focus-color-adjust);
+}
+
+.danger-button {
+  --button-focus-ink: var(--danger);
+}
+
+.functional-accent-button:focus-visible {
+  -webkit-text-stroke: .6px currentColor;
 }
 
 .secondary-button:active:not(:disabled, [aria-disabled="true"]) {
@@ -120,4 +135,19 @@
   cursor: progress;
   opacity: 1;
   transform: none;
+}
+
+@media (forced-colors: active) {
+  :is(.secondary-button, .primary-button, .danger-button, .functional-accent-button) {
+    border-color: ButtonText;
+    box-shadow: none;
+  }
+
+  .danger-button { --button-focus-ink: var(--ds-focus-ink); }
+
+  .functional-accent-button:focus-visible {
+    background-color: var(--ds-focus-fill);
+    color: var(--ds-focus-ink);
+    forced-color-adjust: var(--ds-focus-color-adjust);
+  }
 }

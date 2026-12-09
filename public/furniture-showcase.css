@@ -34,8 +34,13 @@
   min-height: 36px;
   padding-inline: 8px;
 }
-.furniture-text-button:hover:not(:disabled), .furniture-text-button:focus-visible { background: var(--surface-hover); }
-.furniture-settings :is(button, summary, input):focus-visible:not(.refined-lighting-card[aria-pressed="true"]) { outline: 2px solid var(--text); outline-offset: 2px; }
+.furniture-text-button:hover:not(:disabled, :focus-visible) { background: var(--surface-hover); }
+.furniture-settings :is(button, summary, input:not([type="file"])):focus-visible:not(.refined-lighting-card, .model-picker-trigger, .model-picker-option, .model-picker-action) {
+  background: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
+  outline: none;
+}
 
 .furniture-docked .furniture-workspace { grid-template-columns: minmax(0, 1fr); }
 .furniture-stage {
@@ -130,9 +135,12 @@
   position: absolute;
 }
 .furniture-stage.has-model-viewport .furniture-source-view > .furniture-preview:has(.furniture-orbit-frame > img:focus-visible) > figcaption {
-  color: var(--text);
+  background: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
   font-weight: 600;
 }
+.furniture-orbit-frame > img:focus-visible { outline: none; }
 .furniture-job-state { align-self: center; }
 .furniture-job-state[hidden], .furniture-result[hidden], .furniture-preview[hidden] { display: none; }
 .furniture-result { align-self: center; min-inline-size: 0; }

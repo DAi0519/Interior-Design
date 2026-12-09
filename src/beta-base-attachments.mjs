@@ -1,11 +1,11 @@
 /**
  * [INPUT]: 依赖 Beta 飞书 CLI、图片读取及临时附件目录
- * [OUTPUT]: 提供附件落盘、上传、下载和附件元数据回读校验
+ * [OUTPUT]: 提供附件落盘、上传、按表下载、定点移除和附件元数据回读校验
  * [POS]: src 的 Beta 归档附件操作，被跑图和样本 Store 共用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { loadImageBytes } from "./image-artifact.mjs";
 import { betaBaseContractError } from "./beta-base-schema.mjs";
@@ -23,11 +23,20 @@ export async function uploadAttachments(run, config, recordId, fieldId, files, c
   await run(config, args, { cwd });
 }
 
-export async function downloadBetaAttachment(run, config, recordId, fileToken, file, cwd) {
+export async function downloadBetaAttachment(run, config, recordId, fileToken, file, cwd, tableId = config.tableId, maxBytes) {
   await run(config, ["base", "+record-download-attachment", "--as", "user", "--base-token", config.baseToken,
-    "--table-id", config.tableId, "--record-id", recordId, "--file-token", fileToken,
+    "--table-id", tableId, "--record-id", recordId, "--file-token", fileToken,
     "--output", file, "--overwrite", "--format", "json"], { cwd });
-  return readFile(join(cwd, file));
+  const path = join(cwd, file);
+  if (maxBytes !== undefined && (await stat(path)).size > maxBytes) throw betaBaseContractError("飞书附件实际字节数超出读取上限");
+  return readFile(path);
+}
+
+export async function removeBetaAttachments(run, config, recordId, fieldId, tokens, tableId = config.tableId) {
+  if (!tokens.length) return;
+  await run(config, ["base", "+record-remove-attachment", "--as", "user", "--base-token", config.baseToken,
+    "--table-id", tableId, "--record-id", recordId, "--field-id", fieldId,
+    ...tokens.flatMap(token => ["--file-token", token]), "--yes", "--format", "json"]);
 }
 
 function safeFileName(value, fallback) {

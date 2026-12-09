@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享文件拖放和附件卡、文件读取、图片像素解码、格式识别及图片策略
- * [OUTPUT]: 提供分功能的原图读取状态、上传与替换、对话附件角标、文件要求，以及已验证任务原图恢复
+ * [OUTPUT]: 提供分功能的原图读取状态、上传与替换、对话附件角标、含容量和像素上限的文件要求，以及已验证任务原图恢复
  * [POS]: public 的参考图上传交互层，供独立上传位与首页同一主参考图数据复用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -13,12 +13,14 @@ import { formatBytes, readFileAsDataUrl } from "./workbench-utils.js";
 
 export function referenceUploadHint(policy, singleImage) {
   const formats = policy?.normalizeFormats ? "PNG / JPEG / WebP 等" : "PNG / JPEG / WebP";
+  const details = [formats];
   const perImage = policy?.maxBytesPerImage;
   const total = policy?.maxTotalBytes;
   const limit = singleImage ? Math.min(perImage ?? Infinity, total ?? Infinity) : perImage ?? total;
-  if (!Number.isFinite(limit)) return formats;
   const scope = singleImage || perImage != null ? "单张" : "合计";
-  return `${formats} · ${scope} ${Math.floor(limit / 1024 / 1024)}MB`;
+  if (Number.isFinite(limit)) details.push(`${scope} ${Math.floor(limit / 1024 / 1024)}MB`);
+  if (Number.isSafeInteger(policy?.maxInputEdge) && policy.maxInputEdge > 0) details.push(`单边${policy.maxInputEdge}px`);
+  return details.join(" · ");
 }
 
 async function readReferenceFile(file, normalizeFormats) {

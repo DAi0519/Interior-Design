@@ -1,12 +1,54 @@
 /**
- * [INPUT]: 依赖上传标题、可选规格文字、原生文件输入及共享令牌
- * [OUTPUT]: 提供文件选择框、键盘焦点、禁用、拖入反馈和替换预览样式
+ * [INPUT]: 依赖上传标题、可选规格文字、原生文件输入、附件卡及共享令牌
+ * [OUTPUT]: 提供共享文件框、数量读数、参考图附件列表、填充式焦点、禁用与拖放替换反馈
  * [POS]: design-system 的文件上传外观，供完整上传区及紧凑附件入口复用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 @import url("./tokens.css") layer(canvas-lab-foundation-fallback);
 @import url("./typography.css") layer(canvas-lab-foundation-fallback);
+
+.file-drop-count {
+  color: var(--small-ink);
+  flex: none;
+  font-family: var(--ds-font-mono);
+  font-size: var(--ds-type-compact-size);
+  font-variant-numeric: tabular-nums;
+}
+
+.reference-list:where([data-chat-attachment-list]) {
+  display: grid;
+  gap: var(--ds-space-2);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-block-end: var(--ds-space-2);
+}
+
+.reference-list:where([data-chat-attachment-list]):empty { display: none; }
+.reference-list:where([data-chat-attachment-list]).replace-enabled { grid-template-columns: minmax(0, 1fr); }
+
+.reference-list > .reference-item:where([data-chat-attachment]) {
+  --media-attachment-padding: 5px;
+  --media-thumbnail-size: 34px;
+  --media-name-size: 9px;
+  --media-meta-size: 8px;
+  --media-meta-color: var(--small-ink);
+  --media-remove-size: 24px;
+  background: var(--panel-soft);
+  border-radius: 9px;
+}
+
+.reference-list > .reference-item:where([data-chat-attachment]) img {
+  border-color: rgb(25 26 28 / 9%);
+  border-radius: 3px;
+}
+
+.reference-list > .reference-item:where([data-chat-attachment]) .reference-remove {
+  color: var(--small-ink);
+}
+
+@media (max-width: 560px) {
+  .reference-list:where([data-chat-attachment-list]) { grid-template-columns: minmax(0, 1fr); }
+}
 
 :is(.ds-file-drop, .reference-drop-zone) {
   align-content: center;
@@ -28,6 +70,8 @@
   position: relative;
   text-align: start;
 }
+
+:is(.ds-file-drop, .reference-drop-zone):is(.hidden, [hidden]) { display: none; }
 
 :is(.ds-file-drop, .reference-drop-zone) > :is(svg, .reference-upload-preview) {
   color: var(--muted);
@@ -99,9 +143,20 @@
 }
 
 :is(.ds-file-drop, .reference-drop-zone):is(:focus-visible, :has(> :is(.ds-file-input, .reference-input):focus-visible)) {
-  outline: var(--ds-focus-width) solid var(--brand-key-focus);
-  outline-offset: var(--ds-focus-offset);
+  background-color: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
+  outline: none;
+
+  > :is(svg, span, strong) { color: inherit; }
+  > svg { stroke-width: var(--ds-icon-focus-stroke); }
+
+  @media (forced-colors: active) {
+    > small { color: inherit; }
+  }
 }
+
+:is(.ds-file-input, .reference-input):focus-visible { outline: none; }
 
 :is(.ds-file-drop, .reference-drop-zone):is(:disabled, [aria-disabled="true"], :has(> :is(.ds-file-input, .reference-input):disabled)) {
   cursor: not-allowed;
@@ -118,14 +173,18 @@
 .ds-file-drop-target.dragging,
 .reference-list.dragging .reference-item {
   background: var(--surface-hover);
-  border-color: var(--brand-key-focus);
+  border-color: var(--muted);
 }
-
 .reference-list.replace-enabled .reference-item { cursor: copy; }
 
 @media (hover: hover) and (pointer: fine) {
-  :is(.ds-file-drop, .reference-drop-zone):hover:not(:disabled, [aria-disabled="true"], :has(> input:disabled)) {
+  :is(.ds-file-drop, .reference-drop-zone):hover:not(:disabled, [aria-disabled="true"], :focus-visible, :has(> input:is(:disabled, :focus-visible))) {
     background: var(--surface-hover);
+  }
+
+  .reference-list > .reference-item:where([data-chat-attachment]) .reference-remove:hover:enabled:not(:focus-visible) {
+    background: var(--surface-badge);
+    color: var(--text);
   }
 }
 
@@ -138,5 +197,10 @@
 }
 
 @media (forced-colors: active) {
-  :is(.ds-file-drop, .reference-drop-zone):is(:focus-visible, :has(> input:focus-visible)) { outline-color: Highlight; }
+  :is(.ds-file-drop, .reference-drop-zone) { border-color: CanvasText; }
+
+  :is(.ds-file-drop, .reference-drop-zone):is([aria-invalid="true"], :has(> input[aria-invalid="true"])) {
+    border-color: CanvasText;
+    border-style: solid;
+  }
 }

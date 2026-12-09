@@ -17,7 +17,7 @@ export const groups = [
   {
     title: "界面原子",
     items: [
-      ["选择网格", "atom", "按钮呈现单选或多选。与房型、家具等选项数据独立，键盘可跳过禁用项。", ["../form-controls.js", "../../empty-room-type.js"], "atom-form"],
+      ["选择按钮", "atom", "房型、家具、二次编辑、打光和扩图共用选项键面。文字、选中态和键盘操作由设计系统定义。", ["../form-controls.js", "../form-controls.css", "../../image-mask-fill.js", "../../image-relight.js", "../../image-outpaint.js"], "atom-form"],
       ["字段条件显示", "atom", "控制显隐、禁用和必填，保留原生节点与草稿。", ["../form-controls.js", "../../empty-room-type.js"], "atom-form"],
       ["界面图标", "atom", "工作台使用同源 Lucide 图标。动作保留稳定的语义名称，尺寸、焦点和可访问名称随控件。", ["../icon-catalog.js", "../icons.svg", "../icons.css"], "entry-icons"],
       ["画布图标按钮与工具组", "atom", "同一按钮与工具组支持提示、按压、选中和禁用，由画布提供动作。", ["../canvas-toolbar.js", "../canvas-toolbar.css", "../../image-mask-fill.js"], "atom-toolbar"],
@@ -41,7 +41,7 @@ export const groups = [
       ["多选与模型下拉", "shared", "共享搜索、多选、全选、禁用原因和摘要。模型的鉴权和规格由业务决定。", ["../choice-select.js", "../../model-multi-select.js"], "choice-specimen"],
       ["单行文字输入和多行文本域", "shared", "共用标签、占位、键盘焦点、只读、禁用和错误提示。搜索与对话输入也使用共享字段基础，字数和内容约束由业务决定。", ["../form-controls.css", "../../home-image-chat.css", "../../beta.html"], "entry-text"],
       ["房型、家具和角色控件", "local", "房型详情按选择显示，人宠按人数挂接角色和独立素材。", ["../../empty-room-type.js", "../../design-inputs.js", "../../scene-cast.js"]],
-      ["文件上传、替换与移除", "shared", "上传区、原生文件选择、拖入反馈、替换、锁定和移除归焦可组合使用。格式、大小和数量取各工具真实的上传规则。", ["../file-drop.css", "../file-drop.js", "../../reference-upload.js"], "entry-upload"],
+      ["文件上传、替换与移除", "shared", "与二次编辑共用待编辑原图的上传外观、附件、拖入替换、移除归焦及文件规则，各功能可传入自己的上传策略。", ["../file-drop.css", "../file-drop.js", "../../reference-upload.js"], "entry-upload"],
       ["光影、风格和场景卡片", "shared", "精模、全景和家具场景共用入口、图卡、选中勾、方向键和 Escape 收起。工具各自校验模板版本与来源。", ["../../template-picker.js", "../../panorama-lighting-controls.js", "../../furniture-showcase-scenes.js"]],
     ],
   },

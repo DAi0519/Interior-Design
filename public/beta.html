@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 依赖户型与机位的共享底部画板工具条、共享二次编辑画布、共享环境效果和出图参数组件、工作台侧栏、功能目录与共享图集、共享弹层表面、版本号及更新交互和批次布局
-  [OUTPUT]: 提供共享出图分区及其环境效果子分区、整行扩图和超分工作流、家具场景多选与导演、整批机位风格及人宠参考、带画布和固定保存栏的逐样本二次编辑弹窗、样本与进度、原任务检查与分阶段恢复入口、侧栏版本号及运行来源
+  [OUTPUT]: 提供共享出图分区及其环境效果子分区、整行扩图和超分工作流、家具场景多选与导演、整批机位风格及人宠参考、左栏批量二次编辑方式与出图分区、独立单图画布、样本与进度、原任务检查与分阶段恢复入口
   [POS]: public 的独立批量跑图配置与任务监控页，负责样本、生成设置、进度和异常预警可见性；飞书仍是结果真源，不承载 Style DNA 反推或 AI 评分
   [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -13,16 +13,16 @@
     <link rel="preload" href="/design-system/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <title>Canvas Lab · 批量跑图</title>
     <link rel="stylesheet" href="/parameter-section.css?v=6" />
-    <link rel="stylesheet" href="/beta.css?v=67" />
+    <link rel="stylesheet" href="/beta.css?v=68" />
     <link rel="stylesheet" href="/beta-house-plan.css?v=7" />
-    <link rel="stylesheet" href="/image-mask-fill.css?v=9" />
+    <link rel="stylesheet" href="/image-mask-fill.css?v=11" />
     <link rel="stylesheet" href="/image-mark-edit.css?v=10" />
     <link rel="stylesheet" href="/parameter-popover.css?v=5" />
-    <link rel="stylesheet" href="/beta-mask-fill.css?v=6" />
+    <link rel="stylesheet" href="/beta-mask-fill.css?v=11" />
     <link rel="stylesheet" href="/config-refresh-button.css?v=5" />
-    <link rel="stylesheet" href="/effect-beautification.css?v=3" />
+    <link rel="stylesheet" href="/effect-beautification.css?v=4" />
     <link rel="stylesheet" href="/refined-render.css?v=1" />
-    <link rel="stylesheet" href="/refined-lighting-controls.css?v=7" />
+    <link rel="stylesheet" href="/refined-lighting-controls.css?v=8" />
     <link rel="stylesheet" href="/generation-actions.css?v=18" />
     <link rel="stylesheet" href="/custom-select.css?v=19" />
     <link rel="stylesheet" href="/product-navigation.css?v=32" />
@@ -120,7 +120,10 @@
             <div class="beta-workspace-panels">
               <section id="betaSettingsPanel" class="beta-settings-panel" aria-labelledby="betaSettingsTitle">
                 <header class="beta-pane-heading section-heading"><h2 id="betaSettingsTitle">设置</h2></header>
+                <div id="betaSettingsWait" class="panel-section compact-config-note" role="status" hidden></div>
                 <div id="betaConfigScroll" class="beta-config-scroll" tabindex="0" aria-label="任务设置与出图参数">
+                  <section id="betaMaskFillModeSettings" class="beta-settings beta-mask-fill-mode-settings" hidden></section>
+                  <section id="betaMaskFillBatchSettings" class="beta-settings beta-output-settings beta-mask-fill-batch-settings" hidden></section>
                   <section id="taskSettingsSection" class="panel-section beta-settings" aria-labelledby="taskSettingsTitle">
                     <div class="section-heading">
                       <h2 id="taskSettingsTitle">任务设置</h2>
@@ -435,7 +438,7 @@
         </div>
       </section>
     </template>
-    <script type="module" src="/beta-app.js?v=102"></script>
+    <script type="module" src="/beta-app.js?v=107"></script>
     <script type="module" src="/feature-catalog.js?v=10"></script>
     <dialog id="featureCatalogDialog" class="feature-catalog-dialog ds-modal-surface ds-modal-scrim ds-modal-scrim-flat" aria-labelledby="featureCatalogTitle">
       <header class="feature-catalog-header">
@@ -511,7 +514,6 @@
       </div>
       <footer class="beta-mask-fill-footer">
         <div class="beta-mask-fill-status">
-          <p id="betaMaskFillOutputSize"></p>
           <p id="betaMaskFillNotice" role="status"></p>
         </div>
         <button id="betaMaskFillDone" class="beta-mask-fill-save" type="button" disabled>保存设置</button>

@@ -66,13 +66,16 @@
 }
 
 .result-image-download-surface > .result-image-download:focus-visible {
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
   outline: none;
 }
 
 .result-image-download:focus-visible::before {
-  outline: 2px solid currentColor;
-  outline-offset: 1px;
+  background-color: var(--ds-focus-fill);
 }
+
+.result-image-download:focus-visible > svg { stroke-width: var(--ds-icon-focus-stroke); }
 
 .result-image-download-surface > .result-image-download[aria-busy="true"] {
   cursor: progress;

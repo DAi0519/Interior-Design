@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 依赖设计系统正式样式、组件目录和本地交互样例
-[OUTPUT]: 提供基础样式、输入、图标、逐功能右侧面板及工具栏实测、项目组件清单和交互样例
+[INPUT]: 依赖设计系统正式样式、工作台二次编辑上传控制和组件目录
+[OUTPUT]: 提供字体字号、实际参数排版样例、基础样式、输入、图标、逐功能右侧面板及工具栏实测和组件清单
 [POS]: public/design-system/review 的项目级验收页面，直接使用运行资产
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -25,6 +25,7 @@
       </div>
       <nav class="review-nav" aria-label="页内导航">
         <a class="secondary-button" href="#foundations">基础样式</a>
+        <a class="secondary-button" href="#foundation-type">字体字号</a>
         <a class="secondary-button" href="#inputs">输入与图标</a>
         <a class="secondary-button" href="#workspace-states">右侧面板验收</a>
         <a class="secondary-button" href="#inventory">组件清单</a>
@@ -39,27 +40,73 @@
         <a class="ds-text-link ds-type-caption" href="../tokens.css">查看令牌</a>
       </div>
       <div class="review-specimens">
+        <section class="specimen specimen-wide foundation-type" id="foundation-type" aria-labelledby="foundation-type-title">
+          <div class="specimen-heading">
+            <h3 class="ds-type-section" id="foundation-type-title">字体字号</h3>
+            <a class="ds-text-link ds-type-caption" href="../typography.css">查看字体令牌</a>
+          </div>
+          <dl class="foundation-metrics foundation-type-families">
+            <div><dt>拉丁字形</dt><dd>Inter Variable，本地随包提供</dd></div>
+            <div><dt>中文回退</dt><dd>依次使用苹方、微软雅黑、Noto Sans CJK SC、Hiragino Sans GB 和系统无衬线字体</dd></div>
+            <div><dt>等宽字形</dt><dd>用于尺寸、计数和编码，按系统选择等宽字体</dd></div>
+            <div><dt>品牌字形</dt><dd>首页大标题和 START 使用得意黑（Canvas Action Display）</dd></div>
+          </dl>
+          <div class="foundation-type-layout">
+            <table class="foundation-type-scale" aria-label="字体字号、行高和字重">
+              <thead>
+                <tr><th scope="col">用途和示例</th><th scope="col">字号</th><th scope="col">行高</th><th scope="col">字重</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row"><span class="ds-type-caption">页标题</span><span class="ds-type-title" data-type-sample>室内效果评测</span></th></tr>
+                <tr><th scope="row"><span class="ds-type-caption">分区标题</span><span class="ds-type-section" data-type-sample>出图设置</span></th></tr>
+                <tr data-type-target="type-parameter-preview-title"><th scope="row"><span class="ds-type-caption">参数分区标题</span></th></tr>
+                <tr><th scope="row"><span class="ds-type-caption">正文</span><span class="ds-type-body" data-type-sample>已保留成功成片。</span></th></tr>
+                <tr><th scope="row"><span class="ds-type-caption">字段标签</span><span class="ds-type-label" data-type-sample>分辨率</span></th></tr>
+                <tr><th scope="row"><span class="ds-type-caption">辅助信息</span><span class="ds-type-caption" data-type-sample>规格由模型决定。</span></th></tr>
+                <tr><th scope="row"><span class="ds-type-caption">等宽值</span><span class="ds-type-mono" data-type-sample>2048 × 1536</span></th></tr>
+                <tr><th scope="row" data-choice-style="flat"><span class="ds-type-caption">平面选择按钮</span><span class="form-choice-option" data-type-sample>局部消除</span></th></tr>
+              </tbody>
+            </table>
+            <div class="specimen-parameters">
+              <section id="type-parameter-preview">
+                <div id="type-parameter-fields">
+                  <div class="field" data-output-parameter="ratio" data-output-parameter-wide>
+                    <span id="type-ratio-label">比例</span>
+                    <div id="type-ratio" data-choice-style="flat" aria-labelledby="type-ratio-label" aria-describedby="type-ratio-help"></div>
+                    <span class="form-field-help" id="type-ratio-help">选择原图可保留原有画幅。</span>
+                  </div>
+                  <label class="field" data-output-parameter="resolution">
+                    <span>分辨率</span>
+                    <select data-choice-select><option value="2K">2K</option><option value="1K">1K</option><option value="4K">4K</option></select>
+                  </label>
+                  <div class="field" data-output-parameter="count">
+                    <label for="type-image-count">张数</label>
+                    <input class="form-input" id="type-image-count" type="number" min="1" max="4" value="0" required aria-invalid="true" aria-describedby="type-image-count-error">
+                    <p class="workspace-inline-error" id="type-image-count-error" role="status">请输入 1–4 的整数。</p>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+          <dl class="foundation-metrics foundation-type-fields">
+            <div><dt>默认表单控件字号</dt><dd data-tokens="type-control-size" data-token-px></dd></div>
+            <div><dt>紧凑文字字号</dt><dd data-tokens="type-compact-size" data-token-px></dd></div>
+            <div><dt>触屏原生输入字号</dt><dd data-tokens="touch-type-size" data-token-px></dd></div>
+          </dl>
+        </section>
         <section class="specimen" id="foundation-colors" aria-labelledby="foundation-colors-title">
           <h3 class="ds-type-section" id="foundation-colors-title">语义色</h3>
           <dl class="foundation-palette">
             <div><dt data-color="background">画布</dt><dd>--bg</dd></div>
             <div><dt data-color="panel">面板</dt><dd>--panel</dd></div>
             <div><dt data-color="control">字段</dt><dd>--surface-control</dd></div>
+            <div><dt data-color="focus">键盘焦点</dt><dd>--ds-focus-fill</dd></div>
             <div><dt data-color="text">正文</dt><dd>--text</dd></div>
             <div><dt data-color="muted">辅助文字</dt><dd>--muted</dd></div>
             <div><dt data-color="selected">选中</dt><dd>--brand-key-selected-bg</dd></div>
             <div><dt data-color="action">执行</dt><dd>--functional-action-bg</dd></div>
             <div><dt data-color="danger">错误</dt><dd>--danger</dd></div>
           </dl>
-        </section>
-        <section class="specimen foundation-type" id="foundation-type" aria-labelledby="foundation-type-title">
-          <h3 class="ds-type-section" id="foundation-type-title">排版</h3>
-          <p class="ds-type-title">室内效果评测</p>
-          <p class="ds-type-section">本次出图设置</p>
-          <p class="ds-type-body">已保留本次任务中的成功成片。</p>
-          <p class="ds-type-label">分辨率</p>
-          <p class="ds-type-caption">规格由所选模型决定。</p>
-          <p class="ds-type-mono">2048 × 1536 · 02 / 12</p>
         </section>
         <section class="specimen" id="foundation-scale" aria-labelledby="foundation-scale-title">
           <h3 class="ds-type-section" id="foundation-scale-title">尺度与动效</h3>
@@ -68,7 +115,7 @@
             <div><dt>圆角</dt><dd data-tokens="radius-xs radius-sm radius-md radius-lg"></dd></div>
             <div><dt>紧凑 / 常规 / 参数 / 触控</dt><dd data-tokens="control-compact control-height control-parameter touch-target"></dd></div>
             <div><dt>图标尺寸</dt><dd data-tokens="icon-sm icon-md icon-lg"></dd></div>
-            <div><dt>边线 / 键盘焦点宽度与距离</dt><dd data-tokens="border-width focus-width focus-offset"></dd></div>
+            <div><dt>边线 / 焦点图标笔画</dt><dd data-tokens="border-width icon-focus-stroke"></dd></div>
             <div><dt>按压 / 状态反馈 / 渐变进度</dt><dd data-tokens="motion-press motion-fast motion-normal"></dd></div>
           </dl>
         </section>
@@ -98,18 +145,23 @@
       </div>
       <div class="review-specimens">
         <section class="specimen" id="entry-upload" aria-labelledby="entry-upload-title">
-          <div class="specimen-heading">
-            <h3 class="ds-type-section" id="entry-upload-title">文件上传</h3>
-            <label class="form-switch"><input id="entry-upload-lock" type="checkbox" role="switch">锁定上传</label>
-          </div>
-          <div class="ds-file-drop" id="entry-upload-zone">
-            <input class="ds-file-input" id="entry-upload-file" type="file" accept="image/png,image/jpeg" aria-label="选择或替换样例图片" aria-describedby="entry-upload-policy entry-upload-state">
-            <svg class="ds-icon" aria-hidden="true"><use href="../icons.svg#upload"></use></svg>
-            <span id="entry-upload-label">添加或拖入图片</span>
-            <small id="entry-upload-policy">PNG / JPEG · 单张 8 MB</small>
-          </div>
-          <div class="entry-files reference-list replace-enabled" id="entry-upload-files"></div>
-          <p class="specimen-note ds-status-text" id="entry-upload-state" role="status" hidden></p>
+          <h3 class="ds-type-section" id="entry-upload-title">文件上传</h3>
+          <section class="panel-section entry-upload-preview" id="entry-upload-preview" aria-labelledby="entry-upload-field-title">
+            <div class="section-heading">
+              <h4 id="entry-upload-field-title"><span>待编辑原图</span> <span class="optional">必填 · 1张</span></h4>
+              <span class="file-drop-count" id="entry-upload-count">0 / 1</span>
+            </div>
+            <div class="reference-list" id="entry-upload-files"></div>
+            <div class="reference-drop-zone" id="entry-upload-zone">
+              <input class="reference-input" id="entry-upload-file" type="file" aria-label="添加待编辑原图" aria-describedby="entry-upload-policy entry-upload-state">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="../icons.svg#upload"></use></svg>
+              <span id="entry-upload-label">添加或拖入待编辑原图</span>
+              <small id="entry-upload-policy"></small>
+            </div>
+            <p class="workspace-inline-error" id="entry-upload-state" role="status" hidden></p>
+          </section>
+          <label class="form-switch"><input id="entry-upload-lock" type="checkbox" role="switch">锁定上传</label>
+          <p id="entry-upload-toast" role="status" hidden></p>
         </section>
 
         <section class="specimen" id="entry-text" aria-labelledby="entry-text-title">
@@ -185,7 +237,7 @@
       <div class="review-specimens">
         <section class="specimen" id="atom-form" aria-labelledby="atom-form-title">
           <h3 class="ds-type-section" id="atom-form-title">选择网格与条件字段</h3>
-          <div id="atom-field-mode" aria-label="房型来源"></div>
+          <div id="atom-field-mode" aria-label="房型来源" data-choice-style="flat"></div>
           <label class="form-input-label" id="atom-extra-field" hidden>自定义房型
             <input class="form-input" id="atom-extra-input" type="text" placeholder="输入房型名称">
           </label>

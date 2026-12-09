@@ -1,6 +1,6 @@
 /*
  * [INPUT]: 依赖 pressable.css 的按钮底座、可访问按钮名称和原生工具状态
- * [OUTPUT]: 提供工具组、按钮、下拉、焦点反馈和安全区布局
+ * [OUTPUT]: 提供工具组、按钮、下拉、无描边焦点反馈和安全区布局
  * [POS]: design-system 的可移植画布工具栏样式
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -118,14 +118,22 @@
 
 .canvas-toolbar .canvas-toolbar-button:focus-visible {
   outline: none;
-  background: var(--brand-key-active-bg, #dedfe3);
-  color: var(--brand-key-strong-ink, #202024);
   -webkit-text-stroke: .4px currentColor;
   transition: none;
 }
 
+.canvas-toolbar .canvas-toolbar-button:focus-visible:where(:not([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"])) {
+  background-color: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
+}
+
 .canvas-toolbar .canvas-toolbar-button:focus-visible > svg {
   stroke-width: var(--ds-icon-focus-stroke);
+}
+
+@media (forced-colors: none) {
+  .canvas-toolbar .canvas-toolbar-icon:focus-visible:has(> svg) { --ds-focus-fill: transparent; }
 }
 
 .canvas-toolbar .canvas-toolbar-button:enabled:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]) {
@@ -149,9 +157,15 @@
   outline: none;
 }
 
-.canvas-toolbar .model-picker > .model-picker-trigger[aria-expanded="true"],
-.canvas-toolbar select:not(.custom-select-native):focus-visible {
+.canvas-toolbar .model-picker > .model-picker-trigger[aria-expanded="true"] {
   background: var(--brand-key-active-bg, #dedfe3);
+}
+
+.canvas-toolbar .model-picker > .model-picker-trigger[aria-expanded="true"]:focus-visible,
+.canvas-toolbar select:not(.custom-select-native):focus-visible {
+  background-color: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
 }
 
 .canvas-toolbar-compact-picker > :is(.model-picker, select) {
@@ -238,14 +252,8 @@
 
   .canvas-toolbar .canvas-toolbar-button:enabled:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]) {
     forced-color-adjust: none;
-    background: Highlight;
-    color: HighlightText;
-  }
-
-  .canvas-toolbar .canvas-toolbar-button:focus-visible,
-  .canvas-toolbar select:not(.custom-select-native):focus-visible {
-    outline: var(--ds-focus-width) solid currentColor;
-    outline-offset: -3px;
+    background: CanvasText;
+    color: Canvas;
   }
 
   .canvas-toolbar .model-picker > .model-picker-trigger[aria-expanded="true"] {

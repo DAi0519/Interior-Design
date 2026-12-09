@@ -10,8 +10,9 @@ import { readFile } from "node:fs/promises";
 import { setImmediate } from "node:timers/promises";
 import test from "node:test";
 import vm from "node:vm";
+import { mountBetaOutputParameters } from "../public/beta-layout.js";
 import { createBetaRunId } from "../public/beta-run-id.js";
-import { createParameterField, enhanceOutputParameters, mountOutputParameters } from "../public/design-system/parameter-section.js";
+import { enhanceOutputParameters } from "../public/design-system/parameter-section.js";
 import { bindActionButton } from "../public/design-system/action-button.js";
 import { bindToast } from "../public/design-system/toast.js";
 import { bindFileDrop } from "../public/design-system/file-drop.js";
@@ -696,16 +697,12 @@ test("刷新后只在场景原图和所需角色素材齐全时允许带回参�
 });
 
 test("Beta人宠场景按样本乘模型建档，编号参考图只进共享配置", async () => {
-  const [beta, controller, app] = await Promise.all(["beta.html", "beta-scene-cast.js", "beta-app.js"].map(file =>
+  const [beta, controller] = await Promise.all(["beta.html", "beta-scene-cast.js"].map(file =>
     readFile(new URL(`../public/${file}`, import.meta.url), "utf8")));
   const document = readSceneCastTestDocument(beta);
   const node = id => document.querySelector(`#${id}`);
-  const mount = app.match(/function mountBetaOutputParameters\(root\) \{[\s\S]*?\n\}/)?.[0];
-  assert.ok(mount);
   const qualitySelect = node("qualitySelect");
-  vm.runInNewContext(`${mount}\nmountBetaOutputParameters(root);`, {
-    createParameterField, mountOutputParameters, root: node("betaOutputSettings"),
-  });
+  mountBetaOutputParameters(node("betaOutputSettings"));
   assert.equal(node("qualityField").querySelector("select"), qualitySelect);
   const elements = Object.fromEntries([
     "betaSceneCastFields", "betaSceneCastPeople", "betaSceneCastPet", "betaSceneCastRoles", "betaSceneCastRoleTemplate",

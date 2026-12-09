@@ -184,8 +184,9 @@
 }
 
 :is(.product-sidebar-toggle, .product-sidebar-open):focus-visible {
-  outline: 2px solid var(--brand-key-focus, #6d6e75);
-  outline-offset: -2px;
+  background: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
 }
 
 .product-sidebar-footer {
@@ -359,7 +360,7 @@
 
 .product-switch-option:focus-visible:where(:not([aria-current="page"])),
 .product-sidebar-footer > .sidebar-version:focus-visible {
-  background: var(--brand-key-active-bg, #dedfe3);
+  background: var(--ds-focus-fill);
   color: var(--text, var(--ink));
   outline: none;
 }

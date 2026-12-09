@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Beta 样本集 DOM、beta-upload 懒加载和样本卡复用交互、同源 /api/beta/sample-sets 元信息/单样本上传/完成接口，以及外部单图读取、全景 2:1 源图校验与状态回调
- * [OUTPUT]: 提供样本目录预读、按任务保留的草稿和本次房型、图片复用、逐张续传与回读、启动前样本状态；按文件名浏览过滤保留原顺序及批次范围，样本详情等候、错误和重读就地展示，搜索回显全批范围
+ * [OUTPUT]: 提供样本目录预读、按任务保留的草稿和本次房型、样本二次编辑设置版本、图片复用、逐张续传与回读、启动前样本状态；按文件名浏览过滤保留原顺序及批次范围，样本详情等候、错误和重读就地展示，搜索回显全批范围
  * [POS]: public 的 Beta 可复用样本库控制器，把样本资产生命周期与可见飞书同步证据从 beta-app 的运行编排中分离
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -308,6 +308,7 @@ export function createBetaSampleLibrary({
       sampleId: sample.sampleId,
       roomType: sample.roomType,
       roomTypeDetail: sample.roomTypeDetail,
+      ...(sample.maskFillSettings ? { maskFillSettings: sample.maskFillSettings } : {}),
       ...roomTypes?.get(sample.sampleId),
     }));
     state.mode = "library";

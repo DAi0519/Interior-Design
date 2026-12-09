@@ -62,8 +62,8 @@
 }
 
 .canvas-view-button:focus-visible:where(:not(.canvas-toolbar-button, [aria-selected="true"], [aria-pressed="true"])) {
-  background: var(--brand-key-active-bg, #dedfe3);
-  color: var(--text);
+  background: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
 }
 
 .canvas-view-button:focus-visible svg {

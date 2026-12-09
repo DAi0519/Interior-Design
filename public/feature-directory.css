@@ -56,11 +56,6 @@
   font-weight: 600;
 }
 
-#featureModeList .feature-mode-option:focus-visible {
-  outline: 2px solid var(--brand-key-focus, #6d6e75);
-  outline-offset: -2px;
-}
-
 .workbench-sidebar-collapsed .workbench-shell > .product-sidebar #featureModeList,
 .workbench-sidebar-collapsed .workbench-shell > .product-sidebar .feature-catalog-trigger-label {
   display: none;
@@ -255,10 +250,13 @@
   margin: 12px 2px 4px;
 }
 
-:is(.feature-catalog-trigger, .feature-catalog-close, :where(#featureModeList) [data-feature-group-toggle], .feature-catalog-row button):focus-visible {
-  outline: 2px solid var(--brand-key-focus, #6d6e75);
-  outline-offset: -2px;
+:is(.feature-catalog-trigger, .feature-catalog-close, :where(#featureModeList) [data-feature-group-toggle], #featureModeList .feature-mode-option, .feature-catalog-row button):not([aria-checked="true"], [aria-current="true"]):focus-visible {
+  background: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
 }
+
+.feature-catalog-row button:focus-visible .feature-catalog-category { color: inherit; }
 
 :is(#featureModeList .feature-mode-option[aria-checked="true"], .feature-catalog-row button[aria-current="true"]):focus-visible {
   -webkit-text-stroke: 0.5px currentColor;

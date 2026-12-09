@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖Node测试、遮罩坐标/请求纯规则、画布与模式控制器、共享任务恢复/START及独立UI夹具
- * [OUTPUT]: 验证笔径浮层与实际笔迹、GPT 参考用途、三类选区及历史/准入、旧服务门禁与共享出图参数
+ * [OUTPUT]: 验证笔径浮层与实际笔迹、GPT 参考用途、三类选区及历史/准入、外置批次方式、旧服务门禁与共享出图参数
  * [POS]: test 的二次编辑前端合同验证，不调用GPU或写入飞书
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -65,6 +65,62 @@ test("两模式请求只共享传输一次原图和遮罩，参考图仅在参�
     assert.equal(JSON.stringify(result.items).includes("data:image"), false);
     assert.equal(result.sharedInput.referenceImages[0].width, undefined);
   }
+});
+
+test("多模型使用同一笔迹构造独立规格，读取候选请求不改变画布", () => {
+  const f = fixture();
+  const primary = "gptImage25Sunburst";
+  const modes = [{ key: "prompt", available: true }];
+  const apiModel = MODEL_CONFIGS[primary];
+  f.controller.configure({ available: true, modes, models: [
+    { key: primary, modes, sizes: apiModel.sizes, qualityOptions: apiModel.qualityOptions,
+      outputResolutions: ["1K", "2K", "4K"], defaultOutputResolution: "1K", defaultQuality: "medium", supportsBoxSelection: true },
+    { key: "qwenImageEdit2511", modes },
+  ] });
+  f.controller.setModelKey(primary);
+  assert.match(f.controller.validate(undefined, { modelKey: "qwenImageEdit2511" }).message, /涂抹/);
+  f.paint();
+  const before = f.controller.captureDraft();
+  const first = f.controller.jobRequest({ image });
+  const exportCount = f.exports.length;
+  const other = f.controller.jobRequest({ image, modelKey: "qwenImageEdit2511", sharedMaskImage: first.sharedInput.maskImage });
+  assert.equal(other.items[0].input.inferenceTier, "1mp");
+  assert.equal(other.items[0].input.outputResolution, undefined);
+  assert.equal(other.items[0].input.prompt, first.items[0].input.prompt);
+  assert.deepEqual(other.sharedInput.maskImage, first.sharedInput.maskImage);
+  assert.equal(f.exports.length, exportCount);
+  assert.deepEqual(f.controller.captureDraft(), before);
+  f.tools[2].fire("click");
+  f.paint();
+  assert.match(f.controller.modelSelectionIssue("qwenImageEdit2511"), /画笔/);
+  assert.throws(() => f.controller.jobRequest({ image, modelKey: "qwenImageEdit2511" }), /画笔/);
+});
+
+test("外置批次方式下打开样本时，旧参考图、区域及指令仅在相同方式恢复", () => {
+  const { controller, node, paint } = fixture({ externalMode: true });
+  assert.equal(node(".mask-fill-setup").hidden, true);
+  controller.restoreSampleDraft("reference");
+  controller.restoreSampleDraft("reference", { ...controller.captureDraft(), prompt: "墙面换材质",
+    references: [reference], fillReferencePurpose: "material" });
+  paint();
+  const saved = controller.captureDraft();
+  assert.equal(saved.drawing.strokes.length, 1);
+
+  controller.restoreSampleDraft("remove", saved);
+  const remove = controller.captureDraft();
+  assert.equal(remove.selectedMode, "remove");
+  assert.match(remove.prompt, /去除框选区域/);
+  assert.deepEqual(remove.references, []);
+  assert.deepEqual(remove.drawing, { tool: "box", strokes: [], boxHistory: [], lassoHistory: [] });
+
+  controller.restoreSampleDraft("reference", saved);
+  assert.deepEqual(controller.captureDraft(), saved);
+  controller.restoreSampleDraft("reference");
+  const next = controller.captureDraft();
+  assert.equal(next.prompt, "");
+  assert.equal(next.fillReferencePurpose, "object");
+  assert.deepEqual(next.references, []);
+  assert.deepEqual(next.drawing.strokes, []);
 });
 
 test("非法输入在提交前拒绝，6MB/4096px边界与遮罩/参考图必填一致", () => {

@@ -1,10 +1,11 @@
 /**
  * [INPUT]: 依赖主工作台二次编辑模式/模型/尺寸、标注、真实图校验和运行能力目录，接收 Beta Run 的样本草稿
- * [OUTPUT]: 对外提供 Beta 二次编辑目录、入队前输入冻结和执行前复核，复用原功能的真实图片校验
+ * [OUTPUT]: 提供 Beta 二次编辑目录、同样本共享输入及模型组合校验，复用原功能的真实图片校验
  * [POS]: src 的批量二次编辑适配层，原图由 Beta 样本集装载，编辑执行交给共享生成服务
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
+import { isDeepStrictEqual } from "node:util";
 import { MODEL_CONFIGS } from "./model-config.mjs";
 import { IMAGE_MASK_FILL_IMAGE_POLICY, validateMaskFillInput } from "./image-mask-fill-service.mjs";
 import { resolveImageMaskFillMode } from "./image-mask-fill-workflow.mjs";
@@ -35,6 +36,7 @@ export function publicBetaMaskFillConfig(config = {}) {
       supportsMarkEdit: entry?.supportsMarkEdit === true, defaultQuality: entry?.defaultQuality ?? null,
       qualityOptions: entry?.qualityOptions ?? [], outputResolutions: entry?.outputResolutions ?? [],
       defaultOutputResolution: entry?.defaultOutputResolution ?? null, sizes: entry?.sizes ?? null,
+      defaultRatio: entry?.defaultRatio ?? MODEL_CONFIGS[model.key]?.defaultRatio ?? null,
       inferenceTiers: entry?.inferenceTiers ?? (model.provider === "comfyui" ? config.inferenceTiers : undefined) ?? [],
       defaultInferenceTier: entry?.defaultInferenceTier ?? (model.provider === "comfyui" ? config.defaultInferenceTier : undefined) ?? null,
       referencePurposes: entry?.referencePurposes ?? [], defaultReferencePurpose: entry?.defaultReferencePurpose ?? null };
@@ -120,6 +122,28 @@ export function normalizeBetaMaskFillInput(input = {}) {
   }
 }
 
+export function assertBetaMaskFillSharedEdits(items) {
+  const samples = new Map();
+  for (const { input, sampleId } of items) {
+    const { maskFillModel, maskFillMode, maskFillOperation, prompt, annotations, editRegion, expectedSourceSha256,
+      fillReferencePurpose, fillReferenceImage, maskImage, maskExpand } = input;
+    const draft = { maskFillMode, maskFillOperation, prompt, annotations, editRegion, expectedSourceSha256, maskExpand,
+      fillReferenceImage: fillReferenceImage?.dataUrl, maskImage: maskImage?.dataUrl };
+    const previous = samples.get(sampleId);
+    if (!previous) {
+      samples.set(sampleId, { draft, models: new Set([maskFillModel]), purpose: fillReferencePurpose });
+      continue;
+    }
+    if (previous.models.has(maskFillModel)) throw bad(`样本 ${sampleId} 的同一编辑模型只能组合一次`);
+    if (!isDeepStrictEqual(previous.draft, draft) || (previous.purpose !== undefined && fillReferencePurpose !== undefined
+      && previous.purpose !== fillReferencePurpose)) {
+      throw bad(`样本 ${sampleId} 的多个模型须共享同一原图摘要和编辑设置`);
+    }
+    previous.models.add(maskFillModel);
+    previous.purpose ??= fillReferencePurpose;
+  }
+}
+
 export function verifyBetaMaskFillBatch(batch, config) {
   const models = publicBetaMaskFillConfig(config).models;
   for (const item of batch.items) {
@@ -128,6 +152,9 @@ export function verifyBetaMaskFillBatch(batch, config) {
     const mode = model?.modes.find(mode => mode.key === input.maskFillMode);
     if (!mode?.available || model.available !== true) {
       throw bad(`${model?.label || "所选二次编辑模型"} 暂不可用：${mode?.reason || model?.reason || "目录不可用"}`, 409);
+    }
+    if (input.outputResolution && model.outputResolutions.length && !model.outputResolutions.includes(input.outputResolution)) {
+      throw bad(`${model.label} 不支持所选的二次编辑输出档位`, 409);
     }
     if (input.maskFillMode === MARK_EDIT_MODE.key && (config.supportsMarkEdit !== true || !model.supportsMarkEdit)) {
       throw bad("当前服务尚未声明标注改图能力，请刷新二次编辑配置", 409);

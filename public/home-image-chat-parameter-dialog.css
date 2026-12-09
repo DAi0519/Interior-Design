@@ -57,7 +57,6 @@
   --workspace-parameter-inset: var(--parameter-inset);
   --parameter-section-padding-block: var(--parameter-group-space);
   --parameter-section-heading-gap: 8px;
-  --parameter-section-heading-size: 12px;
   --parameter-section-divider: 0;
   container: home-image-chat-parameters / inline-size;
   min-block-size: 0;
@@ -158,10 +157,6 @@
 .home-image-chat-feature-parameters .field > input:not([type="checkbox"], [type="radio"]) {
   box-shadow: none;
   min-block-size: var(--parameter-control-height);
-}
-
-.home-image-chat-feature-parameters .model-picker-trigger {
-  font-size: 12px;
 }
 
 .home-image-chat-feature-parameters .config-refresh-button {

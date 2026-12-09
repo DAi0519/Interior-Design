@@ -8,9 +8,9 @@
 export function readBetaElements(root) {
   return Object.fromEntries([
     "betaConnectionStatus", "featureModeList", "betaForm", "betaEmpty", "betaTaskTitle",
-    "betaGenerationActions",
+    "betaGenerationActions", "betaConfigScroll", "betaSettingsWait",
     "betaMaskFillClose", "betaMaskFillDialog", "betaMaskFillDone", "betaMaskFillEditor", "betaMaskFillFileName",
-    "betaMaskFillNotice", "betaMaskFillOutputSize", "betaMaskFillTitle", "betaOutputSettings",
+    "betaMaskFillNotice", "betaMaskFillTitle", "betaOutputSettings",
     "betaSceneCastFields", "betaSceneCastPeople", "betaSceneCastPet", "betaSceneCastRoles", "betaSceneCastRoleTemplate",
     "commonPromptField", "commonPromptInput", "commonPromptLabel",
     "configStatus", "designFields", "effectFields", "effectTimeSelect", "effectBeautificationFields",

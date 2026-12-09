@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、node:fs 与 Beta 功能目录/旧房准入和共享空房判定、HTML/CSS/样本库/浏览器编排器、批次图片去重、飞书 Base 存储和 server 路由源码
- * [OUTPUT]: 覆盖批量任务与人宠参考图请求、机位取景距离及旧草稿迁移、共享任务与输出分区、桌面和窄屏面板、样本工具栏、二次编辑附件、配置刷新、启动反馈和恢复操作
+ * [OUTPUT]: 覆盖批量任务与人宠参考图请求、机位取景距离及旧草稿迁移、共享任务与输出分区、桌面和窄屏面板、样本工具栏、二次编辑左栏和附件、配置刷新、启动反馈和恢复操作
  * [POS]: test 的批量跑图页面合同测试，不启动浏览器或发送真实请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -292,7 +292,7 @@ test("批量跑图任务目录、并排工作台与任务进度", async () => {
   assert.match(featureChange, /sampleLibrary\.isMutating\(\)[\s\S]*?!Object\.hasOwn\(FEATURE_COPY, featureMode\) \|\| featureMode === state\.featureMode\) return/);
   assert.match(featureChange, /selectTask\(featureMode\)\.catch\(reportUploadError\)/);
   const selectTask = source.match(/async function selectTask\(featureMode\) \{([\s\S]*?)\n\}/)?.[1] || "";
-  assert.match(selectTask, /saveConfiguration\(\);[\s\S]*?draftFor\(featureMode\);[\s\S]*?state\.featureMode = featureMode;[\s\S]*?configuration\.restore\(draft\);\s*elements\.betaEmpty\.hidden = true;\s*elements\.betaForm\.hidden = false;[\s\S]*?sampleLibrary\.setFeatureMode\(featureMode, state\.sampleSetIds\[featureMode\]\)/);
+  assert.match(selectTask, /saveConfiguration\(\);[\s\S]*?draftFor\(featureMode\);[\s\S]*?state\.featureMode = featureMode;[\s\S]*?restoreTaskSettings\(\);\s*elements\.betaEmpty\.hidden = true;\s*elements\.betaForm\.hidden = false;[\s\S]*?sampleLibrary\.setFeatureMode\(featureMode, state\.sampleSetIds\[featureMode\]\)/);
   const startup = source.slice(source.indexOf("async function load()"));
   assert.match(startup, /sampleLibrary\.load\(""\)/);
   assert.doesNotMatch(startup, /selectTask\(|configuration\.restore\(|state\.featureMode\s*=/);
@@ -320,7 +320,7 @@ test("批量跑图任务目录、并排工作台与任务进度", async () => {
   assert.doesNotMatch(html, /BATCH GENERATION|<p class="eyebrow">RUNS|一条 Case/);
   assert.match(html, /custom-select\.css\?v=19/);
   assert.match(html, /generation-actions\.css\?v=18/);
-  assert.match(html, /href="\/parameter-section\.css\?v=6"[\s\S]*href="\/beta\.css\?v=67"/);
+  assert.match(html, /href="\/parameter-section\.css\?v=6"[\s\S]*href="\/beta\.css\?v=\d+"/);
   assert.match(html, /beta-app\.js\?v=\d+/);
   assert.match(html, /<select id="betaCameraMode"[^>]*aria-label="机位生成模式"/);
   assert.match(html, /<textarea id="betaCameraDirectPrompt"[^>]*maxlength="4000"[^>]*aria-required="true"/);
@@ -357,13 +357,14 @@ test("批量跑图任务目录、并排工作台与任务进度", async () => {
   assert.doesNotMatch(html, /合计 20MB/);
   assert.match(configuration, /configurationState = "saved"/);
   assert.match(html, /class="beta-config-scroll"/);
+  assert.match(html, /id="betaConfigScroll"[^>]*>\s*<section id="betaMaskFillModeSettings"[^>]*hidden><\/section>\s*<section id="betaMaskFillBatchSettings"[^>]*hidden><\/section>/);
   assert.match(html, /<section id="taskSettingsSection" class="panel-section beta-settings"[^>]*>\s*<div class="section-heading">[\s\S]*?<\/div>\s*<div class="beta-settings-fields">/);
   assert.match(html, /<section id="betaOutputSettings" class="beta-settings beta-output-settings">\s*<small id="outputSettingsHint"><\/small>\s*<div class="beta-settings-fields">/);
-  assert.match(source, /mountOutputParameters\(root, \{\s*titleId: "outputSettingsTitle", status, content:/);
+  assert.match(layout, /mountOutputParameters\(root, \{\s*titleId: "outputSettingsTitle", status, content:/);
   assert.match(html, /data-output-parameter="model" data-output-parameter-wide><span>扩图工作流/);
   assert.match(html, /data-output-parameter="model" data-output-parameter-wide><span>超分工作流/);
   assert.match(html, /id="ordinaryOutputFields"[\s\S]*?class="output-parameter-fields"[\s\S]*?data-output-parameter="model"[\s\S]*?id="ratioSelect"[\s\S]*?id="resolutionSelect"[\s\S]*?id="betaCameraCount"/);
-  assert.match(source, /createParameterField\(doc, \{ label, control \}\);\s*field.dataset.outputParameter = kind/);
+  assert.match(layout, /createParameterField\(doc, \{ label, control \}\);\s*field.dataset.outputParameter = kind/);
   assert.match(html, /id="sourceFilesDropZone" class="reference-drop-zone"/);
   assert.match(html, /id="styleReferenceList" class="reference-list upload-reference-list"/);
   assert.match(html, /id="runButton" class="generate-button functional-accent-button"/);
@@ -373,7 +374,8 @@ test("批量跑图任务目录、并排工作台与任务进度", async () => {
   assert.doesNotMatch(html, /id="betaMonitorToggle"/);
   assert.match(html, /id="betaMonitorOpen"[^>]*aria-controls="betaMonitorPanel"/);
   assert.doesNotMatch(html, /betaMonitorDialog|betaMonitorClose/);
-  assert.match(source, /bindBetaLayout[^\n]+beta-layout\.js\?v=8/);
+  assert.match(source, /bindBetaLayout[^\n]+beta-layout\.js\?v=11/);
+  assert.match(layout, /maskFillModeSettings\.hidden = maskFillBatchSettings\.hidden = !maskFill/);
   assert.match(layout, /panels\.progress\.hidden = form\.hidden && !job && !error/);
   assert.match(layout, /runBar\.hidden = form\.hidden && !job && !canRefresh/);
   assert.match(layout, /tab\.setAttribute\("aria-pressed"/);
@@ -402,11 +404,11 @@ test("批量跑图任务目录、并排工作台与任务进度", async () => {
   assert.match(assetSource, /export function packBatchAssets\(items, featureMode\)/);
   assert.match(assetSource, /referenceAssetKey/);
   assert.match(source, /import "\.\/custom-select\.js\?v=13"/);
-  assert.match(source, /import \{ createBetaSampleLibrary \} from "\.\/beta-sample-library\.js\?v=15"/);
+  assert.match(source, /import \{ createBetaSampleLibrary \} from "\.\/beta-sample-library\.js\?v=16"/);
   assert.match(source, /sampleSetId: sampleLibrary\.activeSampleSetId\(\)/);
   assert.match(source, /sampleId: currentCase\.caseId/);
   assert.doesNotMatch(source, /MAX_BATCH_IMAGE_BYTES|assertBatchImageSize|assertCurrentAssetSize/);
-  assert.match(source, /import \{ [^}]*renderBetaMonitor \} from "\.\/beta-results\.js\?v=6"/);
+  assert.match(source, /import \{ [^}]*renderBetaMonitor \} from "\.\/beta-results\.js\?v=7"/);
   assert.match(source, /import \{ createBetaRunId, formatBetaTestTime \} from "\.\/beta-run-id\.js\?v=3"/);
   assert.match(source, /testTime: formatBetaTestTime\(startedAt\)/);
   assert.match(source, /DEFAULT_BETA_MODEL_KEY/);
@@ -601,11 +603,11 @@ test("Beta效果图美化复用六氛围及新增模板控件，与氛围转换�
     readFile(new URL("../public/beta.css", import.meta.url), "utf8"),
     readFile(new URL("../public/beta-model-rules.js", import.meta.url), "utf8"),
   ]);
-  assert.match(html, /effect-beautification\.css\?v=3/);
+  assert.match(html, /effect-beautification\.css\?v=\d+/);
   assert.match(html, /id="effectBeautificationFields"[^>]*aria-label="效果图光影氛围"/);
   assert.match(source, /bindEffectBeautificationControls\(\{\s*root: elements\.effectBeautificationFields/);
   assert.match(source, /effectBeautificationControls\.setCapabilities\(catalog\.generationFeatureCapabilities\)/);
-  assert.match(source, /effectBeautificationControls\.setLightingConfig\(state\.stylesConfig\.refinedLighting\)/);
+  assert.match(source, /effectBeautificationControls\.setLightingConfig\(styles\.refinedLighting\)/);
   assert.match(source, /effectBeautificationControls\.validation\(\)/);
   assert.match(featureRules, /promptConfig: "effectBeautificationPrompt"/);
   assert.match(featureRules, /promptConfig: "effectEnhancementPrompt"/);
@@ -645,7 +647,8 @@ test("Beta美化新增模板无需旧六档Prompt，但失效卡片必须在提�
   const source = await readFile(new URL("../public/beta-app.js", import.meta.url), "utf8");
   const functionSource = source.match(/function assertFeatureConfig\(\) \{[\s\S]*?\n\}/)?.[0];
   const promptReady = source.match(/function effectPromptReady\(key\) \{[\s\S]*?\n\}/)?.[0];
-  assert.ok(functionSource && promptReady);
+  const settingsIssue = source.match(/function taskSettingsIssue\(\) \{[\s\S]*?\n\}/)?.[0];
+  assert.ok(functionSource && promptReady && settingsIssue);
   let requiresOriginalPrompt = true, issue = null;
   const context = {
     state: { featureMode: "effectBeautification", catalog: {}, stylesConfig: { effectBeautificationPrompt: { available: false } } },
@@ -654,7 +657,7 @@ test("Beta美化新增模板无需旧六档Prompt，但失效卡片必须在提�
     selectedModels: () => [], sampleLibrary: { assertRoomTypes() {} }, FEATURE_COPY: BETA_FEATURE_COPY, effectEnhancementPromptStatus,
     effectBeautificationControls: { requiresOriginalPrompt: () => requiresOriginalPrompt, validation: () => issue },
   };
-  const validate = new Function(...Object.keys(context), `${promptReady}; return (${functionSource})();`);
+  const validate = new Function(...Object.keys(context), `${promptReady}; ${settingsIssue}; return (${functionSource})();`);
   assert.throws(() => validate(...Object.values(context)), /效果图美化 Prompt 不可用/);
   requiresOriginalPrompt = false;
   assert.doesNotThrow(() => validate(...Object.values(context)));

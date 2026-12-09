@@ -85,13 +85,21 @@
 }
 
 .ds-indexed-chip > button:focus-visible {
-  background: var(--brand-key-active-bg);
+  background: var(--ds-focus-fill);
+  color: var(--ds-focus-ink);
+  forced-color-adjust: var(--ds-focus-color-adjust);
   outline: none;
   -webkit-text-stroke: .35px currentColor;
 }
 
+.ds-indexed-chip > button:focus-visible .ds-indexed-chip-note { color: inherit; }
+
 .ds-indexed-chip > button:focus-visible .ds-icon {
   stroke-width: var(--ds-icon-focus-stroke);
+}
+
+@media (forced-colors: none) {
+  .ds-indexed-chip > button:focus-visible { --ds-focus-fill: transparent; }
 }
 
 @media (hover: hover) and (pointer: fine) {
