@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖设计系统的表面、文字、键面、焦点令牌和 pressable.css 的选择按钮底座
- * [OUTPUT]: 提供原生字段、开关、展开项和选项按钮的选中、错误和无描边焦点样式
+ * [OUTPUT]: 提供原生字段、开关、展开项和选项按钮的状态，以及独立的值、占位和粗指针编辑排版
  * [POS]: public/design-system 的表单控件样式，由主工作台、批量及独立页使用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -67,22 +67,39 @@
   color: var(--text);
   font: inherit;
   font-family: var(--ds-font-sans);
-  font-size: max(var(--form-field-font-size, var(--ds-type-control-size)), var(--form-touch-font-size, 0px));
+  font-size: var(--form-field-font-size, var(--ds-type-control-size));
   font-variant-numeric: inherit;
   font-weight: var(--ds-type-body-weight);
   inline-size: 100%;
+  line-height: var(--ds-leading-control);
   min-block-size: max(var(--form-input-height, var(--ds-control-parameter)), var(--form-touch-target-size, 0px));
   min-inline-size: 0;
   padding-inline: var(--form-input-inline-padding, 11px);
 
+  &:where(select) {
+    font-size: var(--ds-type-select-value-size);
+
+    option { font-size: var(--ds-type-control-size); }
+  }
+
+  &:where(input, textarea):not([readonly], :disabled) {
+    font-size: max(var(--form-field-font-size, var(--ds-type-control-size)), var(--form-touch-font-size, 0px));
+  }
+
   &:is(textarea, .form-textarea) {
-    line-height: var(--form-textarea-line-height, 1.65);
+    line-height: var(--form-textarea-line-height, var(--ds-leading-control));
     min-block-size: var(--form-textarea-height, 128px);
     padding: var(--form-textarea-padding, 12px 13px);
     resize: vertical;
   }
 
-  &::placeholder { color: var(--muted); opacity: 1; }
+  &::placeholder {
+    color: var(--muted);
+    font-size: var(--form-field-placeholder-size, var(--ds-type-help-size));
+    font-weight: var(--ds-type-body-weight);
+    line-height: var(--ds-leading-control);
+    opacity: 1;
+  }
   &:is(input, textarea)[readonly] { color: var(--small-ink); }
 
   &:focus-visible {
@@ -182,7 +199,11 @@
 }
 
 @media (max-width: 760px), (any-pointer: coarse) {
-  :root { --form-touch-font-size: var(--ds-touch-type-size); --form-touch-target-size: var(--ds-touch-target); }
+  :root { --form-touch-target-size: var(--ds-touch-target); }
+}
+
+@media (pointer: coarse) {
+  :root { --form-touch-font-size: var(--ds-touch-type-size); }
 }
 
 .form-switch {
@@ -192,9 +213,9 @@
   color: var(--text);
   cursor: pointer;
   display: inline-flex;
-  font-size: 12px;
+  font-size: var(--ds-type-label-size);
   gap: 7px;
-  line-height: 1.5;
+  line-height: var(--ds-leading-control);
   min-block-size: var(--form-switch-height, 40px);
   padding-inline: 8px;
 }
@@ -268,7 +289,7 @@
   box-shadow: var(--brand-key-shadow);
   color: var(--brand-key-ink);
   font-size: var(--choice-option-font-size, var(--ds-type-control-size));
-  line-height: 1.25;
+  line-height: var(--ds-leading-control);
   text-align: center;
 }
 
@@ -321,8 +342,9 @@
   color: var(--small-ink);
   cursor: pointer;
   display: flex;
-  font-size: 12px;
+  font-size: var(--ds-type-label-size);
   gap: 8px;
+  line-height: var(--ds-leading-control);
   min-block-size: var(--form-disclosure-height, 32px);
   padding-inline: 10px;
 }

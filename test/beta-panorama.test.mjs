@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、sharp 真实图片夹具、Beta 样本/批次/归档边界、独立全景工作流、飞书规则冻结夹具、共享设计模式判定和浏览器模型尺寸规则
- * [OUTPUT]: 提供全景真实2:1、ID惰性取图、多光影逐样本模型展开/计数/标签/身份冻结、GPT2.6 Sunburst和Seedream 5.5的2:1准入、Flare/Banana 2.1/Pro非2:1阻断、冻结Prompt版本、重试归档、Seedream全景4K、全景像素文案、混选回退与抑制降档规格与全景Flux触发词最前请求合同
+ * [OUTPUT]: 提供全景真实2:1、ID惰性取图、多光影逐样本模型展开/计数/标签/身份冻结、GPT2.6 Sunburst和Seedream 5.5的2:1准入、Flare/Banana 2.1/Pro/Nano Banana 3非2:1阻断、冻结Prompt版本、重试归档、Seedream全景4K、全景像素文案、混选回退与抑制降档规格与全景Flux触发词最前请求合同
  * [POS]: test 的 Beta 全景跨层合同测试，使用内存 Store/模型替身，不调用真实模型或飞书
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -349,7 +349,7 @@ test("Flux 全景请求路由R5_4独立工作流并保留独立Prompt", async ()
 });
 
 test("浏览器全景规则固定 2:1，允许专属全景档并排除不支持该画幅的模型", () => {
-  const unsupported = new Set(["gptImage25Sunburst", "gptImage25Flare", "gptImage26Flare", "banana21", "bananaPro"]);
+  const unsupported = new Set(["gptImage25Sunburst", "gptImage25Flare", "gptImage26Flare", "banana21", "banana3", "bananaPro"]);
   for (const model of models) {
     assert.equal(betaModelSelectable(model, FEATURE_MODE), !unsupported.has(model.key), model.key);
     assert.equal(betaModelSelectable(model, "effectBeautification"), true, model.key);

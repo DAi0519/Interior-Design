@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享模型目录、OneAPI 客户端、sharp 与 node:test 的 HTTP 替身。
- * [OUTPUT]: 验证 Seedream 5.5 的独立尺寸、全景固定 2:1、文生图与多参考图实际请求和格式准入。
+ * [OUTPUT]: 验证 Seedream 5.5 的独立尺寸、全景固定 2:1 与专属 4K、普通尺寸边界、文生图与多参考图实际请求和格式准入。
  * [POS]: test 的 Seedream 5.5 跨目录与传输合同回归，不调用真实网关或消耗额度。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -45,17 +45,23 @@ test("5.5 支持独立 2:1 全景档，拒绝未开放的分辨率和格式", ()
   const controls = sizeControlState({ featureMode, model, currentRatio: "4:3", ratioMode: "manual" });
   assert.equal(controls.ratioDisabled, true);
   assert.deepEqual(controls.ratioOptions, [{ label: "2:1", value: "2:1" }]);
+  assert.deepEqual(controls.resolutionOptions, [
+    { label: "1440×720", value: "1K" },
+    { label: "2880×1440", value: "2K" },
+    { label: "3840×1920", value: "4K" },
+  ]);
   assert.throws(() => createGenerationRequest({ ...input, featureMode }), /不支持这个画幅比例/);
   for (const resolution of ["1.5K", "3K", "4K"]) {
     assert.throws(() => createGenerationRequest({ ...input, resolution }), /不支持这个分辨率/);
   }
   assert.throws(() => createGenerationRequest({ ...input, outputFormat: "webp" }), /不支持这个输出格式/);
-  for (const [resolution, size] of [["1K", "1440x720"], ["2K", "2880x1440"]]) {
+  for (const [resolution, size] of [["1K", "1440x720"], ["2K", "2880x1440"], ["4K", "3840x1920"]]) {
     const generation = createGenerationRequest({ ...input, ratio: "2:1", resolution, featureMode });
     assert.equal(generation.request.model, "doubao-seedream-5.5");
     assert.equal(generation.request.size, size);
   }
-  assert.throws(() => createGenerationRequest({ ...input, ratio: "2:1", resolution: "4K", featureMode: "panoramaEnhancement" }), /不支持这个分辨率/);
+  assert.throws(() => createGenerationRequest({ ...input, ratio: "2:1", resolution: "4K" }), /不支持这个分辨率/);
+  assert.throws(() => createGenerationRequest({ ...input, ratio: "2:1", resolution: "6K", featureMode }), /不支持这个分辨率/);
 });
 
 test("5.5 文生图用独立 ID 单次请求 Images，保留返回图与传输身份", async context => {

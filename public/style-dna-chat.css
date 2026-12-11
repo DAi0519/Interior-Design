@@ -239,6 +239,7 @@
 
 .composer-input-shell {
   --form-field-font-size: var(--ds-type-body-size);
+  --form-field-placeholder-size: var(--form-field-font-size);
   --form-textarea-height: 36px;
   --form-textarea-padding: 9px var(--ds-space-3) 2px;
   background: var(--panel);

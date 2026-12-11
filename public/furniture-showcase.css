@@ -12,8 +12,9 @@
 .furniture-scene-picker .refined-lighting-card img.is-unavailable { visibility: hidden; }
 .furniture-director-heading {
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--ds-type-label-size);
+  font-weight: var(--ds-type-label-weight);
+  line-height: var(--ds-leading-control);
   margin-inline-start: 2px;
 }
 #furnitureDirectorPromptVersion { margin-inline-start: 0; white-space: nowrap; }
@@ -29,7 +30,8 @@
   border-radius: 6px;
   color: var(--text);
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--ds-type-control-size);
+  line-height: var(--ds-leading-control);
   justify-self: start;
   min-height: 36px;
   padding-inline: 8px;

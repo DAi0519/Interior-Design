@@ -10,21 +10,25 @@
 .plan-camera-settings, .plan-camera-workspace { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
 .plan-camera-settings-scroll { scrollbar-width: thin; scrollbar-color: var(--line-strong, #b6b6bd) transparent; }
 .plan-camera-requirements:not(:has(> #camera-requirementsField:not([hidden]))) { display: none; }
-.plan-camera-field { display: flex; flex-direction: column; gap: 8px; margin: 0 0 14px; font-size: 12px; min-width: 0; }
+.plan-camera-field { display: flex; flex-direction: column; gap: 8px; margin: 0 0 14px; min-width: 0; }
 .plan-camera-field:last-child { margin-bottom: 0; }
 .plan-camera-field {
   --form-textarea-height: 100px;
   --form-textarea-padding: 10px;
-  --form-textarea-line-height: 1.8;
 }
 .plan-camera-complexities { display: grid; gap: 14px; }
 .output-parameter-fields .plan-camera-field { margin: 0; }
-.plan-camera-batch { font-size: 11px; font-variant-numeric: tabular-nums; margin: 0; }
+:is(.plan-camera-field > .output-model-label, .plan-camera-field[data-output-parameter="count"] > span) small {
+  font-size: var(--ds-type-help-size);
+  line-height: var(--ds-leading-control);
+}
+.plan-camera-batch { font-size: var(--ds-type-compact-size); line-height: var(--ds-leading-control); font-variant-numeric: tabular-nums; margin: 0; }
 .plan-camera-batch:empty { display: none; }
-.plan-camera-text-button { padding: 4px 0; border: 0; color: var(--muted); font: inherit; font-size: 11px; background: transparent; cursor: pointer; white-space: nowrap; }
+.plan-camera-text-button { padding: 4px 0; border: 0; color: var(--muted); font: inherit; font-size: var(--ds-type-control-size); line-height: var(--ds-leading-control); background: transparent; cursor: pointer; white-space: nowrap; }
 .plan-camera-text-button:hover:not(:disabled) { color: var(--text); }
 .plan-camera-status-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-.plan-camera-status-row > span { min-width: 0; font-size: 11px; line-height: 1.6; color: var(--muted); }
+.plan-camera-status-row > span { min-width: 0; font-size: var(--ds-type-help-size); line-height: var(--ds-leading-control); color: var(--muted); }
+.plan-camera-status-row #camera-refreshLabel { line-height: var(--ds-leading-control); }
 .plan-camera-status-row > .config-refresh-button { margin-inline-start: auto; flex: none; }
 .plan-camera-workspace { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
 .plan-camera-workspace-bar { background: var(--panel-soft); }

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 node:test/assert、node:fs 与 Benchmark 实验配置的 HTML/CSS/ID 生成契约
+ * [INPUT]: 依赖 node:test/assert、node:fs、Benchmark 实验配置和共享下拉排版
  * [OUTPUT]: 验证实验 ID、因子切换后重算分辨率和格式、出图参数共用布局及按工作区重排候选项
  * [POS]: test 的 Benchmark 实验前端标识与排版护栏，不访问 DOM、Base 或模型
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -85,10 +85,11 @@ test("从模型对比切到固定模型时更新规格和分辨率候选", (t) =
 });
 
 test("实验因子上置，固定出图字段复用共享组件", async () => {
-  const [html, css, workspaceCss] = await Promise.all([
+  const [html, css, workspaceCss, selectCss] = await Promise.all([
     readFile(new URL("../public/benchmark.html", import.meta.url), "utf8"),
     readFile(new URL("../public/benchmark-experiment.css", import.meta.url), "utf8"),
     readFile(new URL("../public/benchmark.css", import.meta.url), "utf8"),
+    readFile(new URL("../public/design-system/choice-select.css", import.meta.url), "utf8"),
   ]);
 
   assert.match(html, /class="experiment-meta-grid"/);
@@ -109,7 +110,8 @@ test("实验因子上置，固定出图字段复用共享组件", async () => {
   assert.match(css, /\.parameter-grid\s*\{[\s\S]*grid-template-columns:\s*repeat\(4, minmax\(0, 220px\)\)[\s\S]*max-width:\s*916px/);
   assert.match(css, /\.experiment-card \.config-options\s*\{[\s\S]*grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\)/);
   assert.match(css, /\.experiment-card \.config-option\s*\{[\s\S]*min-height:\s*44px/);
-  assert.match(css, /\.experiment-variable-picker \.custom-select-trigger,[\s\S]*font-size:\s*12px/);
+  assert.doesNotMatch(css, /\.experiment-variable-picker \.(?:custom-select-trigger|model-picker-primary)/);
+  assert.match(selectCss, /\.model-picker-primary\s*\{[^}]*font-size:\s*var\(--ds-type-select-value-size\)/);
   assert.match(css, /\.experiment-variable-toolbar\s*\{[\s\S]*align-items:\s*flex-end[\s\S]*gap:\s*12px/);
   assert.match(css, /\.experiment-variable-legend\s*\{[\s\S]*clip-path:\s*inset\(50%\)/);
   assert.match(workspaceCss, /\.shell\s*\{\s*container:\s*benchmark-workspace \/ inline-size/);

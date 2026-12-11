@@ -14,6 +14,7 @@
   font-family: var(--ds-font-mono);
   font-size: var(--ds-type-compact-size);
   font-variant-numeric: tabular-nums;
+  line-height: var(--ds-leading-control);
 }
 
 .reference-list:where([data-chat-attachment-list]) {
@@ -107,6 +108,8 @@
   grid-row: 2;
   line-height: var(--ds-leading-control);
   overflow-wrap: anywhere;
+  text-wrap: pretty;
+  word-break: keep-all;
 }
 
 :is(.ds-file-drop, .reference-drop-zone) > small:empty { display: none; }

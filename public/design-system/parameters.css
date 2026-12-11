@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 form-controls.css 的原生字段与标签样式、语义色和宿主参数密度令牌
- * [OUTPUT]: 提供参数栏、分区和字段网格，统一参数区标题、字段帮助和紧凑布局
+ * [OUTPUT]: 提供参数栏、分区和字段网格，统一标题行高、说明间距和紧凑布局
  * [POS]: design-system 的可移植布局样式，由独立项目和 Canvas Lab 参数栏消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -32,7 +32,7 @@
   font-size: var(--ds-type-parameter-title-size);
   font-weight: var(--ds-type-heading-weight);
   letter-spacing: 0;
-  line-height: 1.3;
+  line-height: var(--ds-leading-section);
   margin: 0;
 }
 
@@ -76,6 +76,7 @@
   font-size: var(--parameter-section-heading-size, var(--ds-type-parameter-title-size));
   font-weight: var(--ds-type-heading-weight);
   letter-spacing: var(--parameter-section-heading-tracking, 0);
+  line-height: var(--ds-leading-section);
   margin: 0;
 }
 
@@ -107,20 +108,15 @@
   font-family: inherit;
   font-size: var(--ds-type-compact-size);
   font-variant-numeric: tabular-nums;
+  line-height: var(--ds-leading-control);
   overflow-wrap: anywhere;
 }
 
 .config-heading-status > .micro-status.ready { color: var(--text); }
 
 .parameter-section-component > .compact-config-note {
-  color: var(--muted);
-  font-size: var(--ds-type-feedback-size);
-  line-height: var(--ds-leading-control);
   margin: var(--ds-space-2) 0 0;
-  overflow-wrap: anywhere;
 }
-
-.parameter-section-component > .compact-config-note.error { color: var(--danger); }
 
 /* -------- 参数字段布局 -------- */
 :is(.parameter-field-section, .output-parameters) {
@@ -180,8 +176,11 @@
   .model-picker-trigger, button[role="radio"]
 ) {
   font-family: inherit;
-  font-size: var(--ds-type-control-size);
   min-block-size: var(--parameter-control-height);
+}
+
+:is(.parameter-field-section, .output-parameters) :is(.parameter-fields, .output-parameter-fields) :is([data-parameter-field], [data-output-parameter]) button[role="radio"] {
+  font-size: var(--ds-type-control-size);
 }
 
 :is(.parameter-field-section, .output-parameters) :is(.parameter-fields, .output-parameter-fields) :is([data-parameter-field], [data-output-parameter]) .model-picker-trigger {

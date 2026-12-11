@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖可按压底座、共享配置操作语义和 design-system/icons.svg 符号
- * [OUTPUT]: 提供标题与徽标居中对齐、40/44px 刷新命中区及交互反馈
+ * [OUTPUT]: 提供标题和徽标对齐、刷新命中区、短动作字号及交互反馈
  * [POS]: public 的共享参数标题和刷新样式，由主工作台、批量跑图和嵌入工具显式加载
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -37,8 +37,9 @@
   --pressable-radius: var(--ds-radius-xs);
   background: transparent;
   color: var(--quiet);
-  font-size: var(--ds-type-compact-size);
+  font-size: var(--ds-type-label-size);
   gap: var(--ds-space-1);
+  line-height: var(--ds-leading-control);
 }
 
 .config-refresh-button .refresh-icon {

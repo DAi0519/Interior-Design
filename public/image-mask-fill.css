@@ -11,7 +11,12 @@
 .mask-fill-settings .field { display: grid; gap: 8px; min-width: 0; }
 .mask-fill-settings .field > span { margin: 0; }
 .mask-fill-mode-field { container-type: inline-size; display: grid; gap: 8px; min-width: 0; margin-block-start: 12px; }
-.mask-fill-field-label { color: var(--muted); font-size: var(--ds-type-label-size); font-weight: var(--ds-type-label-weight); }
+.mask-fill-field-label {
+  color: var(--muted);
+  font-size: var(--ds-type-label-size);
+  font-weight: var(--ds-type-label-weight);
+  line-height: var(--ds-leading-control);
+}
 .mask-fill-settings .field-grid { gap: 12px; }
 .mask-fill-parameters:has([data-mask-tier-field][hidden]) { grid-template-columns: 1fr; }
 .mask-fill-settings [hidden] { display: none; }

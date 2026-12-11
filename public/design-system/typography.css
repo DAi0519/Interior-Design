@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖同目录的 Inter Variable、系统中文字体及基础文字与焦点令牌
- * [OUTPUT]: 提供共享字族、字号行高字重、排版角色及行内链接样式
+ * [OUTPUT]: 提供共享字族、字号行高字重、下拉值字级及行内链接样式
  * [POS]: public/design-system 的排版基础，由调用方通过作用域或角色类接入
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -30,6 +30,7 @@
   --ds-type-parameter-title-size: var(--ds-type-control-size);
   --ds-type-feedback-size: var(--ds-type-control-size);
   --ds-type-label-size: 0.75rem;
+  --ds-type-select-value-size: var(--ds-type-label-size);
   --ds-type-caption-size: var(--ds-type-label-size);
   --ds-type-compact-size: 0.6875rem;
   --ds-type-help-size: var(--ds-type-caption-size);

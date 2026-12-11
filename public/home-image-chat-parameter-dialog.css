@@ -38,9 +38,9 @@
 }
 
 .home-image-chat-parameter-dialog > header h2 {
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.4;
+  font-size: var(--ds-type-parameter-title-size);
+  font-weight: var(--ds-type-heading-weight);
+  line-height: var(--ds-leading-section);
   margin: 0;
   text-wrap: balance;
 }
@@ -108,10 +108,6 @@
   border-block-start: 1px solid var(--line);
 }
 
-.home-image-chat-feature-parameters .section-heading h2 {
-  line-height: 1.4;
-}
-
 .home-image-chat-feature-parameters :is(.mask-fill-settings, .relight-settings, .scene-cast-fields) {
   gap: 12px;
 }
@@ -137,8 +133,9 @@
 .home-image-chat-feature-parameters :is(.field, .plan-camera-field) > span,
 .home-image-chat-feature-parameters .compact-config-label {
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--ds-type-label-size);
+  font-weight: var(--ds-type-label-weight);
+  line-height: var(--ds-leading-control);
   margin-inline: 0;
 }
 
@@ -162,7 +159,6 @@
 .home-image-chat-feature-parameters .config-refresh-button {
   color: var(--muted);
   flex-shrink: 0;
-  font-size: 11px;
   min-inline-size: var(--parameter-control-height);
 }
 

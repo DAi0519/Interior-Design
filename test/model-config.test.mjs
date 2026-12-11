@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 node:test/assert、src/model-config.mjs 请求构造器，以及浏览器出图模型目录与 Provider 能力解释器
- * [OUTPUT]: 验证十一个 OneAPI 模型和 Flux 工作流的目录、Seedream 5.5 独立身份、Banana Pro preview 与尺寸准入、GPT 质量、思考强度和 Sunburst 专属全景档、单图工作流与数量提示及 KS 后置超分尺寸合同
+ * [INPUT]: 依赖 node:test/assert、src/model-config.mjs 请求构造器，以及浏览器出图模型目录、Beta 模型规则与 Provider 能力解释器
+ * [OUTPUT]: 验证十二个 OneAPI 模型和 Flux 工作流的目录、Nano Banana 3 独立身份、2K/4K 与全景准入、Seedream 5.5 独立身份、Banana Pro preview 与尺寸准入、GPT 质量、思考强度和 Sunburst 专属全景档、单图工作流与数量提示及 KS 后置超分尺寸合同
  * [POS]: test 的模型参数契约测试，不触发任何真实图片生成或公司额度消耗
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { betaModelSelectable, betaSizeOptions } from "../public/beta-model-rules.js";
 import {
   MODEL_CONFIGS,
   createGenerationRequest,
@@ -25,12 +26,13 @@ import {
   sizeSummary,
 } from "../public/model-capabilities.js";
 
-test("目录暴露十一个 OneAPI 模型和一个 ComfyUI 工作流", () => {
+test("目录暴露十二个 OneAPI 模型和一个 ComfyUI 工作流", () => {
   assert.deepEqual(
     publicModelCatalog().map(({ id, key }) => ({ id, key })),
     [
       { id: "gemini-3.1-flash-image-preview", key: "banana2" },
       { id: "gemini-nano-banana-2.1", key: "banana21" },
+      { id: "gemini-nano-banana-3", key: "banana3" },
       { id: "gemini-3-pro-image-preview", key: "bananaPro" },
       { id: "gpt-image-2", key: "gptImage2" },
       { id: "gpt-image-2.5-sunburst", key: "gptImage25Sunburst" },
@@ -43,6 +45,51 @@ test("目录暴露十一个 OneAPI 模型和一个 ComfyUI 工作流", () => {
       { id: "doubao-seedream-5.5", key: "seedream55" },
     ],
   );
+});
+
+test("Nano Banana 3 的 2K 和 4K 画幅在主工作台、Beta 与 OneAPI 请求中一致", () => {
+  const model = publicModelCatalog().find(({ key }) => key === "banana3");
+  assert.equal(model.label, "Nano Banana 3");
+  assert.equal(model.provider, "oneapi");
+  assert.equal(model.defaultRatio, "4:3");
+  assert.equal(model.defaultResolution, "2K");
+  assert.equal(MODEL_CONFIGS.banana21.sizes["4:3"]["2K"], "2400x1792");
+
+  const input = { modelKey: model.key, prompt: "保留原图结构", outputFormat: "png" };
+  for (const [ratio, resolution, size] of [
+    ["4:3", "2K", "2336x1752"], ["16:9", "2K", "2720x1530"],
+    ["4:3", "4K", "4672x3504"], ["16:9", "4K", "5440x3060"],
+  ]) {
+    const main = sizeSummary({ model, ratio, ratioMode: "manual", resolution });
+    assert.equal(main.exactSize, size);
+
+    const beta = betaSizeOptions({ models: [model], featureMode: "free", currentRatio: ratio, currentResolution: resolution });
+    assert.equal(beta.ratio, ratio);
+    assert.equal(beta.resolution, resolution);
+    assert.deepEqual(beta.resolutionOptions.map(({ value }) => value), ["2K", "4K"]);
+
+    const { request, preview } = createGenerationRequest({ ...input, ratio, resolution });
+    assert.equal(request.model, "gemini-nano-banana-3");
+    assert.equal(request.size, size);
+    assert.equal(preview.size, size);
+  }
+});
+
+test("Nano Banana 3 拒绝未开放的分辨率与 2:1 全景", () => {
+  const model = publicModelCatalog().find(({ key }) => key === "banana3");
+  const input = { modelKey: model.key, prompt: "保留原图结构", outputFormat: "png", ratio: "4:3", resolution: "2K" };
+  for (const resolution of ["1K", "8K"]) {
+    assert.throws(() => createGenerationRequest({ ...input, resolution }), /不支持这个分辨率/);
+  }
+  assert.throws(() => createGenerationRequest({ ...input, ratio: "2:1" }), /不支持这个画幅/);
+  assert.throws(
+    () => createGenerationRequest({ ...input, featureMode: "panoramaEnhancement", ratio: "2:1" }),
+    /不支持全景图所需的 2:1/,
+  );
+  assert.equal(betaModelSelectable(model, "free"), true);
+  assert.equal(betaModelSelectable(model, "panoramaEnhancement"), false);
+  const beta = betaSizeOptions({ models: [model], featureMode: "free", currentRatio: "4:3", currentResolution: "1K" });
+  assert.equal(beta.resolution, "2K");
 });
 
 test("Banana Pro 使用 preview ID 和网关的 1K/2K/4K 尺寸，拒绝 512 与 2:1", () => {

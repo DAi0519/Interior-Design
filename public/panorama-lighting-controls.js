@@ -51,7 +51,7 @@ export function bindPanoramaLightingControls({ root, onChange = () => {}, storag
     </section>
     <section class="panorama-lighting-prompt" data-parameter-prompt aria-labelledby="panoramaLightingPromptTitle">
       <div class="section-heading"><h2 id="panoramaLightingPromptTitle">光影要求 <span class="optional">可选</span></h2></div>
-      <textarea class="form-textarea" data-panorama-prompt maxlength="8000" rows="3" aria-label="全景光影要求" placeholder="例如：改成傍晚暖灯氛围，减弱窗外日光，保留空间与材质颜色。"></textarea>
+      <textarea class="form-textarea" data-panorama-prompt maxlength="8000" rows="3" aria-label="全景光影要求" placeholder="比如傍晚暖光，减弱窗外日光"></textarea>
     </section>`;
   const dom = root.ownerDocument || document;
   const at = name => root.querySelector(`[data-panorama-${name}]`);

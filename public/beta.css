@@ -253,9 +253,9 @@ body {
 }
 :is(.beta-config-scroll, .beta-sample-scroll) :is(.model-picker-trigger, .refined-lighting-picker-trigger),
 .house-plan-beta-dialog :is(.quiet-button, .model-picker-trigger) {
-  font-size: var(--beta-control-font-size, 13px);
   min-block-size: var(--beta-control-height);
 }
+.house-plan-beta-dialog .quiet-button { font-size: var(--beta-control-font-size, 13px); }
 .beta-settings .refined-lighting-execution-choice,
 :is(.beta-config-scroll .section-heading, .sample-set-toolbar, .sample-set-actions) .quiet-button,
 .reference-item > .quiet-button { min-block-size: var(--beta-control-height); }

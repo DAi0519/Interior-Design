@@ -107,11 +107,8 @@ a.connection-button {
 .micro-status,
 .character-count {
   color: var(--small-ink);
-}
-
-.micro-status,
-.character-count {
   font-family: var(--ds-font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .micro-status.ready {
@@ -137,7 +134,10 @@ a.connection-button {
   text-align: left;
 }
 
-.model-option-toggle { font-size: var(--ds-type-control-size); }
+.model-option-toggle {
+  font-size: var(--ds-type-control-size);
+  line-height: var(--ds-leading-control);
+}
 
 .feature-mode-option.selected,
 .model-option-toggle.selected {
@@ -227,12 +227,13 @@ a.connection-button {
 
 .compact-config-label {
   align-items: center;
-  color: var(--small-ink);
+  color: var(--muted);
   display: flex;
-  font-size: 12px;
+  font-size: var(--ds-type-label-size);
+  font-weight: var(--ds-type-label-weight);
   gap: 8px;
   justify-content: space-between;
-  line-height: 1.4;
+  line-height: var(--ds-leading-control);
   margin: 2px 1px -2px;
 }
 
@@ -244,11 +245,7 @@ a.connection-button {
 }
 
 .compact-config-note {
-  color: var(--muted);
-  font-size: var(--ds-type-feedback-size);
-  line-height: 1.5;
   margin: 7px 1px 0;
-  overflow-wrap: anywhere;
 }
 
 #negativePromptInput,

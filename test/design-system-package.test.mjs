@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖独立设计系统包、参数分区与环境效果、任务反馈和账单导出示例
- * [OUTPUT]: 验证资产闭包、原生字段、出图参数组合、状态语义及全功能验收证据链接
+ * [OUTPUT]: 验证资产闭包、原生字段、出图参数组合、状态语义及全功能参数排版和右侧验收证据
  * [POS]: test 的可移植性回归，避免新依赖再次绑定 Canvas Lab 宿主
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -93,6 +93,27 @@ test("右侧面板和工具栏验收覆盖目录中全部功能并引用本地�
     const bytes = await readFile(new URL(`review/workspace-evidence/${image}`, directory));
     assert.equal(bytes.toString("ascii", 8, 12), "WEBP");
   }));
+});
+
+test("参数栏排版验收覆盖每个功能并展示桌面与触屏的浏览器读数", async () => {
+  const { workspaceAudit } = await import(new URL("review/workspace-audit-data.js", directory));
+  const { parameterTypeAudit } = await import(new URL("review/parameter-type-audit-data.js", directory));
+  assert.deepEqual(Object.keys(parameterTypeAudit), workspaceAudit.map(entry => entry.id));
+  for (const { id } of workspaceAudit) {
+    const { profiles } = parameterTypeAudit[id];
+    assert.deepEqual(Object.keys(profiles), ["desktop", "touch"], id);
+    for (const { items } of Object.values(profiles)) {
+      assert.ok(items.some(item => item.role === "分区标题"), id);
+      assert.ok(items.some(item => ["下拉值", "控件值", "占位文字"].includes(item.role)), id);
+      for (const { role, text, size, lineHeight, weight } of items) {
+        assert.ok(text.trim(), id);
+        assert.match(size, /^\d+(?:\.\d+)?px$/);
+        assert.match(lineHeight, /^\d+(?:\.\d+)?px$/);
+        assert.match(weight, /^\d+$/);
+        if (role === "下拉值") assert.deepEqual([size, lineHeight], ["12px", "18px"], id);
+      }
+    }
+  }
 });
 
 test("设计系统的静态和模块依赖留在独立包内", async () => {

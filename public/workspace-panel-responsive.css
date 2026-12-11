@@ -43,7 +43,6 @@
   }
 
   #configurationPanel .control-panel-scroll .section-heading h2 {
-    line-height: 1.5;
     min-width: 0;
     overflow-wrap: anywhere;
     white-space: normal;
@@ -51,7 +50,6 @@
 
   #configurationPanel .control-panel-scroll :is(.section-heading-actions, .compact-config-label) {
     flex-wrap: wrap;
-    line-height: 1.5;
     white-space: normal;
   }
 
@@ -73,7 +71,6 @@
   }
 
   #configurationPanel .control-panel-scroll .model-picker-primary {
-    line-height: 1.45;
     overflow: visible;
     overflow-wrap: anywhere;
     text-overflow: clip;
@@ -86,7 +83,6 @@
   }
 
   #configurationPanel .control-panel-scroll .model-option-toggle > span {
-    line-height: 1.45;
     overflow: visible;
     overflow-wrap: anywhere;
     text-overflow: clip;
@@ -110,7 +106,6 @@
   }
 
   #configurationPanel .control-panel-scroll :is(.reference-drop-zone span, .reference-drop-zone small) {
-    line-height: 1.5;
     overflow-wrap: anywhere;
     white-space: normal;
   }

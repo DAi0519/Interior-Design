@@ -85,7 +85,7 @@
   border: 0;
   box-shadow: none;
   min-block-size: 32px;
-  font-size: 12px;
+  font-size: var(--ds-type-label-size);
 }
 
 .home-image-chat-inline-parameters .home-image-chat-quick-field .model-picker-trigger[aria-expanded="true"] {

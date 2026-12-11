@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test/assert、generation-service 显式路由与白模/空房智能默认及固定风格渲染编排器的可注入服务边界
- * [OUTPUT]: 对外提供白模/空房Agent路由、用户原文首字段与设计字段保留、房型/风格图/缓存、单图出图及同文归档回归保障
+ * [OUTPUT]: 对外提供白模/空房Agent路由、用户原文首字段与设计字段保留、参考图精简输入和房型/缓存、单图出图及同文归档回归保障
  * [POS]: test 的设计模型工作流集成测试，所有外部 API 与后台任务均使用内存替身
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -235,15 +235,15 @@ test("空房平台风格复用出图链路但读取独立融合 Agent", async ()
   assert.equal(syncedInput.workflow.selectionName, "奶油法式");
 });
 
-test("空房智能默认运行时只传风格图状态与用户变量", () => {
+test("空房参考图运行时直接说明图序并省略重复字段", () => {
   const prompt = buildEmptyRoomSmartDefaultPromptAgentInput({
     hasStyleReference: true,
     roomType: "书房",
     userRequirements: "需要阅读角",
   });
-  assert.match(prompt, /style_reference_present:\ntrue/);
+  assert.match(prompt, /Image 1 is the original empty room\. Image 2 provides style only\./);
   assert.match(prompt, /room_type:\n书房/);
-  assert.match(prompt, /room_type_detail:\n不适用/);
+  assert.doesNotMatch(prompt, /智能默认设计任务|room_type_detail|style_reference_present/);
   assert.match(prompt, /需要阅读角/);
   assert.doesNotMatch(prompt, /保持门窗|家具清单|摄影基准/);
 });
@@ -310,9 +310,9 @@ test("空房智能默认读取独立 Agent 并允许可选风格参考图", asyn
   assert.equal(agentLookup.code, "empty-room-smart-default");
   assert.equal(agentLookup.options.version, 1);
   assert.deepEqual(promptRequest.imageUrls, [onePixelPng, styleDataUrl]);
-  assert.match(promptRequest.userPrompt, /style_reference_present:\ntrue/);
+  assert.match(promptRequest.userPrompt, /Image 1 is the original empty room\. Image 2 provides style only\./);
   assert.match(promptRequest.userPrompt, /room_type:\n客厅/);
-  assert.doesNotMatch(promptRequest.userPrompt, /style_dna:/);
+  assert.doesNotMatch(promptRequest.userPrompt, /智能默认设计任务|room_type_detail|style_reference_present|style_dna/);
   assert.equal(result.promptAgent.name, "空房智能默认 Agent");
   assert.equal(result.promptAgent.inputImageCount, 2);
   assert.equal(result.roomType, "客厅");
@@ -347,6 +347,7 @@ test("空房选择其他时在调用 Agent 前强制校验具体空间类型", a
 
 test("空房其他类型详情进入两种 Prompt 输入", () => {
   const smart = buildEmptyRoomSmartDefaultPromptAgentInput({
+    hasStyleReference: true,
     roomType: "其他",
     roomTypeDetail: "衣帽间",
   });

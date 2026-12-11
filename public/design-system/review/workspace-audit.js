@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖真实右侧面板、工具栏与提示的逐功能记录及原生下拉
- * [OUTPUT]: 提供逐功能的状态证据、提示和按钮的实际位置及业务差异
+ * [INPUT]: 依赖参数栏排版、真实右侧面板、工具栏与提示的逐功能记录及原生下拉
+ * [OUTPUT]: 复用同一功能下拉查看实际参数栏排版、右侧面板证据及业务差异
  * [POS]: review 的浏览器验收视图，与共用组件交互样例并列
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -9,6 +9,8 @@ import { observeNativeSelects } from "../native-select.js";
 import { workspaceAudit } from "./workspace-audit-data.js";
 import { toolbarAudit } from "./toolbar-audit-data.js";
 import { feedbackAudit } from "./feedback-audit-data.js";
+import { parameterTypeAudit } from "./parameter-type-audit-data.js";
+import { renderParameterTypeAudit } from "./parameter-type-audit.js";
 
 const phases = [
   ["empty", "未上传"],
@@ -76,6 +78,7 @@ export function bindWorkspaceAudit(root) {
   const difference = get("difference");
   const tools = get("tools");
   const notices = get("feedback");
+  const typography = get("parameter-type");
   const toolbars = new Map(toolbarAudit.map(toolbar => [toolbar.id, toolbar]));
   const feedbackById = new Map(feedbackAudit.map(feedback => [feedback.id, feedback]));
   const entries = new Map(workspaceAudit.map(entry => {
@@ -118,6 +121,7 @@ export function bindWorkspaceAudit(root) {
     if (entry.states[previous]) phase.value = previous;
     else if (previous === "uncertain") phase.value = "failed";
     const { toolbar = {}, feedback = {} } = entry;
+    renderParameterTypeAudit(typography, parameterTypeAudit[entry.id]);
     renderNotes(notices, [["空态", feedback.empty], ["加载", feedback.loading], ["报错", feedback.error],
       ["画布指引", feedback.guidance], ["业务条件", feedback.notes]]);
     renderNotes(tools, [["无图时", toolbar.empty], ["有图后", toolbar.uploaded],

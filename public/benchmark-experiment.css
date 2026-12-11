@@ -138,11 +138,6 @@
   font-weight: 600;
 }
 
-.experiment-variable-picker .custom-select-trigger,
-.experiment-variable-picker .model-picker-primary {
-  font-size: 12px;
-}
-
 .experiment-variable-toolbar > small {
   align-items: center;
   color: var(--quiet);

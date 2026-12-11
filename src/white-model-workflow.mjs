@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享自由设计正文校验/用户原文前置、白模/空房/旧房/风格转换的独立飞书Agent、空房画板标注导引、白模可选纯词光影、房型/家具、Style DNA、主图/风格图、Flux负向Prompt、双Provider、批次/提示词缓存及可注入的模型客户端
- * [OUTPUT]: 对外提供用户要求前置的设计Agent输入/最终Prompt与同文归档；空房画板按模型能力传递无编号图文导引、按导引版本区分Prompt缓存，空房/旧房接受自由JSON或纯文本，白模/风格转换保持字段校验及独立System Prompt，成功结果含实际送模提示词
+ * [OUTPUT]: 对外提供用户要求前置的设计Agent输入/最终Prompt与同文归档；空房参考图分支直接说明图像角色并省略重复字段，空房画板按模型能力传递无编号图文导引，空房/旧房接受自由JSON或纯文本，白模/风格转换保持字段校验及独立System Prompt，成功结果含实际送模提示词
  * [POS]: src 的设计模型渲染应用服务，在 Prompt 阶段按功能与模式选择稳定 Agent，再统一复用最终出图、画幅和归档链路
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -44,6 +44,8 @@ export const STYLE_TRANSFER_FEATURE_MODE = "styleTransfer";
 const ROOM_RENOVATION_SCENARIO = "room-renovation";
 const DESIGN_PROMPT_ASSEMBLY_VERSION = "user-requirements-first-v1";
 const ROOM_DESIGN_PROMPT_OUTPUT_VERSION = "flexible-output-v1";
+const EMPTY_ROOM_STYLE_REFERENCE_INPUT_VERSION = "explicit-image-roles-v1";
+const EMPTY_ROOM_SINGLE_GUIDE_INPUT_VERSION = "single-guide-v1";
 
 function workflowError(message, statusCode = 400) {
   const error = new Error(message);
@@ -160,28 +162,28 @@ export function buildSmartDefaultPromptAgentInput({
 
 export function buildEmptyRoomSmartDefaultPromptAgentInput({
   furnitureSelection,
+  hasAnnotationGuide = false,
   hasStyleReference = false,
   roomType,
   roomTypeDetail,
   taskName = "空房",
   userRequirements,
 }) {
-  return [
+  const isEmptyRoomReference = taskName === "空房" && hasStyleReference;
+  const detail = String(roomTypeDetail || "").trim();
+  const lines = [
     "user_requirements:",
     String(userRequirements || "").trim() || "无补充要求",
-    "",
-    `请执行${taskName}智能默认设计任务。`,
+    ...(!isEmptyRoomReference ? ["", `请执行${taskName}智能默认设计任务。`] : []),
     "",
     "room_type:",
     String(roomType || "").trim(),
-    "",
-    "room_type_detail:",
-    String(roomTypeDetail || "").trim() || "不适用",
+    ...(detail || !isEmptyRoomReference ? ["", "room_type_detail:", detail || "不适用"] : []),
     ...furniturePromptInput(furnitureSelection),
-    "",
-    "style_reference_present:",
-    hasStyleReference ? "true" : "false",
-  ].join("\n");
+  ];
+  if (!isEmptyRoomReference) lines.push("", "style_reference_present:", hasStyleReference ? "true" : "false");
+  else if (!hasAnnotationGuide) lines.push("", "Image 1 is the original empty room. Image 2 provides style only.");
+  return lines.join("\n");
 }
 
 export function buildEmptyRoomFusionPromptAgentInput({
@@ -318,6 +320,8 @@ function promptResultCacheKey({
   const parts = [
     DESIGN_PROMPT_ASSEMBLY_VERSION,
     ...(featureMode === EMPTY_ROOM_FEATURE_MODE ? [ROOM_DESIGN_PROMPT_OUTPUT_VERSION] : []),
+    ...(featureMode === EMPTY_ROOM_FEATURE_MODE && !designScenario && styleReference ? [EMPTY_ROOM_STYLE_REFERENCE_INPUT_VERSION] : []),
+    ...(annotationGuide && !styleReference ? [EMPTY_ROOM_SINGLE_GUIDE_INPUT_VERSION] : []),
     agent.code,
     agent.version,
     agent.systemPrompt,
@@ -438,10 +442,10 @@ export async function executeWhiteModelWorkflow(
     sha256: annotationGuide.sha256,
     usedForImageGeneration: imageModel?.provider === "oneapi" && imageModel.maxReferenceImages >= 2,
   };
-  const agentImages = annotationGuide
-    ? hasStyleReference ? [annotationGuide.imageUrl, styleReferences[0].imageUrl]
-      : [annotationGuide.agentSourceUrl, annotationGuide.imageUrl]
-    : [sourceImages[0].imageUrl, ...styleReferences.map(image => image.imageUrl)];
+  const agentImages = [
+    annotationGuide?.imageUrl ?? sourceImages[0].imageUrl,
+    ...styleReferences.map(image => image.imageUrl),
+  ];
   const lighting = await resolveWhiteModelLightingInput({ ...input, featureMode }, {
     ...(loadLightingAssets ? { loadAssets: loadLightingAssets } : {}),
   });
@@ -533,6 +537,7 @@ export async function executeWhiteModelWorkflow(
         ? smartDefault
           ? buildEmptyRoomSmartDefaultPromptAgentInput({
               furnitureSelection,
+              hasAnnotationGuide: Boolean(annotationGuide),
               hasStyleReference,
               roomType,
               roomTypeDetail,

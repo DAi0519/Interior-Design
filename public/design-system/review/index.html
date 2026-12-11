@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 依赖设计系统正式样式、工作台二次编辑上传控制和组件目录
-[OUTPUT]: 提供字体字号、实际参数排版样例、基础样式、输入、图标、逐功能右侧面板及工具栏实测和组件清单
+[OUTPUT]: 提供字体字号样例、逐功能参数栏排版、基础样式、输入、图标、右侧面板及工具栏实测和组件清单
 [POS]: public/design-system/review 的项目级验收页面，直接使用运行资产
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -27,7 +27,7 @@
         <a class="secondary-button" href="#foundations">基础样式</a>
         <a class="secondary-button" href="#foundation-type">字体字号</a>
         <a class="secondary-button" href="#inputs">输入与图标</a>
-        <a class="secondary-button" href="#workspace-states">右侧面板验收</a>
+        <a class="secondary-button" href="#workspace-states">按功能验收</a>
         <a class="secondary-button" href="#inventory">组件清单</a>
         <a class="secondary-button" href="#atoms">界面原子</a>
         <a class="secondary-button" href="#specimens">交互验收</a>
@@ -62,7 +62,7 @@
                 <tr data-type-target="type-parameter-preview-title"><th scope="row"><span class="ds-type-caption">参数分区标题</span></th></tr>
                 <tr><th scope="row"><span class="ds-type-caption">正文</span><span class="ds-type-body" data-type-sample>已保留成功成片。</span></th></tr>
                 <tr><th scope="row"><span class="ds-type-caption">字段标签</span><span class="ds-type-label" data-type-sample>分辨率</span></th></tr>
-                <tr><th scope="row"><span class="ds-type-caption">辅助信息</span><span class="ds-type-caption" data-type-sample>规格由模型决定。</span></th></tr>
+                <tr><th scope="row"><span class="ds-type-caption">辅助信息与参数占位</span><span class="ds-type-caption" data-type-sample>规格由模型决定。</span></th></tr>
                 <tr><th scope="row"><span class="ds-type-caption">等宽值</span><span class="ds-type-mono" data-type-sample>2048 × 1536</span></th></tr>
                 <tr><th scope="row" data-choice-style="flat"><span class="ds-type-caption">平面选择按钮</span><span class="form-choice-option" data-type-sample>局部消除</span></th></tr>
               </tbody>
@@ -90,8 +90,9 @@
           </div>
           <dl class="foundation-metrics foundation-type-fields">
             <div><dt>默认表单控件字号</dt><dd data-tokens="type-control-size" data-token-px></dd></div>
+            <div><dt>下拉选中值字号</dt><dd data-tokens="type-select-value-size" data-token-px></dd></div>
             <div><dt>紧凑文字字号</dt><dd data-tokens="type-compact-size" data-token-px></dd></div>
-            <div><dt>触屏原生输入字号</dt><dd data-tokens="touch-type-size" data-token-px></dd></div>
+            <div><dt>粗指针设备实际输入字号</dt><dd data-tokens="touch-type-size" data-token-px></dd></div>
           </dl>
         </section>
         <section class="specimen" id="foundation-colors" aria-labelledby="foundation-colors-title">
@@ -283,8 +284,8 @@
     <section class="review-panel" id="workspace-states" aria-labelledby="workspace-states-title">
       <div class="review-section-heading">
         <div>
-          <h2 class="ds-type-section" id="workspace-states-title">右侧面板验收</h2>
-          <p class="ds-type-caption">查看各功能的工具、状态和提示位置。文件使用本地样图，生成状态用受控回执验证。</p>
+          <h2 class="ds-type-section" id="workspace-states-title">按功能验收</h2>
+          <p class="ds-type-caption">查看各功能的参数排版、右侧面板和工具栏。文件使用本地样图，生成状态用受控回执验证。</p>
         </div>
       </div>
       <div class="workspace-audit">
@@ -299,6 +300,11 @@
           </label>
           <a class="ds-text-link ds-type-caption" id="workspace-audit-live" target="_blank" rel="noopener">打开实际功能</a>
         </div>
+        <section class="workspace-audit-section" id="parameter-type-audit" aria-labelledby="parameter-type-audit-title">
+          <h3 class="ds-type-section" id="parameter-type-audit-title">参数栏排版</h3>
+          <p class="ds-type-caption">字号、行高和字重由浏览器实测，运行配置使用受控数据。</p>
+          <div id="workspace-audit-parameter-type"></div>
+        </section>
         <figure class="workspace-audit-frame">
           <a id="workspace-audit-image-link" target="_blank" rel="noopener" aria-label="在新标签页查看面板截图" hidden>
             <img id="workspace-audit-image" alt="" decoding="async">

@@ -27,17 +27,16 @@
 }
 .scene-cast-role-title {
   color: var(--text);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--ds-type-parameter-title-size);
+  font-weight: var(--ds-type-heading-weight);
+  line-height: var(--ds-leading-section);
   margin: 0;
 }
 .scene-cast-quick-choices .model-picker-trigger {
-  line-height: 1.5;
+  line-height: var(--ds-leading-control);
   min-block-size: var(--parameter-control-height, var(--scene-cast-hit));
 }
-:is(#sceneCastSettingsMount, .scene-cast-page) .scene-cast-quick-choices .model-picker-primary {
-  line-height: inherit;
-}
+.scene-cast-quick-choices .model-picker-field-label { font-size: var(--ds-type-label-size); }
 .scene-cast-quick-choices .model-picker-trigger {
   --model-picker-trigger-bg: transparent;
   border-color: transparent;
@@ -78,8 +77,9 @@
 }
 .scene-cast-details dl { display: grid; gap: 8px; margin: 4px 0 8px; }
 .scene-cast-details dl > div { display: grid; gap: 4px; }
-.scene-cast-details dt { color: var(--muted); font-size: 11px; }
-.scene-cast-details dd { color: var(--text); font-size: 12px; margin: 0; max-height: 180px; overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; }
+.scene-cast-details dt { color: var(--muted); font-size: var(--ds-type-label-size); line-height: var(--ds-leading-control); }
+.scene-cast-details dd { color: var(--text); font-size: var(--ds-type-control-size); line-height: var(--ds-leading-control); margin: 0; max-height: 180px; overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; }
+.scene-cast-fields .workspace-guidance { font-size: var(--ds-type-help-size); line-height: var(--ds-leading-control); }
 .scene-cast-reference { align-items: center; display: flex; gap: 4px; }
 .scene-cast-reference .studio-icon-button { align-items: center; background: transparent; border: 0; color: var(--muted); display: grid; flex: 0 0 var(--scene-cast-hit); height: var(--scene-cast-hit); place-items: center; }
 .scene-cast-reference .studio-icon-button svg { fill: none; height: 16px; stroke: currentColor; stroke-linecap: round; stroke-width: 1.5; width: 16px; }

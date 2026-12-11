@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 node:test、sharp、真实任务准入与设计编排、可注入的 Agent/生图/归档边界
- * [OUTPUT]: 校验空房说明锚点、导引文字尺寸和区域正文像素、位移、逐笔命中、文字避让、图序、缓存、归档和错误准入
+ * [OUTPUT]: 校验空房说明锚点、导引文字尺寸和区域正文像素、位移、逐笔命中、文字避让、图序、参考图提示词、缓存、归档和错误准入
  * [POS]: test 的空房画板服务端合同测试，全部生成调用使用替身
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -129,7 +129,7 @@ async function referenceImage({ orientation, background = "#444444" } = {}) {
     dataUrl: `data:image/jpeg;base64,${source.toString("base64")}` };
 }
 
-test("有标注的智能默认正确发送双图，说明改动单独刷新缓存，Flux 仍只接收干净底图", async () => {
+test("有标注时 Agent 优先收导引图，出图按模型传原图和可用导引，说明改动刷新缓存", async () => {
   const source = await referenceImage();
   const style = await referenceImage({ background: "#eeeeee" });
   const input = {
@@ -161,9 +161,14 @@ test("有标注的智能默认正确发送双图，说明改动单独刷新缓�
   assert.deepEqual(result.emptyRoomAnnotations, [mark]);
   assert.equal(result.request.emptyRoomAnnotationGuide.usedForImageGeneration, true);
   assert.equal(result.request.emptyRoomAnnotationGuide.version, 10);
-  assert.equal(result.promptAgent.inputImageCount, 2);
-  const [original, guide] = prompts[0].imageUrls;
-  assert.equal(original, source.dataUrl);
+  assert.equal(result.promptAgent.inputImageCount, 1);
+  const original = source.dataUrl;
+  const guide = prompts[0].imageUrl;
+  const agentImages = buildPromptGenerationRequest(prompts[0]).input[0].content
+    .filter(part => part.type === "input_image").map(part => part.image_url);
+  assert.deepEqual(agentImages, [guide]);
+  assert.match(prompts[0].userPrompt, /Only one image is provided\. Image 1 shows the original empty room with/);
+  assert.doesNotMatch(prompts[0].userPrompt, /Image 2/);
   assert.notEqual(guide, original);
   assert.deepEqual(generated[0].images.map(image => image.image_url), [original, guide]);
   assert.deepEqual(archives[0].referenceImages.map(image => image.imageUrl), [original, guide]);
@@ -182,6 +187,7 @@ test("有标注的智能默认正确发送双图，说明改动单独刷新缓�
   await executeWhiteModelWorkflow(withStyle, services);
   assert.deepEqual(prompts[1].imageUrls, [guide, style.dataUrl]);
   assert.match(prompts[1].userPrompt, /Image 2 provides style only/);
+  assert.doesNotMatch(prompts[1].userPrompt, /智能默认设计任务|room_type_detail|style_reference_present|Image 1 is the original empty room/);
   assert.deepEqual(generated[1].images.map(image => image.image_url), [original, guide]);
   assert.equal(workbenchArchiveScope(archives[1].workflow), undefined);
   const uploaded = new Map();
@@ -260,7 +266,7 @@ test("有标注的智能默认正确发送双图，说明改动单独刷新缓�
   const withText = await executeWhiteModelWorkflow({ ...input, emptyRoomAnnotations: [textNote, mark] }, services);
   assert.deepEqual(withText.emptyRoomAnnotations, [textNote, mark]);
   assert.deepEqual(archives.at(-1).workflow.emptyRoomAnnotations, [textNote, mark]);
-  assert.deepEqual(generated.at(-1).images.map(image => image.image_url), prompts.at(-1).imageUrls);
+  assert.deepEqual(generated.at(-1).images.map(image => image.image_url), [original, prompts.at(-1).imageUrl]);
   const textPrompt = JSON.parse(withText.finalPrompt).layout_annotation_requirements;
   for (const prompt of [prompts.at(-1).userPrompt, textPrompt]) {
     assert.match(prompt, /text notes on white backgrounds/);

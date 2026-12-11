@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖平面图摄影服务、共享任务边界、真实PNG解码、OneAPI客户端及无网络HTTP/模型替身
- * [OUTPUT]: 验证机位图复用、画外原色与双侧遮挡估算、人眼平视与取景距离及外框合同、含 Seedream 5.5 的十一款模型HTTP及Banana Pro新旧权限隔离、批次准入与部分失败、幂等恢复
+ * [OUTPUT]: 验证机位图复用、画外原色与双侧遮挡估算、人眼平视与取景距离及外框合同、含 Seedream 5.5 与 Nano Banana 3 的十二款模型 HTTP 和 Banana Pro 新旧权限隔离、批次准入与部分失败、幂等恢复
  * [POS]: test 的平面图摄影合同回归，不将离线通过当作真实视角画质验收
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -87,7 +87,7 @@ test('配置仅含资产身份、默认2K/medium，全部生图模型独立按�
   assert.equal(Object.hasOwn(config.cameraDefaults, 'guideDepth'), false);
   assert.equal(Object.hasOwn(config.cameraDefaults, 'showFrame'), false);
   assert.equal(config.defaultResolution, '2K'); assert.equal(config.output.quality, 'medium');
-  assert.equal(config.models.length, 11);
+  assert.equal(config.models.length, 12);
   assert.deepEqual(config.input, { referenceImageCount: 1, referenceImageRole: 'camera-annotated-plan' });
   assert.deepEqual(config.imageGeneration, imageGeneration);
   assert.deepEqual(config.models.find(model => model.key === 'seedream5').resolutions, ['2K', '4K']);
@@ -96,6 +96,9 @@ test('配置仅含资产身份、默认2K/medium，全部生图模型独立按�
   assert.equal(config.models.some(model => model.key === 'aiTextureEnhancement'), false);
   assert.equal(config.models.find(model => model.key === 'gptImage26Flare').available, true);
   assert.equal(config.models.find(model => model.key === 'gptImage25Sunburst').available, false);
+  const banana3 = config.models.find(model => model.key === 'banana3');
+  assert.equal(banana3.available, false);
+  assert.equal(banana3.sizes['16:9']['2K'], '2720x1530');
   assert.equal(config.models.find(model => model.key === 'bananaPro').available, false, '旧 ID 不能授权 Banana Pro preview');
   for (const model of config.models) {
     assert.deepEqual(model.complexityOptions, model.key.startsWith('gptImage26') ? ['low', 'medium', 'high'] : []);
@@ -732,7 +735,7 @@ test('真实Agent HTTP空正文保留已发生请求及费用，零图片HTTP请
 });
 
 // --- 最终HTTP合同：Agent与生图共用同一张标注图，三款GPT走后台，其他模型走同步 ---
-test('十一款模型最终HTTP均只携带与Agent一致的标注图，按模型走同步或后台Responses', async context => {
+test('十二款模型最终 HTTP 均只携带与 Agent 一致的标注图，按模型走同步或后台 Responses', async context => {
   const calls = [], original = await input();
   context.mock.method(globalThis, 'fetch', async (target, options) => {
     assert.equal(options.method, 'POST'); assert.ok(target.endsWith('/responses'));
@@ -746,8 +749,9 @@ test('十一款模型最终HTTP均只携带与Agent一致的标注图，按模�
   });
   const client = createOneApiClient('test-key', { diagnosticSink: () => {} });
   const config = await readFloorPlanCameraConfig({ getModels: getAllModels, getPrompt });
-  assert.equal(config.models.length, 11);
+  assert.equal(config.models.length, 12);
   assert.equal(config.models.find(model => model.key === 'bananaPro').available, true);
+  assert.equal(config.models.find(model => model.key === 'banana3').available, true);
   for (const model of config.models) {
     const resolution = model.resolutions.includes('1K') ? '1K' : '2K';
     const prepared = await prepareFloorPlanCameraInput({ ...original, modelKey: model.key, resolution }, { getModels: getAllModels, getPrompt });
@@ -761,7 +765,7 @@ test('十一款模型最终HTTP均只携带与Agent一致的标注图，按模�
     assert.equal(Object.hasOwn(imageBody.tools[0], 'complexity'), false);
     assertImageReference(result.actual, prepared.guide); assert.equal(result.viewSummary, viewSummary);
   }
-  assert.equal(calls.length, 22);
+  assert.equal(calls.length, 24);
 });
 
 test('真实Agent HTTP缺字段、摘要过长或最终提示词越界均保留Agent回执且零图片HTTP', async context => {

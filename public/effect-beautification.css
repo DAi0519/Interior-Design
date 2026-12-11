@@ -9,12 +9,16 @@
 .effect-beautification-fields { display: grid; gap: 16px; margin-top: 12px; }
 .effect-beautification-fields > .effect-beautification-field { margin-top: 0; }
 #effectBeautificationSection .compact-config-note { color: var(--muted); }
-.effect-beautification-label { color: var(--brand-key-strong-ink); font-size: 11px; font-weight: 500; margin: 0 0 8px; }
+.effect-beautification-label { color: var(--brand-key-strong-ink); font-size: var(--ds-type-label-size); font-weight: var(--ds-type-label-weight); line-height: var(--ds-leading-control); margin: 0 0 8px; }
 .effect-beautification-options { display: grid; gap: var(--choice-control-gap, 8px); grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .effect-beautification-options[data-effect-tones] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .effect-beautification-atmospheres { display: contents; }
 .effect-beautification-lighting { container: beautification-options / inline-size; margin-top: 0; }
 .effect-beautification-lighting :is(.micro-status, .config-refresh-button) { color: var(--muted); }
+.effect-beautification-lighting .micro-status {
+  font-size: var(--ds-type-compact-size);
+  line-height: var(--ds-leading-control);
+}
 [data-effect-beautification-lighting] .section-heading { flex-wrap: wrap; gap: 8px; }
 [data-effect-beautification-lighting] .section-heading-actions { margin-left: auto; }
 [data-effect-beautification-lighting] .refined-lighting-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖语义色和宿主指定的辅助文本内容
- * [OUTPUT]: 提供行内说明、状态文案和字段标记的共用视觉
+ * [OUTPUT]: 提供参数帮助、错误、状态文字及必填和可选标签的共用排版
  * [POS]: design-system 的状态文字样式，与提示的摆放和播报时机分离
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -23,6 +23,19 @@
 }
 .ds-status-text[hidden] { display: none; }
 
+:where(.compact-config-note) {
+  color: var(--muted);
+  font-size: var(--ds-type-help-size);
+  font-weight: var(--ds-type-body-weight);
+  line-height: var(--ds-leading-control);
+  overflow-wrap: anywhere;
+}
+
+.compact-config-note:is(.error, [data-tone="error"]) {
+  color: var(--danger);
+  font-size: var(--ds-type-feedback-size);
+}
+
 :where(.ds-badge, .optional, .required-badge) {
   background: var(--surface-badge);
   border-radius: var(--ds-radius-xs);
@@ -30,6 +43,7 @@
   flex: none;
   font-size: var(--ds-type-compact-size);
   font-weight: var(--ds-type-body-weight);
+  line-height: var(--ds-leading-control);
   padding: 2px var(--ds-space-1);
   white-space: nowrap;
 }

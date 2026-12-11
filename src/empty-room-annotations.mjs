@@ -357,7 +357,7 @@ export function emptyRoomAnnotationAgentInstructions(annotations, { hasStyleRefe
     "layout_annotations:",
     hasStyleReference
       ? `Image 1 shows the empty room with ${contents}. Image 2 provides style only.`
-      : `Image 1 is the original empty room. Image 2 is the same room with ${contents}.`,
+      : `Only one image is provided. Image 1 shows the original empty room with ${contents}.`,
     "Match each description to the mark by its color, shape and position. Interpret rectangles and closed polygons as regions, translucent brush strokes as painted areas, straight lines as edges or paths, and arrows from tail to tip. Use each mark’s name as its purpose and its design requirements as instructions for that location.",
     ...(annotations.some(mark => mark.strokes) ? [BRUSH_GROUP_INSTRUCTION] : []),
     ...(annotations.some(mark => mark.strokeWidths) ? [VARIABLE_BRUSH_INSTRUCTION] : []),

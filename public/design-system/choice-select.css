@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 form-controls.css 的搜索输入、按压和焦点样式，以及 choice-select.js 写入的下拉状态
- * [OUTPUT]: 提供下拉布局、选中态和键盘焦点反馈，支持侧开、行内菜单及内容换行
+ * [OUTPUT]: 提供下拉布局、选中和占位排版及键盘焦点，支持侧开、行内菜单和内容换行
  * [POS]: public/design-system 的下拉样式真源，可由宿主直接加载
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -37,9 +37,10 @@ select.custom-select-native {
   background: var(--model-picker-trigger-bg, rgb(255 255 255 / 74%));
   box-shadow: var(--control-shadow, inset 0 1px 0 rgb(255 255 255 / 95%));
   color: var(--text);
-  font-size: var(--ds-type-control-size);
+  font-size: var(--ds-type-select-value-size);
   font-weight: var(--ds-type-body-weight);
   gap: 6px;
+  line-height: var(--ds-leading-control);
   min-width: 0;
   text-align: left;
   width: 100%;
@@ -47,6 +48,7 @@ select.custom-select-native {
 
 .model-picker-primary {
   flex: 0 1 auto;
+  font-size: var(--ds-type-select-value-size);
   line-height: var(--ds-leading-control);
   min-width: 0;
   overflow: hidden;
@@ -54,10 +56,20 @@ select.custom-select-native {
   white-space: nowrap;
 }
 
+.model-picker[data-choice-selected="[]"] .model-picker-primary {
+  color: var(--muted);
+  font-size: var(--ds-type-help-size);
+}
+
+.model-picker[data-choice-selected="[]"] .model-picker-trigger[aria-expanded="true"]:focus-visible .model-picker-primary {
+  color: inherit;
+}
+
 .model-picker-extra {
   color: var(--muted);
   flex: 0 0 auto;
-  font-size: var(--ds-type-caption-size);
+  font-size: var(--ds-type-compact-size);
+  line-height: var(--ds-leading-control);
   font-variant-numeric: tabular-nums;
 }
 
@@ -178,7 +190,8 @@ select.custom-select-native {
   border-radius: var(--select-option-radius);
   color: var(--muted);
   flex: 0 0 auto;
-  font-size: var(--ds-type-caption-size);
+  font-size: var(--ds-type-control-size);
+  line-height: var(--ds-leading-control);
 }
 
 .model-picker-list {

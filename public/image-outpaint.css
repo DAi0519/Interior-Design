@@ -90,7 +90,9 @@
 
 .image-outpaint-model-field label {
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--ds-type-label-size);
+  font-weight: var(--ds-type-label-weight);
+  line-height: var(--ds-leading-control);
 }
 
 .image-outpaint-model-field select,
@@ -104,13 +106,15 @@
 .image-outpaint-model-status {
   color: var(--danger);
   font-size: var(--ds-type-feedback-size);
-  line-height: 1.65;
+  line-height: var(--ds-leading-control);
 }
 
 .image-outpaint-setting-label {
   color: var(--text);
   display: block;
-  font-size: 12px;
+  font-size: var(--ds-type-label-size);
+  font-weight: var(--ds-type-label-weight);
+  line-height: var(--ds-leading-control);
   margin-bottom: 7px;
 }
 
@@ -172,9 +176,14 @@
   -webkit-line-clamp: unset;
   color: var(--muted);
   display: block;
-  font-size: var(--ds-type-feedback-size);
-  line-height: 1.65;
+  font-size: var(--ds-type-help-size);
+  line-height: var(--ds-leading-control);
   overflow: visible;
+}
+
+#imageOutpaintSection .compact-config-note.error {
+  color: var(--danger);
+  font-size: var(--ds-type-feedback-size);
 }
 
 .image-outpaint-error {

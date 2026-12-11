@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖分析图功能识别、OneAPI Banana Pro 十比例/1K-4K 与当前 preview ID、Banana 2.1 官方十四比例/1K-4K、GPT Image 2/2.5 官方 16px 网格/像素/边长约束与公司模型准入矩阵、Seedream 5.0 Lite/Pro 与 5.5 独立九比例1K/2K及实测2:1尺寸合同、Flux2 Klein 原图比例 1K/2K 推理与同图 2K→KS直入4K/6K超分与历史攸行冻结契约、普通/旧房独立负向 Prompt 及参考图安全校验
- * [OUTPUT]: 含GPT2.6 Sunburst/Flare独立模型身份与complexity能力/严格准入、Sunburst全景2:1专属尺寸及 全景档位校验及已知降档的 Banana 2、GPT Image 2 规格收敛； 对外提供模型目录/Provider、用户词长度边界与服务端编译正文独立长度准入、功能尺寸解析、全景FastFlux2目录/原尺寸与Flux后置超分/双图请求构造器
+ * [INPUT]: 依赖分析图功能识别、OneAPI Banana Pro 十比例/1K-4K 与当前 preview ID、Banana 2.1 官方十四比例/1K-4K、Nano Banana 3 官方尺寸与 OneAPI 实测、GPT Image 2/2.5 官方 16px 网格/像素/边长约束与公司模型准入矩阵、Seedream 5.0 Lite/Pro 与 5.5 独立九比例1K/2K及实测2:1尺寸合同、Flux2 Klein 原图比例 1K/2K 推理与同图 2K→KS直入4K/6K超分与历史攸行冻结契约、普通/旧房独立负向 Prompt 及参考图安全校验
+ * [OUTPUT]: 提供 Nano Banana 3 独立模型身份及 2K/4K 尺寸、GPT2.6 Sunburst/Flare 独立模型身份与 complexity 准入、Sunburst 与 Seedream 5.5 全景 2:1 专属 4K 和全景档位校验、已知降档的 Banana 2 和 GPT Image 2 规格收敛，以及模型目录、Provider、提示词长度准入、功能尺寸解析、全景 FastFlux2 目录和 Flux 后置超分与双图请求构造器
  * [POS]: src 的模型参数真源，被自由生图 API、白模合法比例适配与双 Provider 路由共同消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -101,6 +101,25 @@ const BANANA_21_SIZES = {
   "21:9": { "1K": "1584x672", "2K": "3168x1344", "4K": "6336x2688" },
 };
 
+// Nano Banana 3 使用独立的官方画幅尺寸。OneAPI 的 1K 图生图实测返回 2K。
+// 来源：https://aistudio.google.com/docs/image-generation#aspect-ratios-and-image-size
+const BANANA_3_SIZES = {
+  "1:1": { "2K": "2048x2048", "4K": "4096x4096" },
+  "1:4": { "2K": "1024x4096", "4K": "2048x8192" },
+  "1:8": { "2K": "704x5632", "4K": "1408x11264" },
+  "2:3": { "2K": "1664x2496", "4K": "3328x4992" },
+  "3:2": { "2K": "2496x1664", "4K": "4992x3328" },
+  "3:4": { "2K": "1752x2336", "4K": "3504x4672" },
+  "4:1": { "2K": "4096x1024", "4K": "8192x2048" },
+  "4:3": { "2K": "2336x1752", "4K": "4672x3504" },
+  "4:5": { "2K": "1817x2272", "4K": "3634x4544" },
+  "5:4": { "2K": "2272x1817", "4K": "4544x3634" },
+  "8:1": { "2K": "5632x704", "4K": "11264x1408" },
+  "9:16": { "2K": "1530x2720", "4K": "3060x5440" },
+  "16:9": { "2K": "2720x1530", "4K": "5440x3060" },
+  "21:9": { "2K": "3061x1312", "4K": "6122x2624" },
+};
+
 const SEEDREAM_5_SIZES = {
   "1:1": { "2K": "2048x2048", "3K": "3072x3072", "4K": "4096x4096" },
   "2:1": { "2K": "2880x1440", "3K": "4352x2176", "4K": "5760x2880" },
@@ -128,7 +147,7 @@ const SEEDREAM_5_PRO_SIZES = {
 
 // Seedream 5.5 的常见尺寸独立维护；2K 的横竖画幅不继承 5.0 Pro。
 // 来源：https://docs.volcengine.com/docs/ark/image-generation-api?lang=zh&redirect=1
-// 网关模板只配置 1K/2K；2:1 自定义档已实测图生图，1.5K 与图层能力另行验证。
+// 普通生图沿用 1K/2K；全景 3840×1920 已实测，使用下方功能尺寸覆盖。
 const SEEDREAM_55_SIZES = {
   "1:1": { "1K": "1024x1024", "2K": "2048x2048" },
   "2:1": { "1K": "1440x720", "2K": "2880x1440" },
@@ -170,6 +189,18 @@ export const MODEL_CONFIGS = Object.freeze({
     label: "Banana 2.1",
     qualityOptions: [],
     sizes: BANANA_21_SIZES,
+  },
+  banana3: {
+    accent: "purple",
+    defaultFormat: "png",
+    defaultRatio: "4:3",
+    defaultResolution: "2K",
+    description: "支持图像生成和编辑，提供十四种画幅及 2K、4K 输出",
+    formats: ["png", "jpeg"],
+    id: "gemini-nano-banana-3",
+    label: "Nano Banana 3",
+    qualityOptions: [],
+    sizes: BANANA_3_SIZES,
   },
   bananaPro: {
     accent: "purple",
@@ -293,7 +324,12 @@ export const MODEL_CONFIGS = Object.freeze({
     defaultFormat: "png",
     defaultRatio: "4:3",
     defaultResolution: "2K",
-    description: "支持图像生成与编辑，提供九种画幅与 1K/2K 输出",
+    description: "支持图像生成与编辑，九种画幅提供 1K/2K，全景支持 3840×1920",
+    featureSizeOverrides: {
+      panoramaEnhancement: {
+        "2:1": { "4K": "3840x1920" },
+      },
+    },
     formats: ["png", "jpeg"],
     id: "doubao-seedream-5.5",
     label: "Seedream 5.5",

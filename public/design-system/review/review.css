@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖设计系统色彩、排版、动作及参数布局令牌
- * [OUTPUT]: 提供字体字号、工作台栏宽的上传样例、色板、输入与图标、状态预览和验收清单的响应式布局
+ * [OUTPUT]: 提供字体字号、参数栏实测、上传样例、色板、输入与图标、状态预览和验收清单的响应式布局
  * [POS]: review 的页面样式，交互组件和动效继续使用正式设计系统
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -411,6 +411,29 @@ body {
 .foundation-type-scale tbody th { font-weight: inherit; }
 .foundation-type-scale th > span:not(.form-choice-option) { display: block; }
 .foundation-type-scale th > .form-choice-option { cursor: default; }
+
+.parameter-type-profiles {
+  display: grid;
+  gap: var(--ds-space-5);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+}
+
+.parameter-type-profile caption {
+  font-weight: var(--ds-type-heading-weight);
+  text-align: start;
+}
+
+#parameter-type-audit > p {
+  color: var(--muted);
+  margin: 0 0 var(--ds-space-3);
+}
+
+:is(#workspace-audit-parameter-type, .parameter-type-profile) > p {
+  color: var(--muted);
+  margin-block: var(--ds-space-2);
+}
+
+.parameter-type-profile th > .ds-type-caption { color: var(--muted); }
 
 .foundation-metrics > div {
   border-block-end: var(--ds-border-width) solid var(--line);

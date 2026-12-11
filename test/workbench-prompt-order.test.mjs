@@ -58,7 +58,7 @@ for (const [index, route] of routes.entries()) for (const modelKey of ["gptImage
     const reused = await executeWhiteModelWorkflow(f.input, f.dependencies);
     assert.equal(f.prompts.length, 1);
     assert.equal(reused.promptAgent.reused, true);
-    assert.ok(f.prompts[0].userPrompt.startsWith(`user_requirements:\n${requirement}\n\n请执行`));
+    assert.ok(f.prompts[0].userPrompt.startsWith(`user_requirements:\n${requirement}\n\n`));
     assert.equal(f.prompts[0].systemPrompt, "UNCHANGED SYSTEM CONTRACT");
     if (route.designScenario) assert.ok(f.prompts[0].userPrompt.includes("请执行旧房改造"));
     for (const [i, request] of f.images.entries()) {

@@ -9,11 +9,15 @@
 .house-plan-shell [hidden] { display: none !important; }
 .house-plan-settings, .house-plan-workspace { min-width: 0; min-height: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .house-plan-settings { display: flex; flex-direction: column; }
-.house-plan-panel-header { height: 44px; flex: none; padding: 0 16px; display: flex; align-items: center; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 600; }
+.house-plan-panel-header {
+  height: 44px; flex: none; padding: 0 16px; display: flex; align-items: center; border-bottom: 1px solid var(--line);
+  font-size: var(--ds-type-parameter-title-size);
+  font-weight: var(--ds-type-heading-weight);
+  line-height: var(--ds-leading-section);
+}
 .house-plan-settings-scroll { flex: 1; min-height: 0; overflow: auto; }
-.house-plan-requirements { --form-textarea-line-height: 1.8; }
 .house-plan-actions { flex: none; border-top: 1px solid var(--line); padding: 12px; }
-.house-plan-actions #status { color: var(--muted); font-size: 11px; line-height: 1.6; margin: 0 0 8px; }
+.house-plan-actions #status { color: var(--muted); font-size: var(--ds-type-help-size); line-height: var(--ds-leading-control); margin: 0 0 8px; }
 .house-plan-actions .generate-button { justify-content: center; }
 .house-plan-actions .button-label { font-size: 21px; }
 .house-plan-workspace { display: flex; flex-direction: column; }
@@ -122,4 +126,4 @@
   .house-plan-integrated .house-plan-workspace { min-height: 0; }
 }
 
-.house-plan-prompt-link { display: inline-block; margin-top: 12px; font-size: 11px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.house-plan-prompt-link { display: inline-block; margin-top: 12px; font-size: var(--ds-type-help-size); line-height: var(--ds-leading-control); color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }

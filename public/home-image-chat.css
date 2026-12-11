@@ -343,10 +343,13 @@ html:not(.image-chat-home) .home-image-chat,
 }
 
 #homeImageChat .home-image-chat-input:not([hidden]) {
+  --form-field-placeholder-size: var(--form-field-font-size);
   display: block;
   max-block-size: min(160px, 31dvh);
   overflow-y: auto;
 }
+
+#homeImageChat .home-image-chat-input::placeholder { line-height: inherit; }
 
 .home-image-chat-attachment-row:not(:has(
   > :not([hidden], .home-image-chat-attachment-images),
@@ -555,7 +558,6 @@ html:not(.image-chat-home) .home-image-chat,
   --model-picker-trigger-bg: transparent;
   border-color: transparent;
   box-shadow: none;
-  font-size: 13px;
   font-variant-numeric: tabular-nums;
   gap: 4px;
   min-block-size: 38px;

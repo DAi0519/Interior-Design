@@ -7,14 +7,14 @@
 
 .refined-render-fields { display: grid; gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 10px; }
 .refined-render-fields .field { min-width: 0; }
-.refined-prompt-source-link { color: var(--brand-key-strong-ink); font-size: 11px; text-decoration: underline; text-underline-offset: 3px; }
+.refined-prompt-source-link { color: var(--brand-key-strong-ink); font-size: var(--ds-type-help-size); line-height: var(--ds-leading-control); text-decoration: underline; text-underline-offset: 3px; }
 .refined-prompt-source-link:focus-visible {
   background: var(--ds-focus-fill);
   color: var(--ds-focus-ink);
   forced-color-adjust: var(--ds-focus-color-adjust);
   outline: none;
 }
-.refined-render-error { color: var(--danger, #a32929); font-size: var(--ds-type-feedback-size); line-height: 1.6; margin: 10px 0 0; overflow-wrap: anywhere; }
+.refined-render-error { color: var(--danger, #a32929); font-size: var(--ds-type-feedback-size); line-height: var(--ds-leading-control); margin: 10px 0 0; overflow-wrap: anywhere; }
 @container workspace-parameters (max-width: 340px) {
   .refined-render-fields { grid-template-columns: 1fr; }
 }

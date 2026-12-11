@@ -142,7 +142,9 @@ h2, h3, p {
 .micro-status,
 .character-count {
   color: var(--quiet);
-  font-size: 11px;
+  font-size: var(--ds-type-compact-size);
+  font-weight: var(--ds-type-body-weight);
+  line-height: var(--ds-leading-control);
 }
 
 .micro-status.ready {
@@ -285,7 +287,7 @@ h2, h3, p {
   border-radius: 9px;
   color: var(--danger);
   font-size: var(--ds-type-feedback-size);
-  line-height: 1.5;
+  line-height: var(--ds-leading-control);
   margin: 12px 0 0;
   padding: 9px 10px;
 }

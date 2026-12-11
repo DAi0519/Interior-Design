@@ -386,11 +386,14 @@
 }
 
 #homeImageChat :is(.home-image-chat-camera-inputs, .home-image-chat-workspace-inputs) textarea:not([hidden]) {
+  --form-field-placeholder-size: var(--form-field-font-size);
   --form-textarea-height: var(--home-chat-prompt-min);
   --form-textarea-line-height: 1.6;
   --form-textarea-padding: var(--home-chat-prompt-inset) 0;
   max-block-size: min(160px, 31dvh);
 }
+
+#homeImageChat :is(.home-image-chat-camera-inputs, .home-image-chat-workspace-inputs) textarea::placeholder { line-height: inherit; }
 
 @supports (field-sizing: content) {
   #homeImageChat :is(.home-image-chat-camera-inputs, .home-image-chat-workspace-inputs) textarea:not([hidden]) {
